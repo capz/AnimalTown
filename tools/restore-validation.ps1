@@ -3,6 +3,9 @@ $ErrorActionPreference='Stop'
 $Root=(Resolve-Path -LiteralPath $Root).Path
 $pin=Get-Content -LiteralPath (Join-Path $Root 'validation.lock.json') -Raw|ConvertFrom-Json
 if($pin.schema -ne 1 -or $pin.repository -cne 'capz/AnimalTown.Validation' -or $pin.commit -cnotmatch '^[0-9a-f]{40}$'){throw 'Invalid validation dependency pin'}
+$workflow=[IO.File]::ReadAllText((Join-Path $Root '.github/workflows/releases.yml'))
+$workflowPin=[regex]::Match($workflow,'uses:\s*capz/AnimalTown\.Validation/\.github/workflows/online\.yml@([a-f0-9]{40})')
+if(!$workflowPin.Success -or $workflowPin.Groups[1].Value -cne $pin.commit){throw 'The online workflow and validation dependency must pin the same immutable revision'}
 $checkout=Join-Path $Root 'out/validation/repository'
 if(!(Test-Path -LiteralPath (Join-Path $checkout '.git'))){
     if($VerifyOnly){throw 'Restore and run the pinned validation before publishing'}
