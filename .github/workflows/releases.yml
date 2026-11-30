@@ -21,13 +21,14 @@ env:
 
 jobs:
   online:
-    uses: capz/AnimalTown.Validation/.github/workflows/online.yml@8d2309bdc214d2372c07c7ea60a0b32dc40d9f49
+    uses: capz/AnimalTown.Validation/.github/workflows/online.yml@0dfdce2cb0dc3bf300062a9bed5b8786afa5d83c
     with:
       source-sha: ${{ github.event.pull_request.head.sha || github.sha }}
   fork-tests:
     needs: online
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
+    timeout-minutes: 140
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,13 +39,36 @@ jobs:
       - name: Restore pinned validation
         shell: pwsh
         run: ./tools/restore-validation.ps1
-      - name: Tests
-        uses: ./.github/actions/release-tests
       - name: Resolve main version and actual source identity
+        id: version
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./tools/write-version.ps1 -Refresh
+        run: ./tools/write-version.ps1 -Refresh -GitHubOutput $env:GITHUB_OUTPUT
+      - name: Select fork candidate validation
+        id: selection
+        shell: pwsh
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          $base=(& git merge-base HEAD $env:PR_BASE).Trim()
+          if($LASTEXITCODE){throw 'Cannot determine fork comparison base'}
+          ./tools/select-validation.ps1 -BaseRef $base -GitHubOutput $env:GITHUB_OUTPUT -SkipPolicyChecks
+      - name: Build the fork toolchain locally
+        if: steps.selection.outputs.release == 'true' || steps.selection.outputs.checks == 'true'
+        run: docker build -t animaltown-builder:fork -f build/Dockerfile build
+      - name: Tests
+        uses: ./.github/actions/release-tests
+        with:
+          full-pipeline: ${{ steps.selection.outputs.release }}
+          host-checks: ${{ steps.selection.outputs.checks }}
+          policy: ${{ steps.selection.outputs.policy }}
+          version: ${{ steps.version.outputs.version }}
+          commit: ${{ steps.version.outputs.commit }}
+          build-image: animaltown-builder:fork
+      - name: Stop the fork test database
+        if: always()
+        run: docker compose -f build/compose.yml down --volumes --remove-orphans
 
   pipeline:
     needs: online
