@@ -1,0 +1,66 @@
+# Networked play execution and evidence
+
+The current scope is [the agreed online PoC](online-play-poc.md), which takes
+precedence over the older P0–P7 networking brief. Keep one local player and two
+guests. Guest tools, cloned-card merging, mail attachments, peer hosting and
+NAT traversal remain outside that agreement. Reuse its approved UI layouts.
+
+This execution record separates implementation from evidence. PR #176 already
+contains the core PoC services and console flows. Completing a phase means
+closing its integration gaps and recording the actual candidate results.
+Physical DOL-015 results require measurements supplied from physical hardware;
+emulator and host results cannot stand in for them.
+
+## Merge prerequisite
+
+1. Integrate current main without losing its terrain/cache and partial-card
+   read fixes. Move their changed tests into the external validation payload.
+2. Replace the validation image's affected Dolphin package with an immutable,
+   corrected version, after checking upstream changes and a focused regression.
+   Preserve fatal-signal reporting, clean exit and independent raw-card checks.
+3. Run the final candidate with its pinned harness; publish matching NKit ISO,
+   Depot app, backend, tools and metadata only after required checks pass.
+4. Merge #181 into #176, then bring #176 to main through its required green
+   pipeline. Preserve the exact source and harness identities in release evidence.
+
+## Phase 1 — Transport and resources
+
+Cover POC-01–POC-03 and the approved POC-13 connection flow. Qualify the
+persistent backend, public HTTPS/WSS, console pairing, bounded frames, reconnect
+and maximum checkpoint transfer. Extend existing measurements into matched
+network-disabled and enabled runs of the same dense winter town. Capture frame
+percentiles, network work, native/managed peaks, free MEM1, largest allocation,
+and model/texture/ARAM residency without changing the established memory limits.
+Record actual source, SDK, harness and artifact hashes. Keep physical transport
+and timing acceptance explicitly open until hardware evidence exists.
+
+## Phase 2 — Visits, rooms and safe return
+
+Cover POC-04–POC-08. Extend the current owner-only emulator fixture so the actual
+console also visits a different town. Verify separate home/destination identities,
+one local plus two guests, supported room controls, unattended continuation,
+admission/removal/closure, fenced reconnect, and publication/reload of the
+correct home card. Retain recipient privacy, writer fences and exactly-once
+settlement. Fix production failures exposed by these integrated scenarios.
+
+## Phase 3 — Review and complete agreed gameplay
+
+Cover POC-09–POC-12. Exercise the real console controls for owned placements,
+review, offline conflicts, shopping, eligible jobs, portable earnings, cross-room
+chat and resident text mail. Extend existing backend and fault fixtures for the
+same actions. Verify retry/restart behavior, full pockets/mail/custody, preserved
+drafts, committed review decisions and permanent purchases. Keep unsupported
+guest actions rejected and preserve offline gameplay. Reuse approved screens.
+
+## Phase 4 — Acceptance and candidate delivery
+
+Cover POC-14 and POC-A01–POC-A14. Run the complete mixed-client matrix against
+one reproducible candidate. Publish matching console/backend/tools artifacts and
+their evidence through the required gate. Update the PoC/status/running docs
+from measured results and provide a hardware acceptance record tied to the
+candidate hashes. Record remaining physical tests honestly.
+
+For each phase, show the technical plan before implementation, push completed
+logical commits, and record the implementing commits and checks here. If an
+OpenAI content/security block occurs, report the blocked action to the user;
+do not silently remove or weaken the affected logic.

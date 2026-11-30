@@ -581,6 +581,33 @@
         "Required checks preserve online privacy, recovery and clean card-return verification.",
         "Matching source, harness and artifact identities remain recorded before publication."
       ]
+    },
+    {
+      "id": "live-card-snapshot-build-repair-20261127",
+      "lines": [
+        "Restore build validation while Dolphin flushes a memory card.",
+        "Reject incomplete card snapshots before parsing directory sectors.",
+        "Retry live settings reads without weakening checksum validation.",
+        "Cover truncated images, completed writes and damaged directories."
+      ]
+    },
+    {
+      "id": "fragmented-terrain-cache-build-repair-20261127",
+      "lines": [
+        "Restore terrain after renderer changes on fragmented memory.",
+        "Fall back to four smaller allocations while retaining the 1 MiB cache budget.",
+        "Keep mesh aliases and asynchronous transfers tied to their actual cache owner.",
+        "Cover full capacity, partial allocation rollback, suspension and byte-exact restoration."
+      ]
+    },
+    {
+      "id": "networked-play-execution-20261130",
+      "lines": [
+        "Keep networked-play builds tied to verified home-card return checks.",
+        "The phase execution record preserves current terrain and card-read regressions.",
+        "Plan-only validation lists required checks without installing or running them.",
+        "Physical adapter qualification stays separate from host and emulator evidence."
+      ]
     }
   ]
 }

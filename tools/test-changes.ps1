@@ -2,7 +2,7 @@ param([string]$BaseRef='',[switch]$Full,[switch]$PlanOnly,[switch]$NativeInProce
 $ErrorActionPreference='Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 if(!$ValidationPlan){
-    & ./tools/select-validation.ps1 -BaseRef $BaseRef -Full:$Full -WorkingTree
+    & ./tools/select-validation.ps1 -BaseRef $BaseRef -Full:$Full -WorkingTree -SkipPolicyChecks:$PlanOnly
     $ValidationPlan='out/validation-plan.json'
 }
 $plan=Get-Content -LiteralPath $ValidationPlan -Raw|ConvertFrom-Json

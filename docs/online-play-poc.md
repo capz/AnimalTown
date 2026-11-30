@@ -198,6 +198,9 @@ hardware qualification.
 
 ## Execution order
 
+The [current execution and evidence record](networked-play-execution.md) turns
+these groups into technical phase plans and tracks the merge prerequisites.
+
 1. POC-01–POC-03: prove the local Cloudflare/SDK route first. Prepare POC-13
    mockups during this work; approval gates new UI, not independent server,
    transport, protocol or persistence work.
