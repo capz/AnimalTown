@@ -21,7 +21,7 @@ env:
 
 jobs:
   online:
-    uses: capz/AnimalTown.Validation/.github/workflows/online.yml@0dfdce2cb0dc3bf300062a9bed5b8786afa5d83c
+    uses: capz/AnimalTown.Validation/.github/workflows/online.yml@a649c6c0f6b7413fee1fb6ef5e919c85e5a78ff7
     with:
       source-sha: ${{ github.event.pull_request.head.sha || github.sha }}
   fork-tests:
@@ -70,7 +70,7 @@ jobs:
         if: always()
         run: docker compose -f build/compose.yml down --volumes --remove-orphans
 
-  pipeline:
+  candidate:
     needs: online
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     permissions:
@@ -163,9 +163,9 @@ jobs:
         run: docker compose -f build/compose.yml down --volumes --remove-orphans
 
   validation-gate:
-    name: AnimalTown validation
+    name: pipeline
     if: always()
-    needs: [online, fork-tests, pipeline]
+    needs: [online, fork-tests, candidate]
     runs-on: ubuntu-24.04
     steps:
       - name: Require the candidate checks to pass
@@ -176,5 +176,5 @@ jobs:
         run: |
           $jobs=$env:RESULTS|ConvertFrom-Json
           if($jobs.online.result -cne 'success'){throw 'Online qualification failed, was cancelled or did not complete'}
-          $required=if($env:FORK -ceq 'true'){'fork-tests'}else{'pipeline'}
+          $required=if($env:FORK -ceq 'true'){'fork-tests'}else{'candidate'}
           if($jobs.$required.result -cne 'success'){throw "Candidate validation failed, was cancelled or did not complete: $required"}

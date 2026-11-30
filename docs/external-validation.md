@@ -19,12 +19,16 @@ validation; update the workflow reference and lock together after the harness
 commit is published. Tests can evolve in their own PRs, followed by an explicit
 AnimalTown pin update.
 
-The required `AnimalTown validation` check rejects missing, skipped, cancelled
+The required `pipeline` check rejects missing, skipped, cancelled
 or failed required jobs. Online selection may explicitly omit irrelevant suites;
 selected suites must succeed. Publication remains downstream of online and
 candidate validation. Existing card/hash/journal, ISO identity and prepared
 release checksum checks remain enforced. The Depot evidence records both the
 source commit and harness commit in `validation-harness.json`.
+
+The aggregate retains the existing `pipeline` check name, so branch protection
+also recognizes workflows on older PRs during the migration. The build/test/
+publish job is named `candidate`; the aggregate explicitly evaluates its result.
 
 This migration preserves the outstanding physical GameCube and clean Dolphin
 shutdown qualification requirements. Moving diagnostics does not resolve an
