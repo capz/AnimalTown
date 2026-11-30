@@ -211,6 +211,20 @@ function Copy-OnlineEvidence([string]$Source,[string]$Destination,[string]$Commi
     if($report.scenario -cne 'online-play' -or $report.physical_hardware -ne $false){throw 'Dolphin evidence cannot claim physical qualification'}
     $card=Get-Content -LiteralPath (Join-Path $Source 'card-verification.json') -Raw|ConvertFrom-Json
     foreach($name in @('passed','home_identity','private_wallet','ready_journal','acknowledged_fingerprint')){if($card.$name -ne $true){throw "Returned online card did not verify: $name"}}
+    $packagePath=Join-Path $Source 'dolphin-package.json'
+    $packageFile=Get-Item -LiteralPath $packagePath
+    if($packageFile.PSIsContainer -or $packageFile.Length -le 0 -or $packageFile.Length -gt 65536){throw 'Invalid Dolphin package provenance file'}
+    $package=Get-Content -LiteralPath $packagePath -Raw|ConvertFrom-Json
+    if($package.schema -ne 1 -or !$package.headlessVersion -or
+       $package.headlessSha256 -cnotmatch '\A[0-9a-f]{64}\z' -or $package.headlessBuildId -cnotmatch '\A[0-9a-f]{16,128}\z' -or
+       $package.upstreamCommit -cnotmatch '\A[0-9a-f]{40}\z' -or $package.sourceArchiveSha256 -cnotmatch '\A[0-9a-f]{64}\z'){
+        throw 'Dolphin evidence requires identified executable, source and matching symbols'
+    }
+    $expectedSymbols='/usr/lib/debug/.build-id/'+$package.headlessBuildId.Substring(0,2)+'/'+$package.headlessBuildId.Substring(2)+'.debug'
+    if($package.matchingSymbols -cne $expectedSymbols){throw 'Dolphin symbol identity does not match the executable build ID'}
+    $runtimePackage=$package.packages.'dolphin-emu';$symbolsPackage=$package.packages.'dolphin-emu-dbgsym'
+    if(!$runtimePackage.version -or !$runtimePackage.sourceVersion -or $runtimePackage.version -cne $symbolsPackage.version -or
+       $runtimePackage.sourceVersion -cne $symbolsPackage.sourceVersion){throw 'Dolphin executable and symbols must come from the same package revision'}
     $target=Join-Path $Destination 'scenarios/online';New-Item -ItemType Directory -Force -Path $target|Out-Null
     foreach($name in $report.screenshots){
         if($name -cnotmatch '\Aonline-play-[a-z0-9-]+\.png\z'){throw 'Invalid online target screenshot name'}
@@ -218,7 +232,7 @@ function Copy-OnlineEvidence([string]$Source,[string]$Destination,[string]$Commi
         if($file.PSIsContainer -or $file.Length -le 0){throw 'Missing online target capture'}
         Copy-Item -LiteralPath $file.FullName -Destination $target -Force
     }
-    Copy-Item -LiteralPath $build,(Join-Path $Source 'emulator/online-play-report.json'),(Join-Path $Source 'card-verification.json') -Destination $target -Force
+    Copy-Item -LiteralPath $build,(Join-Path $Source 'emulator/online-play-report.json'),(Join-Path $Source 'card-verification.json'),$packagePath -Destination $target -Force
 }
 function Get-PreparedReleaseReceipt($Identity,[string[]]$Paths){
     $hashes=[ordered]@{}

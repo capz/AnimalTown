@@ -114,6 +114,11 @@ open. "Foundation" means source exists for part of the row, not
 that its completion gate has passed. IDs are local backlog references, not
 GitHub issue numbers.
 
+The [People and chat moderation board](concepts/online-poc/people-and-chat.svg)
+was explicitly approved on 30 November 2026. It adds participant selection,
+personal mute/unmute and confirmation before reporting a received message.
+It reuses the same half-world layout and the existing server command contract.
+
 | ID | Deliverable | Current state | Depends on | Completion gate |
 | --- | --- | --- | --- | --- |
 | POC-01 | Reproducible local backend and tunnel | Persistent source/published hosting implemented; public CI qualification | — | Start persistent PostgreSQL, backend and Quick Tunnel on either supported computer; document configuration, stop/restart, endpoint changes, secret handling and restore. Verify authenticated access through the public URL. |
@@ -297,7 +302,7 @@ available headroom without charging their resident model packages again.
 These checks preserve the existing memory budgets.
 
 The separate `online-play` scenario runs the actual shipped game and SDK in
-Dolphin 2503 with the emulated broadband adapter, using an independent CI Quick
+the harness-pinned Dolphin package with the emulated broadband adapter, using an independent CI Quick
 Tunnel. Disposable private credentials exercise SDK HTTPS renewal, checkpoint
 upload/download, WSS, two companion guests, movement, chat, a fenced-connection
 reconnect and acknowledged card return. The final raw card is reloaded and
