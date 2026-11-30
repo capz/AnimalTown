@@ -20,7 +20,12 @@ env:
   ANIMALTOWN_VERSION_MAIN_REF: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.sha || 'refs/remotes/origin/main' }}
 
 jobs:
+  online:
+    uses: capz/AnimalTown.Validation/.github/workflows/online.yml@7ca0d022dd058f71a19414abce2c47bd01e68000
+    with:
+      source-sha: ${{ github.event.pull_request.head.sha || github.sha }}
   fork-tests:
+    needs: online
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
     steps:
@@ -30,6 +35,9 @@ jobs:
           fetch-depth: 0
           submodules: true
           persist-credentials: false
+      - name: Restore pinned validation
+        shell: pwsh
+        run: ./tools/restore-validation.ps1
       - name: Tests
         uses: ./.github/actions/release-tests
       - name: Resolve main version and actual source identity
@@ -39,6 +47,7 @@ jobs:
         run: ./tools/write-version.ps1 -Refresh
 
   pipeline:
+    needs: online
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: write
@@ -57,6 +66,9 @@ jobs:
           fetch-depth: 0
           submodules: true
           persist-credentials: false
+      - name: Restore pinned validation
+        shell: pwsh
+        run: ./tools/restore-validation.ps1
       - name: Pin current main history
         run: git fetch origin main
       - name: Resolve incremental main or branch build version
@@ -125,3 +137,20 @@ jobs:
       - name: Stop disposable test database
         if: always() && (steps.validation.outputs.release == 'true' || steps.validation.outputs.checks == 'true')
         run: docker compose -f build/compose.yml down --volumes --remove-orphans
+
+  validation-gate:
+    name: AnimalTown validation
+    if: always()
+    needs: [online, fork-tests, pipeline]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require the candidate checks to pass
+        shell: pwsh
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          $jobs=$env:RESULTS|ConvertFrom-Json
+          if($jobs.online.result -cne 'success'){throw 'Online qualification failed, was cancelled or did not complete'}
+          $required=if($env:FORK -ceq 'true'){'fork-tests'}else{'pipeline'}
+          if($jobs.$required.result -cne 'success'){throw "Candidate validation failed, was cancelled or did not complete: $required"}

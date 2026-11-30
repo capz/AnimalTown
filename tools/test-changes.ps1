@@ -1,5 +1,6 @@
 param([string]$BaseRef='',[switch]$Full,[switch]$PlanOnly,[switch]$NativeInProcess,[string]$ValidationPlan='',[switch]$ConsoleCandidate)
 $ErrorActionPreference='Stop'
+& (Join-Path $PSScriptRoot 'restore-validation.ps1')
 Set-Location (Split-Path $PSScriptRoot -Parent)
 if(!$ValidationPlan){
     & ./tools/select-validation.ps1 -BaseRef $BaseRef -Full:$Full -WorkingTree

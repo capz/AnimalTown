@@ -241,6 +241,7 @@ function Assert-PreparedRelease($Identity,[string[]]$Paths,[string]$ReceiptPath)
 }
 if($PackageOnly -and $PublishOnly){throw 'Select either package or publish'}
 $Root=(Resolve-Path -LiteralPath $Root).Path
+& (Join-Path $PSScriptRoot 'restore-validation.ps1') -Root $Root -VerifyOnly
 $commit=(& git -C $Root rev-parse HEAD).Trim()
 if($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}$'){throw 'Cannot determine source commit'}
 if(& git -C $Root status --porcelain --untracked-files=normal){throw 'Release packaging requires a clean source checkout'}
@@ -367,6 +368,7 @@ if(!$PublishOnly){
     # The updater executable belongs to the ISO only; Depot has no Update action.
     . (Join-Path $PSScriptRoot 'update-feed.ps1')
     Write-UpdateFeed -Iso $nkit -Version $version -Repository $Repository -Destination $updateFeed
+    Copy-Item -LiteralPath (Join-Path $Root 'out/validation/validation-harness.json') -Destination (Join-Path $reports 'validation-harness.json') -Force
     # Keep GitHub's full release response within the updater's 32 KiB budget.
     # Detailed reports and optional emulator captures live in the Depot ZIP.
     [IO.File]::WriteAllText($notesPath,(Get-ReleaseNotes $identity))

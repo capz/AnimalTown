@@ -18,7 +18,7 @@ import zipfile
 APP='apps/animaltown/'
 REPORT='release/'
 MANIFEST=REPORT+'manifest.json'
-FIXED={'BUILD.txt','version.json','texture-audit.json','validation-plan.json','nkit-validation.json',
+FIXED={'validation-harness.json','BUILD.txt','version.json','texture-audit.json','validation-plan.json','nkit-validation.json',
        'opening.bnr','opening-pal.bnr','SHA256SUMS.txt','update.json',
        'updater-THIRD-PARTY-NOTICES.txt','release-notes.md','updater-setup.md'}
 EVIDENCE={'title-logo.png','title-logo-picker.png','title-logo-name.png','title-logo-return.png',

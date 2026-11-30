@@ -572,6 +572,15 @@
         "Split animation exports share their original rigs; the pig gets a prepared standing idle.",
         "Unused visual swaps preserve villager names, jobs, locations and saved species; the catalog now has eighteen entries."
       ]
+    },
+    {
+      "id": "external-validation-repository-20261130",
+      "lines": [
+        "Keep release qualification tied to the exact game build.",
+        "Tests and emulator diagnostics are maintained in a separate pinned validation repository.",
+        "Required checks preserve online privacy, recovery and clean card-return verification.",
+        "Matching source, harness and artifact identities remain recorded before publication."
+      ]
     }
   ]
 }

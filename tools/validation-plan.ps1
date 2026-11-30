@@ -74,6 +74,7 @@ function Get-ValidationPlan {
         elseif($p -match '^(shared/AnimalTown.Domain/DroppedItemPlan|game/AnimalTown.GameCube/DroppedItemRenderer)\.cs$|^assets/textures/items/|^tools/AnimalTown.Tools/DroppedItemAssets\.cs$'){$renderingForPath=@('dropped-item')}
         if($p -eq 'docs/dolphin-depot-install.txt'){$release=$true;[void]$tooling.Add('depot');continue}
         if($p -match '^(docs/|.*\.md$|LICENSE$|\.gitignore$)'){continue}
+        if($p -in @('validation.lock.json','tools/restore-validation.ps1')){$broad=$true;$broadEmulator=$true;$release=$true;continue}
         if($p -eq 'version.json'){$policy=$true;continue}
         if($p -notmatch '^tests/|^tools/(test-changes|select-validation|validation-plan)\.ps1$'){
             $release=$true

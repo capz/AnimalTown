@@ -60,3 +60,18 @@ nunit-*.xml
 
 # Python smoke runner cache
 __pycache__/
+
+# Materialized from the pinned AnimalTown.Validation dependency.
+/tests/
+/tools/dolphin-shutdown.gdb
+/tools/dolphin_debug.py
+/tools/dolphin_network.py
+/tools/dolphin_pad.py
+/tools/iso-smoke.py
+/tools/jobs_smoke.py
+/tools/online-play-smoke.py
+/tools/online-review-smoke.py
+/tools/profile-card-fixture.py
+/build/Dockerfile.dolphin
+/docs/performance/avi_guest_clock.py
+/docs/performance/check_guest_clock.py

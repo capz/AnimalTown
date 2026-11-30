@@ -1,5 +1,6 @@
 param([string]$Root,[string]$NativeDirectory='out/native',[switch]$SkipTests)
 $ErrorActionPreference='Stop'
+& (Join-Path $PSScriptRoot 'restore-validation.ps1')
 $nativeRoot=[IO.Path]::GetFullPath((Join-Path $Root $NativeDirectory))
 if(!$nativeRoot.StartsWith([IO.Path]::GetFullPath($Root).TrimEnd([IO.Path]::DirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar,[StringComparison]::Ordinal)){throw 'Native bundle must stay inside the workspace'}
 $generatedPath=Join-Path $nativeRoot 'source/generated_program.c'
