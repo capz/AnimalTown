@@ -10,19 +10,19 @@ $checkout=Join-Path $Root 'out/validation/repository'
 if(!(Test-Path -LiteralPath (Join-Path $checkout '.git'))){
     if($VerifyOnly){throw 'Restore and run the pinned validation before publishing'}
     New-Item -ItemType Directory -Force -Path $checkout|Out-Null
-    & git -C $checkout init --quiet
+    & git -c "safe.directory=$checkout" -C $checkout init --quiet
     if($LASTEXITCODE){throw 'Could not initialize validation checkout'}
-    & git -C $checkout config core.autocrlf false
-    & git -C $checkout remote add origin ('https://github.com/'+$pin.repository+'.git')
+    & git -c "safe.directory=$checkout" -C $checkout config core.autocrlf false
+    & git -c "safe.directory=$checkout" -C $checkout remote add origin ('https://github.com/'+$pin.repository+'.git')
     if($LASTEXITCODE){throw 'Could not configure validation checkout'}
 }
-$current=& git -C $checkout rev-parse --verify HEAD 2>$null
+$current=& git -c "safe.directory=$checkout" -C $checkout rev-parse --verify HEAD 2>$null
 if($LASTEXITCODE -or $current -cne $pin.commit){
     if($VerifyOnly){throw 'Installed validation revision differs from the release pin'}
-    if(& git -C $checkout status --porcelain --untracked-files=no){throw 'Validation checkout has local changes'}
-    & git -C $checkout fetch --quiet --depth=1 origin $pin.commit
+    if(& git -c "safe.directory=$checkout" -C $checkout status --porcelain --untracked-files=no){throw 'Validation checkout has local changes'}
+    & git -c "safe.directory=$checkout" -C $checkout fetch --quiet --depth=1 origin $pin.commit
     if($LASTEXITCODE){throw 'Could not fetch the pinned validation revision'}
-    & git -C $checkout checkout --quiet --detach $pin.commit
+    & git -c "safe.directory=$checkout" -C $checkout checkout --quiet --detach $pin.commit
     if($LASTEXITCODE){throw 'Could not select the pinned validation revision'}
 }
 & (Join-Path $checkout 'Install-Validation.ps1') -SourceRoot $Root -VerifyOnly:$VerifyOnly
