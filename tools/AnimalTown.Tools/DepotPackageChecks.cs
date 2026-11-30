@@ -134,6 +134,7 @@ internal static class DepotPackageChecks
             string runtimeZip=zip;zip=Path.Combine(root,"with-reports.zip");File.Copy(runtimeZip,zip);
             var reportFiles=new Dictionary<string,byte[]>{
                 {"BUILD.txt",Encoding.UTF8.GetBytes("release build report")},
+                {"validation-harness.json",JsonSerializer.SerializeToUtf8Bytes(new{schema=1,sourceCommit=commit,validationRepository="capz/AnimalTown.Validation",validationCommit=new string('a',40)})},
                 {"terrain-materials-mips-auto.png",new byte[]{137,80,78,71,13,10,26,10}},
                 {"terrain-materials-water-river-legacy-frozen-b.png",new byte[]{137,80,78,71,13,10,26,10,1}},
                 {"terrain-materials-report.json",JsonSerializer.SerializeToUtf8Bytes(new{scenario="terrain-materials",passed=true})},
@@ -184,7 +185,9 @@ internal static class DepotPackageChecks
             foreach(string name in new[]{"terrain-materials.png","terrain-materials-Frame.png","terrain-materials-frame.PNG","terrain-materials-unlisted.json","terrain-materials-source.cs","terrain-materials-frame.png/source.py","scenarios/terrain-materials/frame.png"})UnsupportedReport(name);
             foreach(string name in new[]{"daylight-noon.py","daylight-noon-a.PNG","daylight-Night-a.png","daylight-midnight-a.png","daylight-night-extra.json","daylight-night-extra.png","daylight-build.json/source.py","daylight/night-a.png"})UnsupportedReport(name);
             foreach(string name in new[]{"video-options-extra.json","video-options-smoothing-extra.json","video-options-build.py","video-options-smoothing-source.cs","video-options-smoothing-aa-menu-on.PNG","video-options-smoothing-aa-menu-on.png.cs","video-options-unknown-frame.png","video-options-build.json/source.py","video-options/smoothing/frame.png"})UnsupportedReport(name);
+            UnsupportedReport("validation-harness-extra.json");
             Mutated("release/BUILD.txt",Encoding.UTF8.GetBytes("corrupt report"));
+            Mutated("release/validation-harness.json",Encoding.UTF8.GetBytes("corrupt harness receipt"));
             Mutated("release/terrain-materials-mips-auto.png",Encoding.UTF8.GetBytes("corrupt capture"));
             Mutated("release/daylight-night-a.png",Encoding.UTF8.GetBytes("corrupt night capture"));
             Mutated("release/video-options-smoothing-aa-menu-on.png",Encoding.UTF8.GetBytes("corrupt video capture"));
