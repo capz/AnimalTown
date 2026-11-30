@@ -144,6 +144,12 @@ historical architecture context where the newer scope has not superseded it.
 See [change validation](docs/change-validation.md) for targeted checks, plan-only
 inspection and explicit full runs. Releases record their selected checks.
 
+Tests and emulator diagnostics come from the pinned
+[AnimalTown.Validation](https://github.com/capz/AnimalTown.Validation) repository.
+The normal test/build scripts restore it automatically. Before invoking a fixture
+directly, run `./tools/restore-validation.ps1`; see
+[external validation](docs/external-validation.md) for the pin and gate contract.
+
 For an explicit backend-only run, `./tests/server-integration.ps1` starts and removes its own local PostgreSQL test
 container. It uses ports 55439 and 5189. To inspect a direct ISO boot in a Linux
 container:

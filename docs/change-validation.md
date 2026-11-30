@@ -1,5 +1,13 @@
 # Validate only affected components
 
+Test projects, fixtures and emulator diagnostics live in
+[AnimalTown.Validation](https://github.com/capz/AnimalTown.Validation).
+Normal test/build entry points restore the immutable revision recorded in
+`validation.lock.json`. `-PlanOnly` does not restore or execute it. Before running
+a fixture directly, run `./tools/restore-validation.ps1`. See
+[the dependency and gate contract](external-validation.md); updating its pin
+selects full validation and requires the matching reusable-workflow revision.
+
 Use `./tools/test-changes.ps1` during development. It includes working changes
 and compares against the most recent ancestor release. Pass `-BaseRef origin/main`
 when that ref is an ancestor to select the committed changes on your branch.
