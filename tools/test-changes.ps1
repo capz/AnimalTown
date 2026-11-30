@@ -1,6 +1,5 @@
 param([string]$BaseRef='',[switch]$Full,[switch]$PlanOnly,[switch]$NativeInProcess,[string]$ValidationPlan='',[switch]$ConsoleCandidate)
 $ErrorActionPreference='Stop'
-& (Join-Path $PSScriptRoot 'restore-validation.ps1')
 Set-Location (Split-Path $PSScriptRoot -Parent)
 if(!$ValidationPlan){
     & ./tools/select-validation.ps1 -BaseRef $BaseRef -Full:$Full -WorkingTree
@@ -9,6 +8,7 @@ if(!$ValidationPlan){
 $plan=Get-Content -LiteralPath $ValidationPlan -Raw|ConvertFrom-Json
 if($plan.schema -ne 3 -or $plan.commit -ne (& git rev-parse HEAD).Trim()){throw 'Test plan must match this source commit'}
 if($PlanOnly){return}
+if($plan.checks){& (Join-Path $PSScriptRoot 'restore-validation.ps1')}
 # Managed/backend/docs checks do not need a GameCube SDK restore or native copy.
 if(@($plan.native | Where-Object {$_ -in @('texture','voices','shadows','patched','content','jobs','online')}).Count){. ./tools/resolve-packages.ps1}
 function Run([string]$file,[string[]]$arguments){& $file @arguments;if($LASTEXITCODE){throw "$file checks failed"}}

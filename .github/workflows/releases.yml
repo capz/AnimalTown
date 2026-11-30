@@ -21,7 +21,7 @@ env:
 
 jobs:
   online:
-    uses: capz/AnimalTown.Validation/.github/workflows/online.yml@7ca0d022dd058f71a19414abce2c47bd01e68000
+    uses: capz/AnimalTown.Validation/.github/workflows/online.yml@8d2309bdc214d2372c07c7ea60a0b32dc40d9f49
     with:
       source-sha: ${{ github.event.pull_request.head.sha || github.sha }}
   fork-tests:
