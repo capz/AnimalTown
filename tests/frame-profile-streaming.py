@@ -12,7 +12,7 @@ ast.parse(Path('tools/iso-smoke.py').read_text())
 menu_source=ast.parse(Path('tools/iso-smoke.py').read_text())
 menu_namespace={'Path':Path,'__file__':str(Path('tools/iso-smoke.py').resolve())}
 exec(compile(ast.Module(body=[node for node in menu_source.body if isinstance(node,ast.FunctionDef) and node.name in ('testing_menu_options','testing_menu_count','testing_menu_row','villager_appearance_models')],type_ignores=[]),'<debug navigation contract>','exec'),menu_namespace)
-assert menu_namespace['villager_appearance_models']()[-4:]==['panda','pig','axolotl','foxjacket']
+assert menu_namespace['villager_appearance_models']()[-4:]==['tiger','chihuahua','wolf','horse']
 assert menu_namespace['testing_menu_count']()==22
 assert menu_namespace['testing_menu_row']('VillagerVisualOption')==menu_namespace['testing_menu_row'](44)==21
 assert menu_namespace['testing_menu_row']('ProfilingModeOption')==menu_namespace['testing_menu_row'](41)==19
@@ -529,6 +529,7 @@ population_marker='ANIMALTOWN MODEL POPULATION mask 3 actors 2\n'
 ready='ANIMALTOWN READY version native bytes 123\n'
 population=model_population(boot+population_marker+ready,0)
 assert population['species']==[0,1] and population['actors']==2
+assert model_population(boot+'ANIMALTOWN MODEL POPULATION mask 513 actors 2\n'+ready,9)['species']==[0,9]
 model_cold='ANIMALTOWN MODEL COLD 1 aram bytes 4096 native budget bytes 64 max advance us 838\n'
 model_warm='ANIMALTOWN MODEL WARM 1 aram bytes 4096 max advance us 838 readiness waits 0 portal wait ticks 0\n'
 cycled=boot+model_cold+model_warm+model_cold

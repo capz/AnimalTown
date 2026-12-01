@@ -103,8 +103,10 @@ internal static class OnboardingFlow
                         entry=draft.State.Name;stage=OnboardingUi.Look;break;
                     }
                 }else{
-                    if(direction==MenuNavigation.Left||direction==MenuNavigation.Up)draft.SetSpecies((draft.State.Species+5)%6);
-                    if(direction==MenuNavigation.Right||direction==MenuNavigation.Down)draft.SetSpecies((draft.State.Species+1)%6);
+                    int previous=draft.State.Species;
+                    if(direction==MenuNavigation.Left||direction==MenuNavigation.Up)draft.SetSpecies((previous+VillagerSpecies.Count-1)%VillagerSpecies.Count);
+                    if(direction==MenuNavigation.Right||direction==MenuNavigation.Down)draft.SetSpecies((previous+1)%VillagerSpecies.Count);
+                    if(previous!=draft.State.Species)view.PrepareLook(draft.State.Species);
                     if(p.B.WasPressed){stage=OnboardingUi.Name;break;}
                     if(p.A.WasPressed||p.Start.WasPressed)return true;
                 }

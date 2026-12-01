@@ -581,6 +581,15 @@
         "Keep mesh aliases and asynchronous transfers tied to their actual cache owner.",
         "Cover full capacity, partial allocation rollback, suspension and byte-exact restoration."
       ]
+    },
+    {
+      "id": "tiger-chihuahua-wolf-horse-playable-villagers-20261201",
+      "lines": [
+        "Create a villager as Tiger, Chihuahua, Wolf or Horse.",
+        "All four imported models, runtime maps and new portraits stay within 128 pixels.",
+        "Browse the four additions on the second look page and retain the choice when saving or switching profiles.",
+        "Keep existing species IDs and visual-only debug swaps; prepare Chihuahua's own-rig animation fallback."
+      ]
     }
   ]
 }

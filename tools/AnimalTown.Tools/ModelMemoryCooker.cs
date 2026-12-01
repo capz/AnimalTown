@@ -17,7 +17,7 @@ internal static class ModelMemoryCooker
         Put(0,ModelMemoryCatalog.Magic);Put(4,ModelMemoryCatalog.Version);Put(8,ModelMemoryCatalog.Count);Put(12,ModelMemoryCatalog.Stride);
         records=new object[ModelMemoryCatalog.Count];
         for(int species=0;species<ModelMemoryCatalog.Count;species++){
-            string name=ModelLodCooker.Species[species];byte[] package=File.ReadAllBytes(Path.Combine(root,"out/disc",name+"-tex128.dndmodel"));ModelMemoryPlan plan=ModelMemoryPlan.Estimate(package);ValidateCaps(plan);int at=16+species*ModelMemoryCatalog.Stride;
+            string name=VillagerSpecies.Models[species];byte[] package=File.ReadAllBytes(Path.Combine(root,"out/disc",name+"-tex128.dndmodel"));ModelMemoryPlan plan=ModelMemoryPlan.Estimate(package);ValidateCaps(plan);int at=16+species*ModelMemoryCatalog.Stride;
             Put(at,plan.PackageBytes);Put(at+4,unchecked((int)plan.PackageHash));Put(at+8,plan.SharedBytes);Put(at+12,plan.InstanceBytes);Put(at+16,plan.OneInstancePeak);Put(at+20,plan.TwoInstancePeak);
             records[species]=new{species=name,packageBytes=plan.PackageBytes,packageFnv32=plan.PackageHash,sharedNativeUpperBytes=plan.SharedBytes,instanceNativeUpperBytes=plan.InstanceBytes,startupOneInstancePeakBytes=plan.OneInstancePeak,startupTwoInstancePeakBytes=plan.TwoInstancePeak};
         }
@@ -28,7 +28,7 @@ internal static class ModelMemoryCooker
     {
         byte[] bytes=Create(root,out object[] records);File.WriteAllBytes(Path.Combine(root,"out/disc",DiscName),bytes);
         File.WriteAllText(Path.Combine(root,"out/model-memory-audit.json"),JsonSerializer.Serialize(new{schema=1,loadGuardBytes=ModelMemoryPlan.LoadGuardBytes,model=records},new JsonSerializerOptions{WriteIndented=true})+"\n");
-        Console.WriteLine("Villager memory admission: six package-bound native allocation plans, "+bytes.Length+" runtime bytes");
+        Console.WriteLine("Villager memory admission: "+ModelMemoryCatalog.Count+" package-bound native allocation plans, "+bytes.Length+" runtime bytes");
         File.WriteAllBytes(Path.Combine(root,"out/disc/villager-appearance-memory.bin"),Appearances(root));
     }
     internal static void Validate(string root)

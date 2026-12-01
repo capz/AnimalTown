@@ -1717,13 +1717,28 @@ def memory_cards():
             'remembered_choice':chosen,'discovery_read_only':True,'passed':False}
     if mode in ('slot-b','without-saving'):
         press('A');wait_onboarding('name','memory-card-name.png');press('A');press('START')
-        wait_onboarding('look','memory-card-look.png');press('A')
+        wait_onboarding('look','memory-card-look.png')
+        # Exercise the approved second page and both wrap directions through
+        # the real creation UI before saving/starting a new playable species.
+        for _ in range(6):press('D_RIGHT')
+        for index,name in enumerate(('tiger','chihuahua','wolf','horse')):
+            if index:press('D_RIGHT')
+            screenshot('memory-card-look-'+name+'.png')
+        press('D_RIGHT');screenshot('memory-card-look-wrapped-original.png')
+        press('D_LEFT');screenshot('memory-card-look-wrapped-horse.png')
+        selected_species=6 if mode=='slot-b' else 7
+        for _ in range(9-selected_species):press('D_LEFT')
+        press('A')
         wait_onboarding('home','memory-card-home.png');press('A')
         wait_onboarding('review','memory-card-review.png');press('A')
         if mode=='slot-b':
             after=wait_saved_after(None,paths[1]);report['saved_sequence']=after['sequence']
+            if after['profiles'][after['active']]['species']!=selected_species:raise AssertionError('New playable look was not saved to the selected card')
             if committed_card_sequence(paths[0]):raise AssertionError('Slot B town was saved to Slot A')
         wait_onboarding('world','memory-card-world.png')
+        if f'ANIMALTOWN PLAYER MODEL READY {selected_species} ' not in runtime_log_text():raise AssertionError('Creation did not load the selected new villager model')
+        report['new_playable_species']=selected_species
+        report['new_looks_browsed']=['tiger','chihuahua','wolf','horse']
         save_menu();screenshot('memory-card-save-menu.png')
         if mode=='without-saving':
             # This normally persists independent user options, even in menus.
@@ -2388,11 +2403,13 @@ def aram_model_population(text,player_species):
     marker=markers[0];match=re.fullmatch(r'ANIMALTOWN MODEL POPULATION mask (\d+) actors (\d+)',marker[0])
     if match is None:raise AssertionError('Malformed actual model population marker')
     mask,actors=map(int,match.groups());ready=current.find('ANIMALTOWN READY ')
-    if (not 0<mask<64 or not 1<=actors<=8 or mask.bit_count()>actors or
-            not 0<=player_species<6 or not mask&(1<<player_species) or ready<0 or marker.start()>=ready):
+    # Stable playable catalog: six originals plus the four 2026-12-01 additions.
+    count=10
+    if (not 0<mask<(1<<count) or not 1<=actors<=8 or mask.bit_count()>actors or
+            not 0<=player_species<count or not mask&(1<<player_species) or ready<0 or marker.start()>=ready):
         raise AssertionError('Invalid or late actual model population roster')
     return {'session_start':session,'mask':mask,'actors':actors,
-            'species':[species for species in range(6) if mask&(1<<species)]}
+            'species':[species for species in range(count) if mask&(1<<species)]}
 
 def aram_actor_view(text,population,fresh_defaults=False):
     """Read live actors, keeping saved-home records separate from visitors."""

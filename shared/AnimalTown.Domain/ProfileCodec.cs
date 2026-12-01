@@ -86,7 +86,7 @@ internal static class ProfileCodec
         var p=new VillagerProfile{Created=r.Range(0,1)==1,HousePlaced=r.Range(0,1)==1};
         p.BackpackTier=r.Range(0,2);
         p.Wallet=r.Range(0,99999);
-        p.Species=r.Range(0,5);
+        p.Species=r.Range(0,VillagerSpecies.Count-1);
         p.Palette=r.Range(0,7);
         p.Tool=r.Range(0,Catalog.Items.Length-1);
         p.Shirt=r.Range(0,Catalog.Items.Length-1);
@@ -161,7 +161,7 @@ internal static class ProfileCodec
         var p=new VillagerProfile{Created=r.Range(0,1)==1,HousePlaced=r.Range(0,1)==1};
         p.BackpackTier=r.Range(0,2);
         p.Wallet=r.Range(0,99999);
-        p.Species=r.Range(0,5);
+        p.Species=r.Range(0,VillagerSpecies.Count-1);
         p.Palette=r.Range(0,7);
         p.Tool=r.Range(0,Catalog.Items.Length-1);
         p.Shirt=r.Range(0,Catalog.Items.Length-1);

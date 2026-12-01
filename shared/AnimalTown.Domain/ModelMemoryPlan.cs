@@ -76,7 +76,7 @@ public sealed class ModelMemoryPlan
 
 public sealed class ModelMemoryCatalog
 {
-    public const int Magic=0x564d454d,Version=1,Count=6,Stride=24;
+    public const int Magic=0x564d454d,Version=1,Count=VillagerSpecies.Count,Stride=24;
     private readonly int[] lengths=new int[Count],one=new int[Count],instances=new int[Count];
     private static int Int(byte[] bytes,int at)=>bytes[at]|bytes[at+1]<<8|bytes[at+2]<<16|bytes[at+3]<<24;
     public ModelMemoryCatalog(byte[] bytes)

@@ -133,7 +133,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private readonly VisitEdgeRenderer visitEdges=new VisitEdgeRenderer();
     private readonly ActorFrameVisibility actorVisibility=new ActorFrameVisibility();
     private readonly AnimationFrameClock animationClock=new AnimationFrameClock(BuildingWorld.Actors);
-    private readonly bool[] hasIdleClip=new bool[6];
+    private readonly bool[] hasIdleClip=new bool[VillagerSpecies.Count];
     private readonly bool[] visualOverrides=new bool[BuildingWorld.Actors],visualIdle=new bool[BuildingWorld.Actors],visualAnimated=new bool[BuildingWorld.Actors];
     private readonly bool[] restartClips=new bool[BuildingWorld.Actors];
     private readonly int[] appliedClips=new int[BuildingWorld.Actors];
@@ -180,9 +180,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private int profileLabelFrames=30;
 
     private readonly Material plain=new Material{Cull=CullMode.Back,Lighting=LightingMode.Unlit};
-    private readonly Model[] models=new Model[6];
+    private readonly Model[] models=new Model[VillagerSpecies.Count];
     private readonly ModelInstance?[] actors=new ModelInstance?[BuildingWorld.Actors];
-    private readonly string[] modelNames={"fox","bunny","giraffe","cat","hamster","spaniel"};
+    private readonly string[] modelNames=VillagerSpecies.Models;
     private readonly Mesh cube;
     private readonly byte[] banner,icon;
     private readonly Sound syllable;
