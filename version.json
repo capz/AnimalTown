@@ -608,6 +608,15 @@
         "Plan-only validation lists required checks without installing or running them.",
         "Physical adapter qualification stays separate from host and emulator evidence."
       ]
+    },
+    {
+      "id": "hosted-mail-fair-retries-20261201",
+      "lines": [
+        "Keep resident letters moving while other deliveries wait for room or review.",
+        "Claim bounded mail batches before town locks and defer blocked attempts durably.",
+        "Preserve original post times, next-day replies and exactly-once delivery across retries.",
+        "Invalidate redirected claims and cover mixed towns, full inboxes and worker recovery."
+      ]
     }
   ]
 }

@@ -13,7 +13,12 @@ sealed class HostedSimulation(GameDatabase database,LiveTownTransport transport,
         {
             while(await ticks.WaitForNextTickAsync(stop))
             {
-                try { await database.AdvanceHostedTowns(transport.WorkerId,stop);await database.DeliverHostedMail(transport.WorkerId,stop); }
+                try
+                {
+                    await database.AdvanceHostedTowns(transport.WorkerId,stop);
+                    int deferred=await database.DeliverHostedMail(transport.WorkerId,stop);
+                    if(deferred>0)logger.LogDebug("Hosted scheduled mail deferred after {FailureCount} failed attempts",deferred);
+                }
                 catch(OperationCanceledException)when(stop.IsCancellationRequested){break;}
                 catch(Exception error){logger.LogDebug("Hosted scheduled work deferred after {FailureType}",error.GetType().Name);}
             }
@@ -98,38 +103,82 @@ sealed partial class GameDatabase
         }
     }
 
-    internal async Task DeliverHostedMail(Guid worker,CancellationToken stop)
+    const int HostedMailBatchSize=16,HostedMailClaimSeconds=30,HostedMailRetrySeconds=2;
+
+    internal async Task<int> DeliverHostedMail(Guid worker,CancellationToken stop)
     {
         long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        var pending=new List<Guid>(16);
-        await using(var c=await source.OpenConnectionAsync(stop))
-        await using(var read=Cmd(c,null,"SELECT id FROM hosted_mail WHERE NOT replied AND due<=$1 ORDER BY due,id LIMIT 16",now))
-        await using(var rows=await read.ExecuteReaderAsync(stop))while(await rows.ReadAsync(stop))pending.Add(rows.GetGuid(0));
+        Guid token=Guid.NewGuid();var pending=await ClaimHostedMail(worker,token,now,stop);
+        int failures=0;
         foreach(var id in pending)
         {
             stop.ThrowIfCancellationRequested();
-            await DeliverHostedLetter(id,now,worker,stop);
+            try { await DeliverHostedLetter(id,token,now,worker,stop); }
+            catch(OperationCanceledException)when(stop.IsCancellationRequested){throw;}
+            catch(Exception){failures++;}
+            // The delivery transaction has already committed or rolled back.
+            // Every blocked/failed attempt yields its place to later mail. A
+            // cancelled/crashed process instead retries after claim expiry.
+            try
+            {
+                await using var c=await source.OpenConnectionAsync(stop);
+                long retryAt=checked(DateTimeOffset.UtcNow.ToUnixTimeSeconds()+HostedMailRetrySeconds);
+                await using var retry=Cmd(c,null,"""
+                    UPDATE hosted_mail SET claim_token=NULL,claim_expires=NULL,next_attempt=$3
+                    WHERE id=$1 AND claim_token=$2 AND NOT replied
+                    """,id,token,retryAt);
+                await retry.ExecuteNonQueryAsync(stop);
+            }
+            catch(OperationCanceledException)when(stop.IsCancellationRequested){throw;}
+            catch(Exception){failures++;}
         }
+        return failures;
     }
 
-    async Task DeliverHostedLetter(Guid id,long now,Guid worker,CancellationToken stop)
+    async Task<List<Guid>> ClaimHostedMail(Guid worker,Guid token,long now,CancellationToken stop)
+    {
+        var pending=new List<Guid>(HostedMailBatchSize);
+        await using var c=await source.OpenConnectionAsync(stop);await using var t=await c.BeginTransactionAsync(stop);
+        // Business deadlines use the application clock. Lease creation and
+        // validation both use the database clock, independently of worker skew.
+        await using(var claim=Cmd(c,t,"""
+            WITH candidates AS (
+              SELECT m.id FROM hosted_mail m
+              WHERE NOT m.replied AND m.next_attempt<=$1
+                AND (m.claim_expires IS NULL OR m.claim_expires<=clock_timestamp())
+                AND EXISTS(SELECT 1 FROM hosted_towns h WHERE h.host=m.host
+                  AND (h.worker=$3 OR h.expires<=clock_timestamp()))
+              ORDER BY m.next_attempt,m.id LIMIT $4 FOR UPDATE OF m SKIP LOCKED
+            )
+            UPDATE hosted_mail m SET claim_token=$2,claim_expires=clock_timestamp()+make_interval(secs=>$5)
+            FROM candidates c WHERE m.id=c.id RETURNING m.id
+            """,now,token,worker,HostedMailBatchSize,HostedMailClaimSeconds))
+        await using(var rows=await claim.ExecuteReaderAsync(stop))while(await rows.ReadAsync(stop))pending.Add(rows.GetGuid(0));
+        // Never hold a mail-row lock while waiting for the participant locks.
+        await t.CommitAsync(stop);return pending;
+    }
+
+    async Task DeliverHostedLetter(Guid id,Guid token,long now,Guid worker,CancellationToken stop)
     {
         await using var c=await source.OpenConnectionAsync(stop);await using var t=await c.BeginTransactionAsync(stop);
         Guid host,sender;
-        await using(var read=Cmd(c,t,"SELECT host,sender FROM hosted_mail WHERE id=$1 AND NOT replied",id))
+        await using(var read=Cmd(c,t,"SELECT host,sender FROM hosted_mail WHERE id=$1 AND claim_token=$2 AND NOT replied AND claim_expires>clock_timestamp()",id,token))
         await using(var row=await read.ExecuteReaderAsync(stop))
         {if(!await row.ReadAsync(stop))return;host=row.GetGuid(0);sender=row.GetGuid(1);}
         if(host==sender)await LockTown(c,t,host);else await LockVisitParticipants(c,t,host,sender);
         if(!await ClaimHostedBackgroundWriter(c,t,host,worker))return;
         if(await ReviewActive(c,t,host)||sender!=host&&await ReviewActive(c,t,sender))return;
         string body,senderKey,recipientKey;int npc,profile;long due;bool delivered,returned;
-        await using(var read=Cmd(c,t,"SELECT body,sender_identity,recipient_identity,recipient_npc,recipient_profile,due,delivered,returned FROM hosted_mail WHERE id=$1 AND NOT replied FOR UPDATE",id))
+        await using(var read=Cmd(c,t,"SELECT body,sender_identity,recipient_identity,recipient_npc,recipient_profile,due,delivered,returned FROM hosted_mail WHERE id=$1 AND claim_token=$2 AND NOT replied AND claim_expires>clock_timestamp() FOR UPDATE",id,token))
         await using(var row=await read.ExecuteReaderAsync(stop))
         {
             if(!await row.ReadAsync(stop))return;
             body=row.GetString(0);senderKey=row.GetString(1);recipientKey=row.GetString(2);npc=row.GetInt32(3);profile=row.GetInt32(4);due=row.GetInt64(5);delivered=row.GetBoolean(6);returned=row.GetBoolean(7);
         }
-        if(due>now)return;
+        if(!returned&&due>now)
+        {
+            await ScheduleHostedMail(c,t,id,token,due,stop);await t.CommitAsync(stop);return;
+        }
         var town=(await Load(c,t,host,false)).State;
         var home=host==sender?town:(await Load(c,t,sender,false)).State;
         var recipient=ParseJobKey(recipientKey);var author=ParseJobKey(senderKey);
@@ -173,8 +222,19 @@ sealed partial class GameDatabase
             var updated=await Load(c,t,sender,false);
             await AppendHostedEvent(c,t,host,sender,2,sender,InventoryPacket(updated.State,updated.Revision));
         }
-        await using(var mark=Cmd(c,t,"UPDATE hosted_mail SET delivered=$2,replied=$3 WHERE id=$1",id,delivered,replied))await mark.ExecuteNonQueryAsync(stop);
+        long next=replied?now:Math.Max(checked(due+86400),checked(DateTimeOffset.UtcNow.ToUnixTimeSeconds()+HostedMailRetrySeconds));
+        await using(var mark=Cmd(c,t,"""
+            UPDATE hosted_mail SET delivered=$3,replied=$4,next_attempt=$5,claim_token=NULL,claim_expires=NULL
+            WHERE id=$1 AND claim_token=$2 AND NOT replied AND claim_expires>clock_timestamp()
+            """,id,token,delivered,replied,next))
+            if(await mark.ExecuteNonQueryAsync(stop)!=1)throw new InvalidOperationException("Hosted mail claim changed before completion");
         await t.CommitAsync(stop);
+    }
+
+    static async Task ScheduleHostedMail(NpgsqlConnection c,NpgsqlTransaction t,Guid id,Guid token,long next,CancellationToken stop)
+    {
+        await using var schedule=Cmd(c,t,"UPDATE hosted_mail SET next_attempt=$3,claim_token=NULL,claim_expires=NULL WHERE id=$1 AND claim_token=$2 AND NOT replied AND claim_expires>clock_timestamp()",id,token,next);
+        if(await schedule.ExecuteNonQueryAsync(stop)!=1)throw new InvalidOperationException("Hosted mail claim changed before scheduling");
     }
 
     static async Task<bool> ClaimHostedBackgroundWriter(NpgsqlConnection c,NpgsqlTransaction t,Guid host,Guid worker)
