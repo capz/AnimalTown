@@ -18,7 +18,13 @@ enum {
 uint32_t animaltown_managed_qualification(DndManagedHeap *heap,uint32_t out[16]);
 int animaltown_frame_qualification_memory(DndArray *data,DndManagedHeap *heap);
 enum { TOWN_ALLOCATIONS,TOWN_FREE_SEARCHES,TOWN_MESH_CREATES,TOWN_MESH_UPDATES,TOWN_MESH_RELEASES,TOWN_TEXTURE_CREATES,TOWN_TEXTURE_UPDATES,TOWN_COUNTERS };
-typedef struct { unsigned enabled;uint32_t count[TOWN_COUNTERS],heap_peak; } TownFrameCounters;
+typedef struct { unsigned enabled;uint32_t count[TOWN_COUNTERS],heap_peak;uint64_t managed_allocations;unsigned managed_allocation_overflow; } TownFrameCounters;
 extern TownFrameCounters town_frame_counters;
 #define TOWN_COUNT(kind) do {if(town_frame_counters.enabled)town_frame_counters.count[kind]++;} while(0)
+/* This total spans every managed heap and safepoint, including work outside
+ * presented-frame scopes. Frame resets and heap initialization never clear it. */
+static inline void town_count_managed_allocation(void){
+    if(town_frame_counters.managed_allocations==UINT64_MAX)town_frame_counters.managed_allocation_overflow=1;
+    else town_frame_counters.managed_allocations++;
+}
 #endif

@@ -626,6 +626,15 @@
         "Disconnected active visits retain their seat and position for ordinary reconnects.",
         "Late cleanup for an older visit cannot remove a newer active membership."
       ]
+    },
+    {
+      "id": "online-resource-capture-20261201",
+      "lines": [
+        "Online play gains bounded, verifiable performance and memory captures.",
+        "Measure occupied heap space, usable blocks, TLS requests and synchronous network work.",
+        "Freeze complete counter records with full source identity and reject missing presentation coverage.",
+        "Preserve the six-MiB heap, save reserve and twenty-KiB recording allowance."
+      ]
     }
   ]
 }

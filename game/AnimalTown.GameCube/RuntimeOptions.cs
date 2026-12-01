@@ -12,5 +12,5 @@ internal static class RuntimeOptions
     internal static void Apply(int mode){Mode=(mode&1)|AnimalTown.DevConfig.RequiredRuntimeFlags;Scheduler.ProductiveWaits=true;GpuProfiler.ReuseFrameClear=true;DebugOverlay.WriteLine("ANIMALTOWN RUNTIME "+Mode);}
     // EndFrame already waits for retrace. Service callbacks without allocating
     // a Timer, completion source, task and delegate after every presented frame.
-    internal static void Wait(){if((Mode&1)==0)NativeFrame.Service();}
+    internal static void Wait(){if((Mode&1)==0)FrameProfile.Service();}
 }

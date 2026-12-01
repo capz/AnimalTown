@@ -55,7 +55,7 @@ static DndObject *prepare_block(DndManagedHeap *heap,DndHeapBlock *b,const DndTy
     heap->qualification_occupied+=block_header_size()+b->size;
     if(heap->qualification_occupied>heap->qualification_peak)heap->qualification_peak=heap->qualification_occupied;
     if(heap->used>town_frame_counters.heap_peak)town_frame_counters.heap_peak=(uint32_t)heap->used;
-    TOWN_COUNT(TOWN_ALLOCATIONS);return object;
+    town_count_managed_allocation();TOWN_COUNT(TOWN_ALLOCATIONS);return object;
 }
 // Keep one contiguous economic-record buffer inside the existing six-MiB
 // game heap. Renderer reloads must not pepper it with small retained objects.

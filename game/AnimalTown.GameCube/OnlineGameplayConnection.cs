@@ -106,9 +106,9 @@ internal sealed class OnlineGameplayConnection : IDisposable
         internal void BeginFrame() { frameStart = Clock.Timestamp; budgeted = true; }
         bool Spent => budgeted && Clock.Timestamp - frameStart >= FrameBudgetMicroseconds;
         public int TryRead(byte[] bytes, int offset, int count)
-        { if(Spent)return -1;NativeFrame.OnlineProbe(10);int result=tls.TryRead(bytes,offset,count);NativeFrame.OnlineProbe(11);return result; }
+        { if(Spent){FrameProfile.BudgetDenied();return -1;}NativeFrame.OnlineProbe(10);int result=tls.TryRead(bytes,offset,count);NativeFrame.OnlineProbe(11);return result; }
         public int TryWrite(byte[] bytes, int offset, int count)
-        { if(Spent)return -1;NativeFrame.OnlineProbe(12);int result=tls.TryWrite(bytes,offset,count);NativeFrame.OnlineProbe(13);return result; }
+        { if(Spent){FrameProfile.BudgetDenied();return -1;}NativeFrame.OnlineProbe(12);int result=tls.TryWrite(bytes,offset,count);NativeFrame.OnlineProbe(13);return result; }
         public uint NextMask()
         {
             if (randomAt == random.Length) { NativeFrame.OnlineProbe(14);tls.FillRandom(random, 0, random.Length);NativeFrame.OnlineProbe(15);randomAt = 0; }
