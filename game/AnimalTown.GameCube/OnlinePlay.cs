@@ -481,9 +481,20 @@ internal sealed class OnlinePlay:IDisposable
     }
     void Publish(OnlineCheckpointDownload download)
     {
-        using var card=SaveCards.Mount();
-        var storage=new CardSaveStorage(card,File.ReadAllBytes(ContentPaths.Asset("savebanner.rgb5a3")),File.ReadAllBytes(ContentPaths.Asset("saveicon.rgb5a3")),SaveCards.Device,home);
-        home=download.Publish(new SaveRepository(storage),home);home.HostedCommerceLocked=true;session.AdoptTravel(home);
+        SaveRepository? repository=null;
+        try
+        {
+            using var card=SaveCards.Mount();
+            var storage=new CardSaveStorage(card,File.ReadAllBytes(ContentPaths.Asset("savebanner.rgb5a3")),File.ReadAllBytes(ContentPaths.Asset("saveicon.rgb5a3")),SaveCards.Device,home);
+            repository=new SaveRepository(storage);
+            home=download.Publish(repository,home);home.HostedCommerceLocked=true;session.AdoptTravel(home);
+        }
+        catch(Exception error)
+        {
+            try{DebugOverlay.WriteLine("ANIMALTOWN ONLINE PUBLICATION FAILED download "+(int)download.Stage+" repository "+(int)(repository?.PublicationStage??OnlinePublicationStage.None)+" reason "+OnlineReturnFailure.InvariantReason(error));}
+            catch(Exception){} // Evidence must not replace the original failure.
+            throw;
+        }
     }
     void ReloadHome()
     {

@@ -2,6 +2,12 @@ using AnimalTown.Jobs;
 
 namespace AnimalTown;
 
+public enum OnlinePublicationStage
+{
+    None=0,SelectedHome=1,CommittedRecords=2,Decode=3,Ownership=4,CurrentManifest=5,
+    ExistingPublication=6,ParentRevision=7,Write=8,Readback=9,Completed=10
+}
+
 public interface ISaveStorage
 {
     byte[] Read(string name);
@@ -39,6 +45,7 @@ public readonly struct SavedVisitor
 public sealed class SaveRepository
 {
     private readonly ISaveStorage storage;
+    public OnlinePublicationStage PublicationStage {get;private set;}
     public SaveRepository(ISaveStorage storage){this.storage=storage;}
     private static void Match(byte[] actual,byte[] expected)
     {if(actual.Length!=expected.Length)throw new InvalidOperationException("Save readback length differs");for(int i=0;i<actual.Length;i++)if(actual[i]!=expected[i])throw new InvalidOperationException("Save readback differs from snapshot");}
@@ -241,24 +248,35 @@ public sealed class SaveRepository
     // Retrying after commit-before-readback repairs the same publication.
     public GameState PublishOnlineCheckpoint(GameState expected,byte[] commit,byte[][] records)
     {
+        PublicationStage=OnlinePublicationStage.SelectedHome;
         if(expected.IsOnlineProjection||expected.Visiting)throw new InvalidOperationException("Select your home card before returning");
+        PublicationStage=OnlinePublicationStage.CommittedRecords;
         SplitSaveCodec.VerifyCommitted(commit,records);
+        PublicationStage=OnlinePublicationStage.Decode;
         var candidate=SplitSaveCodec.Decode(records,null,expected.Town.Jobs);
+        PublicationStage=OnlinePublicationStage.Ownership;
         if(candidate.IsOnlineProjection||candidate.Visiting||candidate.Town.Jobs.TownId!=expected.Town.Jobs.TownId||
             candidate.Town.Seed!=expected.Town.Seed||candidate.ActiveProfile!=expected.ActiveProfile||
             expected.Sequence==int.MaxValue||candidate.Sequence!=expected.Sequence+1)
             throw new InvalidOperationException("This online publication does not belong to the selected home card");
+        PublicationStage=OnlinePublicationStage.CurrentManifest;
         var current=NewestManifest()??throw new InvalidOperationException("The home card was removed");
+        PublicationStage=OnlinePublicationStage.ExistingPublication;
         if(current.Sequence==candidate.Sequence&&current.References!=null&&MatchesCurrent(candidate,current.References,streaming:true))
         {
             // The complete new bank already won. Preserve its sequence while
             // the regular saver finishes missing mirrors/readback checks.
-            Save(candidate);return candidate;
+            PublicationStage=OnlinePublicationStage.Write;
+            Save(candidate);PublicationStage=OnlinePublicationStage.Completed;return candidate;
         }
+        PublicationStage=OnlinePublicationStage.ParentRevision;
         VerifyRevision(expected);
         candidate.Sequence=expected.Sequence;
+        PublicationStage=OnlinePublicationStage.Write;
         Save(candidate,true);
+        PublicationStage=OnlinePublicationStage.Readback;
         VerifyRevision(candidate);
+        PublicationStage=OnlinePublicationStage.Completed;
         return candidate;
     }
     public void Save(GameState state)=>Save(state,false);

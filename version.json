@@ -626,6 +626,15 @@
         "Disconnected active visits retain their seat and position for ordinary reconnects.",
         "Late cleanup for an older visit cannot remove a newer active membership."
       ]
+    },
+    {
+      "id": "online-return-failure-stages-20261201",
+      "lines": [
+        "Keep interrupted online returns safe while identifying the step that needs recovery.",
+        "Record stable numeric checkpoint verification and card-publication stages.",
+        "Report only allowlisted invariant reasons without exposing private card or connection data.",
+        "Preserve all home-card checks, publication writes and retry guards."
+      ]
     }
   ]
 }
