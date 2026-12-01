@@ -47,6 +47,23 @@ publication. Dockerfile and additional diagnostic-script work are set aside.
 Each feature phase below also receives an implementation review before its
 final validation and merge.
 
+The December 1 `7a39641` candidate passed its public route and renderer gates,
+then failed the actual console return after three complete 32,872-byte downloads.
+Byte completion precedes checkpoint verification; the failure did not establish
+verified records, card publication or acknowledgement. Dolphin also aborted during
+MMIO teardown. The originating return guard remains unidentified. See
+[the failed run](https://github.com/capz/AnimalTown/actions/runs/46648642489).
+
+Production commit `2ceea16` adds stable numeric download/publication stages and
+allowlisted invariant reasons. Logging retains the original exceptions and emits
+no card contents or credentials. Existing validation, write and retry behavior is
+unchanged. Its compatible regression payload is merged in validation
+[PR #13](https://github.com/capz/AnimalTown.Validation/pull/13), separately from the
+later Phase 1 fixtures. The focused checks passed 36,985 save checks, 4,823 online
+checks, and native maximum winter-card return under normal and forced collection.
+The next exact candidate must identify or successfully pass the actual return;
+this evidence change does not establish that the failure is repaired.
+
 ## Phase 1 — Transport and resources
 
 Cover POC-01–POC-03 and the approved POC-13 connection flow. Qualify the
