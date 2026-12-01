@@ -50,6 +50,30 @@ for missing in (False,True):
     assert b'RELEASE Y\n' in writes[0] and b'RELEASE Y\n' in writes[-1]
 print('Visual capture trace: dropped input retry, fresh-log acknowledgement, neutral controls and bounded timeout passed')
 
+# The old full-speed return oscillated across the 12cm window. Exercise the
+# production steering policy with quantized sticks, SDK deadzones and delayed
+# neutral input, including both sides and diagonal capture approaches.
+import math
+steering={}
+exec(compile(ast.Module([n for n in menu_source.body if isinstance(n,ast.FunctionDef) and n.name in ('villager_return_strength','villager_return_pulse')],type_ignores=[]),'<actual capture steering>','exec'),steering)
+for raw_maximum in (80,100,127):
+    for lag in range(9):
+        for initial in ((.121,0),(-.17,0),(.38,0),(0,-.8),(.42,.42),(1.9,-.2),(2.6,0),(-4.1,.8)):
+            current=dict(zip(('x','z'),initial));origin={'x':0,'z':0};previous=None;fine=False;strength=.35
+            for attempt in range(40):
+                if math.hypot(current['x'],current['z'])<=.12:break
+                if previous is not None and fine:strength=steering['villager_return_strength'](strength,previous,current,origin)
+                x,y,frames,running=steering['villager_return_pulse'](-current['x'],-current['z'],strength)
+                assert 0<=x<=1 and 0<=y<=1 and 1<=frames<=15
+                raw_x=round((x-.5)*2*raw_maximum)/80;raw_z=round((.5-y)*2*raw_maximum)/80
+                length=math.hypot(raw_x,raw_z);magnitude=max(0,(min(1,length)-.15)/.85)
+                previous=current;fine=not running
+                count=math.ceil(frames/2)+lag
+                scale=(.16 if running else .085)*1.05*count*magnitude/length if magnitude>=.18 else 0
+                current={'x':round((current['x']+raw_x*scale)*1024)/1024,'z':round((current['z']+raw_z*scale)*1024)/1024}
+            else:raise AssertionError(('Capture steering failed to settle',raw_maximum,lag,initial,current))
+print('Visual capture steering: strict 12cm return, quantized gates/deadzones and delayed input convergence passed')
+
 # Old capture commands may retain --warm-terrain, but automatic prefetch must
 # not cause a title-menu detour, config write or extra controller input.
 start_node=next(node for node in menu_source.body if isinstance(node,ast.FunctionDef) and node.name=='start_game')

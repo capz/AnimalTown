@@ -270,6 +270,28 @@ def villager_appearance_models():
     return models
 
 
+def villager_return_strength(strength,previous,current,origin):
+    import math
+    moved=math.hypot(current['x']-previous['x'],current['z']-previous['z'])
+    if moved<.002:return min(.35,strength+.015)
+    before=(origin['x']-previous['x'],origin['z']-previous['z'])
+    after=(origin['x']-current['x'],origin['z']-current['z'])
+    if before[0]*after[0]+before[1]*after[1]<0:return max(.19,strength*.8)
+    return strength
+
+def villager_return_pulse(dx,dz,strength):
+    import math
+    distance=math.hypot(dx,dz)
+    if distance<=0:raise ValueError('Return pulse needs a direction')
+    running=distance>2
+    amount=1 if running else strength
+    # Coarse AVI clocks can acknowledge several guest frames at once. Slow
+    # walking plus feedback damping keeps the final correction below the
+    # capture window, even with stick deadzones and delayed neutral input.
+    speed=5.04 if running else 2.6775*.25
+    frames=max(1,math.ceil(min(.25,distance/speed*.5)*60000/1001))
+    return .5+dx/distance*amount*.5,.5-dz/distance*amount*.5,frames,running
+
 def villager_visuals():
     """Real menu/model/animation swaps, with a disposable town and saved records."""
     import re,math
@@ -319,12 +341,16 @@ def villager_visuals():
         # Keep the real movement exercise in the cleared home area. Repeated
         # one-way walking otherwise accumulates until tree canopies hide the
         # last appearances, despite all model swaps succeeding.
-        for _ in range(20):
+        strength=.35;previous=None;fine=False
+        for _ in range(40):
             current=view();dx,dz=origin['x']-current['x'],origin['z']-current['z'];distance=math.hypot(dx,dz)
             if distance<=.12:return
-            start=clock.frames();target=start+math.ceil(min(.35,distance/5.04)*60000/1001)
+            if previous is not None and fine:strength=villager_return_strength(strength,previous,current,origin)
+            x,y,frames,running=villager_return_pulse(dx,dz,strength)
+            previous=current;fine=not running
+            start=clock.frames();target=start+frames
             deadline=time.monotonic()+60
-            os.write(controller,f'SET MAIN {.5+dx/distance*.5} {.5-dz/distance*.5}\nPRESS B\n'.encode())
+            os.write(controller,(f'SET MAIN {x} {y}\n'+('PRESS B\n' if running else 'RELEASE B\n')).encode())
             try:
                 while clock.frames()<target:
                     check_runtime_failure()
