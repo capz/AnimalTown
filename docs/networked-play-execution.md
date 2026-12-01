@@ -15,21 +15,37 @@ emulator and host results cannot stand in for them.
 
 1. Integrate current main without losing its terrain/cache and partial-card
    read fixes. Move their changed tests into the external validation payload.
-2. Replace the validation image's affected Dolphin package with an immutable,
-   corrected version, after checking upstream changes and the existing regressions.
-   Preserve fatal-signal reporting, clean exit and independent raw-card checks.
+2. Complete the production review fixes and their regression checks. Preserve
+   fatal-signal reporting, clean emulator exit and independent raw-card checks.
 3. Run the final candidate with its pinned harness; publish matching NKit ISO,
    Depot app, backend, tools and metadata only after required checks pass.
 4. Merge #181 into #176, then bring #176 to main through its required green
    pipeline. Preserve the exact source and harness identities in release evidence.
 
 Current-main integration is committed as `a742119`. The extracted terrain/card
-updates and corrected emulator package are in validation PRs
+updates and newer pinned emulator package are in validation PRs
 [#4](https://github.com/capz/AnimalTown.Validation/pull/4) and
 [#5](https://github.com/capz/AnimalTown.Validation/pull/5). Package qualification
 uses the existing shutdown, DNS and end-to-end checks. The proposed new low-level
 adapter regression remains excluded at the user's direction. Final candidate
-results and merge state are tracked in AnimalTown PRs #181 and #176.
+results and merge state are tracked in AnimalTown PRs #181 and #176. The
+`a65121a` candidate completed console gameplay and acknowledged return, then
+failed during Dolphin MMIO teardown. The originating cause remains open;
+the newer package does not establish a successful final qualification.
+
+The December 1 production review fixes are `8276cc7` (fair scheduled mail) and
+`535c28c` (departed visit seats). Both passed independent review. Mail checks
+cover bounded batches, blocked recipients, restarts, redirected claims and
+database-clock leases; seat checks cover live replacement and fenced reconnect.
+The focused runs passed 394 scheduler checks and their full backend integrations
+passed 5,031 and 5,048 online checks respectively. The matching regressions are
+in validation PRs [#10](https://github.com/capz/AnimalTown.Validation/pull/10) and
+[#11](https://github.com/capz/AnimalTown.Validation/pull/11).
+
+The integrated candidate still requires its own green pipeline and matching
+publication. Dockerfile and additional diagnostic-script work are set aside.
+Each feature phase below also receives an implementation review before its
+final validation and merge.
 
 ## Phase 1 — Transport and resources
 
@@ -59,6 +75,8 @@ chat and resident text mail. Extend existing backend and fault fixtures for the
 same actions. Verify retry/restart behavior, full pockets/mail/custody, preserved
 drafts, committed review decisions and permanent purchases. Keep unsupported
 guest actions rejected and preserve offline gameplay. Reuse approved screens.
+Completed-job actions still need to distinguish rewards actually owed from
+already delivered or absent rewards before this phase can close.
 The People/chat moderation board was approved on 30 November 2026 and is stored
 at `docs/concepts/online-poc/people-and-chat.svg`.
 
