@@ -608,6 +608,15 @@
         "Plan-only validation lists required checks without installing or running them.",
         "Physical adapter qualification stays separate from host and emulator evidence."
       ]
+    },
+    {
+      "id": "online-visit-seat-retirement-20261201",
+      "lines": [
+        "Let a new guest join as soon as a visit ends.",
+        "Leaving, removal, blocking and gate closure release obsolete online seats immediately.",
+        "Disconnected active visits retain their seat and position for ordinary reconnects.",
+        "Late cleanup for an older visit cannot remove a newer active membership."
+      ]
     }
   ]
 }

@@ -73,6 +73,20 @@ sealed partial class GameDatabase
         return new((byte)row.GetInt32(0), row.GetInt32(1), row.GetFloat(2), row.GetFloat(3), (ushort)row.GetInt32(4));
     }
 
+    // The host row lock serializes membership transitions with seat admission.
+    // A disconnected active visit retains its seat and pose for reconnect;
+    // an ended/expired visit cannot reserve capacity for another minute.
+    static async Task PruneHostedActors(NpgsqlConnection c, NpgsqlTransaction t, Guid host)
+    {
+        await using var clean = Cmd(c, t, """
+            DELETE FROM hosted_actors a WHERE a.host=$1 AND
+              (a.expires<=clock_timestamp() OR (a.player<>a.host AND NOT EXISTS(
+                SELECT 1 FROM visits v WHERE v.id=a.visit AND v.host=a.host AND v.guest=a.player
+                  AND NOT v.ended AND v.expires>clock_timestamp())))
+            """, host);
+        await clean.ExecuteNonQueryAsync();
+    }
+
     internal async Task<HostedSeat> BindHostedActor(HostedAuthority authority, HostedSeat arrival)
     {
         await using var c = await source.OpenConnectionAsync();
@@ -83,8 +97,7 @@ sealed partial class GameDatabase
         await RequireHostedWriter(c, t, authority);
         if (authority.Player != authority.Host)
             await RequirePlacementVisit(c, t, authority.Host, authority.Player, authority.Visit);
-        await using (var clean = Cmd(c, t, "DELETE FROM hosted_actors WHERE host=$1 AND expires<=clock_timestamp()", authority.Host))
-            await clean.ExecuteNonQueryAsync();
+        await PruneHostedActors(c, t, authority.Host);
         HostedSeat seat = arrival;
         long joinedCursor;
         await using(var head=Cmd(c,t,"SELECT cursor FROM hosted_towns WHERE host=$1",authority.Host))joinedCursor=(long)(await head.ExecuteScalarAsync())!;
