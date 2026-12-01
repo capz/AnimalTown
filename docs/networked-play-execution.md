@@ -110,9 +110,10 @@ PRs remain in qualification. Reviewed source commits `6111f5c`, `d2e02e1` and
    the conservative one-millisecond added-p95 target.
 
 The capture uses a 240-frame ring and 512 fine histogram bins; all-frame counts
-survive ring overwrite. Its emitted PowerPC layout compiles to 19,280 fresh
-bytes, bounded by 19,472 bytes with eight worst-case unsplit allocations, leaving
-1,008 bytes inside the unchanged 20-KiB allowance. The actual generated
+survive ring overwrite. With the scalar scene observations, its emitted PowerPC
+layout compiles to 19,544 fresh bytes, bounded by 19,736 bytes with eight
+worst-case unsplit allocations, leaving 744 bytes inside the unchanged 20-KiB
+allowance. The actual generated
 constructor also passed normal/fragmented host execution with forced collection.
 This is PowerPC compilation and a storage bound, not PowerPC execution evidence.
 Validation [PR #12](https://github.com/capz/AnimalTown.Validation/pull/12) retains
@@ -128,12 +129,29 @@ Its 53 focused cases and Windows/Linux CI passed independent review. Missing
 driver observations remain a structured inconclusive result, including after
 all supplied file identities verify; editable reports cannot establish a pass.
 The existing profiling check runs these regressions with the packet checks.
+Validation PRs [#16](https://github.com/capz/AnimalTown.Validation/pull/16),
+[#17](https://github.com/capz/AnimalTown.Validation/pull/17) and
+[#18](https://github.com/capz/AnimalTown.Validation/pull/18) add original AVI
+locations and bounded controller journals, matching dense winter/maximum-record
+inputs, and schema 2 scene observations. The latter exports 709 words in 242
+packets while retaining schema 1 decoding. Production commits `ae98747` and
+`1afdf5f` record actual camera, weather, successful draw submissions and current
+connection/roster/protocol observations. Setup capture can precede connection
+work and freeze at the existing world handoff. Numeric completion events mark
+credential deadlines, upload acknowledgement, verified download and published
+readback. Independent reviews approved these components; they do not establish
+an actual matched target run.
 Initial pairing now presents and polls the existing loading screen before
 launching its one pending request. The capture chord can arm recording first;
 B cancels before adapter/TLS startup. Setup priming aligns the first interval
 and presentation baseline before synchronous request work. The target driver
 must still demonstrate that a fresh capture starts before adapter startup;
 missing the input boundary cannot establish setup coverage.
+The full measurement plan uses four fixed 60-guest-second segments for each of
+three steady groups, plus 21 for the extended group. All intervals are pooled;
+minimums remain 6,000 per steady group and 36,000 for the extended group.
+Credential renewal uses separate setup windows between segments, preserving
+the existing token lifetime. Short development captures cannot pass this plan.
 Matched target recordings, strict session-bound
 provenance, verified initial setup coverage and physical DOL-015 measurements remain open.
 This phase is not yet complete.

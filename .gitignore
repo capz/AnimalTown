@@ -76,6 +76,7 @@ __pycache__/
 /tools/read-frame-profile.py
 /tools/read-profile-dump.py
 /tools/resource_provenance.py
+/tools/resource_capture.py
 /tools/verify-online-resources.py
 /build/Dockerfile.dolphin
 /docs/performance/avi_guest_clock.py
