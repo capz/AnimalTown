@@ -653,6 +653,15 @@
         "Preserve streaming shared-record checks and reject mismatched lengths, revisions and checksums.",
         "Cover read-only exports, archived-bank authority and commit-before-readback recovery."
       ]
+    },
+    {
+      "id": "online-setup-capture-boundary-20261201",
+      "lines": [
+        "Online setup accepts performance recording before the first connection starts.",
+        "Present and poll the existing loading screen before adapter and TLS work.",
+        "Honor early cancellation and retain one initial request without changing relink behavior.",
+        "Prime setup timing and presentation counters together while preserving frozen recordings."
+      ]
     }
   ]
 }

@@ -52,7 +52,7 @@ internal sealed class OnlinePairing
         using var cancel=new CancellationTokenSource();
         using var client=new ConsoleHttp.HttpClient{MaximumResponseBytes=ResponseLimit,MaximumStreamBytes=ResponseLimit,MaximumRedirects=0};
         Task<string?>? request=null;
-        bool leaving=false,networkUsed=false;
+        bool leaving=false,networkUsed=false,initialRequestPending=false;
         try
         {
             byte[]? roots=null;
@@ -78,8 +78,7 @@ internal sealed class OnlinePairing
                 else if(!finished)
                 {
                     session.OnlineCredentials=null;
-                    networkUsed=true;
-                    request=Begin(client,roots,cancel.Token);
+                    initialRequestPending=true;
                 }
             }
             if(finished&&(roots==null||remembered==null))session.OnlineCredentials=null;
@@ -136,6 +135,18 @@ internal sealed class OnlinePairing
                     leaving=true;
                     status="Leaving online setup...";
                     cancel.Cancel();
+                }
+                // Present and poll once before any adapter/TLS work so the
+                // existing capture chord and cancellation can take effect.
+                if(initialRequestPending)
+                {
+                    initialRequestPending=false;
+                    if(!leaving&&!finished&&roots!=null)
+                    {
+                        FrameProfile.BeginSetupOperation();
+                        networkUsed=true;
+                        request=Begin(client,roots,cancel.Token);
+                    }
                 }
             }
         }

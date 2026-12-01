@@ -128,8 +128,14 @@ Its 53 focused cases and Windows/Linux CI passed independent review. Missing
 driver observations remain a structured inconclusive result, including after
 all supplied file identities verify; editable reports cannot establish a pass.
 The existing profiling check runs these regressions with the packet checks.
+Initial pairing now presents and polls the existing loading screen before
+launching its one pending request. The capture chord can arm recording first;
+B cancels before adapter/TLS startup. Setup priming aligns the first interval
+and presentation baseline before synchronous request work. The target driver
+must still demonstrate that a fresh capture starts before adapter startup;
+missing the input boundary cannot establish setup coverage.
 Matched target recordings, strict session-bound
-provenance, initial setup coverage and physical DOL-015 measurements remain open.
+provenance, verified initial setup coverage and physical DOL-015 measurements remain open.
 This phase is not yet complete.
 
 ## Phase 2 — Visits, rooms and safe return
