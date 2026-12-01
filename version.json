@@ -590,6 +590,15 @@
         "Browse the four additions on the second look page and retain the choice when saving or switching profiles.",
         "Keep existing species IDs and visual-only debug swaps; prepare Chihuahua's own-rig animation fallback."
       ]
+    },
+    {
+      "id": "remove-villager-rim-lighting-20261201",
+      "lines": [
+        "Villagers now render without the white rim-lighting band.",
+        "Use their authored surface colors with the game's daylight, shadows and local lighting.",
+        "Remove the rim shader stage, lookup texture and managed/native enable bridge.",
+        "Validate direct and batched villager rendering and their lighting state."
+      ]
     }
   ]
 }

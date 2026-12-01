@@ -1,5 +1,11 @@
 # Current villager assets
 
+Villagers render with their authored surface colors, ordinary environment
+lighting, cast shadows and local diffuse lights. The white view-angle rim
+lighting has been removed from both direct and batched rendering for all
+villagers. Its native shader stage, 64×64 lookup and managed/native enable
+bridge are removed as well.
+
 ## Playable additions supplied on 2026-12-01
 
 | Villager | Input | Prepared source |

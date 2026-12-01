@@ -1,5 +1,5 @@
 /* Imported models only. A second raster channel adds textured local diffuse
- * after the ambient/rim stages; ground draws never include this hook.
+ * after the authored material/environment stages; ground draws never include this hook.
  * Two hardware lights, no textures, framebuffer copies or expanded meshes. */
 #include "native-point-lights.h"
 extern int animaltown_object_scope(void);
