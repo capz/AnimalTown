@@ -238,7 +238,7 @@ sealed partial class GameDatabase(NpgsqlDataSource source)
         if(me==other)throw new GameError(400,"self-block");await using var c=await source.OpenConnectionAsync();await using var t=await c.BeginTransactionAsync();
         await LockVisitParticipants(c,t,me,other);
         await using(var cmd=Cmd(c,t,add?"INSERT INTO blocks VALUES($1,$2) ON CONFLICT DO NOTHING":"DELETE FROM blocks WHERE blocker=$1 AND blocked=$2",me,other))await cmd.ExecuteNonQueryAsync();
-        if(add){await using(var cmd=Cmd(c,t,"UPDATE visits SET ended=true WHERE (host=$1 AND guest=$2) OR (host=$2 AND guest=$1)",me,other))await cmd.ExecuteNonQueryAsync();await using(var cmd=Cmd(c,t,"DELETE FROM tents WHERE (host=$1 AND guest=$2) OR (host=$2 AND guest=$1)",me,other))await cmd.ExecuteNonQueryAsync();}await t.CommitAsync();return new{ok=true};
+        if(add){await using(var cmd=Cmd(c,t,"UPDATE visits SET ended=true WHERE (host=$1 AND guest=$2) OR (host=$2 AND guest=$1)",me,other))await cmd.ExecuteNonQueryAsync();await using(var cmd=Cmd(c,t,"DELETE FROM tents WHERE (host=$1 AND guest=$2) OR (host=$2 AND guest=$1)",me,other))await cmd.ExecuteNonQueryAsync();await PruneHostedActors(c,t,me);await PruneHostedActors(c,t,other);}await t.CommitAsync();return new{ok=true};
     }
     public async Task<object> List(Guid seller,ListingRequest l)
     {

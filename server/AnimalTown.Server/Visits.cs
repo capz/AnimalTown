@@ -76,6 +76,8 @@ sealed partial class GameDatabase
             closedGate = (Guid?)await command.ExecuteScalarAsync();
         await using (var command = Cmd(connection, transaction, "UPDATE visits SET ended=true WHERE host=$1 AND NOT ended", host))
             await command.ExecuteNonQueryAsync();
+        await using (var command = Cmd(connection, transaction, "DELETE FROM hosted_actors WHERE host=$1", host))
+            await command.ExecuteNonQueryAsync();
         await using (var command = Cmd(connection, transaction, "DELETE FROM tents WHERE host=$1", host))
             await command.ExecuteNonQueryAsync();
         await transaction.CommitAsync();
@@ -179,6 +181,7 @@ sealed partial class GameDatabase
             await using var cleanup = Cmd(connection, transaction, "DELETE FROM tents WHERE host=$1 AND guest=$2", host, guest);
             await cleanup.ExecuteNonQueryAsync();
         }
+        await PruneHostedActors(connection, transaction, host);
         await transaction.CommitAsync();
         return new { ok = true };
     }
