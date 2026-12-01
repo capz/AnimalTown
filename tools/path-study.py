@@ -32,7 +32,7 @@ scene=r'''        elif '--lighting' in sys.argv:
             wait_pattern(r'ANIMALTOWN READY ')
             time.sleep(3);screenshot('world-ready.png')
             offset=len(logs());chord('D_RIGHT')
-            wait_pattern(r'ANIMALTOWN AASTUDY MODE 0 480-rim100',offset)
+            wait_pattern(r'ANIMALTOWN AASTUDY MODE 0 480-no-rim',offset)
             time.sleep(8)
             def measure(name,moving=False):
                 screenshot(name+'-before.png');offset=len(logs());chord('D_LEFT')

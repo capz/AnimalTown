@@ -3274,7 +3274,7 @@ with (root/'emulator.log').open('w') as log:
             os.write(controller,b'SET C 0.9 0.5\n');time.sleep(2);os.write(controller,b'SET C 0.5 0.5\n');time.sleep(1);screenshot('lighting-indoor-camera.png')
             press('L');time.sleep(1);press('A');time.sleep(7);building_view('lighting-exited.png',False)
             press('X');screenshot('lighting-menu.png');press('B')
-            # A normal water/material pass immediately follows the model rim.
+            # A normal water/material pass follows ordinary villager lighting.
             os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('D_LEFT');os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(15);screenshot('lighting-water.png')
         elif '--terrain-scroll' in sys.argv:
             start_game(True)
