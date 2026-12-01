@@ -139,6 +139,8 @@ if generated.exists():
         'AllocationWindow':(1,'dnd_async_require_application_thread();animaltown_frame_allocation_window((int){0});return 0;'),
         'AllocationCount':(0,'dnd_async_require_application_thread();return animaltown_frame_allocation_count();'),
         'AllocationValid':(0,'dnd_async_require_application_thread();return animaltown_frame_allocation_valid();'),
+        'CaptureStart':(4,'animaltown_frame_capture_start((uint32_t){0},(uint32_t){1},(uint32_t){2},(uint32_t){3});return 0;'),
+        'QualificationEvent':(6,'animaltown_frame_qualification_event((uint32_t){0},(uint32_t){1},(uint32_t){2},(uint32_t){3},(uint32_t){4},(uint32_t){5});return 0;'),
         'NetworkWindow':(1,'dnd_async_require_application_thread();animaltown_network_profile_window((int){0});return 0;'),
         'NetworkSnapshot':(1,'dnd_async_require_application_thread();return animaltown_network_profile_snapshot((DndArray*){0});'),
         'NetworkMaximum':(0,'dnd_async_require_application_thread();return animaltown_network_profile_longest();'),
@@ -165,6 +167,8 @@ extern uint32_t animaltown_frame_presentations(void);
 extern void animaltown_frame_allocation_window(int);
 extern uint32_t animaltown_frame_allocation_count(void);
 extern int animaltown_frame_allocation_valid(void);
+extern void animaltown_frame_capture_start(uint32_t,uint32_t,uint32_t,uint32_t);
+extern void animaltown_frame_qualification_event(uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t);
 extern void animaltown_frame_dump_qualification_packet(DndArray*);
 extern int animaltown_take_mesh_allocation_failure(void);
 extern void animaltown_frame_dump(DndArray*,int,int,DndArray*,uint32_t,uint32_t);

@@ -2,7 +2,7 @@ namespace AnimalTown;
 
 // Explicitly admitted, bounded rolling capture. 64-byte records; no objects or
 // formatted strings are created by Record. Counters remain useful without it.
-public sealed class ProfileCapture
+public sealed partial class ProfileCapture
 {
     public const int Capacity=240,WordsPerFrame=16,ReservedBytes=20480;
     public const int FineBins=512,FineBinWidthMicroseconds=250,QualificationWords=32;
@@ -53,6 +53,7 @@ public sealed class ProfileCapture
     public void Freeze()
     {
         if(Frozen)return;
+        FreezeObservations();
         if(Total>0)
         {
             bool complete=havePresentations&&(presentationObservations==Total||Total<uint.MaxValue&&presentationObservations==Total+1)&&

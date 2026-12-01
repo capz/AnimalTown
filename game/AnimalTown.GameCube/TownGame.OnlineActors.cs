@@ -129,7 +129,7 @@ internal sealed partial class TownGame
             var pose=actor.Pose;pose.LocalPosition=SurfacePoint(actor.X,actor.Z);pose.LocalScale=new Vector3(1.8f,1.8f,1.8f);pose.LocalRotation=SurfaceRotation(actor.Z,actor.Yaw);
             NativeShadows.Objects(room==0?1:0);
             try{
-                renderer.DrawModel(actor.Instance,pose);jobScene.Outfit(renderer,visit.State.Humans[slot].Shirt,actor.Species,pose.LocalPosition,pose.LocalRotation);
+                renderer.DrawModel(actor.Instance,pose);observedRemoteDraw|=1u<<slot;jobScene.Outfit(renderer,visit.State.Humans[slot].Shirt,actor.Species,pose.LocalPosition,pose.LocalRotation);
                 if(!actor.Drawn){actor.Drawn=true;Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN ONLINE ACTOR DRAW slot "+slot+" species "+actor.Species);}
             }
             finally{NativeShadows.Objects(0);}

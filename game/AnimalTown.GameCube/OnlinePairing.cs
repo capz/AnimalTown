@@ -166,7 +166,7 @@ internal sealed class OnlinePairing
 
     private async Task<string?> Begin(ConsoleHttp.HttpClient client,byte[] roots,CancellationToken cancellation)
     {
-        DebugOverlay.WriteLine("ANIMALTOWN ONLINE ADAPTER BEGIN");
+        FrameProfile.AdapterBegin();DebugOverlay.WriteLine("ANIMALTOWN ONLINE ADAPTER BEGIN");
         if(!NetworkRuntime.IsReady)await NetworkRuntime.StartAsync(new NetworkOptions{OperationTimeoutMilliseconds=20000},cancellation);
         DebugOverlay.WriteLine("ANIMALTOWN ONLINE ADAPTER READY");
         cancellation.ThrowIfCancellationRequested();
@@ -263,6 +263,8 @@ internal sealed class OnlinePairing
         }
         session.OnlineCredentials=new OnlineDeviceLink(origin,town,reply.AccountId,reply.DeviceId,
             reply.Token,now+reply.ExpiresIn*MicrosecondsPerSecond,reply.Generation);
+        long deadline=session.OnlineCredentials.AccessExpiresAt;
+        FrameProfile.QualificationEvent(1,unchecked((uint)deadline),unchecked((uint)((ulong)deadline>>32)));
         DebugOverlay.WriteLine("ANIMALTOWN ONLINE LINK SAVED");
         Complete("Online link saved.");
     }

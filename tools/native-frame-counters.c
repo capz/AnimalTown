@@ -148,6 +148,26 @@ void animaltown_frame_dump_qualification_packet(DndArray *data){
     printf("%s",line);
 #endif
 }
+void animaltown_frame_capture_start(uint32_t session,uint32_t sequence,uint32_t clock_low,uint32_t clock_high){
+    /* One bounded native call before either measurement window. No managed
+     * formatting, payload text or recording allocation is involved. */
+    char line[112];
+    (void)snprintf(line,sizeof(line),"ANIMALTOWN QUALIFICATION START %08x %08x %08x %08x\n",(unsigned)session,(unsigned)sequence,(unsigned)clock_low,(unsigned)clock_high);
+#ifdef GEKKO
+    SYS_Report("%s",line);
+#else
+    printf("%s",line);
+#endif
+}
+void animaltown_frame_qualification_event(uint32_t kind,uint32_t session,uint32_t first,uint32_t second,uint32_t clock_low,uint32_t clock_high){
+    char line[144];
+    (void)snprintf(line,sizeof(line),"ANIMALTOWN QUALIFICATION EVENT %08x %08x %08x %08x %08x %08x\n",(unsigned)kind,(unsigned)session,(unsigned)first,(unsigned)second,(unsigned)clock_low,(unsigned)clock_high);
+#ifdef GEKKO
+    SYS_Report("%s",line);
+#else
+    printf("%s",line);
+#endif
+}
 static unsigned profile_crc(unsigned crc,uint32_t word){
     for(int octet=0;octet<4;octet++){crc^=((word>>(octet*8))&255u)<<8;for(int bit=0;bit<8;bit++)crc=crc&32768u?((crc<<1)^0x1021u)&65535u:(crc<<1)&65535u;}return crc;
 }

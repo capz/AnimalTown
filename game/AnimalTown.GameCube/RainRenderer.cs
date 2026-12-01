@@ -9,6 +9,9 @@ internal sealed class RainRenderer : System.IDisposable
     private VertexPositionColor[]? vertices;
     private readonly Transform pose=new Transform();
     private bool visible,snowMode;
+    internal bool SnowDrawn {get;private set;}
+    internal bool RainDrawn {get;private set;}
+    internal void ResetDrawObservation(){SnowDrawn=RainDrawn=false;}
     private readonly Material material=new Material{Blend=BlendMode.Alpha,DepthWrite=false,Cull=CullMode.Back,Lighting=LightingMode.Unlit,Color=new Color32(195,222,236,155)};
     internal void Prepare(GameState state,double seconds,float eyeHeight,bool snow)
     {
@@ -29,7 +32,7 @@ internal sealed class RainRenderer : System.IDisposable
         }
         if(mesh==null)mesh=DynamicMesh.Create(vertices);else mesh.SetVertices(vertices);
     }
-    internal void Draw(Renderer renderer){if(visible&&mesh!=null)renderer.DrawMesh(mesh,material,pose);}
+    internal void Draw(Renderer renderer){if(visible&&mesh!=null){renderer.DrawMesh(mesh,material,pose);SnowDrawn=snowMode;RainDrawn=!snowMode;}}
     internal void RetireSnow(){if(snowMode)Dispose();}
     public void Dispose(){mesh?.Dispose();mesh=null;vertices=null;visible=snowMode=false;}
 }

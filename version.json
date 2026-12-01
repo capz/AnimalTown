@@ -707,6 +707,15 @@
         "Honor early cancellation and retain one initial request without changing relink behavior.",
         "Prime setup timing and presentation counters together while preserving frozen recordings."
       ]
+    },
+    {
+      "id": "scene-bound-network-qualification-20261201",
+      "lines": [
+        "Performance recordings retain the actual scenes and connection stages they measure.",
+        "Record bounded camera, room, weather, actor and public protocol observations without per-frame allocations.",
+        "Bind setup and live route evidence to one capture while preserving the existing memory ceiling.",
+        "Present controls before connection work and freeze setup recordings before entering play."
+      ]
     }
   ]
 }

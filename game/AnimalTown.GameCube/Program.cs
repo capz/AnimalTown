@@ -201,6 +201,10 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private readonly GraphicsDevice device=GraphicsDevice.Default;
     private readonly Renderer renderer=new Renderer(GraphicsDevice.Default,128);
     private readonly Camera camera=new Camera(CylinderWorld.CameraFieldOfView,0,CylinderWorld.Near,CylinderWorld.Far);
+    private bool observedCamera;
+    private int observedRoom;
+    private float observedPlayerX,observedPlayerZ,observedEyeX,observedEyeY,observedEyeZ,observedTargetX,observedTargetY,observedTargetZ;
+    private uint observedNpcDraw,observedPendingNpcDraw,observedRemoteDraw;
     private readonly Draw2D ui;
     private readonly UiFont font,headingFont,strongFont;
     private CachedTexture itemIcons=null!;
@@ -1144,10 +1148,11 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         var location=actorVisibility.Locations[actor];float x=location.X,z=location.Z,scale=1.8f,facing=actor==0?facingYaw:location.Yaw,height=0;
         if(actor==0&&session.Flight.PlayerWalking)session.Flight.PlayerPose(state.X,state.Z,out x,out z,out height,out facing);
         var pose=batchedDrawing?modelPoses[modelUsed++]:transform;pose.LocalPosition=SurfacePoint(x,z,height);pose.LocalScale=new Vector3(scale,scale,scale);pose.LocalRotation=SurfaceRotation(z,facing);
-        if(batchedDrawing){actorQueue.Submit(actors[actor]!,pose);}else{NativeShadows.Objects(room==0?1:0);try{renderer.DrawModel(actors[actor]!,pose);}finally{NativeShadows.Objects(0);}}
+        if(batchedDrawing){actorQueue.Submit(actors[actor]!,pose);if(actor>0)observedPendingNpcDraw|=1u<<(actor-1);}
+        else{NativeShadows.Objects(room==0?1:0);try{renderer.DrawModel(actors[actor]!,pose);if(actor>0)observedNpcDraw|=1u<<(actor-1);}finally{NativeShadows.Objects(0);}}
     }
     private void DrawActors()
-    {NativeShadows.Objects(room==0?1:0);try{actorQueue.Execute(renderer);}finally{NativeShadows.Objects(0);}}
+    {NativeShadows.Objects(room==0?1:0);try{actorQueue.Execute(renderer);observedNpcDraw|=observedPendingNpcDraw;}finally{observedPendingNpcDraw=0;NativeShadows.Objects(0);}}
     private void PrepareVillagerShadows()
     {
         villagerShadows.BeginFrame(state.Town);
@@ -1171,6 +1176,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     }
     internal void Draw()
     {
+        observedCamera=false;observedRoom=room;observedPlayerX=state.X;observedPlayerZ=state.Z;
+        observedNpcDraw=observedPendingNpcDraw=observedRemoteDraw=0;rain.ResetDrawObservation();
         if(!resourcesReady||session.Flight.Phase==FlightPhase.Cruise){
             clockFade=default;
             DrawLoading();
@@ -1262,19 +1269,22 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             DebugOverlay.WriteLine("ANIMALTOWN DAYLIGHT minute "+tracedLightingMinute+" shadow "+NativeShadows.Stats(11)+" cloud "+NativeShadows.Stats(12)+" lamp "+NativeShadows.Stats(13)+" bytes "+NativeShadows.Stats(3));
         }
         float eyeHeight=PlayerHeight();
-        if(room==0)camera.LookAt(new Vector3(state.X,CylinderWorld.CameraHeight+eyeHeight,state.Z+CylinderWorld.CameraBack),new Vector3(state.X,eyeHeight,state.Z-CylinderWorld.CameraAimAhead),new Vector3(0,1,0));
-        else{float size=BuildingWorld.Size(state,room);indoorView.LookAt(new Vector3(indoorCamera.EyeX(size),indoorCamera.EyeY(size),indoorCamera.EyeZ(size)),new Vector3(size*.5f,.7f,size*.5f),new Vector3(0,1,0));}
+        float eyeX,eyeY,eyeZ,targetX,targetY,targetZ;
+        if(room==0){eyeX=state.X;eyeY=CylinderWorld.CameraHeight+eyeHeight;eyeZ=state.Z+CylinderWorld.CameraBack;targetX=state.X;targetY=eyeHeight;targetZ=state.Z-CylinderWorld.CameraAimAhead;}
+        else{float size=BuildingWorld.Size(state,room);eyeX=indoorCamera.EyeX(size);eyeY=indoorCamera.EyeY(size);eyeZ=indoorCamera.EyeZ(size);targetX=targetZ=size*.5f;targetY=.7f;}
+        if(room==0)camera.LookAt(new Vector3(eyeX,eyeY,eyeZ),new Vector3(targetX,targetY,targetZ),new Vector3(0,1,0));
+        else indoorView.LookAt(new Vector3(eyeX,eyeY,eyeZ),new Vector3(targetX,targetY,targetZ),new Vector3(0,1,0));
 #if ANIMALTOWN_ONLINE_PLAY
         if(reviewUi!=null)
         {
             BeginReviewViewport();
-            if(room==0)reviewCamera!.LookAt(new Vector3(state.X,CylinderWorld.CameraHeight+eyeHeight,state.Z+CylinderWorld.CameraBack),new Vector3(state.X,eyeHeight,state.Z-CylinderWorld.CameraAimAhead),new Vector3(0,1,0));
-            else{float size=BuildingWorld.Size(state,room);reviewCamera!.LookAt(new Vector3(indoorCamera.EyeX(size),indoorCamera.EyeY(size),indoorCamera.EyeZ(size)),new Vector3(size*.5f,.7f,size*.5f),new Vector3(0,1,0));}
+            reviewCamera!.LookAt(new Vector3(eyeX,eyeY,eyeZ),new Vector3(targetX,targetY,targetZ),new Vector3(0,1,0));
         }
         renderer.Begin3D(reviewUi!=null?reviewCamera!:(room==0?camera:indoorView));
 #else
         renderer.Begin3D(room==0?camera:indoorView);
 #endif
+        observedRoom=room;observedEyeX=eyeX;observedEyeY=eyeY;observedEyeZ=eyeZ;observedTargetX=targetX;observedTargetY=targetY;observedTargetZ=targetZ;observedCamera=true;
         buildings.Begin(villagers.Doors);FrameProfile.End(4,phase);
         phase=FrameProfile.Start();int submissionAt=FrameProfile.SubmissionStart();if(room==0){terrain.Draw(renderer,terrain.ScrollTransform,room);}else buildings.Interior(renderer,state,worldRoot,indoorCamera,villagers.Doors);
         FrameProfile.SubmissionEnd(0,submissionAt);FrameProfile.End(4,phase);phase=FrameProfile.Start();
@@ -1385,6 +1395,20 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         int drawingScene=batchedDrawing?(UiFont.Batched?scene:scene+32):scene+16;
         if(room==0){if(!terrain.Ready)drawingScene|=32768;if(terrain.MissingVisible>0)drawingScene|=16384;if(terrain.UrgentStages>0)drawingScene|=8192;}
         bool moved=!float.IsNaN(profiledX)&&(state.X!=profiledX||state.Z!=profiledZ);profiledX=state.X;profiledZ=state.Z;
+        uint observedWeather=(state.Town.Traffic.Winter?ProfileCapture.WeatherTownWinter:0u)|(observedCamera&&observedRoom==0&&terrain.RenderSeason==3?ProfileCapture.WeatherRenderedWinter:0u)|
+            (rain.SnowDrawn?ProfileCapture.WeatherSnowDrawn:0u)|(weather.SnowEnabled?ProfileCapture.WeatherSnowEnabled:0u)|(rain.RainDrawn?ProfileCapture.WeatherRainDrawn:0u)|
+            (terrain.Ready?ProfileCapture.WeatherTerrainReady:0u)|(modelSceneReady?ProfileCapture.WeatherModelsReady:0u)|
+            (terrain.Ready&&terrain.MissingVisible==0&&terrain.UrgentStages==0?ProfileCapture.WeatherVisibleTerrainComplete:0u);
+        int observedKind=!observedCamera?4:screen=="map"?2:screen=="world"?(observedRoom==0?0:1):3;
+#if ANIMALTOWN_ONLINE_PLAY
+        if(reviewUi!=null)observedKind=5;
+#endif
+        FrameProfile.Scene(observedRoom,observedKind,observedPlayerX,observedPlayerZ,observedCamera,observedEyeX,observedEyeY,observedEyeZ,observedTargetX,observedTargetY,observedTargetZ,observedWeather,observedNpcDraw,observedRemoteDraw);
+#if ANIMALTOWN_ONLINE_PLAY
+        FrameProfile.OnlineSceneConnection(session.Online);
+#else
+        FrameProfile.OfflineSceneConnection();
+#endif
         FrameProfile.Complete(GpuProfiler.Snapshot().Triangles,room==0?terrain.VisibleTriangles:0,room==0?terrain.RejectedQuads:0,drawingScene+RuntimeOptions.Mode*64,room==0?terrain.BuiltThisFrame:0,moved?(moveClip==1?2:1):0,room==0&&terrain.GroundRingActive,room==0&&terrain.GroundRingUploaded,NativeShadows.Stats(8)>0);
     }
     private void DrawStreetLights(int tint,int strength)
