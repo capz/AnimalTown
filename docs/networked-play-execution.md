@@ -64,6 +64,19 @@ checks, and native maximum winter-card return under normal and forced collection
 The next exact candidate must identify or successfully pass the actual return;
 this evidence change does not establish that the failure is repaired.
 
+Independent review also found a concrete card-reference routing defect.
+Commit `0dc193e` makes streaming comparisons follow the same authoritative
+archive or personal-villager entry as ordinary reads. Archived originals remain
+authoritative until verified migration completes; large shared records still
+stream. The new real-card-adapter regression fails against `c5e1441` and passes
+the correction, including export and commit-before-readback return retries.
+It also rejects bad expected lengths and stored CRC trailers. Validation
+[PR #14](https://github.com/capz/AnimalTown.Validation/pull/14) contains those
+compatible regressions. Focused runs passed 1,119 card, 36,985 save, 4,823 online
+and 57,856 record-store checks, plus three native card fixtures. This proves
+the routing defect independently; its relationship to the target failure
+still requires the exact candidate's results.
+
 ## Phase 1 — Transport and resources
 
 Cover POC-01–POC-03 and the approved POC-13 connection flow. Qualify the
