@@ -139,7 +139,7 @@ internal static class FrameProfile
         int px=Coordinate(playerX),pz=Coordinate(playerZ),ex=Coordinate(eyeX),ey=Coordinate(eyeY),ez=Coordinate(eyeZ),tx=Coordinate(targetX),ty=Coordinate(targetY),tz=Coordinate(targetZ);
         liveSequence=sequence+1;
         capture!.ObserveScene(liveSequence,room,kind,px,pz,cameraValid,ex,ey,ez,tx,ty,tz,weather,npcDraw,remoteDraw);
-        uint flags=1u|(cameraValid?8u:0u)|((weather&ProfileCapture.WeatherTownWinter)!=0?16u:0u)|((weather&ProfileCapture.WeatherSnowDrawn)!=0?32u:0u);
+        uint flags=1u|(cameraValid?8u:0u)|((weather&ProfileCapture.WeatherTownWinter)!=0?16u:0u)|((weather&ProfileCapture.WeatherSnowDrawn)!=0?32u:0u)|((weather&ProfileCapture.WeatherVisibleTerrainComplete)!=0?128u:0u);
         livePacked=unchecked((uint)room)&255u|(flags<<16);livePlayerX=unchecked((uint)px);livePlayerZ=unchecked((uint)pz);
         liveEyeX=unchecked((uint)ex);liveEyeY=unchecked((uint)ey);liveEyeZ=unchecked((uint)ez);liveTargetX=unchecked((uint)tx);liveTargetY=unchecked((uint)ty);liveTargetZ=unchecked((uint)tz);
         liveRemoteMask=remoteDraw;liveReady=true;
