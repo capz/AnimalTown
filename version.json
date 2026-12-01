@@ -635,6 +635,24 @@
         "Freeze complete counter records with full source identity and reject missing presentation coverage.",
         "Preserve the six-MiB heap, save reserve and twenty-KiB recording allowance."
       ]
+    },
+    {
+      "id": "online-return-failure-stages-20261201",
+      "lines": [
+        "Keep interrupted online returns safe while identifying the step that needs recovery.",
+        "Record stable numeric checkpoint verification and card-publication stages.",
+        "Report only allowlisted invariant reasons without exposing private card or connection data.",
+        "Preserve all home-card checks, publication writes and retry guards."
+      ]
+    },
+    {
+      "id": "card-personal-reference-routing-20261201",
+      "lines": [
+        "Keep online synchronization and return retries working with separate villager saves.",
+        "Compare each personal bank through its authoritative archive or verified villager entry.",
+        "Preserve streaming shared-record checks and reject mismatched lengths, revisions and checksums.",
+        "Cover read-only exports, archived-bank authority and commit-before-readback recovery."
+      ]
     }
   ]
 }

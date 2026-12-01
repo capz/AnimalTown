@@ -47,6 +47,36 @@ publication. Dockerfile and additional diagnostic-script work are set aside.
 Each feature phase below also receives an implementation review before its
 final validation and merge.
 
+The December 1 `7a39641` candidate passed its public route and renderer gates,
+then failed the actual console return after three complete 32,872-byte downloads.
+Byte completion precedes checkpoint verification; the failure did not establish
+verified records, card publication or acknowledgement. Dolphin also aborted during
+MMIO teardown. The originating return guard remains unidentified. See
+[the failed run](https://github.com/capz/AnimalTown/actions/runs/46648642489).
+
+Production commit `2ceea16` adds stable numeric download/publication stages and
+allowlisted invariant reasons. Logging retains the original exceptions and emits
+no card contents or credentials. Existing validation, write and retry behavior is
+unchanged. Its compatible regression payload is merged in validation
+[PR #13](https://github.com/capz/AnimalTown.Validation/pull/13), separately from the
+later Phase 1 fixtures. The focused checks passed 36,985 save checks, 4,823 online
+checks, and native maximum winter-card return under normal and forced collection.
+The next exact candidate must identify or successfully pass the actual return;
+this evidence change does not establish that the failure is repaired.
+
+Independent review also found a concrete card-reference routing defect.
+Commit `0dc193e` makes streaming comparisons follow the same authoritative
+archive or personal-villager entry as ordinary reads. Archived originals remain
+authoritative until verified migration completes; large shared records still
+stream. The new real-card-adapter regression fails against `c5e1441` and passes
+the correction, including export and commit-before-readback return retries.
+It also rejects bad expected lengths and stored CRC trailers. Validation
+[PR #14](https://github.com/capz/AnimalTown.Validation/pull/14) contains those
+compatible regressions. Focused runs passed 1,119 card, 36,985 save, 4,823 online
+and 57,856 record-store checks, plus three native card fixtures. This proves
+the routing defect independently; its relationship to the target failure
+still requires the exact candidate's results.
+
 ## Phase 1 — Transport and resources
 
 Cover POC-01–POC-03 and the approved POC-13 connection flow. Qualify the
