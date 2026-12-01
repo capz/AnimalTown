@@ -120,7 +120,15 @@ that gate, the runtime/regression fixtures and the three pure profiling readers.
 
 Component checks and independent reviews passed. The combined source adopts
 the compatible return/card fixes separately; source and reusable-workflow pins
-must continue to match. Matched target recordings, strict session-bound
+must continue to match. Validation
+[PR #15](https://github.com/capz/AnimalTown.Validation/pull/15) adds strict
+artifact joins from the original frozen packets to actual NKit/Depot contents,
+NuGet archives, build/harness identities, configurations and fixture hashes.
+Its 53 focused cases and Windows/Linux CI passed independent review. Missing
+driver observations remain a structured inconclusive result, including after
+all supplied file identities verify; editable reports cannot establish a pass.
+The existing profiling check runs these regressions with the packet checks.
+Matched target recordings, strict session-bound
 provenance, initial setup coverage and physical DOL-015 measurements remain open.
 This phase is not yet complete.
 

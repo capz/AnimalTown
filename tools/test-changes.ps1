@@ -39,7 +39,7 @@ $commands=@{
     uv='cc -std=c11 -Wall -Wextra -Werror tests/native-uv-topology.c -o /tmp/animaltown-uv-topology && /tmp/animaltown-uv-topology'
     texture='cc -std=c11 -Wall -Wextra -Werror -Iout/sdk-native/include tests/native-texture-pages.c -o /tmp/animaltown-texture-pages && /tmp/animaltown-texture-pages'
     voices='cc -std=c11 -Wall -Wextra -Werror -Iout/sdk-native/include tests/native-dialogue-voices.c out/sdk-native/source/audio.c -lm -o /tmp/animaltown-dialogue-voices && /tmp/animaltown-dialogue-voices'
-    'frame-profile'='dotnet run --project tests/AnimalTown.Checks -c Release -- --qualification-packets out/profile-qualification-packets.json && python3 tests/frame-profile-streaming.py && python3 tests/profile-qualification.py out/profile-qualification-packets.json'
+    'frame-profile'='dotnet run --project tests/AnimalTown.Checks -c Release -- --qualification-packets out/profile-qualification-packets.json && python3 tests/frame-profile-streaming.py && python3 tests/profile-qualification.py out/profile-qualification-packets.json && python3 tests/resource-provenance.py'
     'release-bundle'='python3 tests/release-bundle.py'
     'water-smoke'='python3 tests/water-optics-smoke.py'
     'dolphin-network'='python3 tests/dolphin-network.py'
