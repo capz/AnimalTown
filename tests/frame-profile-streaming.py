@@ -23,6 +23,33 @@ for removed in ('WarmTerrainOption','SmoothSnowOption',40,30,33,43,12,13):
     except AssertionError:pass
     else:raise AssertionError('A retired debug control was still navigable')
 
+# Execute the real capture helpers: loading may drop the first read-only input
+# edge, and an older valid trace must never satisfy the current request.
+from types import SimpleNamespace
+import re
+visuals=next(n for n in menu_source.body if isinstance(n,ast.FunctionDef) and n.name=='villager_visuals')
+view_helpers=[n for n in visuals.body if isinstance(n,ast.FunctionDef) and n.name in ('marker','neutral','view')]
+for missing in (False,True):
+    elapsed=[0.0];writes=[];shots=[];requests=[]
+    trace=['ANIMALTOWN JOB VIEW world 0 1024 2048\nANIMALTOWN JOB VIEW END\n']
+    def request_view(button):
+        assert button=='Y';requests.append(button)
+        if not missing and len(requests)==2:
+            trace.append('ANIMALTOWN JOB VIEW world 0 3072 4096\nANIMALTOWN JOB VIEW END\n')
+    def sleep_view(seconds):elapsed[0]+=seconds
+    scope={'re':re,'time':SimpleNamespace(monotonic=lambda:elapsed[0],sleep=sleep_view),
+           'p':SimpleNamespace(poll=lambda:None),'check_runtime_failure':lambda:None,
+           'runtime_log_text':lambda:''.join(trace),'screenshot':shots.append,
+           'os':SimpleNamespace(write=lambda controller,data:writes.append(data)),'controller':1,'tap':request_view}
+    exec(compile(ast.Module(view_helpers,type_ignores=[]),'<actual visual capture acknowledgement>','exec'),scope)
+    try:result=scope['view']()
+    except AssertionError:
+        assert missing and 120<=elapsed[0]<121 and shots==['visuals-timeout.png']
+    else:
+        assert not missing and result=={'room':0,'x':3.0,'z':4.0} and len(requests)==2 and not shots
+    assert b'RELEASE Y\n' in writes[0] and b'RELEASE Y\n' in writes[-1]
+print('Visual capture trace: dropped input retry, fresh-log acknowledgement, neutral controls and bounded timeout passed')
+
 # Old capture commands may retain --warm-terrain, but automatic prefetch must
 # not cause a title-menu detour, config write or extra controller input.
 start_node=next(node for node in menu_source.body if isinstance(node,ast.FunctionDef) and node.name=='start_game')

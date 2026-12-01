@@ -298,12 +298,18 @@ def villager_visuals():
             time.sleep(.2)
         screenshot('visuals-timeout.png');raise AssertionError('Missing visual marker: '+pattern)
     def neutral():
-        os.write(controller,b'RELEASE B\nRELEASE L\nRELEASE R\nSET MAIN .5 .5\n')
+        os.write(controller,b'RELEASE B\nRELEASE Y\nRELEASE L\nRELEASE R\nSET MAIN .5 .5\n')
     def view():
-        neutral();offset=len(runtime_log_text());os.write(controller,b'PRESS L\nPRESS R\n')
-        try:tap('Y')
-        finally:neutral()
-        marker('ANIMALTOWN JOB VIEW END',offset)
+        offset=len(runtime_log_text())
+        def request():
+            neutral();os.write(controller,b'PRESS L\nPRESS R\n')
+            try:tap('Y')
+            finally:neutral()
+        request()
+        # A terrain/scene loading boundary can discard an input edge while
+        # presentations continue. Retry this read-only trace until acknowledged;
+        # retain the original log offset so an old view cannot satisfy it.
+        marker('ANIMALTOWN JOB VIEW END',offset,retry=request)
         state=re.search(r'ANIMALTOWN JOB VIEW (\S+) (-?\d+) (-?\d+) (-?\d+)',runtime_log_text()[offset:])
         if not state or state[1]!='world' or int(state[2])!=0:
             raise AssertionError('Visual captures need the actual outdoor world')
