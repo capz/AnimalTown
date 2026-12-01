@@ -433,6 +433,19 @@ if($IsLinux -and !$SkipTests){
 # the system-pressure controller, without altering their owning resource APIs.
 & python3 (Join-Path $Root 'tools/patch-memory-pressure.py') $nativeRoot
 if($LASTEXITCODE){throw 'Native MEM1 sampling/instrumentation patch failed'}
+& python3 (Join-Path $Root 'tools/patch-network-profile.py') $nativeRoot
+if($LASTEXITCODE){throw 'Native network resource instrumentation patch failed'}
+if($IsLinux -and !$SkipTests){
+    $networkProfileCheck=Join-Path $Root 'out/native-network-profile-check'
+    & cc -std=c11 -O2 -Wall -Wextra -Werror -DDND_TLS "-I$(Join-Path $Root 'tools')" "-I$(Join-Path $nativeRoot 'include')" (Join-Path $Root 'tests/native-network-profile.c') -o $networkProfileCheck
+    if($LASTEXITCODE){throw 'Native network resource fixture compilation failed'}
+    foreach($scenario in @('normal','wrappers','overflow','unknown-free','clock','calloc-overflow')){
+        & $networkProfileCheck $scenario
+        if($LASTEXITCODE){throw "Native network resource $scenario fixture failed"}
+    }
+    & python3 (Join-Path $Root 'tests/test-network-profile-patch.py') $Root (Join-Path $Root 'out/sdk-native') (Join-Path $nativeRoot 'scripts/build_tls.py')
+    if($LASTEXITCODE){throw 'Native network resource binding fixture failed'}
+}
 if($IsLinux){
     $memoryCheck=Join-Path $Root 'out/native-memory-pressure-check'
     & cc -std=c11 -O2 -Wall -Wextra -Werror "-I$(Join-Path $Root 'tests/memory-pressure-sdk')" "-I$(Join-Path $Root 'tools')" "-I$(Join-Path $nativeRoot 'include')" (Join-Path $Root 'tests/native-memory-pressure.c') -o $memoryCheck
