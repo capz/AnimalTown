@@ -150,6 +150,17 @@ internal static class FrameProfile
     internal static void CancelFrame(){frameOpen=false;previous=0;}
     internal static void CancelOpenFrame(){frameOpen=false;}
     internal static void BeginSetupFrame(){if(frameOpen&&framePhase==2)return;if(frameOpen)CancelFrame();BeginFrame(2);}
+    internal static void BeginSetupOperation()
+    {
+        BeginSetupFrame();
+        if(Recording&&capture!.Total==0&&previous==0)
+        {
+            // Prime both clocks before the first synchronous setup work.
+            // Ordinary captures still discard their unprimed first interval.
+            capture.ObservePresentation(NativeFrame.Retraces(),NativeFrame.Presentations());
+            previous=Clock.Timestamp;
+        }
+    }
     internal static void CompleteSetupFrame()
     {
         Complete(GpuProfiler.Snapshot().Triangles,0,0,128,0,0,false,false,false);

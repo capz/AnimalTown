@@ -698,6 +698,15 @@
         "Freeze complete counter records with full source identity and reject missing presentation coverage.",
         "Preserve the six-MiB heap, save reserve and twenty-KiB recording allowance."
       ]
+    },
+    {
+      "id": "online-setup-capture-boundary-20261201",
+      "lines": [
+        "Online setup accepts performance recording before the first connection starts.",
+        "Present and poll the existing loading screen before adapter and TLS work.",
+        "Honor early cancellation and retain one initial request without changing relink behavior.",
+        "Prime setup timing and presentation counters together while preserving frozen recordings."
+      ]
     }
   ]
 }
