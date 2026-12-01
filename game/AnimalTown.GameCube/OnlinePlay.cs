@@ -493,6 +493,7 @@ internal sealed class OnlinePlay:IDisposable
             var storage=new CardSaveStorage(card,File.ReadAllBytes(ContentPaths.Asset("savebanner.rgb5a3")),File.ReadAllBytes(ContentPaths.Asset("saveicon.rgb5a3")),SaveCards.Device,home);
             repository=new SaveRepository(storage);
             home=download.Publish(repository,home);home.HostedCommerceLocked=true;session.AdoptTravel(home);
+            FrameProfile.QualificationEvent(4,unchecked((uint)download.Position),(uint)repository.PublicationStage);
         }
         catch(Exception error)
         {
@@ -514,6 +515,13 @@ internal sealed class OnlinePlay:IDisposable
     }
     void Connect(OnlinePlayVisit visit,bool reconnect=false)
     {
+        // Let ordinary input (including capture controls) run after world
+        // disposal and before even the first synchronous connection work.
+        Ui.Set("Travelling","Keep your home card in "+SaveCards.Slot,reconnect?"Reconnecting… Your accepted actions will be recovered.":"Connecting to the town…",null,"B: cancel safely");
+        ControllerState initialPad;
+        do{initialPad=Ui.Present(serviceTick);}while(FrameProfile.InputConsumed);
+        if(initialPad.B.WasPressed)throw new OperationCanceledException();
+        FrameProfile.BeginSetupOperation();
         DebugOverlay.WriteLine(reconnect?"ANIMALTOWN ONLINE RECONNECT BEGIN":"ANIMALTOWN ONLINE CONNECT BEGIN");
         if(session.OnlineCredentials!.AccessExpiresAt<Clock.Timestamp+30000000)
         {
@@ -537,6 +545,12 @@ internal sealed class OnlinePlay:IDisposable
             if(!visit.Connected||Clock.Timestamp>=deadline)throw new IOException("online-connection-interrupted");Ui.Present();
         }
         DebugOverlay.WriteLine("ANIMALTOWN ONLINE WORLD SYNC READY");
+        if(FrameProfile.RecordingSetup)
+        {
+            // Finish the final synchronous setup interval, then preserve this
+            // capture before gameplay can contribute another presentation.
+            Ui.Present();FrameProfile.FreezeSetupCapture();
+        }
     }
     void Play(string host,string membership)
     {

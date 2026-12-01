@@ -16,13 +16,30 @@ internal sealed class OnlineGameplayConnection : IDisposable
     private readonly RawStream raw;
     private readonly OnlineWebSocketStream websocket;
     private readonly OnlinePosePump pump;
+    private static uint nextGeneration;
+    internal readonly uint Generation,RequestProtocolHash,ResponseProtocolHash;
+    internal readonly int RequestProtocolLength,ResponseStatus,ResponseProtocolLength;
+    private readonly bool validatedUpgrade;
     private bool disposed;
-    private OnlineGameplayConnection(RawStream raw, OnlineWebSocketStream websocket, byte[] ticket, IOnlineMessageSink? messages)
-    { this.raw = raw; this.websocket = websocket; pump = new OnlinePosePump(websocket, ticket, Now, messages); }
+    private OnlineGameplayConnection(RawStream raw, OnlineWebSocketStream websocket, byte[] ticket, IOnlineMessageSink? messages,OnlineWebSocketUpgrade upgrade)
+    {
+        this.raw = raw; this.websocket = websocket; pump = new OnlinePosePump(websocket, ticket, Now, messages);
+        if(nextGeneration!=uint.MaxValue)Generation=++nextGeneration;
+        RequestProtocolLength=upgrade.RequestProtocolLength;RequestProtocolHash=upgrade.RequestProtocolHash;
+        ResponseStatus=upgrade.ResponseStatus;ResponseProtocolLength=upgrade.ResponseProtocolLength;ResponseProtocolHash=upgrade.ResponseProtocolHash;
+        validatedUpgrade=upgrade.ResponseValidated;
+    }
     private static long Now => Clock.Timestamp / 1000;
     internal uint Epoch => pump.Epoch;
     internal byte LocalSlot => pump.LocalSlot;
     internal bool Reviewing => pump.Reviewing;
+    private bool ObservationConnected=>!disposed&&!pump.Closed&&!websocket.Closed;
+    internal bool UpgradeValidated=>ObservationConnected&&validatedUpgrade;
+    internal bool RosterValidated=>ObservationConnected&&pump.RosterObserved;
+    internal bool PongValidated=>ObservationConnected&&pump.Epoch!=0;
+    internal uint PongHeader0=>pump.PongHeader0;
+    internal uint PongHeader1=>pump.PongHeader1;
+    internal uint PongHeader2=>pump.PongHeader2;
     internal OnlineId NewCommandId()=>new((ulong)raw.NextMask()|((ulong)raw.NextMask()<<32),(ulong)raw.NextMask()|((ulong)raw.NextMask()<<32));
     internal bool Queue(OnlineFrameType type, byte[] payload, int offset, int count, out uint sequence)
         => pump.Queue(type, payload, offset, count, out sequence);
@@ -47,6 +64,7 @@ internal sealed class OnlineGameplayConnection : IDisposable
                 if (count == 0) throw new IOException("Gameplay upgrade connection closed.");
                 if (count > 0) sent += count; else await Task.Delay(1, cancellation);
             }
+            upgrade.ObserveRequestSent();
             var headers = new byte[OnlineWebSocketUpgrade.HeaderLimit];
             int received = 0, consumed;
             while (true)
@@ -62,7 +80,7 @@ internal sealed class OnlineGameplayConnection : IDisposable
             }
             var prefixed = new Prefixed(raw, headers, consumed, received - consumed);
             var socket = new OnlineWebSocketStream(prefixed, raw);
-            var resultConnection = new OnlineGameplayConnection(raw, socket, ticket, messages);
+            var resultConnection = new OnlineGameplayConnection(raw, socket, ticket, messages,upgrade);
             connected = null; // ownership transferred only after validated upgrade
             return resultConnection;
         }

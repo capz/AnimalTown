@@ -11,6 +11,8 @@ internal static class NativeFrame
     internal static void AllocationWindow(int enabled)=>throw new System.PlatformNotSupportedException("Native allocation window required");
     internal static uint AllocationCount()=>throw new System.PlatformNotSupportedException("Native allocation window required");
     internal static int AllocationValid()=>throw new System.PlatformNotSupportedException("Native allocation window required");
+    internal static void CaptureStart(uint session,uint sequence,uint clockLow,uint clockHigh)=>throw new System.PlatformNotSupportedException("Native capture start marker required");
+    internal static void QualificationEvent(uint kind,uint session,uint first,uint second,uint clockLow,uint clockHigh)=>throw new System.PlatformNotSupportedException("Native qualification event marker required");
     internal static void NetworkWindow(int enabled)=>throw new System.PlatformNotSupportedException("Native network profiling required");
     internal static int NetworkSnapshot(int[] data)=>throw new System.PlatformNotSupportedException("Native network profiling required");
     internal static uint NetworkMaximum()=>throw new System.PlatformNotSupportedException("Native network profiling required");
