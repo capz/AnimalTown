@@ -85,8 +85,8 @@ internal sealed partial class OnlinePlay:IDisposable
         Ui.Set(title,"Keep your home card in "+SaveCards.Slot,detail,null,"B: cancel safely");
         while(!request.IsCompleted)
         {
-            serviceTick?.Invoke();Ui.Draw();RuntimeOptions.Wait();Controller.Update();
-            if(Controller.GetState(0).B.WasPressed&&!cancellation.IsCancellationRequested)
+            var pad=Ui.Present(serviceTick);
+            if(pad.B.WasPressed&&!cancellation.IsCancellationRequested)
             {cancellation.Cancel();Ui.Set("Returning safely","Your accepted progress is safe.","Finishing the interrupted step…",null,"");}
         }
         if(cancellation.IsCancellationRequested){stopping=new CancellationTokenSource();cancellation.Dispose();}
@@ -468,7 +468,7 @@ internal sealed partial class OnlinePlay:IDisposable
                 if(!already)
                 {
                     using var download=Await(api.Download(journal.Record.Reservation,publication,stopping.Token),"Heading home","Downloading and checking your home checkpoint…");
-                    Ui.Set("Heading home","Keep your home card in "+SaveCards.Slot,"Saving and reading back your home…",null,"");Ui.Draw();RuntimeOptions.Wait();
+                    Ui.Set("Heading home","Keep your home card in "+SaveCards.Slot,"Saving and reading back your home…",null,"");Ui.Present();
                     Publish(download);
                 }
                 Remember(OnlineTravelPhase.Published,journal.Record.Revision,journal.Record.Fingerprint,journal.Record.Reservation);
@@ -494,7 +494,12 @@ internal sealed partial class OnlinePlay:IDisposable
     {
         using var card=SaveCards.Mount();var storage=new CardSaveStorage(card,new byte[0],new byte[0],SaveCards.Device,initializeArchive:false);
         using var export=new SaveRepository(storage).OpenCheckpointExport(home);using var hash=new OnlineCheckpointHash();var buffer=new byte[16384];int count;
-        while((count=export.Read(buffer,0,buffer.Length))!=0){hash.Append(buffer,0,count);serviceTick?.Invoke();Ui.Draw();RuntimeOptions.Wait();}
+        while(true)
+        {
+            FrameProfile.BeginSetupFrame();count=export.Read(buffer,0,buffer.Length);
+            if(count==0){FrameProfile.CancelOpenFrame();break;}
+            hash.Append(buffer,0,count);Ui.Present(serviceTick);
+        }
         Array.Clear(buffer,0,buffer.Length);return hash.Complete();
     }
     void Publish(OnlineCheckpointDownload download)
@@ -546,7 +551,8 @@ internal sealed partial class OnlinePlay:IDisposable
         long deadline=Clock.Timestamp+30000000;
         while(visit.World==null||visit.State.NeedsSnapshot||visit.Recovering||connection.Epoch==0||!connection.TryGetActor(connection.LocalSlot,out _))
         {
-            visit.Tick(default);if(!visit.Connected||Clock.Timestamp>=deadline)throw new IOException("online-connection-interrupted");Ui.Draw();RuntimeOptions.Wait();Controller.Update();
+            FrameProfile.BeginSetupFrame();Tick(visit);
+            if(!visit.Connected||Clock.Timestamp>=deadline)throw new IOException("online-connection-interrupted");Ui.Present();
         }
         DebugOverlay.WriteLine("ANIMALTOWN ONLINE WORLD SYNC READY");
     }
@@ -564,7 +570,7 @@ internal sealed partial class OnlinePlay:IDisposable
                 session.RestoreOnlineHome(home);
                 if(visit.ControlRequested!=0)
                 {
-                    int control=visit.ControlRequested;visit.ControlRequested=0;serviceTick=()=>visit.Tick(default);
+                    int control=visit.ControlRequested;visit.ControlRequested=0;serviceTick=()=>Tick(visit);
                     try
                     {
                         if(control==1)Review();
@@ -602,6 +608,11 @@ internal sealed partial class OnlinePlay:IDisposable
             session.Online=null;session.RestoreOnlineHome(home);
             if(membership!=Empty)try{Request("POST","/v1/online/visits/"+membership+"/end","{}","Heading home","Leaving the visited town…");}catch(IOException){}
         }
+    }
+    static void Tick(OnlinePlayVisit visit)
+    {
+        long at=FrameProfile.BeginOnline();
+        try{visit.Tick(default);}finally{FrameProfile.EndOnline(at);}
     }
     static string Describe(Exception error)
     {

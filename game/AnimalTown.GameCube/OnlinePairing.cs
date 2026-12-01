@@ -87,6 +87,7 @@ internal sealed class OnlinePairing
 
             while(true)
             {
+                FrameProfile.BeginSetupFrame();
                 long now=Clock.Timestamp;
                 if(request!=null&&request.IsCompleted)
                 {
@@ -120,8 +121,10 @@ internal sealed class OnlinePairing
                 }
                 LoadingScreen.Draw(display,font);
                 RuntimeOptions.Wait();
+                FrameProfile.CompleteSetupFrame();
                 Controller.Update();
                 var pad=Controller.GetState(0);
+                if(FrameProfile.Controls(pad))continue;
                 if(finished&&(pad.A.WasPressed||pad.B.WasPressed))return;
                 if(relinkOffered&&pad.A.WasPressed)
                 {
@@ -139,6 +142,7 @@ internal sealed class OnlinePairing
         }
         finally
         {
+            FrameProfile.CancelOpenFrame();
             client.Dispose();
             if(networkUsed){
                 TlsConfiguration.Reset();

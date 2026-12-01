@@ -689,6 +689,15 @@
         "Keep automated Dolphin testing paused on rebased candidates.",
         "Keep physical GameCube qualification separate from host checks."
       ]
+    },
+    {
+      "id": "online-resource-capture-20261201",
+      "lines": [
+        "Online play gains bounded, verifiable performance and memory captures.",
+        "Measure occupied heap space, usable blocks, TLS requests and synchronous network work.",
+        "Freeze complete counter records with full source identity and reject missing presentation coverage.",
+        "Preserve the six-MiB heap, save reserve and twenty-KiB recording allowance."
+      ]
     }
   ]
 }

@@ -20,6 +20,13 @@ here=Path(__file__).resolve().parent
 for name in ('native-managed-allocator.inc','native-qualification-memory.inc','native-frame-counters.h','native-terrain-mesh.inc','native-terrain-archive.inc','native-mesh-diagnostics.inc'):
     shutil.copyfile(here/name,root/'include'/name)
 shutil.copyfile(here/'native-frame-counters.c',root/'source/animaltown_frame_counters.c')
+# Read the SDK's existing presentation serial; do not add another per-frame
+# counter or confuse loading-screen presentations with missed VI retraces.
+graphics_source=root/'source/graphics_gx.c'
+if graphics_source.exists():
+    graphics=graphics_source.read_text()
+    assert graphics.count('static unsigned overlay_serial;')==1 and graphics.count('    overlay_serial++;')==1, 'Pinned presentation boundary changed'
+    graphics_source.write_text(graphics.replace('static unsigned overlay_serial;', 'static unsigned overlay_serial;\nuint32_t animaltown_graphics_presentations(void){return overlay_serial;}'))
 # Retain exact resident geometry/skin/animation while dropping source textures.
 # All streaming/copy operations must reject the opt-in compact representation.
 model_source=root/'source/model.c'
@@ -118,7 +125,7 @@ if generated.exists():
         'Service':(0,'animaltown_frame_service();return 0;'),
         'Memory':(1,'animaltown_frame_memory((DndArray*){0},dnd_value_heap);return 0;'),
         'TakeMeshAllocationFailure':(0,'dnd_async_require_application_thread();return animaltown_take_mesh_allocation_failure();'),
-        'Dump':(5,'animaltown_frame_dump((DndArray*){0},(int){1},(DndArray*){2},(uint32_t){3},(uint32_t){4});return 0;'),
+        'Dump':(6,'animaltown_frame_dump((DndArray*){0},(int){1},(int){2},(DndArray*){3},(uint32_t){4},(uint32_t){5});return 0;'),
         'DumpMetrics':(6,'animaltown_frame_dump_metrics((DndArray*){0},(DndArray*){1},(DndArray*){2},(int){3},(int){4},(uint32_t){5});return 0;'),
         'Create':(4,'return dnd_mesh_create_range((DndArray*){0},(int){1},(DndArray*){2},(int){3},2,0);'),
         'Recycle':(5,'return animaltown_mesh_recycle((int){0},(DndArray*){1},(int){2},(DndArray*){3},(int){4});')}
@@ -126,6 +133,19 @@ if generated.exists():
         bodies['OnlineProbe']=(1,'animaltown_online_probe((int){0});return 0;')
     if 'dnd_value_AnimalTown_GameCube_NativeFrame_QualificationMemory_' in text:
         bodies['QualificationMemory']=(1,'dnd_async_require_application_thread();return animaltown_frame_qualification_memory((DndArray*){0},dnd_value_heap);')
+    qualification_bodies={
+        'Retraces':(0,'return animaltown_frame_retraces();'),
+        'Presentations':(0,'return animaltown_frame_presentations();'),
+        'AllocationWindow':(1,'dnd_async_require_application_thread();animaltown_frame_allocation_window((int){0});return 0;'),
+        'AllocationCount':(0,'dnd_async_require_application_thread();return animaltown_frame_allocation_count();'),
+        'AllocationValid':(0,'dnd_async_require_application_thread();return animaltown_frame_allocation_valid();'),
+        'NetworkWindow':(1,'dnd_async_require_application_thread();animaltown_network_profile_window((int){0});return 0;'),
+        'NetworkSnapshot':(1,'dnd_async_require_application_thread();return animaltown_network_profile_snapshot((DndArray*){0});'),
+        'NetworkMaximum':(0,'dnd_async_require_application_thread();return animaltown_network_profile_longest();'),
+        'NetworkTimingValid':(0,'dnd_async_require_application_thread();return animaltown_network_profile_timing_valid();'),
+        'DumpQualificationPacket':(1,'animaltown_frame_dump_qualification_packet((DndArray*){0});return 0;')}
+    for method,body in qualification_bodies.items():
+        if 'dnd_value_AnimalTown_GameCube_NativeFrame_'+method+'_' in text:bodies[method]=body
     for method,(count,body) in bodies.items():
         pattern=r'intptr_t (dnd_value_AnimalTown_GameCube_NativeFrame_'+method+r'_[a-z0-9]+)\(([^)]*)\) \{.*?\n\}'
         matches=list(re.finditer(pattern,text,re.S));assert len(matches)==1, 'NativeFrame bridge changed: '+method
@@ -133,14 +153,21 @@ if generated.exists():
         text=text[:m.start()]+'intptr_t '+m[1]+'('+m[2]+') { '+body.format(*args)+' }'+text[m.end():]
     text='''#include "dnd_draw.h"
 #include "dnd_async.h"
+#include "native-network-profile.h"
 extern void animaltown_frame_reset(int,DndManagedHeap*);
 extern void animaltown_frame_snapshot(DndArray*,DndManagedHeap*);
 extern void animaltown_frame_service(void);
 extern void animaltown_online_probe(int);
 extern void animaltown_frame_memory(DndArray*,DndManagedHeap*);
 extern int animaltown_frame_qualification_memory(DndArray*,DndManagedHeap*);
+extern uint32_t animaltown_frame_retraces(void);
+extern uint32_t animaltown_frame_presentations(void);
+extern void animaltown_frame_allocation_window(int);
+extern uint32_t animaltown_frame_allocation_count(void);
+extern int animaltown_frame_allocation_valid(void);
+extern void animaltown_frame_dump_qualification_packet(DndArray*);
 extern int animaltown_take_mesh_allocation_failure(void);
-extern void animaltown_frame_dump(DndArray*,int,DndArray*,uint32_t,uint32_t);
+extern void animaltown_frame_dump(DndArray*,int,int,DndArray*,uint32_t,uint32_t);
 extern void animaltown_frame_dump_metrics(DndArray*,DndArray*,DndArray*,int,int,uint32_t);
 extern int animaltown_mesh_recycle(int,DndArray*,int,DndArray*,int);
 '''+text

@@ -111,9 +111,12 @@ internal static class Program
 #if ANIMALTOWN_ONLINE_PLAY
                 if(session.Online!=null)NativeFrame.OnlineProbe(2);
 #endif
-                Controller.Update();var pad=Controller.GetState(0);game.Input(pad);
+                Controller.Update();var pad=Controller.GetState(0);game.Input(pad);if(FrameProfile.InputConsumed)pad=default;
 #if ANIMALTOWN_ONLINE_PLAY
-                if(session.Online!=null)NativeFrame.OnlineProbe(3);game.OnlineFrame(pad);if(session.Online!=null)NativeFrame.OnlineProbe(4);
+                if(session.Online!=null)NativeFrame.OnlineProbe(3);
+                long onlineAt=FrameProfile.BeginOnline();
+                try{game.OnlineFrame(pad);}finally{FrameProfile.EndOnline(onlineAt);}
+                if(session.Online!=null)NativeFrame.OnlineProbe(4);
                 if(session.Online!=null&&(!session.Online.Connected||session.Online.ReturnRequested||session.Online.ControlRequested!=0))return TownGame.OnlinePairingRestart;
 #endif
 #if ANIMALTOWN_ONLINE_PAIRING
@@ -148,6 +151,7 @@ internal static class Program
 #endif
             }
         }catch(Exception error){DebugOverlay.WriteLine("ANIMALTOWN SESSION FAILED "+error.Message);throw;}
+        finally{FrameProfile.CancelFrame();}
     }
 }
 
@@ -726,6 +730,14 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private bool Press(ControllerState p)=>p.A.WasPressed;
     internal void Input(ControllerState p)
     {
+        if(FrameProfile.Controls(p))
+        {
+            debugConfig.SelectProfilingMode(FrameProfile.Mode);
+#if ANIMALTOWN_ONLINE_PLAY
+            onlineMovement=default;
+#endif
+            return;
+        }
 #if ANIMALTOWN_ONLINE_PLAY
         if(session.Online!=null){OnlineInput(p);return;}
 #endif
