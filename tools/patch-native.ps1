@@ -351,6 +351,10 @@ $storageSource="extern int animaltown_card_debug;`n"+[IO.File]::ReadAllText($sto
 if(([regex]::Matches($storageSource,'bool dnd_card_mount\(')).Count -ne 1){throw 'Pinned card container native hook changed'}
 $storageSource=$storageSource.Replace('fail(-rc, "Memory card write failed.");','{ animaltown_card_debug=animaltown_card_debug*1000-rc; fail(-rc, "Memory card write failed."); }')
 [IO.File]::WriteAllText($storagePath,$storageSource)
+if($IsLinux -and !$SkipTests){
+    & python3 (Join-Path $Root 'tests/profile-capture-size.py') --source-root $Root --native-root $nativeRoot --output "$nativeRoot-capture-size-proof"
+    if($LASTEXITCODE){throw 'Capture PPC layout/constructor storage proof failed'}
+}
 & python3 (Join-Path $Root 'tools/patch-managed-allocator.py') $nativeRoot
 if($LASTEXITCODE){throw 'Pinned allocation/frame profiling patch failed'}
 if($IsLinux -and !$SkipTests){

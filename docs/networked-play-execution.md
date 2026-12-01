@@ -88,6 +88,42 @@ and model/texture/ARAM residency without changing the established memory limits.
 Record actual source, SDK, harness and artifact hashes. Keep physical transport
 and timing acceptance explicitly open until hardware evidence exists.
 
+Preparation is isolated on `codex/networked-play-phase1` while the prerequisite
+PRs remain in qualification. Reviewed source commits `6111f5c`, `d2e02e1` and
+`7957608` implement the following technical plan:
+
+1. Count actual managed occupancy and lifetime allocation peaks, retaining heap
+   extent as a separate value. Query immediately usable ordinary/save blocks
+   without allocating, collecting, coalescing or probing the allocator.
+2. Record fine 250-microsecond all-frame histogram bins, exact maxima, real VI
+   and presentation deltas, scoped network work and an uninterrupted managed
+   allocation window. Unrecorded presentations and mixed setup/gameplay windows
+   cannot establish a timing or zero-allocation pass.
+3. Measure synchronous SDK network entry durations and owned TLS requested-byte
+   lifetimes. Unsupported libogc ownership, whole-network native peaks, physical
+   largest blocks and unverified linked static ownership remain unknown.
+4. Freeze the same admitted capture and export complete checksummed records
+   with full source identity through logs or the existing video telemetry style.
+   Keep the six-MiB heap, save reserve and 20-KiB capture allowance unchanged.
+5. Bind matched dense-winter offline/online recordings to actual artifact,
+   fixture, SDK, harness, protocol and controller-window evidence before applying
+   the conservative one-millisecond added-p95 target.
+
+The capture uses a 240-frame ring and 512 fine histogram bins; all-frame counts
+survive ring overwrite. Its emitted PowerPC layout compiles to 19,280 fresh
+bytes, bounded by 19,472 bytes with eight worst-case unsplit allocations, leaving
+1,008 bytes inside the unchanged 20-KiB allowance. The actual generated
+constructor also passed normal/fragmented host execution with forced collection.
+This is PowerPC compilation and a storage bound, not PowerPC execution evidence.
+Validation [PR #12](https://github.com/capz/AnimalTown.Validation/pull/12) retains
+that gate, the runtime/regression fixtures and the three pure profiling readers.
+
+Component checks and independent reviews passed. The combined source adopts
+the compatible return/card fixes separately; source and reusable-workflow pins
+must continue to match. Matched target recordings, strict session-bound
+provenance, initial setup coverage and physical DOL-015 measurements remain open.
+This phase is not yet complete.
+
 ## Phase 2 — Visits, rooms and safe return
 
 Cover POC-04–POC-08. Extend the current owner-only emulator fixture so the actual

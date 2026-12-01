@@ -72,6 +72,9 @@ __pycache__/
 /tools/online-play-smoke.py
 /tools/online-review-smoke.py
 /tools/profile-card-fixture.py
+/tools/profile_wire.py
+/tools/read-frame-profile.py
+/tools/read-profile-dump.py
 /build/Dockerfile.dolphin
 /docs/performance/avi_guest_clock.py
 /docs/performance/check_guest_clock.py
