@@ -83,6 +83,24 @@ void animaltown_frame_memory(DndArray *data,DndManagedHeap *heap){
     uint64_t known=(uint64_t)out[9]+out[11]+out[13];out[30]=out[5]>known?out[5]-(uint32_t)known:0;
     out[31]=1; // model requests are tracked from boot; physical/draw peaks sampled
 }
+int animaltown_frame_qualification_memory(DndArray *data,DndManagedHeap *heap){
+    if(!data||data->elements_are_references||data->element_size!=4||data->length<16)return 0;
+    uint32_t at=animaltown_profile_clock(),*out=(uint32_t*)data->data;
+    if(dnd_device_active()){
+        memset(out,0,16*sizeof(*out));out[0]=2;out[1]=TOWN_QUAL_UNSAFE_CONTEXT;
+    }else{
+        animaltown_managed_qualification(heap,out);
+#ifdef GEKKO
+        struct mallinfo info=mallinfo();
+        uint32_t total=SYS_GetPhysicalMem1Size();
+        uint64_t free_bytes=(uint64_t)SYS_GetArena1Size()+(uint32_t)info.fordblks;
+        if(info.fordblks>=0&&total&&free_bytes<=total){
+            out[1]|=TOWN_QUAL_MEM1_VALID;out[9]=(uint32_t)free_bytes;out[10]=total-(uint32_t)free_bytes;
+        }
+#endif
+    }
+    out[12]=at;out[13]=animaltown_profile_clock()-at;return (int)out[1];
+}
 static unsigned profile_crc(unsigned crc,uint32_t word){
     for(int octet=0;octet<4;octet++){crc^=((word>>(octet*8))&255u)<<8;for(int bit=0;bit<8;bit++)crc=crc&32768u?((crc<<1)^0x1021u)&65535u:(crc<<1)&65535u;}return crc;
 }

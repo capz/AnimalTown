@@ -5,10 +5,19 @@
 #ifdef GEKKO
 #include <ogc/system.h>
 #endif
+static uint32_t town_heap_epoch;
+static uint32_t next_heap_epoch(void) {
+    uint32_t previous=__atomic_load_n(&town_heap_epoch,__ATOMIC_RELAXED);
+    for(;;){
+        if(previous==UINT32_MAX)return 0; /* Exhaustion invalidates telemetry. */
+        if(__atomic_compare_exchange_n(&town_heap_epoch,&previous,previous+1,0,__ATOMIC_RELAXED,__ATOMIC_RELAXED))return previous+1;
+    }
+}
 static DndHeapBlock *free_next(DndHeapBlock *b) { DndHeapBlock *n;memcpy(&n,block_object(b),sizeof(n));return n; }
 static void free_link(DndHeapBlock *b,DndHeapBlock *n) { memcpy(block_object(b),&n,sizeof(n)); }
 static void rebuild_free_list(DndManagedHeap *heap) {
     heap->free_list=NULL;heap->allocation_tail=NULL;
+    size_t occupied=0;
     DndHeapBlock *previous=NULL;
     for(DndHeapBlock *b=first_block(heap);b;b=b->next){
         if(b->free){
@@ -16,9 +25,10 @@ static void rebuild_free_list(DndManagedHeap *heap) {
                 b->size+=(uint32_t)(block_header_size()+b->next->size);b->next=b->next->next;
             }
             free_link(b,NULL);if(previous)free_link(previous,b);else heap->free_list=b;previous=b;
-        }
+        }else occupied+=block_header_size()+b->size;
         heap->allocation_tail=b;
     }
+    heap->qualification_occupied=occupied;
 }
 static DndObject *prepare_block(DndManagedHeap *heap,DndHeapBlock *b,const DndType *type,size_t bytes) {
     size_t original=b->size,minimum_tail=block_header_size()+align8(sizeof(DndObject)+8);
@@ -42,6 +52,8 @@ static DndObject *prepare_block(DndManagedHeap *heap,DndHeapBlock *b,const DndTy
         }
     }
     b->free=b->marked=0;DndObject *object=block_object(b);memset(object,0,b->size);object->type=type;
+    heap->qualification_occupied+=block_header_size()+b->size;
+    if(heap->qualification_occupied>heap->qualification_peak)heap->qualification_peak=heap->qualification_occupied;
     if(heap->used>town_frame_counters.heap_peak)town_frame_counters.heap_peak=(uint32_t)heap->used;
     TOWN_COUNT(TOWN_ALLOCATIONS);return object;
 }
@@ -141,4 +153,6 @@ static DndObject *allocate(DndManagedHeap *heap,const DndType *type,size_t bytes
 }
 void dnd_managed_heap_init(DndManagedHeap *heap,void *memory,size_t size) {
     heap->start=memory;heap->capacity=size;heap->used=0;heap->blocks=heap->free_list=heap->allocation_tail=NULL;heap->collections=0;
+    heap->qualification_occupied=heap->qualification_peak=0;heap->qualification_epoch=next_heap_epoch();
 }
+#include "native-qualification-memory.inc"

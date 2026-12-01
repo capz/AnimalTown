@@ -8,7 +8,7 @@ root=Path(sys.argv[1])
 header=root/'include/dnd_managed.h'
 text=header.read_text()
 assert text.count('    void *free_list;')==1, 'Pinned heap layout changed'
-header.write_text(text.replace('    void *free_list;', '    void *free_list;\n    void *allocation_tail;'))
+header.write_text(text.replace('    void *free_list;', '    void *free_list;\n    void *allocation_tail;\n    size_t qualification_occupied;\n    size_t qualification_peak;\n    uint32_t qualification_epoch;'))
 source=root/'source/managed_runtime.c'
 text=source.read_text()
 start=text.index('static void rebuild_free_list(DndManagedHeap *heap) {')
@@ -17,7 +17,7 @@ assert text[start:end].count('rebuild_free_list(heap);')==1
 source.write_text(text[:start]+'#include "native-managed-allocator.inc"\n\n'+text[end:])
 
 here=Path(__file__).resolve().parent
-for name in ('native-managed-allocator.inc','native-frame-counters.h','native-terrain-mesh.inc','native-terrain-archive.inc','native-mesh-diagnostics.inc'):
+for name in ('native-managed-allocator.inc','native-qualification-memory.inc','native-frame-counters.h','native-terrain-mesh.inc','native-terrain-archive.inc','native-mesh-diagnostics.inc'):
     shutil.copyfile(here/name,root/'include'/name)
 shutil.copyfile(here/'native-frame-counters.c',root/'source/animaltown_frame_counters.c')
 # Retain exact resident geometry/skin/animation while dropping source textures.
@@ -124,6 +124,8 @@ if generated.exists():
         'Recycle':(5,'return animaltown_mesh_recycle((int){0},(DndArray*){1},(int){2},(DndArray*){3},(int){4});')}
     if 'dnd_value_AnimalTown_GameCube_NativeFrame_OnlineProbe_' in text:
         bodies['OnlineProbe']=(1,'animaltown_online_probe((int){0});return 0;')
+    if 'dnd_value_AnimalTown_GameCube_NativeFrame_QualificationMemory_' in text:
+        bodies['QualificationMemory']=(1,'dnd_async_require_application_thread();return animaltown_frame_qualification_memory((DndArray*){0},dnd_value_heap);')
     for method,(count,body) in bodies.items():
         pattern=r'intptr_t (dnd_value_AnimalTown_GameCube_NativeFrame_'+method+r'_[a-z0-9]+)\(([^)]*)\) \{.*?\n\}'
         matches=list(re.finditer(pattern,text,re.S));assert len(matches)==1, 'NativeFrame bridge changed: '+method
@@ -136,6 +138,7 @@ extern void animaltown_frame_snapshot(DndArray*,DndManagedHeap*);
 extern void animaltown_frame_service(void);
 extern void animaltown_online_probe(int);
 extern void animaltown_frame_memory(DndArray*,DndManagedHeap*);
+extern int animaltown_frame_qualification_memory(DndArray*,DndManagedHeap*);
 extern int animaltown_take_mesh_allocation_failure(void);
 extern void animaltown_frame_dump(DndArray*,int,DndArray*,uint32_t,uint32_t);
 extern void animaltown_frame_dump_metrics(DndArray*,DndArray*,DndArray*,int,int,uint32_t);
