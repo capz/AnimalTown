@@ -70,7 +70,8 @@ internal static class DepotPackage
         WaterTextureArt.AddPayload(directory,files);
         var models=new SortedSet<string>(new[]{"fox","bunny","giraffe","cat","hamster","spaniel","building","tent"},StringComparer.Ordinal);
         models.UnionWith(VillagerAppearance.Models);
-        foreach(string name in new[]{"fox","bunny","giraffe","cat","hamster","spaniel"}){files.Add("picker-"+name+".dndtex");files.Add(name+"-lod1-tex128.dndmodel");}
+        foreach(string name in VillagerSpecies.Models)files.Add("picker-"+name+".dndtex");
+        foreach(string name in ModelLodCooker.Species)files.Add(name+"-lod1-tex128.dndmodel");
         BuildingCatalog.Configure(File.ReadAllBytes(At(directory,"buildings.bin")));
         for(int i=0;i<BuildingCatalog.Count;i++){
             var d=BuildingCatalog.Get(i);

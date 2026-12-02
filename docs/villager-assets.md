@@ -1,5 +1,52 @@
 # Current villager assets
 
+Villagers render with their authored surface colors, ordinary environment
+lighting, cast shadows and local diffuse lights. The white view-angle rim
+lighting has been removed from both direct and batched rendering for all
+villagers. Its native shader stage, 64×64 lookup and managed/native enable
+bridge are removed as well.
+
+## Playable additions supplied on 2026-12-01
+
+| Villager | Input | Prepared source |
+|---|---|---|
+| Tiger | `440ae543` ZIP | `villager_tiger.glb` |
+| Chihuahua | `6a7d5362 (1)` ZIP, shaded export | `villager_chihuahua.glb` |
+| Wolf | `8cdd63dd` ZIP | `villager_wolf.glb` |
+| Horse | `base_basic_shaded (5).glb` | `villager_horse.glb` |
+
+Their debug appearance IDs append at 18–21. They also append playable saved
+species IDs 6–9, without remapping the original six or the previous debug-only
+appearances. `VillagerSpecies` maps those two independent catalogs. Creation,
+profile portraits, save/snapshot/portable profile decoding, startup admission
+and actual gameplay use the selected model. Debug swaps remain session-only.
+
+Tiger, wolf and horse retain their supplied Idle/Walking/Running tracks on
+their original rigs. Split exports must match nodes, meshes and skins exactly.
+Chihuahua has a rig but neither supplied export contains animations. Its shaded
+export is used; small looping Idle/Walking/Running clips are authored directly
+on its own rig, lowering the arms and adding alternating limbs and vertical bob.
+No other villager's rig or animation is borrowed. The fallback is recorded in
+the import provenance. Geometry, inverse binds and UVs remain unchanged; all
+weight sets participate in strongest-four normalized skinning.
+
+Every embedded map, both cooked model variants and the four new portrait PNGs
+and packages fit within 128×128. Original high-resolution downloads and the
+unused PBR export are excluded from the repository and runtime payloads.
+Regenerate the four sources with:
+
+```sh
+python3 tools/import-villagers.py /path/to/downloads /path/to/AnimalTown --only tiger chihuahua wolf horse
+```
+
+The approved creation layout retains the six-card row. Its second page shows
+these four choices and wraps automatically during normal left/right cycling.
+Only the current page's portraits are retained. The native startup memory
+catalog now covers ten playable species; geometric LODs remain limited to the
+original six. Native allocation/animation and winding probes include the four
+new models. Dolphin covers seventeen visual swaps, browsing all four creation
+portraits, saving Tiger to Slot B and starting Chihuahua without saving.
+
 ## Four additional appearances supplied on 2026-11-27
 
 | Appearance | Prepared source | Source archive prefix |

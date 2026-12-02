@@ -23,6 +23,7 @@ public static class SaveCodec
     public static byte[] EncodeLegacy(GameState s)=>EncodeCore(s,false);
     internal static void RequireLegacyProfile(GameState s)
     {
+        if(s.Species>=VillagerSpecies.OriginalCount)throw new InvalidOperationException("Legacy export cannot represent this villager species");
         if(s.Town.DaylightLocation!=0)throw new InvalidOperationException("Legacy export cannot discard the daylight location");
         if(!s.Town.JobState.IsPristine)throw new InvalidOperationException("Legacy export cannot discard job availability or random streams");
         if(s.Town.Traffic.Snow?.HasCheckpoint==true)throw new InvalidOperationException("Legacy export cannot discard snow dents");
@@ -106,7 +107,7 @@ public static class SaveCodec
         var s=snapshot==null?new GameState(seed):new GameState(seed,snapshot);if(snapshot==null)Array.Clear(s.Town.Elevation,0,s.Town.Elevation.Length);s.Sequence=seq;s.Town.Day=Get(b,ref p);s.Town.Month=Get(b,ref p);s.Wallet=Range(b,ref p,0,99999);
         uint low=(uint)Get(b,ref p);int high=Range(b,ref p,0,int.MaxValue);s.Savings=((long)high<<32)|low;
         low=(uint)Get(b,ref p);high=Range(b,ref p,0,0);s.Debt=((long)high<<32)|low;if(s.Debt>1600000)throw new InvalidOperationException("Debt invalid");
-        s.Species=Range(b,ref p,0,5);s.Palette=Range(b,ref p,0,7);s.Tool=Range(b,ref p,0,Catalog.Items.Length-1);s.Shirt=Range(b,ref p,0,Catalog.Items.Length-1);s.HouseTier=Range(b,ref p,0,5);s.GardenTier=Range(b,ref p,0,4);s.PendingKind=Range(b,ref p,0,2);s.PendingTier=Range(b,ref p,0,5);s.PendingDay=Get(b,ref p);
+        s.Species=Range(b,ref p,0,VillagerSpecies.Count-1);s.Palette=Range(b,ref p,0,7);s.Tool=Range(b,ref p,0,Catalog.Items.Length-1);s.Shirt=Range(b,ref p,0,Catalog.Items.Length-1);s.HouseTier=Range(b,ref p,0,5);s.GardenTier=Range(b,ref p,0,4);s.PendingKind=Range(b,ref p,0,2);s.PendingTier=Range(b,ref p,0,5);s.PendingDay=Get(b,ref p);
         s.Tutorial=Range(b,ref p,0,7);s.MetMask=Range(b,ref p,0,63);s.Jobs=Range(b,ref p,0,2);s.JobDay=Get(b,ref p);s.MailCount=Range(b,ref p,0,128);
         s.Roof=Range(b,ref p,0,11);s.Wall=Range(b,ref p,0,11);s.Fence=Range(b,ref p,0,5);s.Mailbox=Range(b,ref p,0,5);s.Exterior=Range(b,ref p,0,4);s.HousePlaced=Range(b,ref p,0,1)==1;
         s.X=Range(b,ref p,0,sourceWidth*1024-1)/1024f;s.Z=Range(b,ref p,0,sourceHeight*1024-1)/1024f;s.Town.HouseX=Range(b,ref p,1,sourceWidth-GameState.GardenWidths[0]);s.Town.HouseZ=Range(b,ref p,1,sourceHeight-GameState.GardenHeights[0]);s.Town.Spending=Range(b,ref p,0,int.MaxValue);s.Town.StockCount=Range(b,ref p,6,12);

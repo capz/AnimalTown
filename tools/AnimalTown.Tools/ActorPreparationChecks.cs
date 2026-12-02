@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using AnimalTown;
 using SkiaSharp;
 
 internal static class ActorPreparationChecks
@@ -13,7 +14,7 @@ internal static class ActorPreparationChecks
     internal static void Run(string root)
     {
         string output=Path.Combine(root,"out/actor-preparation-checks");Directory.CreateDirectory(output);
-        string[] names={"Meshy_AI_Rigged_Fox_All_Animations","villager_bunny","villager_giraffe","villager_mainecoon","villager_hamster","villager_cockerspaniel","villager_penguin","villager_whitetiger","villager_lion","villager_robin","villager_raccoon","villager_pugofficer","villager_crocodile","villager_capybara","villager_panda","villager_pig","villager_axolotl","villager_foxjacket"};
+        string[] names=VillagerAppearance.Models.Select(name=>name switch{"fox"=>"Meshy_AI_Rigged_Fox_All_Animations","cat"=>"villager_mainecoon","spaniel"=>"villager_cockerspaniel",_=>"villager_"+name}).ToArray();
         var imports=JsonNode.Parse(File.ReadAllText(Path.Combine(root,"assets/models/villagers/new-villagers-provenance.json")))!.AsArray()
             .Select(entry=>Path.GetFileNameWithoutExtension((string)entry!["source"]!)).ToHashSet(StringComparer.Ordinal);
         JsonNode Read(byte[] bytes)=>JsonNode.Parse(bytes.AsSpan(20,BitConverter.ToInt32(bytes,12)))!;

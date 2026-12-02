@@ -79,7 +79,7 @@ internal static class DepotPackageChecks
                     Check(archive.GetEntry("apps/animaltown/"+species+"-lod1-tex128.dndmodel")!=null,"coarse villager package is included: "+species);
                     Check(!archive.Entries.Any(e=>e.FullName=="apps/animaltown/"+species+"-tex512.dndmodel"||e.FullName=="apps/animaltown/"+species+"-tex1024.dndmodel"),"oversized villager packages are excluded: "+species);
                 }
-                var memoryEntry=archive.GetEntry("apps/animaltown/"+ModelMemoryCooker.DiscName);Check(memoryEntry!=null&&memoryEntry.Length==160,"package-bound startup memory catalog is included");
+                var memoryEntry=archive.GetEntry("apps/animaltown/"+ModelMemoryCooker.DiscName);Check(memoryEntry!=null&&memoryEntry.Length==16+ModelMemoryCatalog.Count*ModelMemoryCatalog.Stride,"package-bound startup memory catalog is included");
             }
             File.WriteAllText(Path.Combine(disc,"mbedTLS-LICENSE.txt"),"mbedTLS fixture");
             Reject(()=>DepotPackage.Payload(disc),"reject a partial set of networking notices");

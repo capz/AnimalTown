@@ -3,7 +3,6 @@ namespace AnimalTown;
 // Rendering debug options never mutate the calendar or saved town.
 public sealed class RenderDebugOptions
 {
-    public const int DefaultRimPercent=100;
     private const int MinutesPerDay=1440,TimeStep=15;
     public int SeasonOverride {get;private set;}=-1;
     public int SeasonSelection {get;private set;}=-1;

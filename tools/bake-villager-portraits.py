@@ -20,6 +20,10 @@ sources = {
     'cat': 'villager_mainecoon.glb',
     'hamster': 'villager_hamster.glb',
     'spaniel': 'villager_cockerspaniel.glb',
+    'tiger': 'villager_tiger.glb',
+    'chihuahua': 'villager_chihuahua.glb',
+    'wolf': 'villager_wolf.glb',
+    'horse': 'villager_horse.glb',
 }
 output = root / 'assets/textures/ui/villagers'
 output.mkdir(parents=True, exist_ok=True)
@@ -32,6 +36,7 @@ def aim(obj, point):
 for name, filename in sources.items():
     if len(args) > 1 and name != args[1]:
         continue
+    edge = 128 if name in ('tiger', 'chihuahua', 'wolf', 'horse') else 256
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(root / 'assets/models/villagers' / filename))
     scene = bpy.context.scene
@@ -40,6 +45,8 @@ for name, filename in sources.items():
         if obj.type == 'ARMATURE' and obj.animation_data:
             actions = [action for action in bpy.data.actions if 'idle' in action.name.lower()]
             if actions:
+                for track in obj.animation_data.nla_tracks:
+                    track.mute = True
                 obj.animation_data.action = actions[0]
     scene.frame_set(1)
     depsgraph = bpy.context.evaluated_depsgraph_get()
@@ -72,7 +79,7 @@ for name, filename in sources.items():
     scene.cycles.device = 'CPU'
     scene.cycles.samples = 64
     scene.cycles.use_denoising = False
-    scene.render.resolution_x = scene.render.resolution_y = 256
+    scene.render.resolution_x = scene.render.resolution_y = edge
     scene.render.resolution_percentage = 100
     scene.render.film_transparent = True
     scene.render.image_settings.file_format = 'PNG'
@@ -84,15 +91,15 @@ for name, filename in sources.items():
     # Fit the camera to visible alpha, then render again at native resolution.
     image = bpy.data.images.load(scene.render.filepath, check_existing=False)
     pixels = list(image.pixels)
-    opaque = [(i % 256, i // 256) for i in range(256 * 256) if pixels[i * 4 + 3] > .1]
+    opaque = [(i % edge, i // edge) for i in range(edge * edge) if pixels[i * 4 + 3] > .1]
     if not opaque:
         raise RuntimeError('Empty villager render: ' + name)
     left, right = min(p[0] for p in opaque), max(p[0] for p in opaque)
     bottom, top = min(p[1] for p in opaque), max(p[1] for p in opaque)
     rotation = camera.rotation_euler.to_quaternion()
-    camera.location += rotation @ Vector((((left + right + 1) / 512 - .5) * size,
-                                         ((bottom + top + 1) / 512 - .5) * size, 0))
-    camera.data.ortho_scale = max(right - left + 1, top - bottom + 1) / 256 * size * 1.10
+    camera.location += rotation @ Vector((((left + right + 1) / (edge * 2) - .5) * size,
+                                         ((bottom + top + 1) / (edge * 2) - .5) * size, 0))
+    camera.data.ortho_scale = max(right - left + 1, top - bottom + 1) / edge * size * 1.10
     bpy.data.images.remove(image)
     bpy.ops.render.render(write_still=True)
     print('PORTRAIT', name, 'bounds', tuple(low), tuple(high), flush=True)

@@ -315,5 +315,110 @@
     "locomotionRootMotion": "horizontal hips travel removed; vertical bob and cyclic sway retained",
     "walkingDerivedFromHalfSpeedRun": false,
     "idleDerivedFromStandingPose": false
+  },
+  {
+    "model": "tiger",
+    "input": "440ae543-ec34-4a43-a897-8475ba2f2c0e.zip",
+    "inputSha256": "b64267e50a7bb92a2f9cdda0663261f2794caf9d295ae5763e1b5ba374dbb298",
+    "exports": [
+      {
+        "entry": "animations_1/base_basic_shaded.glb",
+        "sha256": "a2d1b1c6f992bf17acd02f53ba66430f4b3f46ac838e28681f4bf3290f87a65e",
+        "clips": {
+          "d275c34a-0691-49ce-aaef-212a216f3d50": "Idle",
+          "ed924386-4a9a-42ea-b9e4-6519c706c28c": "Walking"
+        }
+      },
+      {
+        "entry": "animations_2/base_basic_shaded.glb",
+        "sha256": "c20e79622f21f0fe8a25a0e4ff7d8f5a1acff64581b49a0870089e887e0852bd",
+        "clips": {
+          "human_000029": "Running"
+        }
+      }
+    ],
+    "source": "assets/models/villagers/villager_tiger.glb",
+    "sha256": "7319f399edfa43211b036c7e62a5052112bafe0be5f9fb8ba9a2b2515a52da51",
+    "textureEdge": 128,
+    "skinInfluences": 4,
+    "maximumDroppedWeight": 0.28194479271769524,
+    "locomotionRootMotion": "horizontal hips travel removed; vertical bob and cyclic sway retained",
+    "walkingDerivedFromHalfSpeedRun": false,
+    "idleDerivedFromStandingPose": false
+  },
+  {
+    "model": "chihuahua",
+    "input": "6a7d5362-7a5e-4685-8d74-f88f8e01d72e (1).zip",
+    "inputSha256": "c7df9d1edb49a11e9bb80b2eda3a749f6aa5f2b02a8a7972d15cc842c315e720",
+    "exports": [
+      {
+        "entry": "base_basic_shaded.glb",
+        "sha256": "71ca01eda93b313bb1f667314216892c0abc51a6043900267e21e74239e67ab5",
+        "clips": {}
+      }
+    ],
+    "source": "assets/models/villagers/villager_chihuahua.glb",
+    "sha256": "8211ff50212f004308b23fe95d6cc735ef97ccd70c3571f9222b8b7122f43ec7",
+    "textureEdge": 128,
+    "skinInfluences": 4,
+    "maximumDroppedWeight": 0.1814851053059101,
+    "locomotionRootMotion": "horizontal hips travel removed; vertical bob and cyclic sway retained",
+    "walkingDerivedFromHalfSpeedRun": false,
+    "idleDerivedFromStandingPose": false,
+    "animationFallback": "own-rig procedural standing idle and looping walk/run; no supplied clips"
+  },
+  {
+    "model": "wolf",
+    "input": "8cdd63dd-2677-46ea-bdbc-cd4f98b21551.zip",
+    "inputSha256": "0717dad9d1af528ddd94ca30d664e34e1a71584b3f795ecfbb1ca7f8abba6cff",
+    "exports": [
+      {
+        "entry": "animations_1/base_basic_shaded.glb",
+        "sha256": "39bfb2128aea1b8bd8e5c8e4a4a0b7aeb26335aecab07f09dc10a170575fb8a5",
+        "clips": {
+          "6d535196-7272-4ca3-92c9-396f6785f334": "Idle"
+        }
+      },
+      {
+        "entry": "animations_2/base_basic_shaded.glb",
+        "sha256": "c96815da884d5e3fe60ee2ae02402c9ca6f0bea63a6d21917f6c317d2997bfef",
+        "clips": {
+          "human_000029": "Running",
+          "human_000089": "Walking"
+        }
+      }
+    ],
+    "source": "assets/models/villagers/villager_wolf.glb",
+    "sha256": "413479a3924599f2be794657f226c472a4bc71d6131a2ffb4fa60e9a0d8cb9a0",
+    "textureEdge": 128,
+    "skinInfluences": 4,
+    "maximumDroppedWeight": 0.23345544002950191,
+    "locomotionRootMotion": "horizontal hips travel removed; vertical bob and cyclic sway retained",
+    "walkingDerivedFromHalfSpeedRun": false,
+    "idleDerivedFromStandingPose": false
+  },
+  {
+    "model": "horse",
+    "input": "base_basic_shaded (5).glb",
+    "inputSha256": "8b7520220f6122c7b95d12c143d5cb60b8f03e174b646264635255c577301c8f",
+    "exports": [
+      {
+        "entry": "base_basic_shaded (5).glb",
+        "sha256": "8b7520220f6122c7b95d12c143d5cb60b8f03e174b646264635255c577301c8f",
+        "clips": {
+          "1c5760e3-46d5-4f0b-86e8-6009a8270ba3": "Idle",
+          "97d6cc8b-6f3b-4778-acf3-77340ce75929": "Running",
+          "f29997e5-ea3f-4682-8965-560ac6e4665f": "Walking"
+        }
+      }
+    ],
+    "source": "assets/models/villagers/villager_horse.glb",
+    "sha256": "0ca86e264f41da73b40efde662e3de34653f40eabf8725524a522479df32741d",
+    "textureEdge": 128,
+    "skinInfluences": 4,
+    "maximumDroppedWeight": 0.2353515475988388,
+    "locomotionRootMotion": "horizontal hips travel removed; vertical bob and cyclic sway retained",
+    "walkingDerivedFromHalfSpeedRun": false,
+    "idleDerivedFromStandingPose": false
   }
 ]

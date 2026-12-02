@@ -62,6 +62,10 @@ if (!$SkipAssets) {
         pig='villagers/villager_pig.glb'
         axolotl='villagers/villager_axolotl.glb'
         foxjacket='villagers/villager_foxjacket.glb'
+        tiger='villagers/villager_tiger.glb'
+        chihuahua='villagers/villager_chihuahua.glb'
+        wolf='villagers/villager_wolf.glb'
+        horse='villagers/villager_horse.glb'
         building='world-stuctures/Meshy_AI_animal_crossing_konbi_1102122741_texture.glb'
         tent='world-stuctures/structure_tent.glb'
     }
@@ -123,7 +127,7 @@ if($testBuildings){
     # AOT/native patching below; the pinned SDK test above remains independent.
 }
 if($testModels){
-    $actorWindingParts=@('fox','bunny','giraffe','cat','hamster','spaniel'|ForEach-Object{"out/disc/$($_)-tex128.dndmodel"})
+    $actorWindingParts=@('fox','bunny','giraffe','cat','hamster','spaniel','tiger','chihuahua','wolf','horse'|ForEach-Object{"out/disc/$($_)-tex128.dndmodel"})
     RunNative '.' 'sh' (@('-c','cc -std=c11 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/sdk-native/include tests/native-model-winding.c out/sdk-native/source/model.c out/sdk-native/source/model_animation.c out/sdk-native/source/verified_copy.c out/sdk-native/source/aram.c -Wl,--gc-sections -lm -o /tmp/animaltown-model-winding && /tmp/animaltown-model-winding "$@"','model-winding')+$actorWindingParts)
 }
 # Validate admission peaks and sampled animation error with the exact shipped
@@ -133,6 +137,7 @@ $modelPeakArguments=@('--catalog','out/disc/villager-memory.bin','--max-bind-err
 foreach($species in @('fox','bunny','giraffe','cat','hamster','spaniel')){
     $modelPeakArguments+=@('--pair',"out/disc/$species-tex128.dndmodel","out/disc/$species-lod1-tex128.dndmodel","out/$species-lod1-map.bin")
 }
+foreach($species in @('tiger','chihuahua','wolf','horse')){$modelPeakArguments+="out/disc/$species-tex128.dndmodel"}
 RunNative '.' 'sh' (@('-c','cc -DANIMALTOWN_MODEL_PEAK_RETAIN -std=c11 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/sdk-native/include tests/native-model-memory-peaks.c out/sdk-native/source/model.c out/sdk-native/source/model_animation.c out/sdk-native/source/verified_copy.c out/sdk-native/source/aram.c -Wl,--gc-sections,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=aligned_alloc,--wrap=free -lm -o out/native-model-memory-peaks && out/native-model-memory-peaks "$@" > out/model-native-peak-audit.jsonl','model-memory-peaks')+$modelPeakArguments)
 New-Item -ItemType Directory -Force -Path out/disc|Out-Null
 [IO.File]::WriteAllBytes((Join-Path $projectRoot 'out/disc/runtime.cfg'),[byte[]]@($RuntimeProfile))

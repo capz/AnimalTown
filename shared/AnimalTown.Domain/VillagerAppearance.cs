@@ -1,11 +1,11 @@
 namespace AnimalTown;
 
-// Appearance IDs are session-only. The six saved species IDs never change.
+// Debug appearance IDs are independent of the stable saved species catalog.
 public static class VillagerAppearance
 {
-    public static readonly string[] Models={"fox","bunny","giraffe","cat","hamster","spaniel","penguin","whitetiger","lion","robin","raccoon","pugofficer","crocodile","capybara","panda","pig","axolotl","foxjacket"};
-    public static readonly string[] Names={"Fox","Bunny","Giraffe","Maine coon","Hamster","Cocker spaniel","Penguin","White tiger","Lion","Robin","Raccoon","Grumpy pug officer","Crocodile","Capybara","Panda","Pig","Axolotl","Fox in green jacket"};
-    public const int Count=18;
+    public static readonly string[] Models={"fox","bunny","giraffe","cat","hamster","spaniel","penguin","whitetiger","lion","robin","raccoon","pugofficer","crocodile","capybara","panda","pig","axolotl","foxjacket","tiger","chihuahua","wolf","horse"};
+    public static readonly string[] Names={"Fox","Bunny","Giraffe","Maine coon","Hamster","Cocker spaniel","Penguin","White tiger","Lion","Robin","Raccoon","Grumpy pug officer","Crocodile","Capybara","Panda","Pig","Axolotl","Fox in green jacket","Tiger","Chihuahua","Wolf","Horse"};
+    public const int Count=22;
     public static bool Valid(int appearance)=>(uint)appearance<Count;
 }
 
@@ -16,7 +16,7 @@ public sealed class VillagerAppearanceSelection
     public int Current(GameState state,int actor)
     {
         if((uint)actor>=overrides.Length)throw new ArgumentOutOfRangeException(nameof(actor));
-        return overrides[actor]>=0?overrides[actor]:actor==0?state.Species:state.NpcSpecies(actor-1);
+        return overrides[actor]>=0?overrides[actor]:VillagerSpecies.Appearance(actor==0?state.Species:state.NpcSpecies(actor-1));
     }
     public static bool Present(GameState state,int actor)=>(uint)actor<BuildingWorld.Actors&&(actor==0||state.NpcPresent(actor-1));
     public bool Used(GameState state,int appearance)

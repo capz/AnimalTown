@@ -6,12 +6,12 @@ using Dolphin.Graphics;
 // animation or offscreen render target is loaded to choose a resident.
 internal sealed class ProfilePickerUi : IDisposable,Hypercube.GameCube.IFrameScene
 {
-    private static readonly string[] Species={"fox","bunny","giraffe","cat","hamster","spaniel"};
+    private static readonly string[] Species=VillagerSpecies.Models;
     private static readonly string[] DeleteActions={"Cancel","Delete"};
     private static readonly Color32 Honey=new Color32(255,183,64),Warm=new Color32(245,226,186),Sage=new Color32(158,181,136);
     private readonly Draw2D ui=new Draw2D(GraphicsDevice.Default,new Draw2DOptions{Width=640,Height=480,VertexCapacity=8192,SpriteCapacity=UiFont.BatchCapacity});
     private readonly TitleBackdrop background=new TitleBackdrop();
-    private readonly CachedTexture?[] portraits=new CachedTexture?[6];
+    private readonly CachedTexture?[] portraits=new CachedTexture?[VillagerSpecies.Count];
     private readonly string[] names=new string[4];
     private readonly string[] labels=new string[4];
     private readonly int[] species=new int[4];
@@ -34,7 +34,7 @@ internal sealed class ProfilePickerUi : IDisposable,Hypercube.GameCube.IFrameSce
     }
     internal void Refresh(GameState state,bool savedTown)
     {
-        var used=new bool[6];
+        var used=new bool[VillagerSpecies.Count];
         for(int i=0;i<GameState.ProfileCount;i++){
                 bool occupied=state.Profiles[i].Created&&(savedTown||i!=0);
                 names[i]=occupied?state.ProfileName(i):"New Villager";
@@ -139,7 +139,7 @@ internal sealed class ProfilePickerUi : IDisposable,Hypercube.GameCube.IFrameSce
         TitleArt.Ellipse(ui,218,249,35,5,new Color32(133,162,111));
         int kind=species[Selected];
         if(kind<0)Silhouette(218,152,1.08f);
-        else portraits[kind]!.Draw(ui,new RectF(0,0,256,256),new RectF(145,112,146,146),Color32.White);
+        else Portrait(kind,new RectF(0,0,256,256),new RectF(145,112,146,146));
         Rays(259,138,1);
     }
     private void Pine(float x,float y,float scale)
@@ -158,11 +158,16 @@ internal sealed class ProfilePickerUi : IDisposable,Hypercube.GameCube.IFrameSce
         TitleArt.Rounded(ui,x+3,286,102,104,22,focus?new Color32(255,216,136):Warm);
         int kind=species[index];
         if(kind<0)Silhouette(x+54,299,.73f);
-        else portraits[kind]!.Draw(ui,kind==2?new RectF(60,0,136,126):new RectF(32,0,192,174),new RectF(x+7,289,94,85),Color32.White);
+        else Portrait(kind,kind==2?new RectF(60,0,136,126):new RectF(32,0,192,174),new RectF(x+7,289,94,85));
         TitleArt.Rounded(ui,x+8,362,92,27,13,TitleArt.Cream);TitleArt.Rounded(ui,x+10,364,88,23,11,new Color32(107,151,90));
         float scale=Math.Min(.94f,80/font!.Measure(labels[index]));
         font.Draw(ui,labels[index],x+54-font.Measure(labels[index],scale)*.5f,365+(20-22*scale)*.5f,TitleArt.Cream,scale);
         if(focus)Rays(x-3,281,.7f);
+    }
+    private void Portrait(int kind,RectF source,RectF destination)
+    {
+        var image=portraits[kind]!;float scale=image.SourceWidth/256f;
+        image.Draw(ui,new RectF(source.X*scale,source.Y*scale,source.Width*scale,source.Height*scale),destination,Color32.White);
     }
     private void Silhouette(float x,float y,float scale)
     {
