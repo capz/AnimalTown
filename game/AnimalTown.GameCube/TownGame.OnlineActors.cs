@@ -75,12 +75,12 @@ internal sealed partial class TownGame
         {
             var actor=onlineActors[slot];if(actor.Instance==null||actor.Room!=room||!Visible(actor.X,actor.Z,1.8f))continue;
             var pose=actor.Pose;pose.LocalPosition=SurfacePoint(actor.X,actor.Z);pose.LocalScale=new Vector3(1.8f,1.8f,1.8f);pose.LocalRotation=SurfaceRotation(actor.Z,actor.Yaw);
-            NativeRim.Enable(RenderDebugOptions.DefaultRimPercent);NativeShadows.Objects(room==0?1:0);
+            NativeShadows.Objects(room==0?1:0);
             try{
                 renderer.DrawModel(actor.Instance,pose);jobScene.Outfit(renderer,visit.State.Humans[slot].Shirt,actor.Species,pose.LocalPosition,pose.LocalRotation);
                 if(!actor.Drawn){actor.Drawn=true;Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN ONLINE ACTOR DRAW slot "+slot+" species "+actor.Species);}
             }
-            finally{NativeShadows.Objects(0);NativeRim.Enable(0);}
+            finally{NativeShadows.Objects(0);}
         }
         // The recipient's outfit uses the same existing mesh as local play.
         if(actorVisibility.Visible[0])jobScene.Outfit(renderer,state.Shirt,state.Species,SurfacePoint(state.X,state.Z),SurfaceRotation(state.Z,facingYaw));
