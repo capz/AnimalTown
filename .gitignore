@@ -82,3 +82,8 @@ __pycache__/
 /docs/performance/avi_guest_clock.py
 /docs/performance/check_guest_clock.py
 /docs/performance/resource-evidence.md
+/tools/path-study.py
+/tools/resource-target-smoke.py
+/tools/resource_windows.py
+/tools/resource_video.py
+/tools/resource_join.py

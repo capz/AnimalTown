@@ -671,6 +671,69 @@
         "Bind setup and live route evidence to one capture while preserving the existing memory ceiling.",
         "Present controls before connection work and freeze setup recordings before entering play."
       ]
+    },
+    {
+      "id": "online-sparse-snow-return-20261202",
+      "lines": [
+        "Keep winter footprints intact when returning home from online play.",
+        "Read sparse recovery stamps directly before widening them for checkpoint tokens.",
+        "Preserve checkpoint schemas, checksums, home identity, generation and card-readback guards.",
+        "Cover shallow and sparse snow, resumed returns and exactly-once publication retries."
+      ]
+    },
+    {
+      "id": "online-guest-home-restoration-20261202",
+      "lines": [
+        "Keep your home and online link intact when leaving a friend's town.",
+        "Restore the selected private home separately from two-card town travel.",
+        "Retain winter recovery, active credentials and verified return publication guards.",
+        "Cover distinct destinations, reconnect cleanup, newer home snapshots and wrong-home rejection."
+      ]
+    },
+    {
+      "id": "tiger-chihuahua-wolf-horse-playable-villagers-20261201",
+      "lines": [
+        "Create a villager as Tiger, Chihuahua, Wolf or Horse.",
+        "All four imported models, runtime maps and new portraits stay within 128 pixels.",
+        "Browse the four additions on the second look page and retain the choice when saving or switching profiles.",
+        "Keep existing species IDs and visual-only debug swaps; prepare Chihuahua's own-rig animation fallback."
+      ]
+    },
+    {
+      "id": "remove-villager-rim-lighting-20261201",
+      "lines": [
+        "Villagers now render without the white rim-lighting band.",
+        "Use their authored surface colors with the game's daylight, shadows and local lighting.",
+        "Remove the rim shader stage, lookup texture and managed/native enable bridge.",
+        "Validate direct and batched villager rendering and their lighting state."
+      ]
+    },
+    {
+      "id": "winter-snow-checkpoint-save-repair-20261202",
+      "lines": [
+        "Winter towns can save after walking repeatedly through snow.",
+        "Read sparse recovery stamps directly without nullable 16-bit widening on PowerPC.",
+        "Preserve the existing checkpoint format and historical snow-save compatibility.",
+        "Exercise winter Save and Quit, reload and Save Now against the real console build."
+      ]
+    },
+    {
+      "id": "online-current-main-integration-20261202",
+      "lines": [
+        "Keep the newest villager choices available in networked-play builds.",
+        "Combine the expanded playable catalog and creation selection with recoverable online returns.",
+        "Retain the removal of rim lighting and the verified sparse winter snow reader.",
+        "Keep current release qualification in the separately pinned validation repository."
+      ]
+    },
+    {
+      "id": "phase-one-current-catalog-preparation-20261202",
+      "lines": [
+        "Keep Phase 1 resource recordings compatible with the newest villager choices.",
+        "Preserve actual scene and connection observations across verified home restoration.",
+        "Retain the expanded playable catalog, sparse winter snow saves and authored lighting.",
+        "Keep qualification and release checks in the separately versioned validation repository."
+      ]
     }
   ]
 }

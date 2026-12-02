@@ -165,46 +165,32 @@ $modelEdgeHook='    GX_SetCullMode(mat->two          ? GX_CULL_NONE'
 if(([regex]::Matches($modelGraphics,[regex]::Escape($modelEdgeHook))).Count -ne 1){throw 'Pinned obstructed model edge hook changed'}
 $modelGraphics=$modelGraphics.Replace($modelEdgeHook,"    if(!translucent)animaltown_diagnostics_capture(mesh->skin>=0?(const void*)in->vertices[mi]:(const void*)mesh->data,mesh->skin>=0?24:80,mesh->index,4,mesh->indices,&matrix[0][0],determinant<0,0);`n"+$modelEdgeHook)
 $modelGraphics="extern void animaltown_diagnostics_capture(const void*,unsigned,const void*,unsigned,unsigned,const float*,int,int);`n"+$modelGraphics
-# Keep the game-owned rim hook pinned to the imported indexed model path. Fail
-# closed if a package upgrade changes a hook rather than silently CPU-expanding.
-$rimHooks=@{
-    '#include "dnd_indexed_model.inc"'='#include "dnd_indexed_model.inc"'
-    '    if(!reuse)dnd_draw_backend_tev(selected, mat->texture >= 0);'="    if(!reuse)dnd_draw_backend_tev(selected, mat->texture >= 0);`n    if(town_rim_enabled&&!effect)town_rim_apply(normal,selected,reuse,&bindings);"
-    'if(!(mat->mode&2)){Mtx n;'='if(town_rim_enabled||!(mat->mode&2)){Mtx n;'
-    'if(authored||(custom_scene&&!(mat->mode&2)))GX_Normal3f32'='if(authored||town_rim_enabled||(custom_scene&&!(mat->mode&2)))GX_Normal3f32'
-    '    if(custom_scene){'='    if(custom_scene||town_rim_enabled){'
-    '      dnd_draw_backend_scene(!(mat->mode&2),frame_view);'='      if(custom_scene)dnd_draw_backend_scene(!(mat->mode&2),frame_view);'
-}
-foreach($hook in $rimHooks.Keys){
-    if(([regex]::Matches($modelGraphics,[regex]::Escape($hook))).Count -ne 1){throw "Pinned native rim hook changed: $hook"}
-    $modelGraphics=$modelGraphics.Replace($hook,$rimHooks[$hook])
-}
-$modelGraphics=$modelGraphics.Replace('int dnd_model_state_cache(int enabled){',"#include `"animaltown_rim.inc`"`nint dnd_model_state_cache(int enabled){")
 $modelGraphics=$modelGraphics.Replace('int dnd_model_state_cache(int enabled){',"#include `"animaltown_shadow_union_gx.inc`"`nvoid animaltown_shadows_model_reset(void){batch_model=NULL;batch_material=NULL;model_batch_vertex_ready=false;}`nint dnd_model_state_cache(int enabled){")
 $shadowModelHook='    if(!reuse)dnd_draw_backend_tev(selected, mat->texture >= 0);'
 if(([regex]::Matches($modelGraphics,[regex]::Escape($shadowModelHook))).Count -ne 1){throw 'Pinned interior shadow hook changed'}
 $modelGraphics=$modelGraphics.Replace($shadowModelHook,$shadowModelHook+"`n    if(animaltown_shadows_mode()==2)town_shadow_apply(object[12]+2*object[0]+2*object[8],object[14]+2*object[2]+2*object[10],object,selected,&bindings);")
-# The rim stage is configured immediately after this material hook. Append
-# environment tint after it, preserving both the model's effect and rim stages.
-$environmentHook='    if(town_rim_enabled&&!effect)town_rim_apply(normal,selected,reuse,&bindings);'
-$modelGraphics=$modelGraphics.Replace($environmentHook,$environmentHook+"`n    town_points_prepare(object,frame_view);`n    if(animaltown_shadows_mode()!=2){int next=town_environment_apply(selected,(selected?selected->count:1)+(town_rim_enabled&&!effect?1:0));town_point_tev(mat->texture>=0,next);}")
+# Environment and local diffuse lighting follow the authored material directly.
+# No view-angle rim lookup, extra texgen or additive rim TEV stage is installed.
+$environmentHook=$shadowModelHook
+$modelGraphics=$modelGraphics.Replace($environmentHook,$environmentHook+"`n    town_points_prepare(object,frame_view);`n    if(animaltown_shadows_mode()!=2){int next=town_environment_apply(selected,selected?selected->count:1);town_point_tev(mat->texture>=0,next);}")
 # Local diffuse light uses channel 1 and the existing texture, preserving the
 # indexed model path and channel 0's ordinary ambient/headlight behavior.
 $modelGraphics=$modelGraphics.Replace('#include "dnd_indexed_model.inc"',"#include `"animaltown_point_lights_gx.inc`"`n#include `"dnd_indexed_model.inc`"")
 $pointHooks=@{
-    '    if(custom_scene||town_rim_enabled){'='    if(custom_scene||town_rim_enabled||town_points_active()){'
-    'if(town_rim_enabled||!(mat->mode&2)){Mtx n;'='if(town_rim_enabled||town_points_active()||!(mat->mode&2)){Mtx n;'
+    '    if(custom_scene){'='    if(custom_scene||town_points_active()){'
+    '      dnd_draw_backend_scene(!(mat->mode&2),frame_view);'='      if(custom_scene)dnd_draw_backend_scene(!(mat->mode&2),frame_view);'
+    'if(!(mat->mode&2)){Mtx n;'='if(town_points_active()||!(mat->mode&2)){Mtx n;'
     '    for (unsigned first = 0; first < mesh->indices;)'=@'
     town_point_channels(GX_SRC_VTX,(GXColor){255,255,255,255});
     if(town_points_active()){GX_SetVtxDesc(GX_VA_CLR1,GX_DIRECT);GX_SetVtxAttrFmt(GX_VTXFMT0,GX_VA_CLR1,GX_CLR_RGBA,GX_RGBA8,0);}
     for (unsigned first = 0; first < mesh->indices;)
 '@
-    '        if(authored||town_rim_enabled||(custom_scene&&!(mat->mode&2)))GX_Normal3f32(v[3],v[4],v[5]);'=@'
+    '        if(authored||(custom_scene&&!(mat->mode&2)))GX_Normal3f32(v[3],v[4],v[5]);'=@'
         if(town_points_active()){
           float n[3];for(int r=0;r<3;r++)n[r]=normal[r*4]*v[3]+normal[r*4+1]*v[4]+normal[r*4+2]*v[5];
           float length=sqrtf(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]);float scale=length>0?1/length:0;
           GX_Normal3f32(v[3]*scale,v[4]*scale,v[5]*scale);
-        }else if(authored||town_rim_enabled||(custom_scene&&!(mat->mode&2)))GX_Normal3f32(v[3],v[4],v[5]);
+        }else if(authored||(custom_scene&&!(mat->mode&2)))GX_Normal3f32(v[3],v[4],v[5]);
 '@
     '        GX_Color4u8(color[0], color[1], color[2], color[3]);'=@'
         GX_Color4u8(color[0], color[1], color[2], color[3]);
@@ -220,14 +206,6 @@ foreach($hook in $pointHooks.Keys){
 }
 Copy-Item (Join-Path $Root 'tools/native-point-lights-gx.inc') (Join-Path $nativeRoot 'source/animaltown_point_lights_gx.inc') -Force
 Copy-Item (Join-Path $Root 'tools/native-point-lights.h') (Join-Path $nativeRoot 'source/native-point-lights.h') -Force
-Copy-Item -LiteralPath (Join-Path $Root 'tools/native-rim.inc') -Destination (Join-Path $nativeRoot 'source/animaltown_rim.inc') -Force
-Copy-Item -LiteralPath (Join-Path $Root 'tools/native-rim-policy.h') -Destination (Join-Path $nativeRoot 'source/native-rim-policy.h') -Force
-if($IsLinux -and !$SkipTests){
-    & cc -std=c11 -Wall -Wextra -Werror "-I$(Join-Path $Root 'tools')" (Join-Path $Root 'tests/native-rim-policy.c') -o (Join-Path $Root 'out/native-rim-policy-check')
-    if($LASTEXITCODE){throw 'Native rim policy compilation failed'}
-    & (Join-Path $Root 'out/native-rim-policy-check')
-    if($LASTEXITCODE){throw 'Native rim policy fixture failed'}
-}
 $indexedPath=Join-Path $nativeRoot 'include/dnd_indexed_model.inc'
 $indexed=[IO.File]::ReadAllText($indexedPath)
 $pointIndexedHooks=@{
@@ -240,16 +218,7 @@ foreach($hook in $pointIndexedHooks.Keys){
     if(([regex]::Matches($indexed,[regex]::Escape($hook))).Count -ne 1){throw "Pinned indexed point lighting hook changed: $hook"}
     $indexed=$indexed.Replace($hook,$pointIndexedHooks[$hook])
 }
-foreach($hook in @('if(lit){GX_SetVtxDesc(GX_VA_NRM','if(lit)GX_Normal1x16(index);')){
-    if(([regex]::Matches($indexed,[regex]::Escape($hook))).Count -ne 1){throw "Pinned indexed rim normals changed: $hook"}
-    $indexed=$indexed.Replace($hook,$hook.Replace('if(lit)','if(lit||town_rim_enabled)'))
-}
 [IO.File]::WriteAllText($indexedPath,$indexed)
-$rimPattern='intptr_t (dnd_value_AnimalTown_GameCube_NativeRim_Enable_[a-z0-9]+)\(intptr_t (\w+)\) \{.*?\r?\n\}'
-if(([regex]::Matches($generated,$rimPattern,[Text.RegularExpressions.RegexOptions]::Singleline)).Count -ne 1){throw 'Pinned rim scope bridge changed'}
-$generated=[regex]::Replace($generated,$rimPattern,'intptr_t $1(intptr_t $2) { return animaltown_rim_enable((int)$2); }',[Text.RegularExpressions.RegexOptions]::Singleline)
-$generated="extern int animaltown_rim_enable(int);`n"+$generated
-[IO.File]::WriteAllText($generatedPath,$generated)
 $drawSignature='static int draw_model_selected(DndInstance *in,const float world[16],const DndDrawEffect *effect,int filter,int only) {'
 if(([regex]::Matches($modelGraphics,[regex]::Escape($drawSignature))).Count -ne 1){throw 'Pinned model UV diagnostic hook changed'}
 $modelGraphics=$modelGraphics.Replace($drawSignature,$drawSignature.Replace('draw_model_selected(','draw_model_selected_base('))

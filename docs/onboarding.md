@@ -13,7 +13,7 @@ to gameplay.
 | Screen | Controls and behavior |
 | --- | --- |
 | Welcome and name | Stick/D-pad moves around the 10×4 keyboard. A types; X erases; START accepts. Names allow 1–16 letters, digits, spaces and `. ! ?`; a blank/space-only name cannot continue. Letters after the first character of a word are lower case. B opens the exit confirmation. |
-| Find your look | Stick/D-pad cycles Fox, Bunny, Giraffe, Maine coon, Hamster and Spaniel. A/START accepts. B returns to the name keyboard with the entered name intact. The six cards and larger preview use the original model-derived portraits. |
+| Find your look | Stick/D-pad cycles the original six, then Tiger, Chihuahua, Wolf and Horse. A/START accepts. B returns to the name keyboard with the entered name intact. The approved six-card row shows the original six on page one and the four additions on page two, switching automatically and wrapping in either direction. Cards and the large preview use model-derived portraits. |
 | Find your little corner | Stick/D-pad moves through the real outdoor town with the proposed cottage and its 15×13 home/garden boundary. Green indicates a valid plot; red and Hearth's explanation describe an invalid one. A chooses a valid spot. B returns to look selection, where B can also return to the name. |
 | Ready to put down roots? | Name, species and home appear together. A activates **Save & begin**. B **Review** returns to the home preview without saving. When founding a town, X opens its optional **Daylight location** settings. |
 
@@ -63,7 +63,8 @@ new session; temporary progress is not transferred to it.
 ## Resource lifetime
 
 Name, look and review each own a short-lived `OnboardingUi`. The name screen loads
-only Hearth's Spaniel portrait; look selection loads six portraits; review loads
+only Hearth's Spaniel portrait; look selection loads at most six portraits from
+the current page, releasing the previous page before loading the next; review loads
 only the chosen species. No portrait/image loading happens in the drawing loop.
 Keyboard glyphs/count labels are prepared once for their screen.
 

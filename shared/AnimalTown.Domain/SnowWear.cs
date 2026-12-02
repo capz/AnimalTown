@@ -134,7 +134,11 @@ public sealed class SnowWear
     }
     private int CheckpointToken(ref int cell)
     {
-        int wear=WearAt(cell),stamp=recovery?[cell>>RecoveryShift]?[cell&(RecoveryChunk-1)]??0;
+        int wear=WearAt(cell),stamp=0;
+        // Widen the stamp directly. The pinned compiler reads Nullable<ushort>
+        // payloads as 32 bits, which changes these tokens on big-endian PPC.
+        var chunks=recovery;
+        if(chunks!=null){var chunk=chunks[cell>>RecoveryShift];if(chunk!=null)stamp=chunk[cell&(RecoveryChunk-1)];}
         int start=cell++;
         if(stamp!=0)return (((snowfallSeconds-(stamp>>4))&ClockMask)<<4)|(stamp&15);
         if(wear!=0)return wear;

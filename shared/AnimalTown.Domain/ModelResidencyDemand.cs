@@ -4,7 +4,7 @@ namespace AnimalTown;
 // The player and both sides of a doorway remain pinned until the crossing ends.
 public sealed class ModelResidencyDemand
 {
-    public const int SpeciesCount=6;
+    public const int SpeciesCount=VillagerSpecies.Count;
     // 24 metres gives about four seconds at combined player/NPC running speed.
     // This is extra distance beyond the visible silhouette, including horizon
     // and viewport edges, for queued, frame-budgeted ARAM restoration.

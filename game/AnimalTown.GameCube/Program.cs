@@ -183,7 +183,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private readonly VisitEdgeRenderer visitEdges=new VisitEdgeRenderer();
     private readonly ActorFrameVisibility actorVisibility=new ActorFrameVisibility();
     private readonly AnimationFrameClock animationClock=new AnimationFrameClock(BuildingWorld.Actors);
-    private readonly bool[] hasIdleClip=new bool[6];
+    private readonly bool[] hasIdleClip=new bool[VillagerSpecies.Count];
     private readonly bool[] visualOverrides=new bool[BuildingWorld.Actors],visualIdle=new bool[BuildingWorld.Actors],visualAnimated=new bool[BuildingWorld.Actors];
     private readonly bool[] restartClips=new bool[BuildingWorld.Actors];
     private readonly int[] appliedClips=new int[BuildingWorld.Actors];
@@ -234,9 +234,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private int profileLabelFrames=30;
 
     private readonly Material plain=new Material{Cull=CullMode.Back,Lighting=LightingMode.Unlit};
-    private readonly Model[] models=new Model[6];
+    private readonly Model[] models=new Model[VillagerSpecies.Count];
     private readonly ModelInstance?[] actors=new ModelInstance?[BuildingWorld.Actors];
-    private readonly string[] modelNames={"fox","bunny","giraffe","cat","hamster","spaniel"};
+    private readonly string[] modelNames=VillagerSpecies.Models;
     private readonly Mesh cube;
     private readonly byte[] banner,icon;
     private readonly Sound syllable;
@@ -334,7 +334,6 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         renderDebug.GroundMipmaps=config.Values[22]!=0;for(int i=0;i<config.Values[23];i++)renderDebug.AdjustGroundMipDistance(1);
         renderDebug.ShowGroundMipBands=config.Values[DevConfig.GroundMipBandsIndex]!=0;
         terrain.FreezeMotion=config.Values[24]!=0;terrain.RecreateMeshes=config.Values[25]!=0;if(config.Values[26]!=0)terrain.ToggleGroundRing();
-        NativeRim.Enable(0);
     }
     private void FindStartingPlot()
     {
@@ -409,7 +408,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         jobScene.Dispose();attention.Dispose();rain.Dispose();foliage.Dispose();trees.Dispose();droppedItems.Dispose();buildings.Dispose();terrain.Dispose();fences.Dispose();helipad.Dispose();
         clockHud.Dispose();uiShapes.Dispose();mapBackground.Dispose();cube.Dispose();ui.Dispose();
         font.Release();headingFont.Release();if(itemIcons!=null)TextureCache.Release(itemIcons);card?.Dispose();card=null;
-        NativeRim.Enable(0);NativeRenderProbe.Uv(0);
+        NativeRenderProbe.Uv(0);
         NativeWorldDiagnostics.PrepareEdges(0);
         if(NativeShadows.Shutdown()!=1)throw new InvalidOperationException("Shadow shutdown failed");
         TextureCache.TrimUnused();
@@ -1132,10 +1131,10 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(actor==0&&session.Flight.PlayerWalking)session.Flight.PlayerPose(state.X,state.Z,out x,out z,out height,out facing);
         var pose=batchedDrawing?modelPoses[modelUsed++]:transform;pose.LocalPosition=SurfacePoint(x,z,height);pose.LocalScale=new Vector3(scale,scale,scale);pose.LocalRotation=SurfaceRotation(z,facing);
         if(batchedDrawing){actorQueue.Submit(actors[actor]!,pose);if(actor>0)observedPendingNpcDraw|=1u<<(actor-1);}
-        else{NativeRim.Enable(RenderDebugOptions.DefaultRimPercent);NativeShadows.Objects(room==0?1:0);try{renderer.DrawModel(actors[actor]!,pose);if(actor>0)observedNpcDraw|=1u<<(actor-1);}finally{NativeShadows.Objects(0);NativeRim.Enable(0);}}
+        else{NativeShadows.Objects(room==0?1:0);try{renderer.DrawModel(actors[actor]!,pose);if(actor>0)observedNpcDraw|=1u<<(actor-1);}finally{NativeShadows.Objects(0);}}
     }
     private void DrawActors()
-    {NativeRim.Enable(RenderDebugOptions.DefaultRimPercent);NativeShadows.Objects(room==0?1:0);try{actorQueue.Execute(renderer);observedNpcDraw|=observedPendingNpcDraw;}finally{observedPendingNpcDraw=0;NativeShadows.Objects(0);NativeRim.Enable(0);}}
+    {NativeShadows.Objects(room==0?1:0);try{actorQueue.Execute(renderer);observedNpcDraw|=observedPendingNpcDraw;}finally{observedPendingNpcDraw=0;NativeShadows.Objects(0);}}
     private void PrepareVillagerShadows()
     {
         villagerShadows.BeginFrame(state.Town);

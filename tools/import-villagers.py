@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import io
 import json
+import math
 from pathlib import Path
 import struct
 import zipfile
@@ -44,7 +45,74 @@ SOURCES = [
     ('foxjacket', 'c9c5fd54-5e32-4927-b323-fa891b19ed5f.zip', {
         'animations_1/base_basic_shaded.glb': {'214895d9-cee4-4669-81c5-aea80f3d67a3': 'Idle'},
         'animations_2/base_basic_shaded.glb': {'human_000049': 'Running', 'human_000086': 'Walking'}}),
+    ('tiger', '440ae543-ec34-4a43-a897-8475ba2f2c0e.zip', {
+        'animations_1/base_basic_shaded.glb': {'d275c34a-0691-49ce-aaef-212a216f3d50': 'Idle', 'ed924386-4a9a-42ea-b9e4-6519c706c28c': 'Walking'},
+        'animations_2/base_basic_shaded.glb': {'human_000029': 'Running'}}),
+    ('chihuahua', '6a7d5362-7a5e-4685-8d74-f88f8e01d72e (1).zip', {'base_basic_shaded.glb': {}}),
+    ('wolf', '8cdd63dd-2677-46ea-bdbc-cd4f98b21551.zip', {
+        'animations_1/base_basic_shaded.glb': {'6d535196-7272-4ca3-92c9-396f6785f334': 'Idle'},
+        'animations_2/base_basic_shaded.glb': {'human_000029': 'Running', 'human_000089': 'Walking'}}),
+    ('horse', 'base_basic_shaded (5).glb', {
+        'base_basic_shaded (5).glb': {'1c5760e3-46d5-4f0b-86e8-6009a8270ba3': 'Idle', '97d6cc8b-6f3b-4778-acf3-77340ce75929': 'Running', 'f29997e5-ea3f-4682-8965-560ac6e4665f': 'Walking'}}),
 ]
+
+
+def prepare_unanimated_rig(model, views):
+    """Author a small looping gait on this rig only; never borrow another rig's clips."""
+    nodes = model['nodes']
+    parents = {child: i for i, n in enumerate(nodes) for child in n.get('children', [])}
+    def multiply(a, b):
+        x,y,z,w=a; X,Y,Z,W=b
+        return (w*X+x*W+y*Z-z*Y,w*Y-x*Z+y*W+z*X,w*Z+x*Y-y*X+z*W,w*W-x*X-y*Y-z*Z)
+    def inverse(q): return (-q[0],-q[1],-q[2],q[3])
+    def rotate(q,v): return multiply(multiply(q,(*v,0)),inverse(q))[:3]
+    def world(i):
+        q=tuple(nodes[i].get('rotation',(0,0,0,1)))
+        return multiply(world(parents[i]),q) if i in parents else q
+    def turn(axis,angle): return tuple(x*math.sin(angle/2) for x in axis)+(math.cos(angle/2),)
+    def local_turn(i,delta,pose):
+        parent=world(parents[i]) if i in parents else (0,0,0,1)
+        return multiply(multiply(multiply(inverse(parent),delta),parent),pose)
+    def accessor(values,kind):
+        data=b''.join(struct.pack('<'+'f'*len(v),*v) for v in values)
+        a={'bufferView':len(views),'componentType':5126,'count':len(values),'type':kind}
+        if kind=='SCALAR':a.update(min=[values[0][0]],max=[values[-1][0]])
+        views.append(data);model['bufferViews'].append({'buffer':0,'byteLength':len(data)})
+        model['accessors'].append(a);return len(model['accessors'])-1
+    joints=model['skins'][0]['joints']
+    lowered={}
+    for i in joints:
+        if nodes[i]['name'] not in ('LeftArm','RightArm'):continue
+        direction=rotate(world(i),(0,1,0));side=1 if direction[0]>0 else -1
+        target=(side*.25,-math.sqrt(1-.25**2),0)
+        cross=(direction[1]*target[2]-direction[2]*target[1],direction[2]*target[0]-direction[0]*target[2],direction[0]*target[1]-direction[1]*target[0])
+        delta=(*cross,1+sum(a*b for a,b in zip(direction,target)))
+        length=math.sqrt(sum(v*v for v in delta));delta=tuple(v/length for v in delta)
+        lowered[i]=local_turn(i,delta,tuple(nodes[i].get('rotation',(0,0,0,1))))
+    if len(lowered)!=2:raise ValueError('Unanimated fallback requires the supplied biped arms')
+    for name,duration,stride in [('Idle',2.0,0),('Walking',1.1,.30),('Running',.7,.55)]:
+        count=round(duration*30)+1;times=accessor([(duration*k/(count-1),) for k in range(count)],'SCALAR')
+        clip={'name':name,'channels':[],'samplers':[]}
+        def channel(i,path,values,kind):
+            clip['channels'].append({'target':{'node':i,'path':path},'sampler':len(clip['samplers'])})
+            clip['samplers'].append({'input':times,'output':accessor(values,kind),'interpolation':'LINEAR'})
+        for i in joints:
+            node=nodes[i];bone=node['name'];bind=lowered.get(i,tuple(node.get('rotation',(0,0,0,1))))
+            keys=[]
+            for k in range(count):
+                phase=2*math.pi*k/(count-1);side=1 if bone.startswith('Left') else -1
+                angle=0
+                if bone.endswith('UpLeg'):angle=side*stride*math.sin(phase)
+                elif bone in ('LeftLeg','RightLeg'):angle=-stride*max(0,side*math.sin(phase))
+                elif bone in ('LeftArm','RightArm'):angle=-side*stride*.7*math.sin(phase)
+                keys.append(local_turn(i,turn((1,0,0),angle),bind))
+            # Exact closing samples avoid a seam after float serialization.
+            keys[-1]=keys[0];channel(i,'rotation',keys,'VEC4')
+            if bone=='Hips':
+                bind_t=node.get('translation',(0,0,0));bob=abs(bind_t[1])*(.015 if stride else .003)
+                positions=[(bind_t[0],bind_t[1]+bob*(1-math.cos(4*math.pi*k/(count-1))),bind_t[2]) for k in range(count)]
+                positions[-1]=positions[0];channel(i,'translation',positions,'VEC3')
+        model['animations'].append(clip)
 
 
 def read_glb(data):
@@ -91,6 +159,9 @@ def import_model(archive, exports):
                     sampler[field] = len(model['accessors'])
                     model['accessors'].append(accessor)
             model['animations'].append(animation)
+    generated = not model['animations']
+    if generated:
+        prepare_unanimated_rig(model, views)
     derived_walk = not any(a['name'] == 'Walking' for a in model['animations'])
     if derived_walk:
         # The officer has run, bow, sit and idle, but no authored walk. A slower
@@ -320,6 +391,8 @@ def main():
                         'locomotionRootMotion': 'horizontal hips travel removed; vertical bob and cyclic sway retained',
                         'walkingDerivedFromHalfSpeedRun': derived_walk,
                         'idleDerivedFromStandingPose': derived_idle}
+        if name == 'chihuahua':
+            records[name]['animationFallback'] = 'own-rig procedural standing idle and looping walk/run; no supplied clips'
         print(name, len(result), flush=True)
     manifest.write_text(json.dumps(list(records.values()), indent=2) + '\n')
 

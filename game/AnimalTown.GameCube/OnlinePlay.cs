@@ -54,7 +54,7 @@ internal sealed class OnlinePlay:IDisposable
         catch(Exception error)
         {
             DebugOverlay.WriteLine("ANIMALTOWN ONLINE FLOW FAILED "+FailureKind(error));
-            flow.session.Online=null;flow.session.AdoptTravel(flow.home);
+            flow.session.Online=null;flow.session.RestoreOnlineHome(flow.home);
             flow.ReleaseUi();
             flow.Message("Online play",Describe(error),"Your card and accepted progress are safe.");
             // An unsettled journal must never fall through into offline play.
@@ -492,7 +492,7 @@ internal sealed class OnlinePlay:IDisposable
             using var card=SaveCards.Mount();
             var storage=new CardSaveStorage(card,File.ReadAllBytes(ContentPaths.Asset("savebanner.rgb5a3")),File.ReadAllBytes(ContentPaths.Asset("saveicon.rgb5a3")),SaveCards.Device,home);
             repository=new SaveRepository(storage);
-            home=download.Publish(repository,home);home.HostedCommerceLocked=true;session.AdoptTravel(home);
+            home=download.Publish(repository,home);home.HostedCommerceLocked=true;session.RestoreOnlineHome(home);
             FrameProfile.QualificationEvent(4,unchecked((uint)download.Position),(uint)repository.PublicationStage);
         }
         catch(Exception error)
@@ -506,7 +506,7 @@ internal sealed class OnlinePlay:IDisposable
     {
         using var card=SaveCards.Mount();var storage=new CardSaveStorage(card,new byte[0],new byte[0],SaveCards.Device,home,initializeArchive:false);
         var loaded=new SaveRepository(storage).Load(home)??throw new IOException("The home card could not be read.");
-        if(loaded.Town.Jobs.TownId!=home.Town.Jobs.TownId)throw new IOException("The home card changed.");home=loaded;home.HostedCommerceLocked=true;session.AdoptTravel(home);
+        if(loaded.Town.Jobs.TownId!=home.Town.Jobs.TownId)throw new IOException("The home card changed.");home=loaded;home.HostedCommerceLocked=true;session.RestoreOnlineHome(home);
     }
     void Acknowledge()
     {
@@ -563,7 +563,7 @@ internal sealed class OnlinePlay:IDisposable
                 session.ShowOnlineWorld(visit.World!);ReleaseUi();
                 Program.RunSession(config,session);
                 DebugOverlay.WriteLine("ANIMALTOWN ONLINE WORLD EXIT");
-                session.AdoptTravel(home);
+                session.RestoreOnlineHome(home);
                 if(visit.ControlRequested!=0)
                 {
                     int control=visit.ControlRequested;visit.ControlRequested=0;serviceTick=()=>Tick(visit);
@@ -601,7 +601,7 @@ internal sealed class OnlinePlay:IDisposable
         }
         finally
         {
-            session.Online=null;session.AdoptTravel(home);
+            session.Online=null;session.RestoreOnlineHome(home);
             if(membership!=Empty)try{Request("POST","/v1/online/visits/"+membership+"/end","{}","Heading home","Leaving the visited town…");}catch(IOException){}
         }
     }

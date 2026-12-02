@@ -34,5 +34,29 @@
     "sourceSha256": "0d9a1cb44c8762785a348fa3ff050ad0ddf60425f067e1df85c1c8b166e30225",
     "pngSha256": "6715592dc53b35889ae3604e6a1d0d99c0ff495c4d6cba9c85fdf7009933d2c4",
     "renderer": "Blender 4.3.2, Cycles CPU, 64 samples"
+  },
+  "tiger": {
+    "source": "assets/models/villagers/villager_tiger.glb",
+    "sourceSha256": "7319f399edfa43211b036c7e62a5052112bafe0be5f9fb8ba9a2b2515a52da51",
+    "pngSha256": "81ba4667ad98ffb34436262669a84c9559aca2eb841e3048b21685bc36526bb3",
+    "renderer": "Blender 3.4.1, Cycles CPU, 64 samples"
+  },
+  "chihuahua": {
+    "source": "assets/models/villagers/villager_chihuahua.glb",
+    "sourceSha256": "8211ff50212f004308b23fe95d6cc735ef97ccd70c3571f9222b8b7122f43ec7",
+    "pngSha256": "b1f54606bfec325c6ab5c8688f07d6b9a93d67e931e66adf0f68b90cd830e2f3",
+    "renderer": "Blender 3.4.1, Cycles CPU, 64 samples"
+  },
+  "wolf": {
+    "source": "assets/models/villagers/villager_wolf.glb",
+    "sourceSha256": "413479a3924599f2be794657f226c472a4bc71d6131a2ffb4fa60e9a0d8cb9a0",
+    "pngSha256": "779d438172eff923668594e30ec3e5528a08a97be0793f930445e8316571b2c9",
+    "renderer": "Blender 3.4.1, Cycles CPU, 64 samples"
+  },
+  "horse": {
+    "source": "assets/models/villagers/villager_horse.glb",
+    "sourceSha256": "0ca86e264f41da73b40efde662e3de34653f40eabf8725524a522479df32741d",
+    "pngSha256": "6b967fea4557a571e689ab70481fa781562e743f88edbd6e4725937ad61a16f7",
+    "renderer": "Blender 3.4.1, Cycles CPU, 64 samples"
   }
 }
