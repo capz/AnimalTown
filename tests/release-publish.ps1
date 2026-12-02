@@ -2,7 +2,7 @@ $ErrorActionPreference='Stop'
 $tokens=$null;$errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '../tools/publish-release.ps1'),[ref]$tokens,[ref]$errors)
 if($errors){throw 'Publisher syntax is invalid'}
-foreach($name in @('InvokeGh','Read-ReleaseMetadata','Assert-BinaryArchive','Assert-ReleaseVersionMetadata','Assert-ReleaseAsset','Assert-ReleaseAssetSet','Copy-DaylightEvidence','Copy-VideoEvidence','Copy-VillagerVisualEvidence','Copy-JobEvidence','Get-ReleaseNotes','Get-PreparedReleaseReceipt','Assert-PreparedRelease')){
+foreach($name in @('InvokeGh','Read-ReleaseMetadata','Assert-BinaryArchive','Assert-ReleaseVersionMetadata','Assert-ReleaseAsset','Assert-ReleaseAssetSet','Copy-DaylightEvidence','Copy-VideoEvidence','Copy-VillagerVisualEvidence','Copy-WinterMemoryEvidence','Copy-JobEvidence','Get-ReleaseNotes','Get-PreparedReleaseReceipt','Assert-PreparedRelease')){
     $function=$ast.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name},$true)
     . ([scriptblock]::Create($function.Extent.Text))
 }
@@ -130,6 +130,21 @@ try{
     $visualReport.committed_records_unchanged=$false
     $visualReport|ConvertTo-Json -Depth 4|Set-Content (Join-Path $visuals 'villager-visuals-report.json')
     Reject {Copy-VillagerVisualEvidence $visuals $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64) 22} 'Visual evidence that changed committed records must not ship'
+    $winter=Join-Path $directory 'winter';New-Item -ItemType Directory -Path $winter|Out-Null
+    $evidence|ConvertTo-Json|Set-Content (Join-Path $winter 'winter-memory-build.json')
+    $samples=@(foreach($cycle in 0..2){foreach($state in @('on','off','restored')){
+        $enabled=if($state -eq 'off'){0}else{1};$bytes=36864*$enabled
+        @{enabled=$enabled;winter=1;cloud_bytes=$bytes;before_free=(5000000-36864*(1-$enabled));after_free=5000000;libc_free=4000000;arena_free=1000000;stage="clouds-$state-$cycle"}
+    }})
+    $winterReport=@{passed=$true;season='winter';cloud_storage_bytes=36864;sampled_minimum_free_bytes=4000000;samples=$samples}
+    $winterReport|ConvertTo-Json -Depth 5|Set-Content (Join-Path $winter 'winter-memory.json')
+    foreach($sample in $samples){[IO.File]::WriteAllBytes((Join-Path $winter ('winter-'+$sample.stage+'.png')),[byte[]]@(137,80,78,71,13,10,26,10))}
+    Copy-WinterMemoryEvidence $winter $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)
+    Assert (@(Get-ChildItem (Join-Path $reports 'scenarios/winter-memory') -File).Count -eq 11) 'Winter memory measurements, nine paired-state captures and exact tested identity ship together'
+    Reject {Copy-WinterMemoryEvidence $winter $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('c'*64)} 'Memory measurements from another executable cannot ship'
+    $samples[1].before_free=5000000
+    $winterReport|ConvertTo-Json -Depth 5|Set-Content (Join-Path $winter 'winter-memory.json')
+    Reject {Copy-WinterMemoryEvidence $winter $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'Cloud-off evidence must demonstrate physical allocator reclamation'
     $video=Join-Path $directory 'video';$videoReports=Join-Path $directory 'video-reports'
     New-Item -ItemType Directory -Path $video,$videoReports|Out-Null
     foreach($group in @('smoothing','options','unsupported')){New-Item -ItemType Directory -Path (Join-Path $video $group)|Out-Null}

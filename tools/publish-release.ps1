@@ -161,6 +161,26 @@ function Copy-VillagerVisualEvidence([string]$Source,[string]$Destination,[strin
     Copy-Item -LiteralPath $build -Destination $target
     Copy-Item -LiteralPath (Join-Path $Source 'villager-visuals-report.json') -Destination $target
 }
+function Copy-WinterMemoryEvidence([string]$Source,[string]$Destination,[string]$Commit,[string]$Version,[string]$Tag,[string]$IsoName,[string]$IsoSha256){
+    $build=Join-Path $Source 'winter-memory-build.json'
+    if(!(Test-Path -LiteralPath $build -PathType Leaf)){return}
+    $identity=Get-Content -LiteralPath $build -Raw|ConvertFrom-Json
+    if($identity.schema -ne 1 -or $identity.commit -cne $Commit -or $identity.version -cne $Version -or
+       $identity.tag -cne $Tag -or $identity.isoName -cne $IsoName -or $identity.isoSha256 -cne $IsoSha256){throw 'Winter memory evidence must match the release source and verified ISO'}
+    $reportPath=Join-Path $Source 'winter-memory.json';$report=Get-Content -LiteralPath $reportPath -Raw|ConvertFrom-Json
+    if($report.passed -ne $true -or $report.season -cne 'winter' -or $report.cloud_storage_bytes -ne 36864 -or
+       @($report.samples).Count -ne 9 -or $report.sampled_minimum_free_bytes -le 0){throw 'Incomplete winter memory measurements'}
+    $target=Join-Path $Destination 'scenarios/winter-memory';New-Item -ItemType Directory -Force -Path $target|Out-Null
+    foreach($sample in $report.samples){
+        $expected=if($sample.enabled){36864}else{0}
+        if($sample.winter -ne 1 -or $sample.cloud_bytes -ne $expected -or
+           $sample.after_free -ne $sample.libc_free+$sample.arena_free -or
+           (!$sample.enabled -and $sample.after_free-$sample.before_free -lt 36864) -or
+           $sample.stage -notmatch '^clouds-(on|off|restored)-[0-2]$'){throw 'Invalid winter cloud resource measurement'}
+        Copy-Item -LiteralPath (Join-Path $Source ('winter-'+$sample.stage+'.png')) -Destination $target
+    }
+    Copy-Item -LiteralPath $build,$reportPath -Destination $target
+}
 function Copy-JobEvidence([string]$Source,[string]$Destination,[string]$Commit,[string]$Version,[string]$Tag,[string]$IsoName,[string]$IsoSha256){
     $build=Join-Path $Source 'jobs-build.json'
     if(!(Test-Path -LiteralPath $build -PathType Leaf)){return}
@@ -279,6 +299,7 @@ if(!$PublishOnly){
     $appearanceCount=[BitConverter]::ToInt32($appearanceMemory,4)
     if($appearanceMemory.Length -ne 8+8*$appearanceCount){throw 'Incomplete cooked villager appearance catalog'}
     Copy-VillagerVisualEvidence (Join-Path $out 'villager-visuals') $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256 $appearanceCount
+    Copy-WinterMemoryEvidence (Join-Path $out 'save-and-quit') $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256
     $terrainEvidenceAssets=@()
     $terrainEvidenceRoot=Join-Path $out 'terrain-materials'
     $terrainEvidenceBuild=Join-Path $terrainEvidenceRoot 'terrain-materials-build.json'

@@ -264,7 +264,7 @@ runs:
         docker run --rm --init --shm-size=512m --user "$(id -u):$(id -g)" \
           --mount "type=bind,src=$PWD,dst=/work" -w /work \
           animaltown-dolphin-test python3 tools/iso-smoke.py \
-          "out/AnimalTown-$BUILD_VERSION.nkit.iso" out/save-and-quit --save-and-quit --season winter
+          "out/AnimalTown-$BUILD_VERSION.nkit.iso" out/save-and-quit --save-and-quit --season winter --cloud-memory
         SCENARIO
     - name: Keep Save & Quit diagnostics
       if: always() && steps.dolphin.outcome == 'success' && steps.selection.outputs.save_quit == 'true'

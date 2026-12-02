@@ -5,11 +5,32 @@ using AnimalTown;
 internal sealed class CloudShadows
 {
     // Normalized drift, world repeat, mask edge width, peak opacity and cutoff.
-    private readonly float[] offset=new float[6];
+    private float[]? offset=new float[6];
+    private bool patternReady=true;
+    internal bool Enabled {get;private set;}=true;
     private bool sleeping;
+    internal bool SetEnabled(bool enabled)
+    {
+        if(Enabled==enabled)return true;
+        if(!enabled){
+            if(NativeShadows.CloudMask(null)!=1)return false;
+            offset=null;patternReady=false;
+        }else if(!patternReady){
+            if(NativeShadows.CloudMask(CloudShadowPattern.Texture())!=1)return false;
+            patternReady=true;offset=new float[6];
+        }
+        Enabled=enabled;sleeping=false;return true;
+    }
     internal void Animate(double seconds,int season,int sunlight)
     {
+        if(!Enabled)return;
         bool visible=sunlight>0;
+        if(!patternReady){
+            if(!visible)return;
+            if(NativeShadows.CloudMask(CloudShadowPattern.Texture())!=1){Enabled=false;return;}
+            patternReady=true;offset=new float[6];
+        }
+        offset??=new float[6];
         if(!visible&&sleeping)return;
         sleeping=!visible;
         float period=CloudShadowPattern.Period(season);

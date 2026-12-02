@@ -617,6 +617,15 @@
         "Residents return on schedule even when the matching card is unavailable.",
         "Card checkpoints reconcile belongings and keep arrivals within the existing two-visitor limit."
       ]
+    },
+    {
+      "id": "cloud-toggle-winter-memory-20261202",
+      "lines": [
+        "Turn clouds off or on in the session debug options.",
+        "Release the cloud pattern and composite field when disabled, retaining other shadows and lights.",
+        "Recreate cloud resources on demand without changing town saves or persistent preferences.",
+        "Measure winter allocator headroom and verify repeated cloud cleanup and restoration."
+      ]
     }
   ]
 }
