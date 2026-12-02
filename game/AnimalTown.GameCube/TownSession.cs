@@ -18,10 +18,29 @@ internal sealed partial class TownSession
     internal int OnlineDeletionProfile=-1;
 #if ANIMALTOWN_ONLINE_PLAY
     internal OnlinePlayVisit? Online {get;set;}
+    GameState? onlineHome;
     internal static TownSession Review(GameState projection)
     {if(!projection.IsOnlineProjection)throw new InvalidOperationException("Expected a public review scene.");return new TownSession(projection,true,false,"Town review");}
     internal void ShowOnlineWorld(GameState projection)
-    {if(!projection.IsOnlineProjection)throw new InvalidOperationException("Expected a public online world.");State=projection;}
+    {
+        if(!projection.IsOnlineProjection)throw new InvalidOperationException("Expected a public online world.");
+        if(!State.IsOnlineProjection)onlineHome=State;
+        State=projection;
+    }
+    internal void RestoreOnlineHome(GameState home)
+    {
+        // Early setup can fail before a saved home has an online identity.
+        // Keeping that exact private object grants no replacement authority.
+        if(home==State&&!home.IsOnlineProjection&&!home.Visiting){onlineHome=null;return;}
+        var expected=State.IsOnlineProjection?onlineHome:State;
+        if(expected==null||expected.IsOnlineProjection||expected.Visiting||home.IsOnlineProjection||home.Visiting||
+            expected.Town.Jobs.TownId==0||home.Town.Jobs.TownId!=expected.Town.Jobs.TownId||
+            home.Town.Seed!=expected.Town.Seed||home.ActiveProfile!=expected.ActiveProfile)
+            throw new InvalidOperationException("The selected online home changed.");
+        // A public destination is temporary. Verified publication/reload may
+        // replace this home snapshot without performing a two-card town entry.
+        onlineHome=null;State=home;Loaded=true;Status="Trip saved / "+BuildInfo.Version;
+    }
 #endif
     internal readonly bool Damaged;
     internal string Status {get;private set;}
@@ -54,6 +73,9 @@ internal sealed partial class TownSession
             state.Town.Traffic.ResetSnowForTownEntry();
             OnlineCredentials=null;
         }
+#if ANIMALTOWN_ONLINE_PLAY
+        onlineHome=null;
+#endif
         State=state;Loaded=true;Status="Trip saved / "+BuildInfo.Version;
     }
     internal void SelectProfile(int profile)

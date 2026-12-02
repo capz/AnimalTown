@@ -653,6 +653,15 @@
         "Preserve checkpoint schemas, checksums, home identity, generation and card-readback guards.",
         "Cover shallow and sparse snow, resumed returns and exactly-once publication retries."
       ]
+    },
+    {
+      "id": "online-guest-home-restoration-20261202",
+      "lines": [
+        "Keep your home and online link intact when leaving a friend's town.",
+        "Restore the selected private home separately from two-card town travel.",
+        "Retain winter recovery, active credentials and verified return publication guards.",
+        "Cover distinct destinations, reconnect cleanup, newer home snapshots and wrong-home rejection."
+      ]
     }
   ]
 }
