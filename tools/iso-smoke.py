@@ -154,7 +154,7 @@ def press_presented(button,clock):
             if p.poll() is not None:raise AssertionError('Emulator stopped during title checkpoint input')
             if time.monotonic()>deadline:raise AssertionError('Guest did not present during title checkpoint input')
             time.sleep(.05)
-    os.write(controller,b'RELEASE A\nRELEASE B\nRELEASE START\nRELEASE D_UP\nRELEASE D_DOWN\n')
+    os.write(controller,b'RELEASE A\nRELEASE B\nRELEASE START\nRELEASE D_UP\nRELEASE D_DOWN\nRELEASE D_LEFT\nRELEASE D_RIGHT\n')
     frames(8);os.write(controller,f'PRESS {button}\n'.encode());frames(12)
     os.write(controller,f'RELEASE {button}\n'.encode());frames(12)
 
@@ -268,6 +268,35 @@ def villager_appearance_models():
     if len(models)!=int(count[1]) or len(set(models))!=len(models) or len(models)<=6:
         raise AssertionError('Villager appearance catalog is inconsistent')
     return models
+
+
+def select_onboarding_species(target,tap):
+    """Follow acknowledged creation choices, including page-load input stalls."""
+    import re
+    source=(Path(__file__).resolve().parents[1]/'shared/AnimalTown.Domain/VillagerSpecies.cs').read_text()
+    match=re.search(r'\bModels\s*=\s*\{([^}]+)\}',source)
+    if not match:raise AssertionError('Cannot locate playable villager catalog')
+    count=len(re.findall(r'"([^"]+)"',match[1]))
+    if not 0<=target<count:raise ValueError('Invalid creation species')
+    deadline=time.monotonic()+120
+    while time.monotonic()<deadline:
+        check_runtime_failure()
+        if p.poll() is not None:raise AssertionError('Game exited during creation selection')
+        choices=re.findall(r'ANIMALTOWN SETUP LOOK (\d+) \S+',runtime_log_text())
+        if not choices:raise AssertionError('Creation look page has not been prepared')
+        current=int(choices[-1])
+        if not 0<=current<count:raise AssertionError('Invalid acknowledged creation species')
+        if current==target:return
+        button='D_RIGHT' if (target-current)%count<=(current-target)%count else 'D_LEFT'
+        offset=len(runtime_log_text());tap(button)
+        # A complete edge may be discarded while a portrait page is loading.
+        # Only a fresh game acknowledgement advances the observed selection.
+        retry_at=min(deadline,time.monotonic()+3)
+        while time.monotonic()<retry_at:
+            check_runtime_failure()
+            if re.search(r'ANIMALTOWN SETUP LOOK (\d+) \S+',runtime_log_text()[offset:]):break
+            time.sleep(.1)
+    raise AssertionError('Creation did not acknowledge the requested species')
 
 
 def villager_return_strength(strength,previous,current,origin):
@@ -1709,6 +1738,10 @@ def memory_cards():
     """Real slot selection, retained choice and optional saving on disposable cards."""
     import hashlib
     import re
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'docs/performance'))
+    from avi_guest_clock import AviGuestClock
+    clock=AviGuestClock(user/'Dump/Frames',track_presentations=True)
+    def tap(button):press_presented(button,clock)
     mode=sys.argv[sys.argv.index('--save-cards')+1]
     if mode not in ('slot-b','choose-b','without-saving','no-card'):raise ValueError('Unknown card scenario')
     paths=[root/'MemoryCardA.USA.raw',root/'MemoryCardB.USA.raw']
@@ -1752,15 +1785,13 @@ def memory_cards():
         wait_onboarding('look','memory-card-look.png')
         # Exercise the approved second page and both wrap directions through
         # the real creation UI before saving/starting a new playable species.
-        for _ in range(6):press('D_RIGHT')
         for index,name in enumerate(('tiger','chihuahua','wolf','horse')):
-            if index:press('D_RIGHT')
+            select_onboarding_species(6+index,tap)
             screenshot('memory-card-look-'+name+'.png')
-        press('D_RIGHT');screenshot('memory-card-look-wrapped-original.png')
-        press('D_LEFT');screenshot('memory-card-look-wrapped-horse.png')
+        select_onboarding_species(0,tap);screenshot('memory-card-look-wrapped-original.png')
+        select_onboarding_species(9,tap);screenshot('memory-card-look-wrapped-horse.png')
         selected_species=6 if mode=='slot-b' else 7
-        for _ in range(9-selected_species):press('D_LEFT')
-        press('A')
+        select_onboarding_species(selected_species,tap);tap('A')
         wait_onboarding('home','memory-card-home.png');press('A')
         wait_onboarding('review','memory-card-review.png');press('A')
         if mode=='slot-b':
@@ -1997,6 +2028,13 @@ def save_and_quit():
     import re
     card=root/'MemoryCardA.USA.raw'
     before,_=start_game(prefix='quit-initial')
+    # Repeat actual tile crossings before saving. In the pinned winter run,
+    # these produce sparse recovery stamps, exercising the PPC checkpoint path.
+    try:
+        for _ in range(2):
+            for x in (.7,.3):
+                os.write(controller,f'SET MAIN {x} .5\n'.encode());time.sleep(2)
+    finally:os.write(controller,b'SET MAIN .5 .5\n')
     title_marker='ANIMALTOWN TITLE READY'
     title_count=runtime_log_text().count(title_marker)
     press('D_DOWN')
@@ -2973,7 +3011,7 @@ DumpCodec = ffv1
 [Hacks]
 EFBToTextureEnable = False
 ''')
-if '--profile' in sys.argv or '--interaction-profile' in sys.argv or '--runtime-profile' in sys.argv or '--terrain-scroll' in sys.argv or '--lighting' in sys.argv or '--actor-shadows' in sys.argv or '--movement-profile' in sys.argv or '--stream-travel' in sys.argv or '--submissions' in sys.argv or '--aram-residency' in sys.argv or '--player-chat' in sys.argv or '--jobs' in sys.argv or '--villager-visuals' in sys.argv:
+if '--profile' in sys.argv or '--interaction-profile' in sys.argv or '--runtime-profile' in sys.argv or '--terrain-scroll' in sys.argv or '--lighting' in sys.argv or '--actor-shadows' in sys.argv or '--movement-profile' in sys.argv or '--stream-travel' in sys.argv or '--submissions' in sys.argv or '--aram-residency' in sys.argv or '--player-chat' in sys.argv or '--jobs' in sys.argv or '--villager-visuals' in sys.argv or '--save-cards' in sys.argv:
     config=user/'Config'/'Dolphin.ini'
     config.write_text(config.read_text()+'\n[Movie]\nDumpFrames = True\nDumpFramesSilent = True\n')
     config=user/'Config'/'GFX.ini'

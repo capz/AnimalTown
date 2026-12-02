@@ -74,6 +74,35 @@ for raw_maximum in (80,100,127):
             else:raise AssertionError(('Capture steering failed to settle',raw_maximum,lag,initial,current))
 print('Visual capture steering: strict 12cm return, quantized gates/deadzones and delayed input convergence passed')
 
+# Exercise the production creation selector with a dropped page-load edge.
+# Observed choices, rather than a guessed number of key presses, must control
+# the final saved appearance. Both wrap directions retain the ten-item catalog.
+selection_node=next(n for n in menu_source.body if isinstance(n,ast.FunctionDef) and n.name=='select_onboarding_species')
+for initial,target,drop_first in ((9,6,True),(9,0,False),(0,9,False),(0,6,False),(7,7,False)):
+    elapsed=[0.0];current=[initial];buttons=[]
+    trace=[f'ANIMALTOWN SETUP LOOK {initial} fixture\n']
+    def select_tap(button):
+        buttons.append(button);elapsed[0]+=1
+        if drop_first and len(buttons)==1:return
+        current[0]=(current[0]+(1 if button=='D_RIGHT' else -1))%10
+        trace.append(f'ANIMALTOWN SETUP LOOK {current[0]} fixture\n')
+    scope={'Path':Path,'__file__':str(Path('tools/iso-smoke.py').resolve()),
+           'time':SimpleNamespace(monotonic=lambda:elapsed[0],sleep=lambda seconds:elapsed.__setitem__(0,elapsed[0]+seconds)),
+           'p':SimpleNamespace(poll=lambda:None),'check_runtime_failure':lambda:None,'runtime_log_text':lambda:''.join(trace)}
+    exec(compile(ast.Module([selection_node],type_ignores=[]),'<actual acknowledged creation selection>','exec'),scope)
+    scope['select_onboarding_species'](target,select_tap)
+    assert current[0]==target
+    if drop_first:assert buttons==['D_LEFT']*4
+    if (initial,target)==(9,0):assert buttons==['D_RIGHT']
+    if (initial,target)==(0,9):assert buttons==['D_LEFT']
+    if initial==target:assert not buttons
+elapsed=[0.0];scope['time']=SimpleNamespace(monotonic=lambda:elapsed[0],sleep=lambda seconds:elapsed.__setitem__(0,elapsed[0]+seconds))
+scope['runtime_log_text']=lambda:'ANIMALTOWN SETUP LOOK 9 fixture\n'
+try:scope['select_onboarding_species'](6,lambda button:elapsed.__setitem__(0,elapsed[0]+1))
+except AssertionError:assert 120<=elapsed[0]<122
+else:raise AssertionError('Creation accepted an unacknowledged selection')
+print('Creation selection: dropped input retry, actual saved choice, both page wraps and bounded failure passed')
+
 # Old capture commands may retain --warm-terrain, but automatic prefetch must
 # not cause a title-menu detour, config write or extra controller input.
 start_node=next(node for node in menu_source.body if isinstance(node,ast.FunctionDef) and node.name=='start_game')

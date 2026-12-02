@@ -134,7 +134,11 @@ public sealed class SnowWear
     }
     private int CheckpointToken(ref int cell)
     {
-        int wear=WearAt(cell),stamp=recovery?[cell>>RecoveryShift]?[cell&(RecoveryChunk-1)]??0;
+        // The pinned console AOT widens Nullable<ushort> as a 32-bit read,
+        // which shifts its value on big-endian PPC. Widen the array element
+        // directly, after explicit reference checks, to retain all stamp bits.
+        var stamps=recovery==null?null:recovery[cell>>RecoveryShift];
+        int wear=WearAt(cell),stamp=stamps==null?0:stamps[cell&(RecoveryChunk-1)];
         int start=cell++;
         if(stamp!=0)return (((snowfallSeconds-(stamp>>4))&ClockMask)<<4)|(stamp&15);
         if(wear!=0)return wear;
