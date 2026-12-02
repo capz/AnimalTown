@@ -106,10 +106,29 @@ Both repairs passed independent review. Compatible regressions are merged in
 validation [PR #20](https://github.com/capz/AnimalTown.Validation/pull/20) and
 [PR #21](https://github.com/capz/AnimalTown.Validation/pull/21), each with green
 Windows/Linux checks. PR #181 pins the retained maintenance revision
-`60a6c3db757a81d502c853b52803a34d917fac0a` in both its dependency lock and online
+`2198c305ca08d9f0f80c36a922c4731494432c7e` in both its dependency lock and online
 workflow. Later Phase 1 APIs remain on the validation main branch. The new source
 candidate still needs its own full pipeline, clean emulator exit, independent
 card proof and matching published artifacts before either source PR can merge.
+
+Current main advanced to `c423532` through PR #182 while qualification was being
+prepared. Merge `712931d` retains its four new villagers, creation/catalog fixes,
+winter-save correction and rim-lighting removal. Followup `1ce70fc` removes the
+two obsolete online-actor rim calls while retaining shadow cleanup. The actual
+online build reproduces those missing-symbol failures before the followup and
+passes afterward. Existing private-home restoration and snow encoding remain.
+
+Validation [PR #25](https://github.com/capz/AnimalTown.Validation/pull/25) carries
+the corresponding upstream test/action/automation changes into the compatible
+maintenance branch. The extra dense-startup fixture covers the full ten-species
+catalog with its original physical capacity and starvation baseline. Its payload
+also owns the disposable path-capture helper. Source retains the thin action
+wrapper and validation selection. The focused combined checks passed gameplay,
+rendering, card, online, actor/texture, model-memory, Depot, publication, version
+and selector suites, plus native online and maximum-card/sparse-snow cases under
+normal and forced collection. Both installer platforms passed on the exact
+reviewed harness. These are preparation results; the updated source still needs
+its full candidate pipeline and actual Dolphin outcome.
 
 ## Phase 1 — Transport and resources
 
