@@ -43,21 +43,22 @@ internal static class BrandAssets
     {
         string directory=Path.Combine(root,"assets/textures/ui/villagers");
         using var manifest=JsonDocument.Parse(File.ReadAllText(Path.Combine(directory,"provenance.json")));
-        foreach(string name in new[]{"fox","bunny","giraffe","cat","hamster","spaniel"}){
+        foreach(string name in VillagerSpecies.Models){
             var entry=manifest.RootElement.GetProperty(name);string path=Path.Combine(directory,name+".png");
             string Hash(string p)=>Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(p))).ToLowerInvariant();
             if(Hash(Path.Combine(root,entry.GetProperty("source").GetString()!))!=entry.GetProperty("sourceSha256").GetString()||
                Hash(path)!=entry.GetProperty("pngSha256").GetString())throw new InvalidDataException("Rebake changed picker portrait/source: "+name);
             using var bitmap=SKBitmap.Decode(path)??throw new InvalidDataException("Picker portrait missing: "+name);
-            if(bitmap.Width!=256||bitmap.Height!=256)throw new InvalidDataException("Picker portraits must be 256px square");
-            var rgba=new byte[256*256*4];int at=0,visible=0,clear=0;
-            for(int y=0;y<256;y++)for(int x=0;x<256;x++){
+            int edge=Array.IndexOf(VillagerSpecies.Models,name)<VillagerSpecies.OriginalCount?256:128;
+            if(bitmap.Width!=edge||bitmap.Height!=edge)throw new InvalidDataException("Picker portrait has the wrong resolution: "+name);
+            var rgba=new byte[edge*edge*4];int at=0,visible=0,clear=0;
+            for(int y=0;y<edge;y++)for(int x=0;x<edge;x++){
                 var p=bitmap.GetPixel(x,y);rgba[at++]=p.Red;rgba[at++]=p.Green;rgba[at++]=p.Blue;rgba[at++]=p.Alpha;
                 if(p.Alpha>128)visible++;if(p.Alpha==0)clear++;
             }
-            if(visible<3000||clear<1000)throw new InvalidDataException("Picker portrait must have a visible character and transparent background: "+name);
-            byte[] pixels=TexturePixels.Encode(rgba,256,256,5),package=new byte[32+pixels.Length];
-            int[] header={0x58544e44,1,5,256,256,pixels.Length,0,0};
+            if(visible<edge*edge/24||clear<edge*edge/64)throw new InvalidDataException("Picker portrait must have a visible character and transparent background: "+name);
+            byte[] pixels=TexturePixels.Encode(rgba,edge,edge,5),package=new byte[32+pixels.Length];
+            int[] header={0x58544e44,1,5,edge,edge,pixels.Length,0,0};
             for(int i=0;i<header.Length;i++)BinaryPrimitives.WriteInt32LittleEndian(package.AsSpan(i*4),header[i]);
             pixels.CopyTo(package,32);TexturePixels.Validate(package);
             File.WriteAllBytes(Path.Combine(root,"out/disc/picker-"+name+".dndtex"),package);

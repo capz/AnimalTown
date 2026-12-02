@@ -28,19 +28,19 @@ internal sealed class OnboardingUi : IDisposable
     internal OnboardingUi(int stage,int species=0)
     {
         try{
-            if(stage<Name||stage>Review||(uint)species>=6)throw new ArgumentOutOfRangeException("stage/species");
+            if(stage<Name||stage>Review||!VillagerSpecies.Valid(species))throw new ArgumentOutOfRangeException("stage/species");
             ui=new Draw2D(GraphicsDevice.Default,new Draw2DOptions{Width=640,Height=480,VertexCapacity=8192,SpriteCapacity=128});
             background=new TitleBackdrop();font=UiFont.LoadSystem();heading=UiFont.Load("gorditas-bold");
 
-            portraits=new CachedTexture?[6];
-            files=new[]{"fox","bunny","giraffe","cat","hamster","spaniel"};
-            labels=new[]{"Fox","Bunny","Giraffe","Maine coon","Hamster","Spaniel"};
+            portraits=new CachedTexture?[VillagerSpecies.Count];
+            files=VillagerSpecies.Models;
+            labels=VillagerSpecies.Names;
             if(stage==Name){
                 LoadPortrait(5);keys=new string[40];counts=new string[17];
                 const string glyphs="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .!?";
                 for(int i=0;i<40;i++)keys[i]=glyphs[i]==' '?"space":glyphs.Substring(i,1);
                 for(int i=0;i<17;i++)counts[i]=i+" / 16";
-            }else if(stage==Look){for(int i=0;i<6;i++)LoadPortrait(i);}
+            }else if(stage==Look){PrepareLook(species);}
             else LoadPortrait(species);
             Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN SETUP HEADER "+stage+" logo bytes "+TextureCache.SourceBytesContaining(ContentPaths.Asset("wordmark.dndtex")));
             LiveViews++;counted=true;
@@ -48,6 +48,22 @@ internal sealed class OnboardingUi : IDisposable
     }
     private void LoadPortrait(int species)
     {portraits![species]=TextureCache.Load(AnimalTown.ContentPaths.Asset("picker-"+files![species]+".dndtex"),true);}
+    // Called after input, outside a render frame. A page owns at most six
+    // portraits and releases the previous page before allocating the next.
+    internal void PrepareLook(int species)
+    {
+        if(!VillagerSpecies.Valid(species))throw new ArgumentOutOfRangeException(nameof(species));
+        int first=species/6*6,last=Math.Min(first+6,VillagerSpecies.Count);
+        for(int i=0;i<portraits!.Length;i++)if((i<first||i>=last)&&portraits[i]!=null){TextureCache.Release(portraits[i]!);portraits[i]=null;}
+        TextureCache.TrimUnused();
+        for(int i=first;i<last;i++)if(portraits[i]==null)LoadPortrait(i);
+        Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN SETUP LOOK "+species+" "+files![species]);
+    }
+    private void Portrait(int species,RectF source,RectF destination)
+    {
+        var image=portraits![species]!;float scale=image.SourceWidth/256f;
+        image.Draw(ui!,new RectF(source.X*scale,source.Y*scale,source.Width*scale,source.Height*scale),destination,Color32.White);
+    }
     private void Begin(string title)
     {
         if(disposed)throw new ObjectDisposedException("OnboardingUi");
@@ -108,7 +124,7 @@ internal sealed class OnboardingUi : IDisposable
 
     internal void DrawLook(string name,int species,bool exitPrompt=false,bool discardSelected=false)
     {
-        if((uint)species>=6||portraits?[species]==null)throw new InvalidOperationException("Look surface was not prepared");
+        if(!VillagerSpecies.Valid(species)||portraits?[species]==null)throw new InvalidOperationException("Look surface was not prepared");
         UiNoise.Prepare();background!.Prepare();GraphicsDevice.Default.BeginFrame(TitleBackdrop.Color);
         do{
         Begin("Find your look");
@@ -116,12 +132,13 @@ internal sealed class OnboardingUi : IDisposable
         TitleArt.Rounded(ui!,347,139,230,32,16,TitleArt.Leaf);Text(name,462,144,.87f,210,TitleArt.Cream);
         Text("Choose a look that",462,192,.88f,232,TitleArt.Ink);Text("feels like you.",462,216,.88f,232,TitleArt.Ink);
         Divider(264);
-        for(int i=0;i<6;i++){
-            float x=55+i*89;bool focused=i==species;
+        int first=species/6*6;
+        for(int i=first;i<Math.Min(first+6,VillagerSpecies.Count);i++){
+            float x=55+(i-first)*89;bool focused=i==species;
             TitleArt.Rounded(ui!,x+2,289,84,105,21,new Color32(225,203,157));
             if(focused){TitleArt.Rounded(ui!,x-3,281,90,116,24,Honey);TitleArt.Rounded(ui!,x,284,84,110,22,TitleArt.Cream);}
             TitleArt.Rounded(ui!,x+3,287,78,104,20,focused?new Color32(255,216,136):Warm);
-            portraits![i]!.Draw(ui!,i==2?new RectF(60,0,136,126):new RectF(32,0,192,174),new RectF(x+2,291,80,74),Color32.White);
+            Portrait(i,i==2?new RectF(60,0,136,126):new RectF(32,0,192,174),new RectF(x+2,291,80,74));
             TitleArt.Rounded(ui!,x+4,365,76,25,12,TitleArt.Cream);TitleArt.Rounded(ui!,x+6,367,72,21,10,new Color32(107,151,90));
             Text(labels![i],x+42,369,.79f,65,TitleArt.Cream);
             if(focused)Rays(x-2,280,.6f);
@@ -135,7 +152,7 @@ internal sealed class OnboardingUi : IDisposable
 
     internal void DrawReview(GameState state,string saveError,bool busy,bool daylightShortcut)
     {
-        if((uint)state.Species>=6||portraits?[state.Species]==null)throw new InvalidOperationException("Review surface was not prepared");
+        if(!VillagerSpecies.Valid(state.Species)||portraits?[state.Species]==null)throw new InvalidOperationException("Review surface was not prepared");
         UiNoise.Prepare();background!.Prepare();GraphicsDevice.Default.BeginFrame(TitleBackdrop.Color);
         do{
         Begin("Ready to put down roots?");
@@ -226,7 +243,7 @@ internal sealed class OnboardingUi : IDisposable
         TitleArt.Rounded(ui,x-61,y+44,34,3,1,new Color32(233,183,101));
         for(int i=0;i<4;i++)TitleArt.Rounded(ui,x-59+i*9,y+37,3,18,1,new Color32(248,205,127));
         TitleArt.Ellipse(ui,x+11,y+61,35,5,new Color32(133,162,111));
-        portraits![species]!.Draw(ui,new RectF(0,0,256,256),new RectF(x-62,y-76,146,146),Color32.White);Rays(x+52,y-50,1);
+        Portrait(species,new RectF(0,0,256,256),new RectF(x-62,y-76,146,146));Rays(x+52,y-50,1);
     }
     private void Pine(float x,float y,float scale)
     {

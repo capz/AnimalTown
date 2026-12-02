@@ -75,3 +75,4 @@ __pycache__/
 /build/Dockerfile.dolphin
 /docs/performance/avi_guest_clock.py
 /docs/performance/check_guest_clock.py
+/tools/path-study.py

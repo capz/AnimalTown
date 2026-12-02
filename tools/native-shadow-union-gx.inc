@@ -1,4 +1,4 @@
-/* Game ground shader hook. Independent of the villager rim scope. */
+/* Game ground shader hook, shared environment tint and alpha-preserving stages. */
 extern int animaltown_shadows_mode(void);
 extern const uint8_t *animaltown_path_mask(void);
 extern const uint8_t *animaltown_shadows_page(float,float,float*);

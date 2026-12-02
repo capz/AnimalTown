@@ -51,7 +51,7 @@ public sealed class OnboardingDraft : IDisposable
         EnsureEditable();if(!ValidName(name))return false;State.Name=name.Trim();return true;
     }
     public void SetSpecies(int species)
-    {EnsureEditable();if((uint)species>=6)throw new ArgumentOutOfRangeException(nameof(species));State.Species=species;}
+    {EnsureEditable();if(!VillagerSpecies.Valid(species))throw new ArgumentOutOfRangeException(nameof(species));State.Species=species;}
 
     public bool CanPlaceHome(int x,int z,out string reason)
         =>State.CanPlaceHouse(x,z,out reason);
@@ -99,7 +99,7 @@ public sealed class OnboardingDraft : IDisposable
     {
         var s=State;
         if(s.ActiveProfile!=Profile||!s.Profiles[Profile].Created)throw new InvalidOperationException("The selected villager has changed");
-        if(!ValidName(s.Name)||(uint)s.Species>=6)throw new InvalidOperationException("Choose a name and look first");
+        if(!ValidName(s.Name)||!VillagerSpecies.Valid(s.Species))throw new InvalidOperationException("Choose a name and look first");
         if(!s.HousePlaced)throw new InvalidOperationException("Choose a home before saving");
     }
     // A fresh town has no older bank to fall back to. After an interrupted

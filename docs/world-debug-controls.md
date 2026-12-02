@@ -1,5 +1,10 @@
 # Stronger cylinder and session rendering controls
 
+Villager rim lighting was removed on 2026-12-01, including its native lookup
+and additive shader stage. The **World rim** diagnostic below colors terrain
+only. Earlier rim-control captures in this document describe retired behavior;
+legacy preference records remain readable.
+
 World curvature (1/radius) is 8% greater than the previous main build:
 `Radius = (360 / 2π) / 1.08`, approximately 53.05 m. Playable dimensions and
 logical movement distances, the camera lens/eye offsets, terrain collision and

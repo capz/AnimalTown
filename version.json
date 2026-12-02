@@ -662,6 +662,42 @@
         "Retain winter recovery, active credentials and verified return publication guards.",
         "Cover distinct destinations, reconnect cleanup, newer home snapshots and wrong-home rejection."
       ]
+    },
+    {
+      "id": "tiger-chihuahua-wolf-horse-playable-villagers-20261201",
+      "lines": [
+        "Create a villager as Tiger, Chihuahua, Wolf or Horse.",
+        "All four imported models, runtime maps and new portraits stay within 128 pixels.",
+        "Browse the four additions on the second look page and retain the choice when saving or switching profiles.",
+        "Keep existing species IDs and visual-only debug swaps; prepare Chihuahua's own-rig animation fallback."
+      ]
+    },
+    {
+      "id": "remove-villager-rim-lighting-20261201",
+      "lines": [
+        "Villagers now render without the white rim-lighting band.",
+        "Use their authored surface colors with the game's daylight, shadows and local lighting.",
+        "Remove the rim shader stage, lookup texture and managed/native enable bridge.",
+        "Validate direct and batched villager rendering and their lighting state."
+      ]
+    },
+    {
+      "id": "winter-snow-checkpoint-save-repair-20261202",
+      "lines": [
+        "Winter towns can save after walking repeatedly through snow.",
+        "Read sparse recovery stamps directly without nullable 16-bit widening on PowerPC.",
+        "Preserve the existing checkpoint format and historical snow-save compatibility.",
+        "Exercise winter Save and Quit, reload and Save Now against the real console build."
+      ]
+    },
+    {
+      "id": "online-current-main-integration-20261202",
+      "lines": [
+        "Keep the newest villager choices available in networked-play builds.",
+        "Combine the expanded playable catalog and creation selection with recoverable online returns.",
+        "Retain the removal of rim lighting and the verified sparse winter snow reader.",
+        "Keep current release qualification in the separately pinned validation repository."
+      ]
     }
   ]
 }

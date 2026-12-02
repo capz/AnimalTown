@@ -28,6 +28,12 @@ the same currently rendered clothing. Palette/shirt save fields are preserved;
 the picker does not invent visual recolors absent from the gameplay renderer.
 No bear species is introduced for the mockup's sample “Milo”.
 
+Tiger, Chihuahua, Wolf and Horse append playable slots 6–9. Their portraits and
+packed picker textures are 128px, matching the new-villager import ceiling.
+The picker scales the existing portrait framing to each source's actual edge.
+Saved profiles show their chosen addition after restart; original species IDs
+and their existing 256px portrait assets are unchanged.
+
 `BrandAssets` verifies the GLB/PNG SHA-256 provenance and packs each image as a
 128 KiB RGB5A3 texture. Its four 128px pages are shared between the card crop and
 large preview. Only occupied species load; duplicate species share one texture,
