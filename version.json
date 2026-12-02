@@ -644,6 +644,15 @@
         "Preserve streaming shared-record checks and reject mismatched lengths, revisions and checksums.",
         "Cover read-only exports, archived-bank authority and commit-before-readback recovery."
       ]
+    },
+    {
+      "id": "online-sparse-snow-return-20261202",
+      "lines": [
+        "Keep winter footprints intact when returning home from online play.",
+        "Read sparse recovery stamps directly before widening them for checkpoint tokens.",
+        "Preserve checkpoint schemas, checksums, home identity, generation and card-readback guards.",
+        "Cover shallow and sparse snow, resumed returns and exactly-once publication retries."
+      ]
     }
   ]
 }
