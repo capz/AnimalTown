@@ -77,6 +77,40 @@ and 57,856 record-store checks, plus three native card fixtures. This proves
 the routing defect independently; its relationship to the target failure
 still requires the exact candidate's results.
 
+The third attempt of candidate `972d0d1` reached actual console play and passed
+initial publication and its Ready journal. Its final return failed three times
+at download stage 6, repository stage 8, reason 12: verified input reached local
+publication, whose readback rejected a snow invariant. Dolphin separately aborted
+during MMIO teardown. Neither final settlement nor clean shutdown passed. See
+[the candidate run](https://github.com/capz/AnimalTown/actions/runs/46666984716).
+
+Commit `f809f66` corrects a concrete SDK 392 lowering problem in snow checkpoint
+encoding. The generated nullable 16-bit recovery read used a 32-bit load, changing
+tokens on big-endian PowerPC. Explicit null checks and a direct unsigned 16-bit
+read preserve the schema, checksums and validation. Fresh generated code and
+cross-compiled PowerPC objects confirm that correction; compiled ABI witnesses
+are not CPU execution. The shared regression passed 4,899 online and 36,985 save
+checks, plus maximum-card and sparse-return native fixtures under normal and
+forced collection. The exact online candidate must still prove the actual return.
+
+Review also found that guest-world exits incorrectly used two-card travel
+adoption. Commit `679b5df` restores the selected private home separately, preserving
+its snow and active online credentials. It rejects a different home identity,
+seed or active profile while accepting verified newer publication/reload of the
+same home. True two-card entry retains its original reset and invalidation. The
+old production path fails the distinct-town credential regression; the correction
+passes all 1,151 card checks, online/offline managed builds and complete SDK 392
+online code emission. This does not substitute for Phase 2 guest-console scenarios.
+
+Both repairs passed independent review. Compatible regressions are merged in
+validation [PR #20](https://github.com/capz/AnimalTown.Validation/pull/20) and
+[PR #21](https://github.com/capz/AnimalTown.Validation/pull/21), each with green
+Windows/Linux checks. PR #181 pins the retained maintenance revision
+`60a6c3db757a81d502c853b52803a34d917fac0a` in both its dependency lock and online
+workflow. Later Phase 1 APIs remain on the validation main branch. The new source
+candidate still needs its own full pipeline, clean emulator exit, independent
+card proof and matching published artifacts before either source PR can merge.
+
 ## Phase 1 — Transport and resources
 
 Cover POC-01–POC-03 and the approved POC-13 connection flow. Qualify the
