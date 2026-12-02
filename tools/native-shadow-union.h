@@ -23,6 +23,7 @@
 #define SU_TERRAIN_BYTES (SU_TERRAIN_WIDTH*SU_TERRAIN_HEIGHT)
 #define SU_CLOUD_SIDE 64
 #define SU_CLOUD_BYTES (SU_CLOUD_SIDE*SU_CLOUD_SIDE)
+#define SU_CLOUD_STORAGE_BYTES (SU_CLOUD_BYTES+SU_TERRAIN_BYTES)
 #define SU_CLOUD_PERIOD 32.f
 #define SU_WORLD_WIDTH 128 /* Must match Town.Width; the remaining columns are padding. */
 #define SU_SUPPORT_SIDE (SU_SIDE+2) /* One erosion sample outside each gutter. */
@@ -45,7 +46,7 @@ typedef struct {
     uint16_t lookup[SU_LOOKUP];
     uint8_t shapes[4*4096+1024];
     uint8_t *terrain,*coverage;
-    uint8_t clouds[SU_CLOUD_BYTES];
+    uint8_t *clouds; /* Separately owned, releasable CPU pattern. */
     float lights[SU_LIGHTS*4];
     float points[SU_LIGHTS*5]; /* World-space position, radius, strength; never baked. */
     int point_count,object_scope;
@@ -60,11 +61,11 @@ typedef struct {
     int space,enabled,scope,overflow,changed,static_rasters,dynamic_rasters,layout_dirty;
     float span;
 } SuState;
-static inline size_t su_storage_bytes(void){return ((sizeof(SuState)+31)&~(size_t)31)+SU_PAGES*(SU_BASE_BYTES+SU_BYTES)+SU_TERRAIN_BYTES*2;}
+static inline size_t su_storage_bytes(void){return ((sizeof(SuState)+31)&~(size_t)31)+SU_PAGES*(SU_BASE_BYTES+SU_BYTES)+SU_TERRAIN_BYTES;}
 static inline void su_init(SuState *s){
     memset(s,0,su_storage_bytes());s->span=8;s->static_page=-1;
     s->cloud_scale=SU_CLOUD_SIDE/SU_CLOUD_PERIOD;s->cloud_contrast=1;s->cloud_opacity=SU_OPACITY/255.f;
-    s->base=(uint8_t*)s+((sizeof(SuState)+31)&~(size_t)31);s->pixels=s->base+SU_PAGES*SU_BASE_BYTES;s->terrain=s->pixels+SU_PAGES*SU_BYTES;s->coverage=s->terrain+SU_TERRAIN_BYTES;
+    s->base=(uint8_t*)s+((sizeof(SuState)+31)&~(size_t)31);s->pixels=s->base+SU_PAGES*SU_BASE_BYTES;s->terrain=s->pixels+SU_PAGES*SU_BYTES;s->coverage=s->terrain;
 }
 
 /* Committed CPU bases have shadow coverage only. The light nibble starts at
@@ -323,7 +324,7 @@ static inline int su_offset(int x,int y){return ((y/4)*(SU_SIDE/8)+x/8)*32+y%4*8
 static inline int su_floor(float x){int i=(int)x;return i-(i>x);}
 static inline int su_cloud_offset(int x,int z){return ((z/4)*(SU_CLOUD_SIDE/8)+x/8)*32+z%4*8+x%8;}
 static inline uint8_t su_cloud_sample(const SuState *s,float x,float z){
-    if(!s->cloud_ready||s->cloud_opacity<=0)return 0;
+    if(!s->cloud_ready||!s->clouds||s->cloud_opacity<=0)return 0;
     float fx=(x+s->cloud_x*.125f)*s->cloud_scale-.5f;
     float fz=(z+s->cloud_z*.125f)*s->cloud_scale-.5f;
     int ix=su_floor(fx),iz=su_floor(fz);float tx=fx-ix,tz=fz-iz;
@@ -397,7 +398,10 @@ static inline void su_cloud_prepare(SuState *s){
     su_bake_lights(s);
     if(!s->cloud_dirty)return;
     int repeat=su_cloud_repeat(s);
-    if(repeat){
+    if(s->coverage==s->terrain){
+        /* Clouds off: the static field already includes cliffs and lamps.
+         * Sample it directly; there is no duplicate field to rebuild. */
+    }else if(repeat){
         uint8_t row[SU_CLOUD_SIDE];
         for(int first=0;first<repeat;first++){
             for(int x=0;x<repeat;x++)row[x]=su_cloud_sample(s,x-.5f,first-.5f);

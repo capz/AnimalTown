@@ -10,7 +10,7 @@
 #include <malloc.h>
 #endif
 static SuState *shadows;
-static int shadow_storage;
+static int shadow_storage,cloud_storage;
 static int snow_storage,snow_revision=-1,snow_terrain_revision=-1;
 static int snow_first_z,snow_texel_height;
 static uint32_t snow_publication;
@@ -361,9 +361,36 @@ int animaltown_shadows_shutdown(void){
     if(!shadows)return 1;
     /* No frame may still sample the coverage pages. The resource release
      * waits for GX retirement before freeing the charged SDK buffer. */
-    if(!snow_release()||dnd_draw_release(shadow_storage)<0)return 0;
+    if(!snow_release())return 0;
+    if(cloud_storage){
+        if(dnd_draw_release(cloud_storage)<0)return 0;
+        cloud_storage=0;shadows->clouds=NULL;shadows->coverage=shadows->terrain;
+        shadows->cloud_ready=0;shadows->cloud_opacity=0;shadows->cloud_dirty=1;
+    }
+    if(dnd_draw_release(shadow_storage)<0){dnd_draw_backend_invalidate_cache();animaltown_shadows_model_reset();return 0;}
     shadows=NULL;shadow_storage=0;environment_rgb=0xffffff;light_strength=0;shadow_strength=255;
     dnd_draw_backend_invalidate_cache();animaltown_shadows_model_reset();return 1;
+}
+int animaltown_shadows_cloudmask(DndArray *pixels){
+    if(!shadows||dnd_device_active())return 0;
+    if(!pixels){
+        if(cloud_storage&&dnd_draw_release(cloud_storage)<0)return 0;
+        cloud_storage=0;shadows->clouds=NULL;shadows->coverage=shadows->terrain;shadows->cloud_ready=0;
+        shadows->cloud_opacity=0;shadows->cloud_dirty=1;
+        dnd_draw_backend_invalidate_cache();animaltown_shadows_model_reset();
+        return 1;
+    }
+    if(pixels->elements_are_references||pixels->element_size!=1||pixels->length!=SU_CLOUD_BYTES)return 0;
+    if(cloud_storage)return 1;
+    int handle=dnd_buffer_create(SU_CLOUD_STORAGE_BYTES,32);if(!handle)return 0;
+    uint8_t *pattern=(uint8_t*)(uintptr_t)dnd_buffer_address(handle,0);
+    if(!pattern){dnd_draw_release(handle);return 0;}
+    memcpy(pattern,pixels->data,SU_CLOUD_BYTES);
+    cloud_storage=handle;shadows->clouds=pattern;shadows->coverage=pattern+SU_CLOUD_BYTES;
+    memcpy(shadows->coverage,shadows->terrain,SU_TERRAIN_BYTES);
+    shadows->cloud_ready=shadows->cloud_dirty=1;
+    dnd_draw_backend_invalidate_cache();animaltown_shadows_model_reset();
+    return 1;
 }
 int animaltown_shadows_init(DndArray *atlas,DndArray *circle,DndArray *clouds){
     if(shadows)return 1;
@@ -376,7 +403,7 @@ int animaltown_shadows_init(DndArray *atlas,DndArray *circle,DndArray *clouds){
         shadows->shapes[p*4096+y*64+x]=a[at];
     }
     for(int y=0;y<32;y++)for(int x=0;x<32;x++)shadows->shapes[4*4096+y*32+x]=c[(((y/4)*8+x/4)*16+y%4*4+x%4)*2];
-    memcpy(shadows->clouds,clouds->data,SU_CLOUD_BYTES);shadows->cloud_ready=shadows->cloud_dirty=1;
+    if(!animaltown_shadows_cloudmask(clouds)){dnd_draw_release(shadow_storage);shadows=NULL;shadow_storage=0;return 0;}
     return 1;
 }
 int animaltown_shadows_cloud(DndArray *offset){
@@ -481,5 +508,6 @@ int animaltown_shadows_stats(int kind){
     if(kind==15)return snow_visual?(int)sizeof(*snow_visual):0;
     if(kind==16)return snow_storage?snow_first_z:0;
     if(kind==17)return snow_snapshot?(int)sizeof(*snow_snapshot):0;
-    return kind==1?shadows->overflow:kind==2?shadows->changed:kind==3?(int)su_storage_bytes():kind==4?shadows->static_rasters:kind==5?shadows->dynamic_rasters:kind==6?shadows->support_builds:kind==7?shadows->support_hits:shadows->deferred;
+    if(kind==18)return cloud_storage?SU_CLOUD_STORAGE_BYTES:0;
+    return kind==1?shadows->overflow:kind==2?shadows->changed:kind==3?(int)su_storage_bytes()+(cloud_storage?SU_CLOUD_STORAGE_BYTES:0):kind==4?shadows->static_rasters:kind==5?shadows->dynamic_rasters:kind==6?shadows->support_builds:kind==7?shadows->support_hits:shadows->deferred;
 }

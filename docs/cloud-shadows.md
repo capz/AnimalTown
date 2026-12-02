@@ -12,7 +12,14 @@ program. Receiving ground, caps and opaque water sample the shared map in their
 four-stage TEV footer. Indoors retain their actor shadows without outdoor clouds
 or cliffs.
 
-The original periodic 64×64 I8 cloud pattern occupies 4 KiB in the charged native
+**Debug / testing → Clouds: On/Off (session)** switches with Left/Right or A.
+Off releases the separately charged 4 KiB pattern and 32 KiB composite field,
+clears the managed motion staging, and samples the existing static field directly.
+Actor pages, cliffs, lamps and ordinary shadows remain owned by their shared
+cache. On recreates the cloud resources; an allocation refusal leaves clouds off.
+The choice is session-only and does not change saves or console preferences.
+
+The periodic 64×64 I8 cloud pattern occupies 4 KiB in the charged cloud
 buffer. Autumn retains the original heavy cloud coverage, 32-metre repeat and
 contrast. Spring removes density levels below 96 and remaps the remaining
 96–255 range; summer removes levels below 176 before applying its narrower
@@ -31,7 +38,7 @@ normalized drift, repeat distance, edge width, opacity and density cutoff. The c
 season preview and forced terrain-season setting all use the same selection.
 Season changes dirty the existing cloud composite; no pattern is regenerated,
 and static lamp/cliff data is retained. The native style parameters fit existing
-allocation padding, keeping the current host buffer at 522,016 bytes. Managed
+allocation padding, keeping the clouds-on host allocation at 439,328 bytes. Managed
 staging uses six floats (24 bytes); no per-frame allocation, texture or draw is
 added. The cutoff/contrast are combined once on a style change, so each sampled
 texel still needs only one contrast multiply and bias add.
@@ -48,7 +55,7 @@ Drift is quantized to one eighth of a world metre, so the global field and affec
 pages refresh only when that phase changes, rather than every rendered frame.
 Vacated cloud coverage is restored from static data, avoiding trails. The global
 update is bounded; actor-page work retains its own deadline. The native allocation
-is 522,016 bytes in the host ABI, below 512 KiB, including local-light staging.
+is 439,328 bytes with clouds on in the host ABI, below 512 KiB, including local-light staging.
 The old separate 4 KiB GPU cloud mask/effect is removed. These are
 allocation measurements, not whole-game MEM1 or hardware frame-time measurements.
 
@@ -77,12 +84,11 @@ At full darkness, cloud coverage is removed once and wind stops dirtying the
 cloud field. Sunrise resumes the current wind position and season style beneath
 the same gradual shadow fade. Indoor contact shadows retain their room lighting.
 This adds no texture, render target or mask storage; the charged native shadow
-allocation remains 522,016 bytes in the host ABI. Clock gains are scalar state.
+allocation with clouds on remains 439,328 bytes in the host ABI. Clock gains are scalar state.
 
-The title/session shadow and cloud-cover options,
-L+R+Z+Y lighting cycle and L+R+D-pad Right cloud cycle are removed. Old dev-config
-fields remain readable for card compatibility but cannot disable shadows. Rim
-lighting remains a separate lighting control.
+The former title shadow/cloud-cover options, L+R+Z+Y lighting cycle and
+L+R+D-pad Right cloud cycle remain retired. The new session-only Clouds row
+does not reuse their saved fields. Villager rim lighting has been removed.
 
 Release CI captures 12:00, 06:30, 18:00 and 20:00 from the same ISO. Native
 shader/coverage tests check all fade levels, absence of night shadows, surviving
