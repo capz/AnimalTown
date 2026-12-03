@@ -1,4 +1,7 @@
 /* Game ground shader hook, shared environment tint and alpha-preserving stages. */
+#include "native-shadow-snow-rim.h"
+extern const SuSnowRim *animaltown_snow_rim_view(void);
+extern const uint8_t animaltown_snow_rim_pixels[SU_SNOW_RIM_BYTES];
 extern int animaltown_shadows_mode(void);
 extern const uint8_t *animaltown_path_mask(void);
 extern const uint8_t *animaltown_shadows_page(float,float,float*);
@@ -165,18 +168,33 @@ static int town_shadow_lamp_register(const DndDrawEffect *effect){
     for(int reg=GX_TEVREG0;reg<=GX_TEVREG2;reg++)if(!(used&(1u<<reg)))return reg;
     return 0;
 }
+static int town_snow_rim(int stage,const SuSnowRim *view,const float *world,unsigned *bindings){
+    GXTexObj tex;GX_InitTexObj(&tex,(void*)animaltown_snow_rim_pixels,SU_SNOW_RIM_WIDTH,SU_SNOW_RIM_HEIGHT,GX_TF_I8,GX_CLAMP,GX_CLAMP,GX_FALSE);
+    GX_InitTexObjLOD(&tex,GX_LINEAR,GX_LINEAR,0,0,0,GX_FALSE,GX_FALSE,GX_ANISO_1);GX_LoadTexObj(&tex,GX_TEXMAP5);(*bindings)++;
+    Mtx uv;su_snow_rim_matrix(view,world,uv);GX_LoadTexMtxImm(uv,GX_TEXMTX3,GX_MTX2x4);
+    GX_SetTexCoordGen(GX_TEXCOORD7,GX_TG_MTX2x4,GX_TG_POS,GX_TEXMTX3);
+    GX_SetTexCoordScaleManually(GX_TEXCOORD7,GX_FALSE,1,1);GX_SetTexCoordBias(GX_TEXCOORD7,GX_FALSE,GX_FALSE);
+    GX_SetTevDirect((u8)stage);GX_SetTevSwapMode((u8)stage,GX_TEV_SWAP0,GX_TEV_SWAP0);
+    GX_SetTevOrder((u8)stage,GX_TEXCOORD7,GX_TEXMAP5,GX_COLOR_NULL);
+    GX_SetTevColorIn((u8)stage,GX_CC_ZERO,GX_CC_ZERO,GX_CC_ZERO,GX_CC_TEXC);
+    GX_SetTevColorOp((u8)stage,GX_TEV_ADD,GX_TB_ZERO,GX_CS_SCALE_1,GX_TRUE,GX_TEVPREV);town_alpha_pass(stage);
+    return stage+1;
+}
 static void town_shadow_apply_stage(float x,float z,const float *world,const DndDrawEffect *effect,unsigned *bindings,int stage){
     int mode=animaltown_shadows_mode();if(!mode)return;
     float origin[6];const uint8_t *pixels=animaltown_shadows_page(x,z,origin);
     static int empty_ready;if(!empty_ready){DCFlushRange(town_shadow_empty,sizeof(town_shadow_empty));empty_ready=1;}
     int snow=mode==4||mode==5;
+    int solid_snow=snow||mode==7;
+    const SuSnowRim *rim_view=solid_snow&&world?animaltown_snow_rim_view():NULL;
+    int rim=su_snow_rim_page(rim_view,z,mode==5);
     const uint8_t *depth=snow?animaltown_snow_mask_at(x,z,mode==5):NULL;
     const uint8_t *snow_paths=snow?animaltown_path_mask():NULL;
     /* The solid white pass starts at stage zero and skips the ground texture. */
-    if(snow)stage=0;
+    if(solid_snow)stage=0;
     GXTexObj tex;int width=(int)origin[3],height=(int)origin[5];GX_InitTexObj(&tex,(void*)(pixels?pixels:town_shadow_empty),(u16)width,(u16)height,GX_TF_IA4,GX_CLAMP,GX_CLAMP,GX_FALSE);
     GX_InitTexObjLOD(&tex,GX_LINEAR,GX_LINEAR,0,0,0,GX_FALSE,GX_FALSE,GX_ANISO_1);GX_LoadTexObj(&tex,GX_TEXMAP2);(*bindings)++;
-    GX_SetNumTevStages((u8)(stage+4+(depth?3:0)+(snow?1:0)+(snow_paths?1:0)));GX_SetNumTexGens(depth?7:snow_paths?6:mode==1&&stage>(effect?effect->count:1)?4:3);
+    GX_SetNumTevStages((u8)(stage+4+(depth?3:0)+(snow?1:0)+(snow_paths?1:0)+rim));GX_SetNumTexGens(rim?8:depth?7:snow_paths?6:mode==1&&stage>(effect?effect->count:1)?4:3);
     if(depth)town_snow_bind(depth,bindings);
     if(!effect||snow)GX_SetTexCoordGen(GX_TEXCOORD1,GX_TG_MTX2x4,GX_TG_TEX0,GX_IDENTITY);
     GX_SetTexCoordScaleManually(GX_TEXCOORD2,GX_FALSE,1,1);GX_SetTexCoordBias(GX_TEXCOORD2,GX_FALSE,GX_FALSE);
@@ -185,11 +203,14 @@ static void town_shadow_apply_stage(float x,float z,const float *world,const Dnd
     else{uv[0][0]=(mode==3?4:2)*scaleX;uv[1][1]=(mode==3?4:2)*scaleZ;}
     uv[0][3]+=1.f/width-origin[0]*scaleX;uv[1][3]+=1.f/height-origin[1]*scaleZ;
     GX_LoadTexMtxImm(uv,GX_TEXMTX8,GX_MTX2x4);GX_SetTexCoordGen(GX_TEXCOORD2,GX_TG_MTX2x4,mode==2?GX_TG_POS:GX_TG_TEX0,GX_TEXMTX8);
+    if(rim)stage=town_snow_rim(stage,rim_view,world,bindings);
     GX_SetTevSwapModeTable(GX_TEV_SWAP1,GX_CH_RED,GX_CH_GREEN,GX_CH_BLUE,GX_CH_RED);
     GX_SetTevDirect((u8)stage);GX_SetTevSwapMode((u8)stage,GX_TEV_SWAP0,GX_TEV_SWAP1);
     GX_SetTevOrder((u8)stage,GX_TEXCOORD2,GX_TEXMAP2,GX_COLOR0A0);
-    GXColor tint=town_environment_tint();GX_SetTevKColor(GX_KCOLOR2,tint);GX_SetTevKColorSel((u8)stage,GX_TEV_KCSEL_K2);
-    GX_SetTevColorIn((u8)stage,GX_CC_ZERO,snow?GX_CC_ONE:GX_CC_CPREV,GX_CC_KONST,GX_CC_ZERO);
+    GXColor tint=town_environment_tint(),base=tint;
+    if(solid_snow&&!rim){base.r=(base.r*SU_SNOW_BODY+127)/255;base.g=(base.g*SU_SNOW_BODY+127)/255;base.b=(base.b*SU_SNOW_BODY+127)/255;}
+    GX_SetTevKColor(GX_KCOLOR2,base);GX_SetTevKColorSel((u8)stage,GX_TEV_KCSEL_K2);
+    GX_SetTevColorIn((u8)stage,GX_CC_ZERO,solid_snow&&!rim?GX_CC_ONE:GX_CC_CPREV,GX_CC_KONST,GX_CC_ZERO);
     GX_SetTevColorOp((u8)stage,GX_TEV_ADD,GX_TB_ZERO,GX_CS_SCALE_1,GX_TRUE,GX_TEVPREV);
     /* Outdoors both packed-map reads gate on raster alpha. Only the indoor
      * position projection uses a konst alpha input for an always-on receiver. */
@@ -306,8 +327,8 @@ static int town_mip_line(int stage,int coord){
     town_alpha_pass(stage);
     return stage+1;
 }
-static inline void town_shadow_ground(const DndDrawVertex *v,const uint16_t *ix,int count,const DndDrawTexture *texture,const DndDrawMaterial *mat,unsigned *bindings){
-    int mode=animaltown_shadows_mode();if(mode!=1&&mode!=3&&mode!=4&&mode!=5&&mode!=6){town_environment_apply(mat->effect,mat->effect?mat->effect->count:1);return;}if(count<3)return;
+static inline void town_shadow_ground(const DndDrawVertex *v,const uint16_t *ix,int count,const DndDrawTexture *texture,const DndDrawMaterial *mat,const float *world,unsigned *bindings){
+    int mode=animaltown_shadows_mode();if(mode!=1&&mode!=3&&mode!=4&&mode!=5&&mode!=6&&mode!=7){town_environment_apply(mat->effect,mat->effect?mat->effect->count:1);return;}if(count<3)return;
     int a=0,b=1,c=2;
     for(int i=0;i+2<count;i+=3){a=ix?ix[i]:i;b=ix?ix[i+1]:i+1;c=ix?ix[i+2]:i+2;if(v[a].color&255u)break;}
     /* Every cached ground batch belongs to one 8x8m shadow page. A triangle's
@@ -324,6 +345,6 @@ static inline void town_shadow_ground(const DndDrawVertex *v,const uint16_t *ix,
         gens=path_half?7:half+1;
     }
     if(paths)stage=town_paths_apply(mat,stage,path_half,bindings);
-    town_shadow_apply_stage((v[a].u+v[b].u+v[c].u)*factor,(v[a].v+v[b].v+v[c].v)*factor,NULL,mat->effect,bindings,stage);
+    town_shadow_apply_stage((v[a].u+v[b].u+v[c].u)*factor,(v[a].v+v[b].v+v[c].v)*factor,world,mat->effect,bindings,stage);
     if(gens)GX_SetNumTexGens((u8)gens);
 }

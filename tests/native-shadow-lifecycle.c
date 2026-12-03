@@ -9,7 +9,7 @@
 static void *allocations[4];
 static int allocation_bytes[4];
 static int allocated,live,active,release_error,create_error,reset_count,invalidations;
-static int field_flushes,page_flushes,snow_flushes,texture_publications;
+static int field_flushes,page_flushes,snow_flushes,texture_publications,rim_flushes;
 bool dnd_device_active(void){return active!=0;}
 int dnd_buffer_create(int bytes,int alignment){
     assert(live<4&&alignment==32);
@@ -37,6 +37,7 @@ void dnd_draw_backend_flush(void *data,int bytes,int invalidate){
     assert(data&&!invalidate);
     if(bytes==SU_TERRAIN_BYTES)field_flushes++;
     else if(bytes==SU_BYTES)page_flushes++;
+    else if(bytes==128)rim_flushes++;
     else{assert(bytes==32||bytes==SU_SNOW_BYTES||bytes==SU_SNOW_STRIP_BYTES);snow_flushes++;}
 }
 void dnd_draw_backend_publish_texture(void){texture_publications++;}
@@ -502,12 +503,21 @@ int main(void){
     assert(animaltown_shadows_environment(0x596c91,0)==1&&invalidations==before);
     assert(animaltown_shadows_environment(0x596c91,128)==1&&invalidations==before+1);
     town_snow_checks();
+    int rim_before=allocated;
+    assert(animaltown_shadows_snowview(64125,5400,53051,7200,200,2000)==1&&animaltown_snow_rim_view());
+    assert(rim_flushes==1&&allocated==rim_before&&sizeof(SuSnowRim)==52);
+    float basis[5]={snow_rim.ray_y,snow_rim.ray_z,snow_rim.offset,snow_rim.near_z,snow_rim.band};
+    for(int i=0;i<1000;i++)assert(animaltown_shadows_snowview(64125+i,5400,53051,7200,200,2000)==1);
+    assert(rim_flushes==1&&allocated==rim_before&&snow_rim.focus>65);
+    assert(basis[0]==snow_rim.ray_y&&basis[1]==snow_rim.ray_z&&basis[2]==snow_rim.offset&&basis[3]==snow_rim.near_z&&basis[4]==snow_rim.band);
+    active=1;assert(animaltown_shadows_snowview(0,0,0,0,0,0)==0&&animaltown_snow_rim_view());active=0;
     reset_count=invalidations=0;free(points);
     free(empty);free(tile);
     shadows->caster[0].active=1;shadows->terrain_ready=1;
     active=1;assert(animaltown_shadows_shutdown()==0&&live==2&&shadows);active=0;
     release_error=1;assert(animaltown_shadows_shutdown()==0&&live==2&&shadows);release_error=0;
     assert(animaltown_shadows_shutdown()==1&&!live&&!allocated&&!shadows&&!shadow_storage);
+    assert(!animaltown_snow_rim_view());
     assert(reset_count==1&&invalidations==1);
     assert(animaltown_shadows_stats(10)==0&&animaltown_shadows_mode()==0);
     assert(animaltown_shadows_shutdown()==1&&reset_count==1);

@@ -359,8 +359,13 @@ internal sealed partial class TerrainRenderer : IDisposable
         if(!FreezeMotion){waterMaterial.Animate(seconds);waterBump.Animate(seconds);oceanWaves.Update(seconds);}
         FrameProfile.DetailEnd(3,at);
     }
-    internal void PrepareWaterOptics(float focusZ,int sunlight,int environmentRgb,bool outdoors)
+    internal void PrepareWaterOptics(float focusZ,int sunlight,int environmentRgb,bool outdoors,float playerHeight=0)
     {
+        // The camera height is already known; publish six scalars once, without
+        // another terrain/edge collection pass or a managed staging array.
+        if(season==3&&!mipBands.Enabled&&outdoors)
+            NativeShadows.SnowView((int)(focusZ*1000),(int)((CylinderWorld.CameraHeight+playerHeight)*1000),
+                (int)(CylinderWorld.Radius*1000),(int)(CylinderWorld.CameraBack*1000),(int)(SnowHeight*1000),(int)(TerrainElevation.Height*1000));
         bool visible=false;
         if(outdoors&&Ready){
             if(!legacy)visible=archive!.First(104)>=0;
@@ -506,7 +511,7 @@ internal sealed partial class TerrainRenderer : IDisposable
                 NativeShadows.Scope(5); // The ring spans multiple detailed shadow pages.
                 groundRing!.Draw(renderer,GroundMaterial(SharedFlatMaterial),snowTransform!);
             }
-            if(season==3&&!mipBands.Enabled&&snowEdgeReady&&snowEdgeRenderer!=null){NativeShadows.Scope(1);snowEdgeRenderer.Draw(renderer,ScrollTransform);}
+            if(season==3&&!mipBands.Enabled&&snowEdgeReady&&snowEdgeRenderer!=null){NativeShadows.Scope(7);snowEdgeRenderer.Draw(renderer,ScrollTransform);}
         }finally{NativeShadows.Scope(0);}
         gallery.Draw(renderer,ScrollTransform,this);
     }

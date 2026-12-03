@@ -84,7 +84,7 @@ $generated="extern int animaltown_uv_mode(int);`n"+$generated
 [IO.File]::WriteAllText($generatedPath,$generated)
 # Pinned, game-owned coverage union bridge. All buffers use SDK resource
 # accounting; shader hooks shade existing ground geometry exactly once.
-$shadowArgs=@{Init=3;Cloud=1;CloudMask=1;Snow=12;Lights=3;Points=2;Objects=1;Environment=2;Shutdown=0;Terrain=3;Begin=3;Mesh=5;Active=3;Prepare=1;Scope=1;Stats=1}
+$shadowArgs=@{Init=3;Cloud=1;CloudMask=1;Snow=12;SnowView=6;Lights=3;Points=2;Objects=1;Environment=2;Shutdown=0;Terrain=3;Begin=3;Mesh=5;Active=3;Prepare=1;Scope=1;Stats=1}
 foreach($method in $shadowArgs.Keys){
     $n=$shadowArgs[$method];$argsPattern=if($n){((1..$n|ForEach-Object {'intptr_t (\w+)'}) -join ', ')}else{'void'}
     $p='intptr_t (dnd_value_AnimalTown_GameCube_NativeShadows_'+$method+'_[a-z0-9]+)\('+$argsPattern+'\) \{.*?\r?\n\}'
@@ -101,6 +101,7 @@ extern int animaltown_shadows_init(DndArray*,DndArray*,DndArray*);
 extern int animaltown_shadows_cloud(DndArray*);
 extern int animaltown_shadows_cloudmask(DndArray*);
 extern int animaltown_shadows_snow(DndArray*,DndArray*,DndArray*,DndArray*,int,int,int,int,int,int,int,int);
+extern int animaltown_shadows_snowview(int,int,int,int,int,int);
 extern int animaltown_shadows_lights(DndArray*,int,int);
 extern int animaltown_shadows_points(DndArray*,int);
 extern int animaltown_shadows_objects(int);
@@ -125,6 +126,7 @@ Copy-Item (Join-Path $Root 'tools/native-path-mask.h') (Join-Path $nativeRoot 'i
 Copy-Item (Join-Path $Root 'tools/native-shadow-union.c') (Join-Path $nativeRoot 'source/animaltown_shadow_union.c') -Force
 Copy-Item (Join-Path $Root 'tools/native-shadow-union.h') (Join-Path $nativeRoot 'include/animaltown_shadow_union.h') -Force
 Copy-Item (Join-Path $Root 'tools/native-shadow-union-gx.inc') (Join-Path $nativeRoot 'source/animaltown_shadow_union_gx.inc') -Force
+Copy-Item (Join-Path $Root 'tools/native-shadow-snow-rim.h') (Join-Path $nativeRoot 'include/native-shadow-snow-rim.h') -Force
 Copy-Item (Join-Path $Root 'tools/native-world-diagnostics.inc') (Join-Path $nativeRoot 'source/animaltown_world_diagnostics.inc') -Force
 foreach($method in @('View','PrepareEdges','EdgePass')){
     $count=if($method -eq 'View'){4}else{1}
@@ -146,7 +148,7 @@ if(([regex]::Matches($gx,[regex]::Escape($gxSignature))).Count -ne 1){throw 'Pin
 $gx=$gx.Replace($gxSignature,"#include `"animaltown_shadow_union_gx.inc`"`nextern void animaltown_shadows_model_reset(void);`n#include `"animaltown_world_diagnostics.inc`"`n"+$gxSignature)
 $gxHook='    if(!draw_state(texture,material,world,&state))return;'
 if(([regex]::Matches($gx,[regex]::Escape($gxHook))).Count -ne 1){throw 'Pinned direct ground shadow hook changed'}
-$gx=$gx.Replace($gxHook,$gxHook+"`n    town_shadow_ground(v,NULL,count,texture,material,&state.bindings);`n    if(town_debug_collecting&&primitive==GX_TRIANGLES&&!(material->flags&27))animaltown_diagnostics_capture(v,sizeof(*v),NULL,0,count,&state.modelview[0][0],town_debug_mirrored(world),1);")
+$gx=$gx.Replace($gxHook,$gxHook+"`n    town_shadow_ground(v,NULL,count,texture,material,world,&state.bindings);`n    if(town_debug_collecting&&primitive==GX_TRIANGLES&&!(material->flags&27))animaltown_diagnostics_capture(v,sizeof(*v),NULL,0,count,&state.modelview[0][0],town_debug_mirrored(world),1);")
 $directEnd="    GX_End();`n}`n#include `"dnd_indexed_mesh.inc`""
 if(([regex]::Matches($gx,[regex]::Escape($directEnd))).Count -ne 1){throw 'Pinned direct diagnostic geometry hook changed'}
 $gx=$gx.Replace($directEnd,"    GX_End();`n    if(primitive==GX_TRIANGLES)town_debug_overlay(v,NULL,count,state.modelview);`n}`n#include `"dnd_indexed_mesh.inc`"")
@@ -154,7 +156,7 @@ $gx=$gx.Replace($directEnd,"    GX_End();`n    if(primitive==GX_TRIANGLES)town_d
 $meshPath=Join-Path $nativeRoot 'include/dnd_indexed_mesh.inc';$mesh=[IO.File]::ReadAllText($meshPath)
 $meshHook='    if(!draw_state(texture,material,world,&state))return true;'
 if(([regex]::Matches($mesh,[regex]::Escape($meshHook))).Count -ne 1){throw 'Pinned indexed ground shadow hook changed'}
-$mesh=$mesh.Replace($meshHook,$meshHook+"`n    town_shadow_ground(vertices,indices,count,texture,material,&state.bindings);`n    if(town_debug_collecting&&!(material->flags&27))animaltown_diagnostics_capture(vertices,sizeof(*vertices),indices,indices?2:0,count,&state.modelview[0][0],town_debug_mirrored(world),0);")
+$mesh=$mesh.Replace($meshHook,$meshHook+"`n    town_shadow_ground(vertices,indices,count,texture,material,world,&state.bindings);`n    if(town_debug_collecting&&!(material->flags&27))animaltown_diagnostics_capture(vertices,sizeof(*vertices),indices,indices?2:0,count,&state.modelview[0][0],town_debug_mirrored(world),0);")
 $indexedEnd='    /* Preserve material state across indexed draws.'
 if(([regex]::Matches($mesh,[regex]::Escape($indexedEnd))).Count -ne 1){throw 'Pinned indexed diagnostic geometry hook changed'}
 $mesh=$mesh.Replace($indexedEnd,"    town_debug_overlay(vertices,indices,count,state.modelview);`n"+$indexedEnd)
