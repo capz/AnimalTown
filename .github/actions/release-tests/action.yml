@@ -196,6 +196,7 @@ runs:
         path: |
           out/online-dolphin/*.json
           out/online-dolphin/*.log
+          out/online-tunnel-test.log
           out/online-dolphin/emulator/*.json
           out/online-dolphin/emulator/*.png
           out/online-dolphin/emulator/*.log

@@ -18,9 +18,14 @@ function Write-Host { $script:fixture.Diagnostics.Add(($args -join ' ')) }
 function docker {
     $script:LASTEXITCODE=0
     switch($args[0]){
-        'run'{$script:fixture.Attempts++;$script:fixture.LogReads=0;$script:fixture.Registered=$false;return 'disposable-fake-container'}
+        'run'{
+            Check ($args -notcontains '--rm') 'An exited tunnel must retain logs until the runner reads them'
+            $script:fixture.Attempts++;$script:fixture.LogReads=0;$script:fixture.Registered=$false
+            return 'disposable-fake-container'
+        }
         'logs'{
             $script:fixture.LogReads++
+            if($script:fixture.Case -eq 'exits-early' -and $script:fixture.Attempts -eq 1){'Simulated tunnel registration exited';return}
             $label=if($script:fixture.Attempts -eq 1){'first-tunnel'}else{'second-tunnel'}
             "Visit https://$label.trycloudflare.com"
             if($script:fixture.Case -ne 'never-register' -and $script:fixture.LogReads -ge 3){
@@ -29,7 +34,8 @@ function docker {
                 'INF Registered tunnel connection connIndex=0 protocol=http2'
             }
         }
-        'stop'{$script:fixture.Stops++}
+        'inspect'{if($script:fixture.Case -eq 'exits-early' -and $script:fixture.Attempts -eq 1){'false'}else{'true'}}
+        'rm'{$script:fixture.Stops++}
         default{throw 'Unexpected Docker operation in the isolated bootstrap fixture'}
     }
 }
@@ -46,7 +52,7 @@ function Invoke-WebRequest([string]$Uri,[int]$TimeoutSec,[switch]$SkipHttpErrorC
     return @{StatusCode=if($script:fixture.Case -eq 'unhealthy'){503}else{200}}
 }
 try{
-    foreach($case in @('retry-dns','never-register','delayed-dns','unhealthy')){
+    foreach($case in @('retry-dns','never-register','delayed-dns','unhealthy','exits-early')){
         $start=[DateTime]::new(2026,11,27,12,0,0,[DateTimeKind]::Utc)
         $script:fixture=@{Case=$case;Utc=$start;Attempts=0;LogReads=0;Registered=$false;RegisteredAt=$start;Stops=0;Probes=0;EarlyProbes=0;LastUri='';Diagnostics=[Collections.Generic.List[string]]::new()}
         $serverRoot=$temporary;$ready=$false;$tunnelContainer=''
@@ -58,9 +64,13 @@ try{
                 Check ($ready -and $fixture.Attempts -eq 2 -and $fixture.Stops -eq 1) 'An unreachable fresh endpoint must stop before trying a second unbound endpoint'
                 Check ($origin -eq 'https://second-tunnel.trycloudflare.com' -and $fixture.LastUri -eq "$origin/health") 'Only the healthy endpoint may be handed to account and card setup'
             }
-            'never-register'{Check (!$ready -and $fixture.Probes -eq 0 -and $fixture.Stops -eq 2) 'A tunnel that never registers must fail without public requests or card binding'}
+            'never-register'{Check (!$ready -and $fixture.Probes -eq 0 -and $fixture.Stops -eq 3) 'A tunnel that never registers must fail without public requests or card binding'}
             'delayed-dns'{Check ($ready -and $fixture.Attempts -eq 1 -and $fixture.Stops -eq 0 -and $fixture.Probes -eq 3) 'Temporary DNS propagation must retain the same healthy tunnel'}
-            'unhealthy'{Check (!$ready -and $fixture.Stops -eq 2) 'A registered tunnel with an unhealthy origin must still fail qualification'}
+            'unhealthy'{Check (!$ready -and $fixture.Stops -eq 3) 'A registered tunnel with an unhealthy origin must still fail qualification'}
+            'exits-early'{
+                Check ($ready -and $fixture.Attempts -eq 2 -and $fixture.Stops -eq 1 -and ($fixture.Utc-$start).TotalSeconds -lt 12) 'An exited tunnel must be replaced without waiting for its registration deadline'
+                Check ((Get-Content -Raw (Join-Path $temporary 'out/online-tunnel-test.log')).Contains('Simulated tunnel registration exited')) 'The exited tunnel log must be saved before removal'
+            }
         }
     }
 }finally{

@@ -520,9 +520,10 @@ try {
     if($PublicTunnel){
         RestartBackend 'Public-route fixture server did not become ready'
         $ready=$false
-        for($tunnelAttempt=1;$tunnelAttempt -le 2 -and !$ready;$tunnelAttempt++){
+        for($tunnelAttempt=1;$tunnelAttempt -le 3 -and !$ready;$tunnelAttempt++){
             $tunnelContainer='animaltown-public-'+[Guid]::NewGuid().ToString('N').Substring(0,8)
-            docker run --rm -d --name $tunnelContainer --network host cloudflare/cloudflared@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6 tunnel --no-autoupdate --protocol http2 --url $api|Out-Null
+            # Keep exited containers until their registration logs have been read.
+            docker run -d --name $tunnelContainer --network host cloudflare/cloudflared@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6 tunnel --no-autoupdate --protocol http2 --url $api|Out-Null
             if($LASTEXITCODE){throw 'Public test tunnel did not start'}
             $origin=$null;$registered=$false
             $registrationDeadline=[DateTime]::UtcNow.AddSeconds(60)
@@ -532,6 +533,7 @@ try {
                 if($found.Success){$origin=$found.Value}
                 $registered=$logs.Contains('Registered tunnel connection')
                 if($origin -and $registered){break}
+                if((& docker inspect --format '{{.State.Running}}' $tunnelContainer 2>$null) -ne 'true'){break}
                 Start-Sleep -Milliseconds 500
             }
             # Retry an unreachable new Quick Tunnel before any device/card is
@@ -545,6 +547,7 @@ try {
                 while([DateTime]::UtcNow -lt $publicDeadline){
                     try{$response=Invoke-WebRequest "$origin/health" -TimeoutSec 3 -SkipHttpErrorCheck;$lastStatus=[int]$response.StatusCode;$lastFailure='';if($lastStatus -eq 200){$ready=$true;break}}
                     catch{$lastFailure=$_.Exception.GetType().Name+': '+$_.Exception.Message}
+                    if((& docker inspect --format '{{.State.Running}}' $tunnelContainer 2>$null) -ne 'true'){break}
                     Start-Sleep -Seconds 1
                 }
             }
@@ -553,7 +556,8 @@ try {
                 $logs=(& docker logs $tunnelContainer 2>&1)-join "`n"
                 [IO.File]::AppendAllText((Join-Path $serverRoot 'out/online-tunnel-test.log'),$logs+"`n")
                 Write-Host (($logs -split "`n"|Select-Object -Last 40)-join "`n")
-                docker stop $tunnelContainer 2>&1|Out-Null;$tunnelContainer=''
+                docker rm -f $tunnelContainer 2>&1|Out-Null;$tunnelContainer=''
+                if($tunnelAttempt -lt 3){Start-Sleep -Seconds (5*$tunnelAttempt)}
             }
         }
         Assert $ready 'Public test origin did not become ready'
@@ -574,7 +578,7 @@ finally {
     if($process -and !$process.HasExited){Stop-Process -Id $process.Id}
     if($tunnelContainer){
         [IO.File]::AppendAllText((Join-Path $serverRoot 'out/online-tunnel-test.log'),((& docker logs $tunnelContainer 2>&1)-join "`n"))
-        docker stop $tunnelContainer 2>&1|Out-Null
+        docker rm -f $tunnelContainer 2>&1|Out-Null
     }
     if($ownsDatabase){docker stop $container 2>&1 | Out-Null}
 }
