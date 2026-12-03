@@ -80,6 +80,7 @@ sealed partial class GameDatabase
             await command.ExecuteNonQueryAsync();
         await using (var command = Cmd(connection, transaction, "DELETE FROM tents WHERE host=$1", host))
             await command.ExecuteNonQueryAsync();
+        await RecallHostedNpcVisitsForGate(connection, transaction, host);
         await transaction.CommitAsync();
         if (closedGate is Guid gateId) LiveTransport?.CloseTown(host, gateId);
         return new { ok = true, open = false };
@@ -114,10 +115,14 @@ sealed partial class GameDatabase
                 return new { id = reader.GetGuid(0), host, guest, connectWithinSeconds = reader.GetInt32(2), status = "reserved" };
             }
         }
-        await using (var command = Cmd(connection, transaction,
-            "SELECT count(*) FROM visits WHERE host=$1 AND NOT ended AND expires>now()", host))
-            if ((long)(await command.ExecuteScalarAsync())! >= GuestLimit)
-                throw new GameError(409, "town-full");
+        int capacity = GuestLimit;
+        if (device != null)
+        {
+            var town = (await Load(connection, transaction, host, false)).State;
+            capacity = town.NpcVisitSeatLimit(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        }
+        if (await HostedGuestCount(connection, transaction, host) >= capacity)
+            throw new GameError(409, "town-full");
 
         Guid id = Guid.NewGuid();
         await using (var command = Cmd(connection, transaction, """

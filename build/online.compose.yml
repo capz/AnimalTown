@@ -25,6 +25,8 @@ services:
       ConnectionStrings__Game: Host=database;Database=${ONLINE_POC_DATABASE:-animaltown};Username=animaltown;Password=${ONLINE_POC_PASSWORD}
       OnlineGameplay__WebSockets: 'true'
       OnlineGameplay__EnablePlay: ${ONLINE_POC_ENABLE_PLAY:-false}
+      OnlineGameplay__EnableNpcVisits: ${ONLINE_POC_ENABLE_PLAY:-false}
+      OnlineGameplay__NpcVisitUtcOffsetMinutes: ${ONLINE_POC_NPC_UTC_OFFSET_MINUTES:-0}
     ports:
       - '127.0.0.1:${ONLINE_POC_PORT:-5190}:8080'
     depends_on:

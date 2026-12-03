@@ -28,6 +28,16 @@ sealed partial class GameDatabase
               OR EXISTS(SELECT 1 FROM hosted_jobs WHERE host=$1 AND parcel_pocket>=0)
             """,device.Player))
             if(await pending.ExecuteScalarAsync() is true)throw new GameError(409,"online-closure-pending");
+        await using(var authority=Cmd(c,t,"SELECT EXISTS(SELECT 1 FROM hosted_npc_authorities WHERE home=$1 AND status='active')",device.Player))
+            if(state.Town.Jobs.HostedNpcAuthorityId.Length!=0||await authority.ExecuteScalarAsync() is true)
+                throw new GameError(409,"npc-authority-reclaim-required");
+        // A prepare receipt alone never moves a resident. Keep its exact
+        // terminal outcome for a card that staged the ID before being closed.
+        await using(var abandon=Cmd(c,t,"""
+            UPDATE hosted_npc_authorities SET status='released',released_at=clock_timestamp()
+            WHERE home=$1 AND town_identity=$2 AND status='prepared'
+            """,device.Player,device.Town))await abandon.ExecuteNonQueryAsync();
+        await RecallHostedNpcVisitsForGate(c,t,device.Player);
         await using(var retire=Cmd(c,t,"UPDATE hosted_jobs SET phase=7,version=version+1 WHERE host=$1 AND phase<=3",device.Player))await retire.ExecuteNonQueryAsync();
         await using(var close=Cmd(c,t,"""
             INSERT INTO online_town_closures(player,town_identity,revision,fingerprint) VALUES($1,$2,$3,$4)

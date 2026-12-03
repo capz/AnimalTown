@@ -1,6 +1,6 @@
 param(
     [ValidateSet('all','tests','checks','build','game','server','package','publish','release')][string]$Target='all',
-    [switch]$OnlinePlay=$true
+    [switch]$OnlinePlay
 )
 $ErrorActionPreference='Stop'
 if(!$IsLinux){throw 'Run this entry point inside the Linux build image'}

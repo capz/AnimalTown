@@ -19,6 +19,9 @@ inputs:
   build-image:
     description: Pinned Linux builder image for the console candidate
     required: false
+  online-candidate:
+    description: Allow a prerelease console candidate to test experimental online play
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -43,6 +46,8 @@ runs:
     - name: Read selected release checks
       id: selection
       if: inputs.full-pipeline == 'true' || inputs.host-checks == 'true'
+      env:
+        ALLOW_ONLINE_CANDIDATE: ${{ inputs.online-candidate }}
       shell: bash
       run: |
         python3 - <<'PY'
@@ -62,8 +67,12 @@ runs:
         scenarios=set(selected)
         if len(scenarios)!=len(selected) or scenarios-allowed:
             raise SystemExit('Validation plan contains duplicate or unknown emulator scenarios')
+        online_scenarios={'online-play','job-online-review'}
+        if os.environ.get('ALLOW_ONLINE_CANDIDATE') != 'true':
+            scenarios-=online_scenarios
         outputs={key:str(name in scenarios).lower() for name,key in individual.items()}
         outputs['dolphin']=str(bool(scenarios)).lower()
+        outputs['online_candidate']=str(bool(scenarios & online_scenarios)).lower()
         outputs['cards']=' '.join(mode for mode in card_modes if f'card-{mode}' in scenarios)
         outputs['jobs']=' '.join(mode for mode in job_modes if f'job-{mode}' in scenarios)
         with open(os.environ['GITHUB_OUTPUT'],'a') as output:
@@ -90,15 +99,18 @@ runs:
       if: inputs.full-pipeline == 'true'
       env:
         ANIMALTOWN_BUILD_IMAGE: ${{ inputs.build-image }}
+        BUILD_ONLINE_CANDIDATE: ${{ steps.selection.outputs.online_candidate }}
       shell: bash
       run: |
         # Target tests runs the planned host suites and builds the release candidate.
         # Package admission and LOD audits still use the actual cooked data.
-        if [ "$(jq -r '.backend' out/validation-plan.json)" = true ]; then
-          docker compose -f build/compose.yml run --rm --pull always builder pwsh -NoLogo -NoProfile -File tools/build-linux.ps1 -Target tests
-        else
-          docker compose -f build/compose.yml run --rm --pull always --no-deps builder pwsh -NoLogo -NoProfile -File tools/build-linux.ps1 -Target tests
+        compose=(docker compose -f build/compose.yml run --rm --pull always)
+        if [ "$(jq -r '.backend' out/validation-plan.json)" != true ]; then
+          compose+=(--no-deps)
         fi
+        build_args=(-Target tests)
+        if [ "$BUILD_ONLINE_CANDIDATE" = true ]; then build_args+=(-OnlinePlay); fi
+        "${compose[@]}" builder pwsh -NoLogo -NoProfile -File tools/build-linux.ps1 "${build_args[@]}"
         python3 - <<'PY'
         import json
         from pathlib import Path

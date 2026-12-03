@@ -55,8 +55,9 @@ ownership remain enforced.
 | Atomic stock/listing purchases, receipts, grants and custody | [Town shop](../server/AnimalTown.Server/TownShop.cs), [API](../server/AnimalTown.Server/Program.cs), [town items](../server/AnimalTown.Server/TownItems.cs) | Route managed towns through the hosted command boundary and settle the home card. |
 | Local chat, jobs, letters and save recovery | [Chat](../game/AnimalTown.GameCube/TownGame.Chat.cs), [job service](../shared/AnimalTown.Domain/Jobs/VillagerJobService.cs), [mail](../shared/AnimalTown.Domain/Jobs/VillagerJobService.Mail.cs), [save repository](../shared/AnimalTown.Domain/SaveRepository.cs) | Authenticated remote commands, per-participant state, delivery and receipts. Local mail currently rejects visitors. |
 
-The release pipeline builds online-capable candidates. Direct managed builds
-omit the feature unless `AnimalTownOnlinePlay=true` is supplied. The PoC uses
+The PR pipeline builds online-capable prerelease candidates when selected online
+checks require one. Standard builds leave online play out until physical
+qualification. Direct managed builds can pass `AnimalTownOnlinePlay=true`. The PoC uses
 validated HTTPS/WSS; the older raw-TLS staging listener is not its public route.
 Backend gameplay mutations require the explicit `-EnablePlay` hosting option.
 Playable target qualification remains open until measured on the actual
@@ -145,13 +146,23 @@ letter rules.
 
 ## Current implementation and qualification
 
-Implementation is tracked in [PR #176](https://github.com/capz/AnimalTown/pull/176).
+The original playable implementation came from [PR #176](https://github.com/capz/AnimalTown/pull/176).
 The approved console flows now drive real gate/admission, gameplay, reconnect,
 review, jobs, shopping, chat, resident mail and verified card-return operations.
-Two remote humans use separate model instances and shadows without occupying
-NPC or memory-card visitor slots. Long visits renew device credentials outside
-the renderer, then replay accepted actions; long reviews release and reacquire
-their lease while retaining committed choices.
+Live and autonomous NPC guests share two places. Resident travel takes effect
+only after ordinary card sync publishes a verified delegation marker. The
+service can schedule departure while the home console is offline. The source
+and destination must be mutual friends, and the destination gate must be open.
+Online NPC visitors use public areas and have no home in the visited town.
+They sightsee, return on schedule, and recall on explicit gate closure. Online
+NPC goods and Bells stay with their existing owners.
+
+Long visits renew device credentials outside the renderer and replay accepted
+actions. Long reviews release and reacquire their lease while retaining
+committed choices. For placement and resident audits, the world pane renders
+the proposed result in its normal colors. Verified former positions and
+removed placements use a dashed outline. Selection previews the supported Keep
+and koban outcomes without publishing a change.
 
 Resident changes use a durable staged upload and individual decision receipts.
 The original card head stays acknowledged until review finishes; publication

@@ -9,27 +9,32 @@ sealed partial class GameDatabase
     // one offline card-visitor capsule or the owner's resident job partition.
     sealed record HostedJob(Guid Id, string Villager, int Profile, int Requester, int Target,
         JobTemplate Template, int Item, int Phase, int Version, long Accepted, long Due,
-        int ParcelPocket, int Borrowers, int PreviousTarget, string? Reward);
+        int ParcelPocket, int Borrowers, int PreviousTarget, string? Reward, string? RequesterIdentity, string? TargetIdentity);
 
-    static async Task<List<HostedJob>> ReadHostedJobs(NpgsqlConnection c, NpgsqlTransaction t, Guid host, Guid player)
+    static async Task<List<HostedJob>> ReadHostedJobs(NpgsqlConnection c, NpgsqlTransaction t, Guid host, Guid player,
+        string villager)
     {
         var jobs = new List<HostedJob>();
         await using var read = Cmd(c, t, """
-            SELECT id,villager,profile,requester,target,template,item,phase,version,accepted,due,parcel_pocket,borrowers,previous_target,reward_identity
-            FROM hosted_jobs WHERE host=$1 AND player=$2 AND phase<=5 ORDER BY created,id LIMIT 128
-            """, host, player);
+            SELECT id,villager,profile,requester,target,template,item,phase,version,accepted,due,parcel_pocket,borrowers,previous_target,reward_identity,
+                   requester_identity,target_identity
+            FROM hosted_jobs WHERE host=$1 AND player=$2 AND villager=$3 AND phase<=5 ORDER BY created,id LIMIT 128
+            """, host, player, villager);
         await using var rows = await read.ExecuteReaderAsync();
         while (await rows.ReadAsync()) jobs.Add(new(rows.GetGuid(0), rows.GetString(1), rows.GetInt32(2), rows.GetInt32(3), rows.GetInt32(4),
             (JobTemplate)rows.GetInt32(5), rows.GetInt32(6), rows.GetInt32(7), rows.GetInt32(8), rows.GetInt64(9), rows.GetInt64(10),
-            rows.GetInt32(11), rows.GetInt32(12), rows.GetInt32(13), rows.IsDBNull(14) ? null : rows.GetString(14)));
+            rows.GetInt32(11), rows.GetInt32(12), rows.GetInt32(13), rows.IsDBNull(14) ? null : rows.GetString(14),
+            rows.IsDBNull(15) ? null : rows.GetString(15), rows.IsDBNull(16) ? null : rows.GetString(16)));
         return jobs;
     }
     static async Task WriteHostedJob(NpgsqlConnection c, NpgsqlTransaction t, HostedJob job)
     {
         await using var update = Cmd(c, t, """
-            UPDATE hosted_jobs SET target=$2,phase=$3,version=$4,due=$5,parcel_pocket=$6,borrowers=$7,previous_target=$8,reward_identity=$9,accepted=$10 WHERE id=$1
+            UPDATE hosted_jobs SET target=$2,phase=$3,version=$4,due=$5,parcel_pocket=$6,borrowers=$7,previous_target=$8,
+                reward_identity=$9,accepted=$10,requester_identity=$11,target_identity=$12 WHERE id=$1
             """, job.Id, job.Target, job.Phase, job.Version, job.Due, job.ParcelPocket, job.Borrowers,
-            job.PreviousTarget, (object?)job.Reward ?? DBNull.Value, job.Accepted);
+            job.PreviousTarget, (object?)job.Reward ?? DBNull.Value, job.Accepted,
+            (object?)job.RequesterIdentity ?? DBNull.Value, (object?)job.TargetIdentity ?? DBNull.Value);
         await update.ExecuteNonQueryAsync();
     }
     static void WriteHostedJobView(OnlinePacketWriter w, HostedJob job)
@@ -39,14 +44,17 @@ sealed partial class GameDatabase
     }
     static void RequireNpcReach(GameState town, HostedSeat seat, int npc)
     {
-        if ((uint)npc >= Town.SavedVillagerCount || !town.NpcPresent(npc)) throw new GameError(409, "resident-unavailable");
+        if (!OnlineJobPolicy.IsPresentLocalResident(town, npc)) throw new GameError(409, "resident-unavailable");
         var target = town.Town.Residents[npc]; float x = target.PosX - seat.X, z = target.PosZ - seat.Z;
         if (target.Space != seat.Room || x * x + z * z > 6.25f) throw new GameError(409, "resident-out-of-reach");
     }
     static async Task RequireHostedConversation(NpgsqlConnection c, NpgsqlTransaction t, HostedAuthority authority, GameState town, HostedSeat seat, int npc)
     {
         RequireNpcReach(town, seat, npc);
-        await using var read = Cmd(c, t, "SELECT EXISTS(SELECT 1 FROM hosted_job_conversations WHERE host=$1 AND player=$2 AND npc=$3 AND expires>clock_timestamp())", authority.Host, authority.Player, npc);
+        await using var read = Cmd(c, t, """
+            SELECT EXISTS(SELECT 1 FROM hosted_job_conversations WHERE host=$1 AND player=$2 AND npc=$3
+                AND npc_identity=$4 AND expires>clock_timestamp())
+            """, authority.Host, authority.Player, npc, JobKey(town.Town.Jobs.Npc(npc)));
         if (await read.ExecuteScalarAsync() is not true) throw new GameError(409, "start-resident-conversation");
     }
     static async Task RequireUnboundOnlinePocket(NpgsqlConnection c, NpgsqlTransaction t, Guid player, int pocket)
@@ -54,22 +62,29 @@ sealed partial class GameDatabase
         await using var read = Cmd(c, t, "SELECT EXISTS(SELECT 1 FROM hosted_jobs WHERE player=$1 AND parcel_pocket=$2 AND phase BETWEEN 1 AND 3)", player, pocket);
         if (await read.ExecuteScalarAsync() is true) throw new GameError(409, "job-parcel-reserved");
     }
-    static bool DifferentAcre(Villager first, Villager second) =>
-        first.HomeX / Town.ScreenTileSize != second.HomeX / Town.ScreenTileSize || first.HomeZ / Town.ScreenTileSize != second.HomeZ / Town.ScreenTileSize;
-    static List<int> HostedJobTargets(GameState town, int npc, int except = -1)
+    static string? HostedJobResident(GameState town, int npc)
     {
-        var candidates = new List<int>(6);
-        for (int i = 0; i < Town.SavedVillagerCount; i++)
-            if (i != npc && i != except && town.NpcPresent(i) && DifferentAcre(town.Town.Residents[npc], town.Town.Residents[i])) candidates.Add(i);
-        return candidates;
+        if ((uint)npc >= Town.SavedVillagerCount) return null;
+        var identity = town.Town.Jobs.Npc(npc);
+        return identity.IsValid && !town.Town.Jobs.PermanentlyRemoved(identity) ? JobKey(identity) : null;
     }
+
+    static bool HostedJobResidentsMatch(GameState town, HostedJob job) =>
+        HostedJobResident(town, job.Requester) is { } issuer && (job.RequesterIdentity is null || job.RequesterIdentity == issuer) &&
+        (job.Target < 0 || HostedJobResident(town, job.Target) is { } target && (job.TargetIdentity is null || job.TargetIdentity == target));
+
+    // Older rows had only slots. Resident review retires those jobs before a
+    // replacement takes the slot, so a surviving legacy row can bind once.
+    static HostedJob BindHostedJobResidents(GameState town, HostedJob job) =>
+        job with { RequesterIdentity = job.RequesterIdentity ?? HostedJobResident(town, job.Requester),
+            TargetIdentity = job.TargetIdentity ?? HostedJobResident(town, job.Target) };
 
     async Task<(byte[] Reply, bool Town, bool Inventory)> HostedJobCommand(NpgsqlConnection c, NpgsqlTransaction t,
         HostedAuthority authority, HostedSeat seat, GameState town, GameState player, OnlineCommand command)
     {
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         string identity = ReviewDeviceVillager(player, authority.Device);
-        var jobs = (await ReadHostedJobs(c, t, authority.Host, authority.Player)).Where(j => j.Villager == identity).ToList();
+        var jobs = await ReadHostedJobs(c, t, authority.Host, authority.Player, identity);
         if (command.Kind == OnlineCommandKind.Jobs)
         {
             if (command.A < 0 || command.A > 127) throw new GameError(400, "invalid-job-page");
@@ -83,21 +98,29 @@ sealed partial class GameDatabase
             var npcId = town.Town.Jobs.Npc(npc);
             if (!command.Entity.Same(new(npcId.Town, npcId.Serial))) throw new GameError(409, "resident-identity-changed");
             await using (var talk = Cmd(c, t, """
-                INSERT INTO hosted_job_conversations(host,player,npc,expires) VALUES($1,$2,$3,clock_timestamp()+interval '2 minutes')
-                ON CONFLICT(host,player) DO UPDATE SET npc=excluded.npc,expires=excluded.expires
-                """, authority.Host, authority.Player, npc)) await talk.ExecuteNonQueryAsync();
-            var existing = jobs.FirstOrDefault(j => OnlineJobPolicy.Supported(j.Template) && (j.Requester == npc || j.Target == npc && j.Phase is 1 or 2) && (j.Phase == 5 || j.Due > now));
+                INSERT INTO hosted_job_conversations(host,player,npc,npc_identity,expires) VALUES($1,$2,$3,$4,clock_timestamp()+interval '2 minutes')
+                ON CONFLICT(host,player) DO UPDATE SET npc=excluded.npc,npc_identity=excluded.npc_identity,expires=excluded.expires
+                """, authority.Host, authority.Player, npc, JobKey(npcId))) await talk.ExecuteNonQueryAsync();
+            var existing = jobs.FirstOrDefault(j => OnlineJobPolicy.Supported(j.Template) &&
+                (j.Requester == npc || j.Target == npc && j.Phase is 1 or 2) && (j.Phase == 5 || j.Due > now) &&
+                HostedJobResidentsMatch(town, j));
             if (existing is not null)
             {
+                var bound = BindHostedJobResidents(town, existing);
                 bool restored = false;
                 if ((existing.Phase == 2 || existing.Phase == 1 && JobRulesV1.Definition(existing.Template).ParcelOnAcceptance) && existing.ParcelPocket < 0)
                 {
                     int pocket = player.FreeSlot(); if (pocket < 0) throw new GameError(409, "visitor-pockets-full");
-                    player.Pockets[pocket] = JobContent.Parcel; existing = existing with { ParcelPocket = pocket, Version = checked(existing.Version + 1) };
-                    await WriteHostedJob(c, t, existing); restored = true;
+                    player.Pockets[pocket] = JobContent.Parcel; bound = bound with { ParcelPocket = pocket, Version = checked(bound.Version + 1) };
+                    restored = true;
                 }
-                return (CommandResult(command, 200, existing.Version, extra: w => WriteHostedJobView(w, existing)), false, restored);
+                if (bound != existing) await WriteHostedJob(c, t, bound);
+                return (CommandResult(command, 200, bound.Version, extra: w => WriteHostedJobView(w, bound)), false, restored);
             }
+            var staleOffer = jobs.FirstOrDefault(j => j.Requester == npc && j.Phase == 0 &&
+                (j.Due <= now || !HostedJobResidentsMatch(town, j)));
+            if (staleOffer is not null)
+                await WriteHostedJob(c, t, staleOffer with { Phase = 7, Version = checked(staleOffer.Version + 1) });
             var available = town.Town.JobState.Resident(npc);
             if (!available.CanStartConversation || !available.FreshGenerationEnabled) return (CommandResult(command, 204), false, false);
             bool rolled = JobSelection.RollTemplate(town.Town.JobState.Offers, out var template);
@@ -109,29 +132,44 @@ sealed partial class GameDatabase
             int item = template == JobTemplate.DeliveryClothing ? JobContent.PickCategory(town.Town.JobState.Offers, JobRewardCategory.Clothing, town.Town.Jobs.Outfit(npc)) :
                 template is JobTemplate.DeliveryProperty or JobTemplate.RetrievalBorrowed ? JobContent.PickTagged(town.Town.JobState.Offers, ItemFlags.Property) :
                 template == JobTemplate.FavorFruit ? Enumerable.Range(0, player.Capacity).Select(i => player.Pockets[i]).First(i => i != town.Town.Jobs.NativeFruit && Catalog.Has(i, ItemFlags.Fruit)) : 0;
-            var targets = favor ? new List<int>() : HostedJobTargets(town, npc);
-            if (!favor && targets.Count == 0) return (CommandResult(command, 204), true, false);
-            int target = favor ? -1 : targets[town.Town.JobState.Offers.NextInt(targets.Count)];
+            int target = -1;
+            if (!favor)
+            {
+                var targets = new int[Town.SavedVillagerCount];
+                int count = OnlineJobPolicy.QuietTargets(town, npc, -1, -1, targets);
+                if (count == 0) return (CommandResult(command, 204), true, false);
+                target = targets[town.Town.JobState.Offers.NextInt(count)];
+            }
             await using (var count = Cmd(c, t, "SELECT count(*) FROM hosted_jobs WHERE host=$1 AND phase<=4", authority.Host))
                 if ((long)(await count.ExecuteScalarAsync())! >= 128) throw new GameError(409, "town-jobs-full");
             await using(var count=Cmd(c,t,"SELECT count(*) FROM hosted_jobs WHERE host=$1 AND phase=0",authority.Host))
                 if((long)(await count.ExecuteScalarAsync())!>=OfflineJobLedger.OfferCapacity)throw new GameError(409,"town-offers-full");
-            var offer = new HostedJob(Guid.NewGuid(), identity, player.ActiveProfile, npc, target, template, item, 0, 1, now,
-                now + (long)JobRulesV1.Definition(template).DeadlineDays * 86400, -1, template == JobTemplate.RetrievalBorrowed ? 1 : 0, -1, null);
+            var offer = BindHostedJobResidents(town, new HostedJob(Guid.NewGuid(), identity, player.ActiveProfile, npc, target,
+                template, item, 0, 1, now, now + (long)JobRulesV1.Definition(template).DeadlineDays * 86400, -1,
+                template == JobTemplate.RetrievalBorrowed ? 1 : 0, -1, null, null, null));
             await using (var insert = Cmd(c, t, """
-                INSERT INTO hosted_jobs(id,host,player,villager,profile,requester,target,template,item,phase,version,accepted,due,borrowers)
-                VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,0,1,$10,$11,$12)
-                """, offer.Id, authority.Host, authority.Player, identity, offer.Profile, npc, target, (int)template, item, now, offer.Due, offer.Borrowers)) await insert.ExecuteNonQueryAsync();
+                INSERT INTO hosted_jobs(id,host,player,villager,profile,requester,target,template,item,phase,version,accepted,due,borrowers,
+                    requester_identity,target_identity)
+                VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,0,1,$10,$11,$12,$13,$14)
+                """, offer.Id, authority.Host, authority.Player, identity, offer.Profile, npc, target, (int)template,
+                item, now, offer.Due, offer.Borrowers, offer.RequesterIdentity!, (object?)offer.TargetIdentity ?? DBNull.Value))
+                await insert.ExecuteNonQueryAsync();
             return (CommandResult(command, 200, 1, extra: w => WriteHostedJobView(w, offer)), true, false);
         }
         var job = jobs.FirstOrDefault(j => j.Id == HostId(command.Entity)) ?? throw new GameError(404, "participant-job-not-found");
         if (!OnlineJobPolicy.Supported(job.Template)) throw new GameError(403, "unsupported-online-job");
         if (job.Version != command.Revision) throw new GameError(409, "job-changed");
         if (job.Phase != 5 && now > job.Due) throw new GameError(409, "job-expired");
+        if (command.Kind is OnlineCommandKind.AcceptJob or OnlineCommandKind.CompleteJob)
+        {
+            if (!HostedJobResidentsMatch(town, job)) throw new GameError(409, "resident-identity-changed");
+            job = BindHostedJobResidents(town, job);
+        }
         if (command.Kind == OnlineCommandKind.AcceptJob)
         {
             await RequireHostedConversation(c, t, authority, town, seat, job.Requester);
-            if (job.Phase != 0 || !OnlineJobPolicy.CanOffer(town, player, job.Requester, job.Template, now)) throw new GameError(409, "job-unavailable");
+            if (job.Phase != 0 || !OnlineJobPolicy.CanOffer(town, player, job.Requester, job.Template, now) ||
+                job.Target >= 0 && !OnlineJobPolicy.IsPresentLocalResident(town, job.Target)) throw new GameError(409, "job-unavailable");
             var family = JobRulesV1.Definition(job.Template).Family;
             if(job.Template==JobTemplate.FavorFruit&&player.Find(job.Item)<0)throw new GameError(409,"job-supply-required");
             int limit = family == JobFamily.Delivery ? JobRulesV1.DeliveryRecordsPerPlayer : family == JobFamily.Retrieval ? JobRulesV1.RetrievalRecordsPerPlayer : 6;
@@ -185,8 +223,9 @@ sealed partial class GameDatabase
                 player.Pockets[job.ParcelPocket] = 0;
             }
             player.ResidentJobs.EnableOnlineAdapter(now);
-            player.ResidentJobs.RecordOnlineFriendship(town.Town.Jobs.Npc(job.Requester), town.Town.Jobs.TownId,
-                town.Town.Residents[job.Requester].Name, JobRulesV1.AbandonFriendship);
+            if (HostedJobResident(town, job.Requester) is { } issuer && (job.RequesterIdentity is null || job.RequesterIdentity == issuer))
+                player.ResidentJobs.RecordOnlineFriendship(town.Town.Jobs.Npc(job.Requester), town.Town.Jobs.TownId,
+                    town.Town.Residents[job.Requester].Name, JobRulesV1.AbandonFriendship);
             job = job with { Phase = 6, ParcelPocket = -1, Version = checked(job.Version + 1) }; await WriteHostedJob(c, t, job);
             return (CommandResult(command, 200, job.Version), false, true);
         }
@@ -198,12 +237,16 @@ sealed partial class GameDatabase
         if (job.Template == JobTemplate.RetrievalBorrowed && job.Phase == 1)
         {
             if (npc != job.Target) throw new GameError(409, "wrong-job-resident");
-            var candidates = HostedJobTargets(town, npc, job.Requester).Where(i => i != job.PreviousTarget).ToList();
-            bool refer = job.Borrowers < JobRulesV1.MaximumBorrowers && candidates.Count > 0 &&
+            var candidates = new int[Town.SavedVillagerCount];
+            int count = OnlineJobPolicy.QuietTargets(town, npc, job.Requester, job.PreviousTarget, candidates);
+            bool refer = job.Borrowers < JobRulesV1.MaximumBorrowers && count > 0 &&
                 town.Town.JobState.Offers.NextInt(JobRulesV1.ContinueDenominator) == JobRulesV1.ContinueOutcome;
             if (refer)
-                job = job with { PreviousTarget = npc, Target = candidates[town.Town.JobState.Offers.NextInt(candidates.Count)],
+            {
+                int target = candidates[town.Town.JobState.Offers.NextInt(count)];
+                job = job with { PreviousTarget = npc, Target = target, TargetIdentity = HostedJobResident(town, target),
                     Borrowers = job.Borrowers + 1, Version = checked(job.Version + 1), Due = now + JobRulesV1.RetrievalStageDays * 86400L };
+            }
             else
             {
                 int pocket = player.FreeSlot(); if (pocket < 0) throw new GameError(409, "visitor-pockets-full");

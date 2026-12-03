@@ -9,12 +9,21 @@ sealed class HostedSimulation(GameDatabase database,LiveTownTransport transport,
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
         using var ticks=new PeriodicTimer(TimeSpan.FromSeconds(1));
+        long nextNpcPass=0;
         try
         {
             while(await ticks.WaitForNextTickAsync(stop))
             {
                 try
                 {
+                    long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                    if(database.HostedNpcVisitsEnabled&&now>=nextNpcPass)
+                    {
+                        nextNpcPass=now+15;
+                        try { await database.AdvanceHostedNpcVisits(stop); }
+                        catch(Exception error)when(!stop.IsCancellationRequested)
+                        {logger.LogWarning(error,"Hosted NPC visit pass deferred");}
+                    }
                     await database.AdvanceHostedTowns(transport.WorkerId,stop);
                     int deferred=await database.DeliverHostedMail(transport.WorkerId,stop);
                     if(deferred>0)logger.LogDebug("Hosted scheduled mail deferred after {FailureCount} failed attempts",deferred);
@@ -54,6 +63,7 @@ sealed partial class GameDatabase
             await using(var read=Cmd(c,t,"SELECT simulated_at FROM hosted_towns WHERE host=$1",entry.Host))previous=(long)(await read.ExecuteScalarAsync(stop))!;
             if(previous>=now)continue;
             var loaded=await Load(c,t,entry.Host,false);var world=loaded.State;
+            var npcRoster=await HydrateHostedNpcRoster(c,t,entry.Host,world);
             int previousShopRevision=world.Town.Shop.Revision;
             byte[] personalBefore=InventoryPacket(world,loaded.Revision);
             int day=(int)(now/86400);bool newDay=world.AdvanceHostedCalendar(day,Month);
@@ -75,10 +85,17 @@ sealed partial class GameDatabase
                 finally { world.X=oldX;world.Z=oldZ;world.Space=oldRoom; }
                 byte[] poses=Packet(w=>
                 {
-                    w.Int(Town.SavedVillagerCount);
-                    for(int npc=0;npc<Town.SavedVillagerCount;npc++)
-                    {var actor=world.Town.Residents[npc];w.Int(npc);w.Int(actor.Space);w.Int((int)(actor.PosX*65536));w.Int((int)(actor.PosZ*65536));w.Int((int)(actor.Yaw*65536));}
+                    int count=0;
+                    for(int npc=0;npc<Town.NpcActorCount;npc++)if(world.NpcPresent(npc))count++;
+                    w.Int(count);
+                    for(int npc=0;npc<Town.NpcActorCount;npc++)
+                    {
+                        if(!world.NpcPresent(npc))continue;
+                        var actor=world.Town.NpcAt(npc);
+                        w.Int(npc);w.Int(actor.Space);w.Int((int)(actor.PosX*65536));w.Int((int)(actor.PosZ*65536));w.Int((int)(actor.Yaw*65536));
+                    }
                 });
+                await StoreHostedNpcPoses(c,t,world,npcRoster,stop);
                 await AppendHostedEvent(c,t,entry.Host,null,8,null,poses);
             }
             // Expired offers/claims release their scarce shared slots. Bound
@@ -203,10 +220,11 @@ sealed partial class GameDatabase
             if(!delivered)
             {
                 home.ResidentJobs.RecordOnlineFriendship(recipient,town.Town.Jobs.TownId,town.Town.Residents[npc].Name,grade.Rank>=3?3:-2);
-                var favors=(await ReadHostedJobs(c,t,host,sender)).Where(j=>j.Villager==senderKey&&j.Template==JobTemplate.FavorLetter&&j.Requester==npc&&j.Phase==1&&due>=j.Accepted&&due<=j.Due).ToList();
-                if(favors.Count>0)
-                    await AwardHostedJob(c,t,host,sender,town,home,favors[0],npc,0,due,grade.Rank);
-                delivered=true;homeChanged=true;townChanged=favors.Count>0;
+                var favor=(await ReadHostedJobs(c,t,host,sender,senderKey)).FirstOrDefault(j=>j.Template==JobTemplate.FavorLetter&&
+                    j.Requester==npc&&j.Phase==1&&due>=j.Accepted&&due<=j.Due&&HostedJobResidentsMatch(town,j));
+                if(favor is not null)
+                    await AwardHostedJob(c,t,host,sender,town,home,BindHostedJobResidents(town,favor),npc,0,due,grade.Rank);
+                delivered=true;homeChanged=true;townChanged=favor is not null;
             }
             if(now>=due+86400)
             {

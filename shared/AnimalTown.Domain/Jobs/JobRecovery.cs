@@ -39,7 +39,7 @@ public sealed partial class VillagerJobService
     // card, sleep or an unloaded model. It never substitutes a new NPC identity.
     public JobOutcome ReplaceResident(int slot,string name,string phrase,int species,JobPersonality personality,int outfit=0)
     {
-        if(!Enabled||(uint)slot>=6||ledger.NpcInTransit(slot)||ledger.VisitBelongingsReserved(slot)||name.Length<1||name.Length>24||phrase.Length>32||(uint)species>=6||(uint)personality>=6||outfit!=0&&!Catalog.Has(outfit,ItemFlags.Wear)||!ledger.CanAllocate(1))return new JobOutcome(JobResult.InvalidContext);
+        if(!Enabled||(uint)slot>=6||ledger.NpcInTransit(slot)||ledger.VisitBelongingsReserved(slot)||ledger.HostedNpcAuthorityId.Length!=0||name.Length<1||name.Length>24||phrase.Length>32||(uint)species>=6||(uint)personality>=6||outfit!=0&&!Catalog.Has(outfit,ItemFlags.Wear)||!ledger.CanAllocate(1))return new JobOutcome(JobResult.InvalidContext);
         var old=ledger.Npc(slot);int known=-1;
         for(int i=0;i<ledger.KnownNpcs.Length;i++){if(ledger.KnownNpcs[i]==old){known=i;break;}if(ledger.KnownNpcs[i].IsEmpty&&known<0)known=i;}
         if(known<0)return new JobOutcome(JobResult.FullJobs);

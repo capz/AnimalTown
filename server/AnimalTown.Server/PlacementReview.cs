@@ -1,12 +1,14 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using AnimalTown;
 using Npgsql;
 
 record GuestPlacementOperation(Guid Id, string Kind, Guid Placement = default, int Version = 0,
     int Pocket = -1, long PlayerRevision = -1, int X = 0, int Z = 0, int Rotation = 0, int Room = 0);
 record PlacementReviewOperation(Guid Id, Guid Placement, int Version, string Kind);
-record PendingPlacement(Guid Id, int Item, int X, int Z, int Rotation, int Room, int Version);
+record PendingPlacement(Guid Id, int Item, int X, int Z, int Rotation, int Room, int Version,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReviewFootprint[]? Before = null);
 
 static class PlacementReviewRoutes
 {
@@ -24,8 +26,8 @@ static class PlacementReviewRoutes
             db.HeartbeatPlacementReview(Device(c), lease)).WithMetadata(ApiAccess.DeviceOnly);
         app.MapDelete("/v1/review/{lease:guid}", (HttpContext c, Guid lease) =>
             db.EndPlacementReview(Device(c), lease)).WithMetadata(ApiAccess.DeviceOnly);
-        app.MapGet("/v1/review/{lease:guid}/placements", (HttpContext c, Guid lease, Guid? after) =>
-            db.ListPlacementReview(Device(c), lease, after)).WithMetadata(ApiAccess.DeviceOnly);
+        app.MapGet("/v1/review/{lease:guid}/placements", (HttpContext c, Guid lease, Guid? after, bool? preview) =>
+            db.ListPlacementReview(Device(c), lease, after, preview == true)).WithMetadata(ApiAccess.DeviceOnly);
         app.MapPost("/v1/review/{lease:guid}/placements/ops", (HttpContext c, Guid lease, PlacementReviewOperation op) =>
             db.DecidePlacementReview(Device(c), lease, op)).WithMetadata(ApiAccess.DeviceOnly);
         app.MapGet("/v1/review/{lease:guid}/residents", (HttpContext c, Guid lease) =>
@@ -47,8 +49,10 @@ sealed partial class GameDatabase
     const int PlacementLimit = 64, PlacementPageSize = 16, ReviewLeaseSeconds = 10;
     static readonly JsonSerializerOptions PlacementJson = new(JsonSerializerDefaults.Web);
 
+    readonly record struct PlacementLocation(int X, int Z, int Rotation, int Room);
+
     record GuestPlacement(Guid Id, Guid Guest, string Villager, int Item, int X, int Z,
-        int Rotation, int Room, int OwnerSlot, int Version)
+        int Rotation, int Room, int OwnerSlot, int Version, PlacementLocation? Previous = null)
     {
         public void Project(Placement placement)
         {
@@ -60,7 +64,7 @@ sealed partial class GameDatabase
             placement.Owner = OwnerSlot;
         }
 
-        public PendingPlacement View() => new(Id, Item, X, Z, Rotation, Room, Version);
+        public PendingPlacement View(ReviewFootprint[]? before = null) => new(Id, Item, X, Z, Rotation, Room, Version, before);
     }
 
     static string ReviewVillager(GameState state)
@@ -153,18 +157,23 @@ sealed partial class GameDatabase
     }
 
     static async Task<List<GuestPlacement>> ReadPlacements(NpgsqlConnection c, NpgsqlTransaction? t,
-        Guid host, Guid after, int limit)
+        Guid host, Guid after, int limit, bool includePrevious = false)
     {
-        await using var command = Cmd(c, t, """
-            SELECT id,guest,villager,item,x,z,rotation,room,owner_slot,version FROM guest_placements
+        string previousColumn = includePrevious ? ",previous_location" : "";
+        await using var command = Cmd(c, t, $"""
+            SELECT id,guest,villager,item,x,z,rotation,room,owner_slot,version{previousColumn} FROM guest_placements
             WHERE host=$1 AND id>$2 ORDER BY id LIMIT $3
             """, host, after, limit);
         await using var rows = await command.ExecuteReaderAsync();
         var placements = new List<GuestPlacement>();
         while (await rows.ReadAsync())
+        {
+            var previous = includePrevious && !rows.IsDBNull(10) ? rows.GetFieldValue<int[]>(10) : null;
             placements.Add(new GuestPlacement(rows.GetGuid(0), rows.GetGuid(1), rows.GetString(2),
                 rows.GetInt32(3), rows.GetInt32(4), rows.GetInt32(5), rows.GetInt32(6), rows.GetInt32(7),
-                rows.GetInt32(8), rows.GetInt32(9)));
+                rows.GetInt32(8), rows.GetInt32(9),
+                previous is { Length: 4 } ? new PlacementLocation(previous[0], previous[1], previous[2], previous[3]) : null));
+        }
         return placements;
     }
 
@@ -218,7 +227,8 @@ sealed partial class GameDatabase
         await using var t = await c.BeginTransactionAsync();
         bool owner=authority is {} own&&own.Host==guest&&own.Player==guest&&visit==Guid.Empty;
         Guid host = owner?guest:await FindGuestPlacementHost(c, t, guest, visit);
-        await LockVisitParticipants(c, t, host, guest);
+        if (owner) await LockTown(c, t, host);
+        else await LockVisitParticipants(c, t, host, guest);
         await RequireActiveDevice(c, t, device);
         var loaded=await Load(c,t,host,false);var town=loaded.State;
         var personal=owner?loaded:await Load(c,t,guest,false);var player=personal.State;long revision=personal.Revision;
@@ -283,11 +293,15 @@ sealed partial class GameDatabase
                 RequireClearLivePlacement(host,placement.Item,op.X,op.Z,op.Rotation,op.Room);
                 if (!TownItemActions.MovePlacement(town, player, actor, baseCount + index, op.X, op.Z, op.Rotation, op.Room))
                     throw new GameError(409, "placement-rejected");
-                placement = placement with { X = op.X, Z = op.Z, Rotation = op.Rotation, Version = checked(op.Version + 1) };
+                int previousVersion = placement.Version;
+                placement = placement with { X = op.X, Z = op.Z, Rotation = op.Rotation, Version = checked(previousVersion + 1) };
                 await using var command = Cmd(c, t, """
-                    UPDATE guest_placements SET x=$3,z=$4,rotation=$5,version=$6 WHERE host=$1 AND id=$2
-                    """, host, placement.Id, placement.X, placement.Z, placement.Rotation, placement.Version);
-                await command.ExecuteNonQueryAsync();
+                    UPDATE guest_placements
+                    SET previous_location=ARRAY[x,z,rotation,room],
+                        x=$3,z=$4,rotation=$5,version=$6
+                    WHERE host=$1 AND id=$2 AND version=$7
+                    """, host, placement.Id, placement.X, placement.Z, placement.Rotation, placement.Version, previousVersion);
+                if (await command.ExecuteNonQueryAsync() != 1) throw new GameError(409, "placement-changed");
             }
             else
             {
@@ -383,7 +397,7 @@ sealed partial class GameDatabase
         return new { ok = true };
     }
 
-    public async Task<object> ListPlacementReview(DevicePrincipal device, Guid lease, Guid? after)
+    public async Task<object> ListPlacementReview(DevicePrincipal device, Guid lease, Guid? after, bool preview)
     {
         await using var c = await source.OpenConnectionAsync();
         await using var t = await c.BeginTransactionAsync();
@@ -391,9 +405,10 @@ sealed partial class GameDatabase
         await RequireActiveDevice(c, t, device);
         var state = (await Load(c, t, device.Player, false)).State;
         await RequirePlacementLease(c, t, device, lease, ReviewDeviceVillager(state, device));
-        var placements = await ReadPlacements(c, t, device.Player, after ?? Guid.Empty, PlacementPageSize + 1);
-        var entries = placements.Take(PlacementPageSize).Select(entry => entry.View()).ToArray();
-        Guid? next = placements.Count <= PlacementPageSize ? null : entries[^1].Id;
+        int pageSize = preview ? 1 : PlacementPageSize;
+        var placements = await ReadPlacements(c, t, device.Player, after ?? Guid.Empty, pageSize + 1, includePrevious: preview);
+        var entries = placements.Take(pageSize).Select(entry => entry.View(preview ? PreviousPlacements(state, entry) : null)).ToArray();
+        Guid? next = placements.Count <= pageSize ? null : entries[^1].Id;
         await t.CommitAsync();
         return new { entries, next };
     }

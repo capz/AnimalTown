@@ -78,6 +78,19 @@ static partial class HostedVisitChecks
             {
                 int npc=current.Template==JobTemplate.RetrievalBorrowed&&current.Phase==2?current.Requester:current.Target;
                 await Converse(guest,npc);
+                if(template==JobTemplate.DeliveryProperty)
+                {
+                    await using var rebind=new NpgsqlCommand("UPDATE hosted_jobs SET target_identity=$2 WHERE id=$1",connection);
+                    rebind.Parameters.AddWithValue(FixtureGuid(id));
+                    rebind.Parameters.AddWithValue("0000000000000001/0000000000000001");
+                    await rebind.ExecuteNonQueryAsync();
+                    var rejectedHandoff=await guest.Command(new(){Kind=OnlineCommandKind.CompleteJob,Entity=id,Revision=current.Version,A=npc});
+                    check(rejectedHandoff.Status==409&&rejectedHandoff.Error=="resident-identity-changed",
+                        "A resident occupying the old destination slot cannot claim the bound parcel");
+                    var target=guest.State.World!.Town.Jobs.Npc(npc);
+                    rebind.Parameters[1].Value=$"{target.Town:X16}/{target.Serial:X16}";
+                    await rebind.ExecuteNonQueryAsync();
+                }
                 var handoff=new OnlineCommand{Kind=OnlineCommandKind.CompleteJob,Entity=id,Revision=current.Version,A=npc};
                 var completed=await guest.Command(handoff);current=JobView.Read(completed);
                 check((await guest.Command(handoff)).Status==200,"Repeated "+template+" handoff returns the durable receipt");

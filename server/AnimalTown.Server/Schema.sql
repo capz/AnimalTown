@@ -133,9 +133,14 @@ CREATE TABLE IF NOT EXISTS guest_placements (
  room int NOT NULL CHECK(room>=0),
  owner_slot int NOT NULL,
  version int NOT NULL CHECK(version>0),
- PRIMARY KEY(host,id),
- CHECK(host<>guest)
+ PRIMARY KEY(host,id)
 );
+-- The authenticated local seat may stage its own placement for review.
+ALTER TABLE guest_placements DROP CONSTRAINT IF EXISTS guest_placements_check;
+ALTER TABLE guest_placements ADD COLUMN IF NOT EXISTS previous_location integer[] CHECK(
+ previous_location IS NULL OR (cardinality(previous_location)=4 AND array_position(previous_location,NULL) IS NULL
+  AND previous_location[1] BETWEEN 0 AND 127 AND previous_location[2] BETWEEN 0 AND 119
+  AND previous_location[3] BETWEEN 0 AND 3 AND previous_location[4] BETWEEN 0 AND 43));
 CREATE TABLE IF NOT EXISTS town_review_leases (
  host uuid PRIMARY KEY REFERENCES players(id),
  id uuid NOT NULL,
@@ -179,6 +184,11 @@ CREATE TABLE IF NOT EXISTS hosted_chat_evidence (
  host uuid NOT NULL REFERENCES hosted_towns(host), cursor bigint NOT NULL,
  actor uuid NOT NULL REFERENCES players(id), text varchar(128) NOT NULL,
  created timestamptz NOT NULL DEFAULT clock_timestamp(), PRIMARY KEY(host,cursor)
+);
+CREATE TABLE IF NOT EXISTS hosted_chat_audience (
+ host uuid NOT NULL, cursor bigint NOT NULL, player uuid NOT NULL REFERENCES players(id), visit uuid NOT NULL,
+ PRIMARY KEY(host,cursor,player,visit),
+ FOREIGN KEY(host,cursor) REFERENCES hosted_chat_evidence(host,cursor) ON DELETE CASCADE
 );
 CREATE TABLE IF NOT EXISTS online_card_heads (
  player uuid PRIMARY KEY REFERENCES initial_town_imports(player), revision bigint NOT NULL CHECK(revision>0),
@@ -251,6 +261,8 @@ CREATE TABLE IF NOT EXISTS hosted_jobs (
  created timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS one_hosted_offer ON hosted_jobs(host,player,villager,requester) WHERE phase=0;
+ALTER TABLE hosted_jobs ADD COLUMN IF NOT EXISTS requester_identity text;
+ALTER TABLE hosted_jobs ADD COLUMN IF NOT EXISTS target_identity text;
 CREATE UNIQUE INDEX IF NOT EXISTS one_hosted_favor_resident ON hosted_jobs(host,requester) WHERE template>=5 AND phase BETWEEN 1 AND 4;
 CREATE UNIQUE INDEX IF NOT EXISTS one_hosted_favor_type ON hosted_jobs(host,template) WHERE template>=5 AND phase BETWEEN 1 AND 4;
 CREATE TABLE IF NOT EXISTS hosted_job_conversations (
@@ -258,6 +270,7 @@ CREATE TABLE IF NOT EXISTS hosted_job_conversations (
  npc integer NOT NULL CHECK(npc BETWEEN 0 AND 5), expires timestamptz NOT NULL,
  PRIMARY KEY(host,player)
 );
+ALTER TABLE hosted_job_conversations ADD COLUMN IF NOT EXISTS npc_identity text;
 -- Online receipts never allocate from a card's local job-ID counter while
 -- that card can be played offline. Their issuer namespace is disjoint.
 CREATE TABLE IF NOT EXISTS hosted_identity (
@@ -268,3 +281,55 @@ CREATE SEQUENCE IF NOT EXISTS hosted_identity_counter AS bigint NO CYCLE;
 CREATE TABLE IF NOT EXISTS hosted_personal_calendar (
  player uuid PRIMARY KEY REFERENCES players(id), day integer NOT NULL, month integer NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS hosted_npc_authorities (
+ id uuid PRIMARY KEY,
+ home uuid NOT NULL REFERENCES players(id),
+ town_identity varchar(16) NOT NULL,
+ status text NOT NULL CHECK(status IN ('prepared','active','released')),
+ prepared_revision bigint NOT NULL CHECK(prepared_revision>=1),
+ device uuid REFERENCES devices(id),
+ activated_at timestamptz,
+ released_at timestamptz,
+ CHECK(status<>'active' OR (device IS NOT NULL AND activated_at IS NOT NULL)),
+ CHECK((status='released')=(released_at IS NOT NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_hosted_npc_authority ON hosted_npc_authorities(home) WHERE status<>'released';
+
+CREATE TABLE IF NOT EXISTS hosted_npc_visit_decisions (
+ home uuid NOT NULL REFERENCES players(id),
+ host uuid NOT NULL REFERENCES players(id),
+ home_town varchar(16) NOT NULL,
+ host_town varchar(16) NOT NULL,
+ visit_day bigint NOT NULL CHECK(visit_day>0),
+ PRIMARY KEY(home,host,home_town,host_town,visit_day), CHECK(home<>host)
+);
+
+CREATE TABLE IF NOT EXISTS hosted_npc_visits (
+ id uuid PRIMARY KEY,
+ home uuid NOT NULL REFERENCES players(id),
+ host uuid NOT NULL REFERENCES players(id),
+ authority uuid NOT NULL REFERENCES hosted_npc_authorities(id),
+ gate uuid NOT NULL,
+ home_town varchar(16) NOT NULL,
+ host_town varchar(16) NOT NULL,
+ npc_slot integer NOT NULL CHECK(npc_slot BETWEEN 0 AND 4),
+ npc_town varchar(16) NOT NULL,
+ npc_serial varchar(16) NOT NULL,
+ name varchar(24) NOT NULL CHECK(length(name)>0),
+ catchphrase varchar(32) NOT NULL,
+ species integer NOT NULL CHECK(species>=0),
+ outfit integer NOT NULL CHECK(outfit>=0),
+ departure timestamptz NOT NULL,
+ return_at timestamptz NOT NULL CHECK(return_at>departure AND return_at<=departure+interval '24 hours'),
+ ended_at timestamptz,
+ ending_reason varchar(16),
+ return_notified boolean NOT NULL DEFAULT false,
+ actor_pose integer[] CHECK(cardinality(actor_pose)=9),
+ CHECK(home<>host),
+ CHECK((ended_at IS NULL)=(ending_reason IS NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_npc_visit_per_home ON hosted_npc_visits(home) WHERE ended_at IS NULL;
+CREATE INDEX IF NOT EXISTS active_hosted_npc_visits ON hosted_npc_visits(host,return_at) WHERE ended_at IS NULL;
+CREATE INDEX IF NOT EXISTS hosted_npc_return_notices ON hosted_npc_visits(ended_at,id)
+ WHERE ended_at IS NOT NULL AND NOT return_notified;

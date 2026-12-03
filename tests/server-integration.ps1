@@ -37,6 +37,18 @@ function RestartBackend([string]$Failure){
     }
     Assert $ready $Failure
 }
+function RunHostedNpcChecks{
+    $now=[DateTime]::UtcNow
+    $offset=720-($now.Hour*60+$now.Minute)
+    $normalArguments=$launch.ArgumentList
+    try{
+        $launch.ArgumentList=@($normalArguments)+@('--OnlineGameplay:EnableNpcVisits=true',"--OnlineGameplay:NpcVisitUtcOffsetMinutes=$offset")
+        RestartBackend 'Hosted NPC fixture server did not become ready'
+        dotnet tests/AnimalTown.ServerChecks/bin/Release/net10.0/AnimalTown.ServerChecks.dll verify-hosted-npc $api $offset
+        if($LASTEXITCODE){throw 'Hosted NPC authority and scheduling checks failed'}
+    }finally{$launch.ArgumentList=$normalArguments}
+    RestartBackend 'Online fixture server did not become ready'
+}
 function RunOnlineChecks([string]$Origin){
     $requestFile=Join-Path $serverRoot ('out/restart-'+[Guid]::NewGuid().ToString('N'))
     $ackFile=$requestFile+'.ack'
@@ -146,6 +158,7 @@ try {
     }
     if($OnlineOnly){
         if($PublicTunnel){throw 'Use the complete fixture for public-route qualification'}
+        RunHostedNpcChecks
         RunOnlineChecks $api
         Write-Host 'Focused online integration checks passed.'
         return
@@ -500,7 +513,7 @@ try {
     if($LASTEXITCODE){throw 'Backend split storage or migration failed'}
     # Keep the public per-address abuse limits enabled. A fresh service process
     # gives the independent three-player fixture its own request budget.
-    RestartBackend 'Online fixture server did not become ready'
+    RunHostedNpcChecks
     RunOnlineChecks $api
     dotnet run --project tests/AnimalTown.OnlineChecks -c Release -- --http-rate-limit $api
     if($LASTEXITCODE){throw 'Production HTTP request-limit checks failed'}

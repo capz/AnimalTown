@@ -1,6 +1,7 @@
 #if ANIMALTOWN_ONLINE_PLAY
 using System;
 using AnimalTown;
+using AnimalTown.Jobs;
 using Dolphin.Graphics;
 using Dolphin.Timing;
 
@@ -14,8 +15,53 @@ internal sealed partial class TownGame
         internal readonly Transform Pose=new Transform();
     }
     OnlineActorView[]? onlineActors;
+    struct HostedNpcMotion
+    {
+        internal JobIdentity Identity;
+        internal int Room;
+        internal float X, Z;
+        internal long WalkingUntil;
+    }
+    HostedNpcMotion[]? hostedNpcMotion;
+
+    void StepOnlineNpcAnimations(long now)
+    {
+        var poses = hostedNpcMotion ??= new HostedNpcMotion[Town.NpcActorCount];
+        for (int npc = 0; npc < poses.Length; npc++)
+        {
+            int actor = npc + 1;
+            ref var previous = ref poses[npc];
+            if (!state.NpcPresent(npc) || state.Town.NpcAt(npc).Space != room)
+            {
+                previous = default;
+                animationClock.Reset(actor);
+                continue;
+            }
+
+            var pose = state.Town.NpcAt(npc);
+            var identity = state.NpcVisitor(npc)?.Identity ?? state.Town.Jobs.Npc(npc);
+            if (previous.Identity != identity || previous.Room != pose.Space || session.Online!.Reviewing)
+                previous.WalkingUntil = 0;
+            else
+            {
+                float dx = pose.PosX - previous.X, dz = pose.PosZ - previous.Z;
+                float distance = dx * dx + dz * dz;
+                // Hosted poses arrive once a second. Avoid a walk animation
+                // after a snapshot correction or a room transition.
+                if (distance > 16f) previous.WalkingUntil = 0;
+                else if (distance > .0001f) previous.WalkingUntil = now + 1_250_000;
+            }
+            previous.Identity = identity;
+            previous.Room = pose.Space;
+            previous.X = pose.PosX;
+            previous.Z = pose.PosZ;
+            StepActorAnimation(actor, state.NpcSpecies(npc), now < previous.WalkingUntil ? 0 : -1);
+        }
+    }
+
     void DisposeOnlineActors()
     {
+        hostedNpcMotion = null;
         if(onlineActors==null)return;
         for(int i=0;i<onlineActors.Length;i++){onlineActors[i].Instance?.Dispose();onlineActors[i].Instance=null;}
         onlineActors=null;
@@ -24,13 +70,19 @@ internal sealed partial class TownGame
     {
         var visit=session.Online;if(visit==null||!resourcesReady)return;
         if(onlineActors==null){onlineActors=new[]{new OnlineActorView(),new OnlineActorView(),new OnlineActorView()};for(int i=0;i<onlineActors.Length;i++)onlineActors[i].Pose.Parent=worldRoot;}
+        // A live roster can arrive before the snapshot that removed a guest.
+        // Keep model ownership within the shared town capacity during that gap.
+        int remoteSeats = Town.NpcActorCount;
+        for (int npc = 0; npc < Town.NpcActorCount; npc++)
+            if (state.NpcPresent(npc)) remoteSeats--;
         int mask=0;
         for(byte slot=0;slot<3;slot++)
         {
             var actor=onlineActors[slot];var human=visit.State.Humans[slot];
-            bool present=slot!=visit.Slot&&human.Present&&visit.Connection.TryGetActor(slot,out _);
-            if(!present){actor.Instance?.Dispose();actor.Instance=null;actor.Species=-1;continue;}
-            visit.Connection.TryGetActor(slot,out var sample);float x=sample.X/65536f,z=sample.Z/65536f;
+            if(remoteSeats<=0||slot==visit.Slot||!human.Present||!visit.Connection.TryGetActor(slot,out var sample))
+            {actor.Instance?.Dispose();actor.Instance=null;actor.Species=-1;continue;}
+            remoteSeats--;
+            float x=sample.X/65536f,z=sample.Z/65536f;
             bool visible=sample.Room==room&&(room!=0||(x-state.X)*(x-state.X)+(z-state.Z)*(z-state.Z)<26*26);
             if(actor.Species!=human.Species||actor.Room!=sample.Room||!visible)
             {actor.Instance?.Dispose();actor.Instance=null;actor.Clip=-2;actor.ChangedAt=0;}

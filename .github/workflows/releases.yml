@@ -110,6 +110,7 @@ jobs:
           version: ${{ steps.version.outputs.version }}
           commit: ${{ steps.version.outputs.commit }}
           build-image: ghcr.io/capz/animaltown-build@${{ steps.image.outputs.digest }}
+          online-candidate: ${{ github.event_name == 'pull_request' && 'true' || 'false' }}
       - name: Build
         if: steps.validation.outputs.release == 'true'
         env:

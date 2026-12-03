@@ -1309,8 +1309,18 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             }
             if(room==TownShop.Room)DrawShopStock();
         }
-        for(int n=0;n<objectCandidates.PlacementCount;n++){var q=state.Town.Placed[objectCandidates.PlacementIndices[n]];if(q.Room==room)Box(q.X,0,q.Z,.7f,.7f,.7f,new Color32(176,119,81));}
+        for(int n=0;n<objectCandidates.PlacementCount;n++)
+        {
+            int index=objectCandidates.PlacementIndices[n];
+#if ANIMALTOWN_ONLINE_PLAY
+            if(reviewUi!=null&&!ShowReviewPlacement(index))continue;
+#endif
+            var q=state.Town.Placed[index];if(q.Room==room)Box(q.X,0,q.Z,.7f,.7f,.7f,new Color32(176,119,81));
+        }
         if(batchedDrawing)boxes.Flush();
+#if ANIMALTOWN_ONLINE_PLAY
+        if(reviewUi!=null)DrawReviewOutlines();
+#endif
         FrameProfile.End(7,phase);phase=FrameProfile.Start();
         ModelAt(0);
         if(batchedDrawing)DrawActors();

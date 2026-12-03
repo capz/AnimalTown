@@ -39,7 +39,9 @@ sealed partial class GameDatabase
         await using var c=await source.OpenConnectionAsync();await using var t=await c.BeginTransactionAsync();
         await RequireActiveDevice(c,t,device);var friends=new List<object>();
         await using(var read=Cmd(c,t,"""
-            SELECT p.id,p.name,(SELECT count(*) FROM visits v WHERE v.host=p.id AND NOT v.ended AND v.expires>clock_timestamp())::int
+            SELECT p.id,p.name,
+                ((SELECT count(*) FROM visits v WHERE v.host=p.id AND NOT v.ended AND v.expires>clock_timestamp())
+                 +(SELECT count(*) FROM hosted_npc_visits n WHERE n.host=p.id AND n.ended_at IS NULL AND n.return_at>clock_timestamp()))::int
             FROM friends f JOIN players p ON p.id=f.recipient JOIN gates g ON g.host=p.id
             WHERE f.sender=$1 AND g.expires>clock_timestamp()
               AND EXISTS(SELECT 1 FROM initial_town_imports i WHERE i.player=p.id)

@@ -94,15 +94,15 @@ public sealed class OnlineVisitState : IOnlineMessageSink, IDisposable
             }
             else if(eventKind==8)
             {
-                int actors=r.Int();if(actors<0||actors>Town.SavedVillagerCount)return false;
+                int actors=r.Int();if(actors<0||actors>Town.NpcActorCount)return false;
                 int seen=0;
                 for(int i=0;i<actors;i++)
                 {
                     int npc=r.Int(),room=r.Int(),x=r.Int(),z=r.Int(),facing=r.Int();
-                    if((uint)npc>=Town.SavedVillagerCount||(seen&(1<<npc))!=0||!BuildingWorld.ValidSpace(room)||
+                    if((uint)npc>=Town.NpcActorCount||(seen&(1<<npc))!=0||!BuildingWorld.ValidSpace(room)||
                         x<0||x>=Town.Width*65536||z<0||z>=Town.Height*65536)return false;
                     seen|=1<<npc;
-                    if(World!=null){var actor=World.Town.Residents[npc];actor.Space=room;actor.PosX=x/65536f;actor.PosZ=z/65536f;actor.Yaw=facing/65536f;actor.X=(int)actor.PosX;actor.Z=(int)actor.PosZ;}
+                    if(!NeedsSnapshot&&World!=null&&World.NpcPresent(npc)){var actor=World.Town.NpcAt(npc);actor.Space=room;actor.PosX=x/65536f;actor.PosZ=z/65536f;actor.Yaw=facing/65536f;actor.X=(int)actor.PosX;actor.Z=(int)actor.PosZ;}
                 }
             }
             else return false;

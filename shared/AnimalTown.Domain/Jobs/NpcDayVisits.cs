@@ -83,7 +83,32 @@ public sealed partial class OfflineJobLedger
     internal bool ConsiderVisit(GameState home, GameState destination, long now)
     {
         var host = destination.Town.Jobs;
-        if (OutboundVisit != null || host.NpcMove.Pending || !CanConsider(host.TownId, now)) return false;
+        if (HostedNpcAuthorityId.Length != 0 || !RecordVisitOpportunity(home, host, now)) return false;
+        if (destination.NpcVisitSeatLimit(now) <= 0 || Array.IndexOf(host.inboundVisits, null) < 0 || !CanAllocate(1)) return true;
+        var visit = PlanVisit(home, destination, now);
+        if (visit == null) return true;
+        int selected = visit.Guest.Slot;
+        var shop = home.Town.Shop;
+        visit.Bells = shop.NpcWallet[selected]; visit.ItemCount = shop.NpcCount[selected];
+        Array.Copy(shop.NpcItems, selected * TownShop.NpcCapacity, visit.Items, 0, visit.ItemCount);
+        OutboundVisit = visit;
+        return true;
+    }
+
+    // The same calendar and resident choice drive both modes. The hosted
+    // adapter persists the returned itinerary and owns its shared seat.
+    public bool ConsiderHostedSightseeing(GameState home, GameState destination, long now, int busyResidents, out NpcDayVisit? visit)
+    {
+        visit = null;
+        if (HostedNpcAuthorityId.Length == 0 || !RecordVisitOpportunity(home, destination.Town.Jobs, now)) return false;
+        visit = PlanVisit(home, destination, now, hosted: true, busyResidents: busyResidents);
+        return true;
+    }
+
+    private bool RecordVisitOpportunity(GameState home, OfflineJobLedger host, long now)
+    {
+        if (home.Town.Jobs != this || !Initialized || !host.Initialized || host.TownId == TownId ||
+            OutboundVisit != null || host.NpcMove.Pending || !CanConsider(host.TownId, now)) return false;
         foreach (var profile in home.Profiles)
             if (profile.Created && profile.Tutorial < 7) return false;
         int day = VisitDay(now);
@@ -93,14 +118,18 @@ public sealed partial class OfflineJobLedger
             visitDecisionDay = day;
         }
         visitDecisions[Array.IndexOf(visitDecisions, 0UL)] = host.TownId;
-        int available = destination.NpcGuestCapacity - host.ActiveVisitCount(now);
-        if (available <= 0 || Array.IndexOf(host.inboundVisits, null) < 0 || !CanAllocate(1)) return true;
+        return true;
+    }
 
+    private NpcDayVisit? PlanVisit(GameState home, GameState destination, long now, bool hosted = false, int busyResidents = 0)
+    {
+        var host = destination.Town.Jobs;
+        int day = VisitDay(now);
         int selected = -1, best = -1;
         for (int npc = 0; npc < Town.LocalResidentCount; npc++)
         {
             var identity = Npc(npc);
-            if (lastVisitDay[npc] != 0 && day - lastVisitDay[npc] < 3 || host.FindNpc(identity) >= 0 ||
+            if ((busyResidents & (1 << npc)) != 0 || lastVisitDay[npc] != 0 && day - lastVisitDay[npc] < 3 || host.FindNpc(identity) >= 0 ||
                 host.FindPlayer(identity) >= 0 || host.PermanentlyRemoved(identity) || HasVisitConflict(identity)) continue;
             int personality = (int)home.Town.JobState.Resident(npc).Personality;
             uint draw = VisitDraw(host.TownId, identity.Serial ^ identity.Town, day);
@@ -113,26 +142,33 @@ public sealed partial class OfflineJobLedger
             int score = enthusiasm + (int)(draw % 18);
             if (score > best) { best = score; selected = npc; }
         }
-        if (selected < 0 || VisitDraw(TownId, host.TownId, day) % 100 >= best) return true;
+        if (selected < 0 || VisitDraw(TownId, host.TownId, day) % 100 >= best) return null;
 
         var resident = home.Town.Residents[selected];
         var temperament = home.Town.JobState.Resident(selected).Personality;
-        var id = Allocate();
+        var id = hosted ? Npc(selected) : Allocate();
         long evening = (now / SecondsPerDay) * SecondsPerDay + 21 * 3600;
         uint itinerary = VisitDraw(host.TownId, id.Serial, day);
         long duration = (2 + itinerary % 4) * 3600L;
         if (temperament is JobPersonality.Peppy or JobPersonality.Normal) duration += 2 * 3600;
-        var shop = home.Town.Shop;
         var visit = new NpcDayVisit
         {
             Id = id, Destination = host.TownId, Departure = now, ReturnAt = itinerary % 3 == 0 ? evening : Math.Min(evening, now + duration),
             Guest = new SavedVisitor(TownId, selected, Npc(selected), resident.Name, resident.Phrase, Species(selected), Outfit(selected)),
-            Personality = temperament, Bells = shop.NpcWallet[selected], ItemCount = shop.NpcCount[selected]
+            Personality = temperament
         };
-        Array.Copy(shop.NpcItems, selected * TownShop.NpcCapacity, visit.Items, 0, visit.ItemCount);
-        OutboundVisit = visit;
         lastVisitDay[selected] = day;
-        return true;
+        return visit;
+    }
+
+    internal void MergeHostedVisitCooldowns(OfflineJobLedger hosted)
+    {
+        for (int slot = 0; slot < lastVisitDay.Length; slot++)
+        {
+            int remote = hosted.FindNpc(Npc(slot));
+            if ((uint)remote < hosted.lastVisitDay.Length)
+                lastVisitDay[slot] = Math.Max(lastVisitDay[slot], hosted.lastVisitDay[remote]);
+        }
     }
 
     private bool HasVisitConflict(JobIdentity identity)

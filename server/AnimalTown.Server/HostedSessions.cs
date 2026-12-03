@@ -184,11 +184,12 @@ sealed partial class GameDatabase
         await using (var read = Cmd(c, t, """
             SELECT e.cursor,e.kind,e.payload,
               (e.audience IS NULL OR e.audience=$2) AND
-              (e.kind<>4 OR e.cursor>(SELECT joined_cursor FROM hosted_actors WHERE host=$1 AND player=$2)) AND
+              (e.kind<>4 OR EXISTS(SELECT 1 FROM hosted_chat_audience a WHERE a.host=e.host AND a.cursor=e.cursor
+                                   AND a.player=$2 AND a.visit=$4)) AND
               (e.kind<>4 OR NOT EXISTS(SELECT 1 FROM hosted_mutes m WHERE m.player=$2 AND m.muted=e.actor)) AND
               (e.kind<>4 OR NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.blocker=$2 AND b.blocked=e.actor) OR (b.blocked=$2 AND b.blocker=e.actor)))
             FROM hosted_events e WHERE e.host=$1 AND e.cursor>$3 ORDER BY e.cursor LIMIT 4
-            """, authority.Host, authority.Player, after))
+            """, authority.Host, authority.Player, after, authority.Visit))
         await using (var rows = await read.ExecuteReaderAsync())
             while (await rows.ReadAsync())
             {
@@ -205,6 +206,7 @@ sealed partial class GameDatabase
         await using var c = await source.OpenConnectionAsync();
         await using var t = await c.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead);
         var world = (await Load(c, t, host, false)).State;
+        await HydrateHostedNpcRoster(c, t, host, world);
         ProjectPlacements(world, await ReadPlacements(c, t, host, Guid.Empty, PlacementLimit + 1));
         await t.CommitAsync(); return world;
     }

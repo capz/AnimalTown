@@ -1,0 +1,70 @@
+#if ANIMALTOWN_ONLINE_PLAY
+using System;
+using AnimalTown;
+using AnimalTown.Online;
+
+internal sealed partial class TownGame
+{
+    int reviewHiddenPending=-1,reviewOriginalGroundCount;
+    bool[]? reviewDisplaced;
+    GroundItem[]? reviewOriginalGround;
+
+    internal void ResetReviewPlacement()
+    {
+        reviewHiddenPending=-1;
+        if(reviewDisplaced!=null)Array.Clear(reviewDisplaced,0,reviewDisplaced.Length);
+        if(reviewOriginalGroundCount==0)return;
+        var town=state.Town;
+        Array.Copy(reviewOriginalGround!,town.Ground,reviewOriginalGroundCount);
+        town.GroundCount=reviewOriginalGroundCount;
+        reviewOriginalGroundCount=0;
+        town.NotifyCastersChanged();town.NotifyObjectsChanged();
+    }
+
+    internal void SetReviewPlacement(ReviewOutline pending,bool showPending,bool displaceConflicts)
+    {
+        ResetReviewPlacement();
+        if(showPending&&!displaceConflicts)return;
+        int selected=-1;
+        // The list reviews the first pending row, and the scene appends rows
+        // in that same order after the saved placements. An exact match from
+        // the end distinguishes this pending row from local furniture.
+        for(int i=state.Town.PlacedCount-1;i>=0;i--)
+            if(SameReviewPlacement(state.Town.Placed[i],pending)){selected=i;break;}
+        if(selected<0)throw new FormatException("The placement review scene changed.");
+        if(!showPending)reviewHiddenPending=selected;
+        if(!displaceConflicts)return;
+        var town=state.Town;
+        reviewDisplaced??=new bool[town.Placed.Length];
+        for(int i=0;i<selected;i++)reviewDisplaced[i]=OnlineTownMerge.Overlaps(town.Placed[i],town.Placed[selected]);
+        if(pending.Room!=0)return;
+
+        // The chosen outcome also clears ordinary ground items at this spot.
+        // Keep a reversible view of this public projection; never mutate the
+        // selected card, scene bytes or any of the original ground records.
+        int kept=0;
+        for(int i=0;i<town.GroundCount;i++)
+        {
+            var item=town.Ground[i];
+            if(item.Kind!=4&&item.X>=pending.X&&item.X<pending.X+pending.Width&&item.Z>=pending.Z&&item.Z<pending.Z+pending.Depth)
+            {
+                if(reviewOriginalGroundCount==0)
+                {
+                    reviewOriginalGround??=new GroundItem[town.Ground.Length];
+                    Array.Copy(town.Ground,reviewOriginalGround,town.GroundCount);
+                    reviewOriginalGroundCount=town.GroundCount;
+                }
+            }
+            else town.Ground[kept++]=item;
+        }
+        if(reviewOriginalGroundCount==0)return;
+        town.GroundCount=kept;town.NotifyCastersChanged();town.NotifyObjectsChanged();
+    }
+
+    static bool SameReviewPlacement(Placement placement,ReviewOutline outline)=>
+        placement.Item==outline.Item&&placement.Room==outline.Room&&placement.X==outline.X&&
+        placement.Z==outline.Z&&placement.Rotation==outline.Rotation;
+
+    bool ShowReviewPlacement(int index)=>index!=reviewHiddenPending&&(reviewDisplaced==null||!reviewDisplaced[index]);
+}
+#endif

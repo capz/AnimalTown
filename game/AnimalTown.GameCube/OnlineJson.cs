@@ -15,7 +15,7 @@ internal sealed class OnlineJson
     internal static OnlineJson Read(string json)
     {
         if(json.Length>16384)throw new FormatException("Online reply exceeds its bound.");
-        var reader=new JsonReader(json);int budget=256;if(!reader.Read())throw new FormatException("Empty online reply.");
+        var reader=new JsonReader(json);int budget=384;if(!reader.Read())throw new FormatException("Empty online reply.");
         var result=Node(reader,0,ref budget);if(reader.Read())throw new FormatException("Trailing online reply.");return result;
     }
     static OnlineJson Node(JsonReader reader,int depth,ref int budget)
@@ -40,6 +40,8 @@ internal sealed class OnlineJson
     }
     internal OnlineJson Field(string name)
     {int index=names.IndexOf(name);if(index<0)throw new FormatException("Missing online reply field.");return Children[index];}
+    internal OnlineJson? Optional(string name)
+    {int index=names.IndexOf(name);return index<0?null:Children[index];}
     internal bool Null=>Kind==JsonTokenType.Null;
     internal bool Flag=>Kind==JsonTokenType.True?true:Kind==JsonTokenType.False?false:throw new FormatException("Invalid online flag.");
     internal string Text=>Kind==JsonTokenType.String?Value:throw new FormatException("Invalid online text.");

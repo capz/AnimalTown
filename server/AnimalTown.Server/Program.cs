@@ -28,11 +28,17 @@ builder.Services.AddRateLimiter(o=>
     o.AddPolicy("device-renew",c=>RateLimitPartition.GetFixedWindowLimiter(ConnectionAddress(c),_=>MinuteLimit(20)));
 });
 await using var data=NpgsqlDataSource.Create(builder.Configuration.GetConnectionString("Game")??throw new InvalidOperationException("Set ConnectionStrings__Game"));
-var db=new GameDatabase(data);await db.Initialize();
+var onlinePlay = builder.Configuration.GetValue<bool>("OnlineGameplay:EnablePlay");
+var db=new GameDatabase(data)
+{
+    HostedNpcVisitsEnabled=onlinePlay&&builder.Configuration.GetValue<bool>("OnlineGameplay:EnableNpcVisits"),
+    HostedNpcUtcOffsetMinutes=Math.Clamp(builder.Configuration.GetValue<int>("OnlineGameplay:NpcVisitUtcOffsetMinutes"),-840,840)
+};
+await db.Initialize();
 builder.Services.AddSingleton(db);
 builder.Services.AddSingleton<LiveTownTransport>();
 builder.Services.AddHostedService(service=>service.GetRequiredService<LiveTownTransport>());
-if(builder.Configuration.GetValue<bool>("OnlineGameplay:EnablePlay"))builder.Services.AddHostedService<HostedSimulation>();
+if(onlinePlay)builder.Services.AddHostedService<HostedSimulation>();
 var app=builder.Build();
 var gameplay=app.Services.GetRequiredService<LiveTownTransport>();db.LiveTransport=gameplay;
 app.MapOnlineSettlement(db);
@@ -72,6 +78,7 @@ Guid Me(HttpContext c)=>(Guid)c.Items["player"]!;
 app.MapGet("/v1/gameplay", (HttpContext c) => gameplay.AcceptWebSocket(c)).WithMetadata(ApiAccess.Public);
 app.MapGet("/health",()=>new{service="AnimalTown.Server",protocol=1,catalog=Catalog.Version});
 app.MapOnlineControl(db);
+app.MapHostedNpcVisits(db);
 app.MapPost("/v1/gameplay/tickets", (HttpContext c,LiveTicketRequest request) =>
     gameplay.Issue((DevicePrincipal)c.Items["device"]!,request)).WithMetadata(ApiAccess.DeviceOnly);
 app.MapPost("/v1/online/gate/open", (Delegate)((HttpContext c) =>
@@ -230,6 +237,7 @@ sealed partial class GameDatabase(NpgsqlDataSource source)
         await LockVisitParticipants(c,t,me,other);
         await using var cmd=Cmd(c,t,add?"INSERT INTO friends VALUES($1,$2) ON CONFLICT DO NOTHING":"DELETE FROM friends WHERE sender=$1 AND recipient=$2",me,other);
         await cmd.ExecuteNonQueryAsync();
+        if(!add)await RecallHostedNpcVisitsBetween(c,t,me,other);
         await t.CommitAsync();
         return new{ok=true};
     }
@@ -238,7 +246,7 @@ sealed partial class GameDatabase(NpgsqlDataSource source)
         if(me==other)throw new GameError(400,"self-block");await using var c=await source.OpenConnectionAsync();await using var t=await c.BeginTransactionAsync();
         await LockVisitParticipants(c,t,me,other);
         await using(var cmd=Cmd(c,t,add?"INSERT INTO blocks VALUES($1,$2) ON CONFLICT DO NOTHING":"DELETE FROM blocks WHERE blocker=$1 AND blocked=$2",me,other))await cmd.ExecuteNonQueryAsync();
-        if(add){await using(var cmd=Cmd(c,t,"UPDATE visits SET ended=true WHERE (host=$1 AND guest=$2) OR (host=$2 AND guest=$1)",me,other))await cmd.ExecuteNonQueryAsync();await using(var cmd=Cmd(c,t,"DELETE FROM tents WHERE (host=$1 AND guest=$2) OR (host=$2 AND guest=$1)",me,other))await cmd.ExecuteNonQueryAsync();await PruneHostedActors(c,t,me);await PruneHostedActors(c,t,other);}await t.CommitAsync();return new{ok=true};
+        if(add){await using(var cmd=Cmd(c,t,"UPDATE visits SET ended=true WHERE (host=$1 AND guest=$2) OR (host=$2 AND guest=$1)",me,other))await cmd.ExecuteNonQueryAsync();await using(var cmd=Cmd(c,t,"DELETE FROM tents WHERE (host=$1 AND guest=$2) OR (host=$2 AND guest=$1)",me,other))await cmd.ExecuteNonQueryAsync();await PruneHostedActors(c,t,me);await PruneHostedActors(c,t,other);await RecallHostedNpcVisitsBetween(c,t,me,other);}await t.CommitAsync();return new{ok=true};
     }
     public async Task<object> List(Guid seller,ListingRequest l)
     {

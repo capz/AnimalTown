@@ -80,6 +80,7 @@ sealed partial class GameDatabase
                 name=profile?local.Profiles[slot].Name:local.Town.Residents[slot].Name,
                 previous=before.IsEmpty?"":JobKey(before),identity=after.IsEmpty?"":JobKey(after),
                 x=(int)(x*1024),z=(int)(z*1024),room=profile?0:local.Town.Residents[slot].Space,proceeds,letters=mail,rewards,jobs,
+                before=PreviousHome(baseline,local,slot,profile,before),
                 recipient=profile?review.Recipients[slot]:""});
         }
         var recipients=Enumerable.Range(0,GameState.ProfileCount).Where(p=>local.Profiles[p].Created)

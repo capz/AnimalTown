@@ -120,7 +120,8 @@ static class VisitChecks
         }
         check(moved,"The authoritative movement result reaches another human through WSS");
         uint activeEpoch=hostHello.Header.Epoch;
-        var restartProof=await HostedVisitChecks.Run(host,guestA,guestB,activeEpoch,check);
+        var restartProof=await HostedVisitChecks.Run(host,guestA,guestB,activeEpoch,check,
+            (lease,preview)=>Request(HttpMethod.Get,$"/v1/review/{lease}/placements"+(preview?"?preview=true":""),token:owner.Device));
         if(await BackendRestartChecks.Restart(check))
         {
             async Task<(ClientWebSocket Socket,OnlineFrameHeader Header)> Resume(Player player,string membership)

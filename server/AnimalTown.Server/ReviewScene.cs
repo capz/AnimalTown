@@ -1,8 +1,66 @@
 using System.Security.Cryptography;
+using System.Text.Json.Serialization;
+using AnimalTown;
+using AnimalTown.Jobs;
 using AnimalTown.Online;
+
+sealed record ReviewFootprint(int Room, int X, int Z, int Width, int Depth,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Item = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Rotation = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PreviousMove = false);
 
 sealed partial class GameDatabase
 {
+    static ReviewFootprint[]? PreviousHome(GameState baseline, GameState local, int slot, bool profile, JobIdentity previous)
+    {
+        if (previous.IsEmpty || profile && !baseline.HomePlaced(slot)) return null;
+        int building = profile ? BuildingWorld.PlayerBuilding(slot) : slot + 1;
+        BuildingWorld.Origin(baseline, building, out float x, out float z);
+        int survivor = profile ? local.Town.Jobs.FindPlayer(previous) : local.Town.Jobs.FindNpc(previous);
+        if (survivor >= 0 && (!profile || local.HomePlaced(survivor)))
+        {
+            int current = profile ? BuildingWorld.PlayerBuilding(survivor) : survivor + 1;
+            BuildingWorld.Origin(local, current, out float currentX, out float currentZ);
+            if (x == currentX && z == currentZ) return null;
+        }
+        // Player and NPC cottages occupy three-by-three tiles in the town.
+        return [new(0, (int)x, (int)z, 3, 3)];
+    }
+
+    static ReviewFootprint PlacementFootprint(Placement placement, bool previousMove = false)
+    {
+        BuildingWorld.Footprint(placement, out int width, out int depth);
+        return new(placement.Room, placement.X, placement.Z, width, depth,
+            placement.Item, placement.Rotation, previousMove);
+    }
+
+    static ReviewFootprint[]? PreviousPlacements(GameState hosted, GuestPlacement proposed)
+    {
+        // The entire paged reply must fit the console's bounded HTTP buffer.
+        const int conflictLimit = 8;
+        var after = new Placement();
+        proposed.Project(after);
+        List<ReviewFootprint>? footprints = null;
+        if (proposed.Previous is { } location)
+        {
+            var before = new Placement { Item = proposed.Item, X = location.X, Z = location.Z,
+                Room = location.Room, Rotation = location.Rotation };
+            footprints = [PlacementFootprint(before, previousMove: true)];
+        }
+        int maximum = conflictLimit + (footprints?.Count ?? 0);
+        for (int i = 0; i < hosted.Town.PlacedCount; i++)
+        {
+            var existing = hosted.Town.Placed[i];
+            if (!OnlineTownMerge.Overlaps(after, existing)) continue;
+            footprints ??= [];
+            // Omit an oversized comparison in full so a partial conflict list
+            // cannot be mistaken for the complete replacement preview.
+            if (footprints.Count == maximum) return null;
+            footprints.Add(PlacementFootprint(existing));
+        }
+        return footprints?.ToArray();
+    }
+
     public async Task<object> PrepareReviewScene(DevicePrincipal device,Guid lease)
     {
         await using var c=await source.OpenConnectionAsync();await using var t=await c.BeginTransactionAsync();

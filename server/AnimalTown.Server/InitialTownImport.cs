@@ -108,6 +108,8 @@ sealed partial class GameDatabase
                 throw new GameError(409, "reconciliation-required");
         }
 
+        if (state.Town.Jobs.HostedNpcAuthorityId.Length != 0)
+            throw new GameError(409, "npc-authority-marker-unknown");
         long revision = current.Revision + 1;
         await using (var command = Cmd(connection, transaction, """
             INSERT INTO initial_town_imports(player,town_identity,fingerprint,revision,save_commit,save_records)

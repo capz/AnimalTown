@@ -90,6 +90,7 @@ sealed partial class GameDatabase
         await using var t = await c.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead);
         await RequireHostedActor(c, t, authority);
         var town = (await Load(c, t, authority.Host, false)).State;
+        await HydrateHostedNpcRoster(c, t, authority.Host, town);
         var player = authority.Player == authority.Host ? town : (await Load(c, t, authority.Player, false)).State;
         var placements = await ReadPlacements(c, t, authority.Host, Guid.Empty, PlacementLimit + 1);
         ProjectPlacements(town, placements);
@@ -120,6 +121,7 @@ sealed partial class GameDatabase
             return new(Convert.FromBase64String(receipt.GetProperty("wire").GetString()!));
         if (!query) await RequireNoHostReview(c, t, authority.Host);
         var loaded = await Load(c, t, authority.Host, false); var town = loaded.State;
+        await HydrateHostedNpcRoster(c, t, authority.Host, town);
         var personal = authority.Player == authority.Host ? loaded : await Load(c, t, authority.Player, false);
         var player = personal.State;
         byte[] reply; HostedSeat? changedPose = null; bool townChanged = false, inventoryChanged = false;
@@ -194,6 +196,13 @@ sealed partial class GameDatabase
                 byte[] chat = Packet(w => { w.Id(WireId(authority.Player)); w.Text(player.Name, 32); w.Text(command.Text, TownChat.MaximumLength); });
                 long chatCursor = await AppendHostedEvent(c, t, authority.Host, null, 4, authority.Player, chat);
                 await using (var evidence = Cmd(c, t, "INSERT INTO hosted_chat_evidence(host,cursor,actor,text) VALUES($1,$2,$3,$4)", authority.Host, chatCursor, authority.Player, command.Text)) await evidence.ExecuteNonQueryAsync();
+                await using (var audience = Cmd(c, t, """
+                    INSERT INTO hosted_chat_audience(host,cursor,player,visit)
+                    SELECT host,$2,player,visit FROM hosted_actors a
+                    WHERE a.host=$1 AND a.expires>clock_timestamp() AND a.joined_cursor<$2 AND
+                      NOT EXISTS(SELECT 1 FROM hosted_mutes m WHERE m.player=a.player AND m.muted=$3) AND
+                      NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.blocker=a.player AND b.blocked=$3) OR (b.blocked=a.player AND b.blocker=$3))
+                    """, authority.Host, chatCursor, authority.Player)) await audience.ExecuteNonQueryAsync();
                 await using (var trim = Cmd(c, t, "DELETE FROM hosted_chat_evidence WHERE host=$1 AND (cursor<=$2 OR created<clock_timestamp()-interval '1 day')", authority.Host, chatCursor - 64)) await trim.ExecuteNonQueryAsync();
                 reply = CommandResult(command, 200, chatCursor);
                 break;
@@ -214,8 +223,9 @@ sealed partial class GameDatabase
                 await using (var read = Cmd(c, t, """
                     SELECT text FROM hosted_chat_evidence e WHERE host=$1 AND cursor=$2 AND actor=$3
                     AND created>clock_timestamp()-interval '1 day'
-                    AND e.cursor>(SELECT joined_cursor FROM hosted_actors WHERE host=$1 AND player=$4)
-                    """, authority.Host, command.Revision, reported,authority.Player))
+                    AND EXISTS(SELECT 1 FROM hosted_chat_audience a
+                               WHERE a.host=e.host AND a.cursor=e.cursor AND a.player=$4 AND a.visit=$5)
+                    """, authority.Host, command.Revision, reported,authority.Player,authority.Visit))
                     evidenceText = await read.ExecuteScalarAsync() as string ?? throw new GameError(404, "chat-evidence-expired");
                 await using (var count = Cmd(c, t, "SELECT count(*) FROM reports WHERE reporter=$1 AND created>clock_timestamp()-interval '1 day'", authority.Player))
                     if ((long)(await count.ExecuteScalarAsync())! >= 5) throw new GameError(429, "too-many-reports");
@@ -228,7 +238,7 @@ sealed partial class GameDatabase
                 var recipient = new JobIdentity(command.Entity.First, command.Entity.Second);
                 int npc = town.Town.Jobs.FindNpc(recipient), profile = town.Town.Jobs.FindPlayer(recipient);
                 if (npc < 0 && ((uint)profile >= GameState.ProfileCount || !town.Profiles[profile].Created)) throw new GameError(403, "visited-town-residents-only");
-                if (npc >= 0 && !town.NpcPresent(npc)) throw new GameError(403, "visited-town-residents-only");
+                if (npc >= 0 && !OnlineJobPolicy.IsPresentLocalResident(town, npc)) throw new GameError(403, "visited-town-residents-only");
                 if ((uint)command.A >= player.Capacity || player.IsJobItem(command.A) || !Catalog.Has(player.Pockets[command.A], ItemFlags.Stationery)) throw new GameError(409, "stationery-required");
                 await RequireUnboundOnlinePocket(c, t, authority.Player, command.A);
                 await using (var count = Cmd(c, t, "SELECT count(*) FROM hosted_mail WHERE sender=$1 AND NOT replied", authority.Player))

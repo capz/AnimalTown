@@ -107,10 +107,10 @@ static class ResidentReviewChecks
             foreach(bool delivered in new[]{false,true})
             {
                 await using var insert=new NpgsqlCommand("""
-                    INSERT INTO hosted_mail(id,host,sender,sender_identity,recipient_identity,recipient_profile,recipient_npc,body,due,delivered)
-                    VALUES($1,$2,$3,$4,$5,-1,1,$6,$7,$8)
+                    INSERT INTO hosted_mail(id,host,sender,sender_identity,recipient_identity,recipient_profile,recipient_npc,body,due,delivered,next_attempt)
+                    VALUES($1,$2,$3,$4,$5,-1,1,$6,$7,$8,$9)
                     """,connection,transaction);
-                foreach(object value in new object[]{delivered?deliveredMail:returnedMail,owner,affectedGuest,Key(guest.Town.Jobs.Player(0)),Key(departed),"Hello! I enjoyed our conversation and hope to see you again.",now+86400,delivered})insert.Parameters.AddWithValue(value);
+                foreach(object value in new object[]{delivered?deliveredMail:returnedMail,owner,affectedGuest,Key(guest.Town.Jobs.Player(0)),Key(departed),"Hello! I enjoyed our conversation and hope to see you again.",now+86400,delivered,now+(delivered?172800:86400)})insert.Parameters.AddWithValue(value);
                 await insert.ExecuteNonQueryAsync();
             }
             await transaction.CommitAsync();
@@ -124,6 +124,14 @@ static class ResidentReviewChecks
         string path="/v1/review/"+lease;
         var review=await Request(HttpMethod.Get,path+"/residents");
         check(review.GetProperty("entries").GetArrayLength()==3,"Review includes a reused player slot, an added profile and a completed NPC move");
+        var newResident=review.GetProperty("entries").EnumerateArray().Single(row=>row.GetProperty("index").GetInt32()==2);
+        check(newResident.GetProperty("before").ValueKind==JsonValueKind.Null,"A newly created resident has no invented former home");
+        var transferred=review.GetProperty("entries").EnumerateArray().Single(row=>row.GetProperty("index").GetInt32()==5);
+        var formerHome=transferred.GetProperty("before")[0];
+        check(formerHome.GetProperty("room").GetInt32()==0&&formerHome.GetProperty("x").GetInt32()==baseline.Town.Residents[1].HomeX&&
+            formerHome.GetProperty("z").GetInt32()==baseline.Town.Residents[1].HomeZ&&formerHome.GetProperty("width").GetInt32()==3&&
+            formerHome.GetProperty("depth").GetInt32()==3&&!formerHome.TryGetProperty("item",out _),
+            "A completed NPC transfer exposes only its exact former outdoor home footprint");
         var scene=await Request(HttpMethod.Post,path+"/scene",new{});using var sceneBytes=new MemoryStream();int length=scene.GetProperty("length").GetInt32();
         while(sceneBytes.Length<length)
         {
@@ -153,8 +161,12 @@ static class ResidentReviewChecks
         if(affectedGuest!=Guid.Empty)
         {
             await using var connection=new NpgsqlConnection(database);await connection.OpenAsync();
-            await using(var due=new NpgsqlCommand("UPDATE hosted_mail SET due=$2 WHERE id=$1 AND delivered",connection))
-            {due.Parameters.AddWithValue(deliveredMail);due.Parameters.AddWithValue(DateTimeOffset.UtcNow.ToUnixTimeSeconds()-86401);await due.ExecuteNonQueryAsync();}
+            await using(var due=new NpgsqlCommand("UPDATE hosted_mail SET due=$2,next_attempt=$3 WHERE id=$1 AND delivered",connection))
+            {
+                long replyNow=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                due.Parameters.AddWithValue(deliveredMail);due.Parameters.AddWithValue(replyNow-86401);
+                due.Parameters.AddWithValue(replyNow);await due.ExecuteNonQueryAsync();
+            }
             bool settled=false;long until=Environment.TickCount64+30000;
             while(Environment.TickCount64<until)
             {

@@ -21,6 +21,7 @@ sealed partial class GameDatabase
         }
         if(parent!=head)throw new GameError(409,"card-lineage-changed");
         if(upload.Fingerprint==fingerprint)return new(town,head);
+        await VerifyNpcHostedAuthorityUpload(connection,transaction,owner,upload.State.Town.Jobs.HostedNpcAuthorityId);
         if(upload.State.Sequence<=baseline.Sequence)throw new GameError(409,"offline-checkpoint-not-newer");
         await using(var active=Cmd(connection,transaction,"""
             SELECT EXISTS(SELECT 1 FROM online_travel WHERE player=$1 AND phase<3)
@@ -41,6 +42,7 @@ sealed partial class GameDatabase
 
     async Task AcceptOfflineCheckpoint(NpgsqlConnection connection,NpgsqlTransaction transaction,Guid owner,long parent,ParsedInitialTown upload,CancellationToken cancellation)
     {
+        await VerifyNpcHostedAuthorityUpload(connection,transaction,owner,upload.State.Town.Jobs.HostedNpcAuthorityId);
         long head=parent;
         long revision=checked(head+1);
         // The upload itself is already on the card. Remember its exact bytes as

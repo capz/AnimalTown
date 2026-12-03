@@ -104,10 +104,12 @@ internal sealed partial class TownGame
         OnlineList(2,"Travel pockets","Choose furniture to place or paper to write a letter.",state.Capacity);
         for(int i=0;i<state.Capacity;i++){onlineValues[i]=i;onlineLabels[i]=state.Pockets[i]==0?"Empty pocket":Catalog.Items[state.Pockets[i]].Name;}
     }
+    bool IsOnlineJobResident(int npc) => state.NpcPresent(npc) && !state.NpcVisitor(npc).HasValue;
+
     void OpenOnlineRecipients()
     {
         onlineRows=0;
-        for(int npc=0;npc<Town.SavedVillagerCount;npc++)if(state.NpcPresent(npc)){onlineValues[onlineRows]=npc;onlineLabels[onlineRows++]=state.Town.Residents[npc].Name;}
+        for(int npc=0;npc<Town.SavedVillagerCount;npc++)if(IsOnlineJobResident(npc)){onlineValues[onlineRows]=npc;onlineLabels[onlineRows++]=state.Town.NpcAt(npc).Name;}
         for(int profile=0;profile<GameState.ProfileCount;profile++)if(state.Profiles[profile].Created&&state.OnlineResidents!=null&&!state.OnlineResidents[profile].IsEmpty){onlineValues[onlineRows]=6+profile;onlineLabels[onlineRows++]=state.Profiles[profile].Name;}
         OnlineList(5,"Write a letter","Residents of the visited town. Letters cannot carry presents.",onlineRows);
     }
@@ -264,7 +266,7 @@ internal sealed partial class TownGame
         }
         onlineNpc=-1;float near=6.25f;
         for(int npc=0;npc<Town.SavedVillagerCount;npc++)
-        {var resident=state.Town.Residents[npc];if(resident.Space!=room)continue;float dx=resident.PosX-state.X,dz=resident.PosZ-state.Z,distance=dx*dx+dz*dz;if(distance<near){near=distance;onlineNpc=npc;}}
+        {if(!IsOnlineJobResident(npc))continue;var resident=state.Town.NpcAt(npc);if(resident.Space!=room)continue;float dx=resident.PosX-state.X,dz=resident.PosZ-state.Z,distance=dx*dx+dz*dz;if(distance<near){near=distance;onlineNpc=npc;}}
         if(onlineNpc>=0)
         {
             var identity=state.Town.Jobs.Npc(onlineNpc);
@@ -290,7 +292,7 @@ internal sealed partial class TownGame
         }
         state.Facing=facingYaw;cachedPlayerHeight=PlayerHeight();if(room==0)RenderView.Prepare(state.X,state.Z,cachedPlayerHeight);
         StepActorAnimation(0,state.Species,moveClip);
-        for(int actor=1;actor<BuildingWorld.Actors;actor++)if(state.NpcPresent(actor-1)&&state.Town.NpcAt(actor-1).Space==room)StepActorAnimation(actor,state.NpcSpecies(actor-1),-1);else animationClock.Reset(actor);
+        StepOnlineNpcAnimations(Clock.Timestamp);
         if(state.Town.Traffic.Snow!=null)state.Town.Traffic.Snow.TickSnowfall(weather.Snowing(0));
     }
     bool DrawOnlineUi(Color32 ink)

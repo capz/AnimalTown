@@ -43,6 +43,7 @@ public sealed partial class OfflineTownTravel
         TakeSnapshots(out var a,out var b);var x=a.Town.Jobs;var y=b.Town.Jobs;
         if((uint)homeSlot>=6||(uint)destinationSlot>=6||x.NpcMove.Pending||y.NpcMove.Pending||!x.CanAllocate(1))throw new InvalidOperationException("Finish the current villager move first");
         if(x.VisitBelongingsReserved(homeSlot)||y.VisitBelongingsReserved(destinationSlot))throw new InvalidOperationException("Settle the villager's visit before moving them");
+        if(x.HostedNpcAuthorityId.Length!=0||y.HostedNpcAuthorityId.Length!=0)throw new InvalidOperationException("Reclaim hosted villager travel before moving residents");
         for(int p=0;p<GameState.ProfileCount;p++)if(a.Profiles[p].Created&&a.Profiles[p].Tutorial<7||b.Profiles[p].Created&&b.Profiles[p].Tutorial<7)throw new InvalidOperationException("Finish opening employment before moving neighbours");
         if(!x.CanRememberNpcPair(x.Npc(homeSlot),y.Npc(destinationSlot))||!y.CanRememberNpcPair(x.Npc(homeSlot),y.Npc(destinationSlot)))throw new InvalidOperationException("Town address book is full");
         for(int p=0;p<OfflineJobLedger.OwnerCount;p++)if((p<GameState.ProfileCount?a.Profiles[p].Created:x.GuestProfile!=null)&&!x.CanAdoptNpc(p,y.Npc(destinationSlot))||(p<GameState.ProfileCount?b.Profiles[p].Created:y.GuestProfile!=null)&&!y.CanAdoptNpc(p,x.Npc(homeSlot)))throw new InvalidOperationException("Villager relationship history is full");

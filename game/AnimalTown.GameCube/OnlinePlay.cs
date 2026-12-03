@@ -9,7 +9,7 @@ using Dolphin.Input;
 using Dolphin.Diagnostics;
 using Dolphin.Timing;
 
-internal sealed class OnlinePlay:IDisposable
+internal sealed partial class OnlinePlay:IDisposable
 {
     const string Empty="00000000-0000-0000-0000-000000000000";
     readonly TownSession session;readonly DevConfig config;
@@ -58,7 +58,7 @@ internal sealed class OnlinePlay:IDisposable
             flow.ReleaseUi();
             flow.Message("Online play",Describe(error),"Your card and accepted progress are safe.");
             // An unsettled journal must never fall through into offline play.
-            try{return OnlineTravelCard.Load(flow.home)?.Record.Phase==OnlineTravelPhase.Ready;}
+            try{return !flow.toTitle&&OnlineTravelCard.Load(flow.home)?.Record.Phase==OnlineTravelPhase.Ready;}
             catch(Exception){return false;}
         }
     }
@@ -211,7 +211,7 @@ internal sealed class OnlinePlay:IDisposable
         if(erasingTown&&state.Field("retired").Flag)return true;
         if(state.Field("closed").Flag)return !erasingTown||RetireTown();
         Request("DELETE","/v1/online/gate",title:title,detail:"Closing admission and allowing guests to return home…");
-        if(!Sync())return false;
+        if(!Sync(allowHostedNpcVisits:false))return false;
         state=Request("GET","/v1/online/card",title:title,detail:"Checking the final verified card head…");
         string id=Await(OnlineApi.NewId(stopping.Token),title,"Preparing a durable closure…");
         var closed=Request("POST","/v1/online/closure","{\"id\":"+OnlineApi.Quote(id)+",\"revision\":"+state.Field("revision").Number+",\"fingerprint\":"+OnlineApi.Quote(state.Field("sha256").Text)+",\"wholeTown\":"+(erasingTown?"true":"false")+"}",title,"Preserving confirmed guest progress before closure…");
@@ -245,7 +245,7 @@ internal sealed class OnlinePlay:IDisposable
             if(listed.Field("more").Flag)page++;else page=0;
         }
     }
-    bool Sync()
+    bool Sync(bool allowHostedNpcVisits=true)
     {
         DebugOverlay.WriteLine("ANIMALTOWN ONLINE SYNC BEGIN");
         var status=Request("GET","/v1/online/card",title:"Sync town",detail:"Checking this card’s acknowledged save…");
@@ -258,6 +258,9 @@ internal sealed class OnlinePlay:IDisposable
                 Remember(OnlineTravelPhase.Reserved,journal.Record.Revision,journal.Record.Fingerprint,journal.Record.Reservation);
             return FinishReturn();
         }
+        var npcAuthority=NpcAuthorityRequest("GET","");
+        bool hostNpcVisits=allowHostedNpcVisits&&npcAuthority.Field("available").Flag;
+        bool releasedNpcAuthority=RecoverNpcAuthorityMarker(npcAuthority,hostNpcVisits);
         long revision=status.Field("revision").Number;
         if(journal==null)
         {
@@ -285,6 +288,7 @@ internal sealed class OnlinePlay:IDisposable
             head=Request("GET","/v1/online/card",title:"Sync town",detail:"Verifying your reviewed resident changes…");
             if(!head.Field("residentReview").Null)throw new IOException("resident-review-required");
         }
+        if(hostNpcVisits&&!releasedNpcAuthority)head=SynchronizeNpcAuthority(npcAuthority,head);
         string id=Await(OnlineApi.NewId(stopping.Token),"Sync town","Preparing a recoverable card reservation…");
         Remember(OnlineTravelPhase.Ready,head.Field("revision").Number,head.Field("sha256").Text,id);
         Reserve(api.Account,Empty);
@@ -339,22 +343,26 @@ internal sealed class OnlinePlay:IDisposable
             if(!status.Field("residentReview").Null)return ReviewResidents(lease);
             while(true)
             {
-                var page=Request("GET","/v1/review/"+lease+"/placements",title:"Town review",detail:"Reading the latest remaining placements…");
+                var page=Request("GET","/v1/review/"+lease+"/placements?preview=true",title:"Town review",detail:"Reading the latest remaining placements…");
                 var entries=page.Field("entries").Children;if(entries.Count==0)return 1;
                 var entry=entries[0];int item=entry.Field("item").Int32;
                 if(!Catalog.Valid(item))throw new FormatException("Invalid reviewed item.");
                 LoadReviewScene(lease);
+                var preview=new OnlinePlacementPreview(entry);
                 Ui.Set("Town review",Catalog.Items[item].Name,"Spot "+entry.Field("x").Number+", "+entry.Field("z").Number+" · room "+entry.Field("room").Number+"\nGuests wait during review.\nEach decision is saved.",new[]{"Keep in town","Send to koban"},"D-pad / A: choose   B: later");
                 Ui.ReviewFocus(entry.Field("room").Int32,entry.Field("x").Int32+.5f,entry.Field("z").Int32+1.5f,Catalog.Items[item].Name);
-                int choice=Ui.Choose(serviceTick,true,session.OnlineCredentials!.AccessExpiresAt-30000000);if(choice<0)return choice==-2?2:0;
-                string kind=choice==0?"keep":"koban";
-                try{Decide(entry,kind);}
-                catch(IOException error)
+                if(!preview.HasConflictingPlacements)
                 {
-                    if(error.Message!="placement-conflict")throw;
-                    Ui.Set("Choose this spot","Placements overlap here","The displaced item goes to the koban.\nYour purchases and earnings stay yours.",new[]{"Keep my placement","Keep guest placement"},"D-pad / A: choose   B: later");
-                    choice=Ui.Choose(serviceTick,true,session.OnlineCredentials!.AccessExpiresAt-30000000);if(choice<0)return choice==-2?2:0;Decide(entry,choice==0?"koban":"keep-guest");
+                    Ui.ReviewSelection(index=>preview.Show(Ui,index==0,false));
+                    int choice=Ui.Choose(serviceTick,true,session.OnlineCredentials!.AccessExpiresAt-30000000);if(choice<0)return choice==-2?2:0;
+                    try{Decide(entry,choice==0?"keep":"koban");continue;}
+                    catch(IOException error){if(error.Message!="placement-conflict")throw;}
                 }
+                Ui.Set("Choose this spot","Placements overlap here","The displaced item goes to the koban.\nYour purchases and earnings stay yours.",new[]{"Keep my placement","Keep guest placement"},"D-pad / A: choose   B: later");
+                Ui.ReviewSelection(index=>preview.Show(Ui,index!=0,index!=0));
+                int conflictChoice=Ui.Choose(serviceTick,true,session.OnlineCredentials!.AccessExpiresAt-30000000);
+                if(conflictChoice<0)return conflictChoice==-2?2:0;
+                Decide(entry,conflictChoice==0?"koban":"keep-guest");
             }
         }
         finally
@@ -410,6 +418,15 @@ internal sealed class OnlinePlay:IDisposable
                 name+" now lives here.\n"+entry.Field("jobs").Number+" unfinished errands · "+entry.Field("letters").Number+" letters\nKeep earned rewards.\nReturn undelivered mail.\nKeep the completed move.";
             Ui.Set(title,"Saved offline resident change",detail,new[]{removed?"Choose who keeps pending value":profile?"Add to online town":"Accept move and settle","Finish later"},"D-pad / A: choose   B: later");
             Ui.ReviewFocus(entry.Field("room").Int32,entry.Field("x").Int32/1024f,entry.Field("z").Int32/1024f,profile?(removed?previous+"’s former home":name+"’s current home"):"Current resident: "+name);
+            var before=entry.Optional("before");
+            if(before!=null&&!before.Null&&before.Children.Count!=0)
+            {
+                if(before.Children.Count!=1)throw new FormatException("Invalid resident review outline.");
+                var former=OnlinePlacementPreview.ReadOutline(before.Children[0]);
+                Ui.ReviewFocus(former.Room,former.X+former.Width*.5f,former.Z+former.Depth+.5f,previous+"’s former home");
+                Ui.ReviewComparison(new[]{former});
+            }
+            else Ui.ReviewComparison(OnlinePlacementPreview.NoOutlines);
             int choice=Ui.Choose(serviceTick,true,session.OnlineCredentials!.AccessExpiresAt-30000000);if(choice<0)return choice==-2?2:0;if(choice!=0)return 0;
             string recipient="";
             if(removed)
@@ -417,6 +434,7 @@ internal sealed class OnlinePlay:IDisposable
                 var recipients=page.Field("recipients").Children;if(recipients.Count<1)throw new IOException("resident-recipient-required");
                 var labels=new string[recipients.Count];for(int i=0;i<labels.Length;i++)labels[i]=recipients[i].Field("name").Text;
                 Ui.Set("Choose a resident",previous+"’s pending online value","The selected resident receives the new proceeds, letters and earned rewards.",labels,"D-pad / A: choose   B: back");
+                Ui.ReviewComparison(OnlinePlacementPreview.NoOutlines);
                 Ui.ReviewSelection(index=>{var p=recipients[index];Ui.ReviewFocus(0,p.Field("x").Int32/1024f,p.Field("z").Int32/1024f,p.Field("name").Text+" · selected recipient");});
                 choice=Ui.Choose(serviceTick,true,session.OnlineCredentials!.AccessExpiresAt-30000000);if(choice==-2)return 2;if(choice<0)continue;
                 recipient=recipients[choice].Field("identity").Text;

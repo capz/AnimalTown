@@ -34,12 +34,14 @@ if($HostRuntime -and $Action -eq 'Start'){
     if(!$databaseReady){throw 'The persistent database did not become ready'}
     $portNumber=[int]$configured.ONLINE_POC_PORT
     $oldConnection=$env:ConnectionStrings__Game;$oldWebSockets=$env:OnlineGameplay__WebSockets;$oldPlay=$env:OnlineGameplay__EnablePlay
+    $oldNpcVisits=$env:OnlineGameplay__EnableNpcVisits
     $tunnel=$null
     try{
         $databasePortNumber=if($configured.ONLINE_POC_DATABASE_PORT){[int]$configured.ONLINE_POC_DATABASE_PORT}else{55440}
         $env:ConnectionStrings__Game='Host=127.0.0.1;Port='+$databasePortNumber+';Database='+$databaseName+';Username=animaltown;Password='+$configured.ONLINE_POC_PASSWORD
         $env:OnlineGameplay__WebSockets='true'
         $env:OnlineGameplay__EnablePlay=$EnablePlay.IsPresent.ToString().ToLowerInvariant()
+        $env:OnlineGameplay__EnableNpcVisits=$env:OnlineGameplay__EnablePlay
         if(!$NoTunnel){
             $connector=Get-Command $Cloudflared -ErrorAction Stop
             $tunnel=Start-Process $connector.Source -ArgumentList @('tunnel','--no-autoupdate','--protocol','http2','--url',"http://127.0.0.1:$portNumber") -PassThru -RedirectStandardOutput (Join-Path $directory 'tunnel.log') -RedirectStandardError (Join-Path $directory 'tunnel-error.log')
@@ -61,6 +63,7 @@ if($HostRuntime -and $Action -eq 'Start'){
     }finally{
         if($tunnel -and !$tunnel.HasExited){Stop-Process -Id $tunnel.Id}
         $env:ConnectionStrings__Game=$oldConnection;$env:OnlineGameplay__WebSockets=$oldWebSockets;$env:OnlineGameplay__EnablePlay=$oldPlay
+        $env:OnlineGameplay__EnableNpcVisits=$oldNpcVisits
     }
     return
 }

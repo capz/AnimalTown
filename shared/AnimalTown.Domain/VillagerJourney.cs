@@ -120,12 +120,13 @@ public sealed class VillagerJourney
         var villager=s.Town.NpcAt(npc);
         int cycle=tick/900;
         int homes=s.ResidentPresent(Town.LocalResidentCount)?Town.SavedVillagerCount:Town.LocalResidentCount;
-        int preferred=s.NpcVisitor(npc).HasValue?7+(npc+cycle)%2
+        bool visiting=s.NpcVisitor(npc).HasValue;
+        int preferred=visiting?7+(npc+cycle)%2
             :cycle==0?npc+1
             :(cycle+npc)%3==0?7:1+(npc+cycle)%homes;
         bool resident=s.ResidentPresent(npc);
         int best=-1;float bestScore=float.MaxValue;
-        for(int building=1;building<=8;building++){
+        for(int building=visiting?7:1;building<=8;building++){
             if(building>homes&&building<7)continue;
             if(!BuildingWorld.Exists(s,building))continue;
             BuildingWorld.Entrance(s,building,out float x,out float z);

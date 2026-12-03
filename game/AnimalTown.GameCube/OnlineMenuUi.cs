@@ -21,12 +21,14 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
     string[] rows=new string[0];int selected;
     ChatEntry? entry;
     CachedTexture? icons;int preview;
-    TownGame? reviewWorld;string reviewSubject="Current town";bool reviewLoading;
+    TownGame? reviewWorld;string reviewSubject="Current town";bool reviewLoading,reviewComparison,reviewHasBefore;
     Action<int>? selectionChanged;
     internal void Set(string title,string subtitle,string details,string[]? rows=null,string hint="B: back")
     {
         if(title!="Town review"&&icons!=null){TextureCache.Release(icons);icons=null;}
-        preview=0;selectionChanged=null;this.title=title;this.subtitle=subtitle;this.details=details;this.rows=rows??new string[0];this.hint=hint;paragraphs.Set(details);reviewParagraphs.Set(details);selected=0;
+        preview=0;selectionChanged=null;reviewComparison=reviewHasBefore=false;
+        reviewWorld?.SetReviewOutlines(OnlinePlacementPreview.NoOutlines);reviewWorld?.ResetReviewPlacement();
+        this.title=title;this.subtitle=subtitle;this.details=details;this.rows=rows??new string[0];this.hint=hint;paragraphs.Set(details);reviewParagraphs.Set(details);selected=0;
     }
     internal void ReviewScene(GameState scene,DevConfig config)
     {
@@ -41,6 +43,10 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
     {reviewSubject=subject;reviewWorld?.FocusReview(room,x,z);}
     internal void ReviewSelection(Action<int> changed)
     {selectionChanged=changed;changed(selected);}
+    internal void ReviewComparison(ReviewOutline[] before)
+    {reviewComparison=true;reviewHasBefore=before.Length!=0;reviewWorld?.SetReviewOutlines(before);}
+    internal void ReviewPlacement(ReviewOutline pending,bool showPending,bool displaceConflicts)
+    {reviewWorld?.SetReviewPlacement(pending,showPending,displaceConflicts);}
     internal void EndReview(){reviewWorld?.Dispose();reviewWorld=null;selectionChanged=null;}
     internal void PreviewItem(int item)
     {if(!Catalog.Valid(item))throw new ArgumentOutOfRangeException(nameof(item));icons??=TextureCache.Load(ContentPaths.Asset("item-icons.dndtex"),true);preview=item;}
@@ -100,7 +106,9 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
             Text(rows[i],350,start+12+i*47,.75f,260,TitleArt.Ink);
         }
         Text(hint,340,452,.58f,280,TitleArt.Ink);
-        TitleArt.Rounded(ui,12,15,296,32,14,TitleArt.Cream);Text("Current town",24,23,.68f,270,TitleArt.Ink);
+        TitleArt.Rounded(ui,12,15,296,32,14,TitleArt.Cream);
+        string comparison=reviewHasBefore?"Before: outline   After: solid":reviewComparison?"After: current town":"Current town";
+        Text(comparison,24,23,.68f,270,TitleArt.Ink);
         TitleArt.Rounded(ui,12,398,296,66,16,TitleArt.Cream);
         Text(reviewSubject,24,412,.72f,270,TitleArt.Ink);
         Text(reviewLoading?"Loading the current scene…":"Stick: inspect the current scene",24,439,.6f,270,TitleArt.Ink);

@@ -15,6 +15,7 @@ public static class OnlineTownMerge
             local.Visiting||baseline.Visiting||hosted.Visiting||local.IsOnlineProjection||baseline.IsOnlineProjection||hosted.IsOnlineProjection)
             throw new InvalidOperationException("These cards do not share one home lineage.");
         local.CaptureProfile();baseline.CaptureProfile();hosted.CaptureProfile();
+        local.Town.Jobs.MergeHostedVisitCooldowns(hosted.Town.Jobs);
         if(residents!=null)residents.Validate(local,baseline,hosted);
         else if(OnlineResidentDecisions.Changes(local,baseline)!=0||OnlineResidentDecisions.Changes(hosted,baseline)!=0)
             throw new InvalidOperationException("Review the offline resident changes before synchronizing.");

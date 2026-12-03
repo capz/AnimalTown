@@ -74,6 +74,20 @@ Use `-EnablePlay` for authorized PoC gameplay in either hosting mode. Optional
 `-Port` and `-DatabasePort` select initial loopback ports; existing installations
 keep their recorded values in `private.env`.
 
+Normal ISO and Depot builds leave online play out. The PR test workflow enables
+it on prerelease candidates when the selected checks exercise online play or
+online review. A local candidate can use `tools/build-game.ps1 -OnlinePlay`.
+Record the physical DOL-015 results before enabling the feature in standard
+builds.
+
+A successful card sync can delegate resident departures to the test host.
+Residents decide independently whether to visit. Human and NPC guests share
+the two available places. An explicit gate closure recalls trips at that end,
+and residents return at their scheduled time when consoles disconnect. The
+test host schedules trips using UTC by default. To use a fixed local offset,
+set `ONLINE_POC_NPC_UTC_OFFSET_MINUTES` for Compose or
+`OnlineGameplay__NpcVisitUtcOffsetMinutes` for runtime hosting.
+
 Cloudflare names change when a Quick Tunnel is replaced. Explicitly configure
 the new origin on both ISO and SD candidates and relink through its `/link`
 page. Stored credentials are bound to their exact origin. Preserve the home

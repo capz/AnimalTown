@@ -6,7 +6,8 @@ namespace AnimalTown.Online;
 public static class OnlineTownProjection
 {
     public const int MaximumBytes = 96 * 1024;
-    const int Magic = 0x3257544f;
+    const int Magic = 0x3357544f;
+    const int PreviousMagic = 0x3257544f;
     public static int Write(GameState state, byte[] bytes)
     {
         var w = new OnlinePacketWriter(bytes); var town = state.Town;
@@ -51,6 +52,21 @@ public static class OnlineTownProjection
         w.Int(town.StockCount); w.Int(town.Shop.Revision);
         for (int i = 0; i < town.StockCount; i++) w.Int(town.Stock[i]);
         for (int i = 0; i < TownShop.StoredSaleCount; i++) { w.Int(town.Shop.SaleItems[i]); w.Int(town.Shop.SalePrices[i]); w.Int(town.Shop.SaleOwners[i]); }
+        w.Byte(town.LegacyResidentPresent ? (byte)1 : (byte)0);
+        w.Long(unchecked((long)state.HostedNpcAway.Town)); w.Long(unchecked((long)state.HostedNpcAway.Serial));
+        int guests = 0;
+        for (int slot = Town.LocalResidentCount; slot < Town.NpcActorCount; slot++)
+            if (state.NpcVisitor(slot).HasValue) guests++;
+        w.Byte((byte)guests);
+        for (int slot = Town.LocalResidentCount; slot < Town.NpcActorCount; slot++)
+        {
+            if (state.NpcVisitor(slot) is not SavedVisitor guest) continue;
+            var actor = town.NpcAt(slot);
+            w.Long(unchecked((long)guest.TownId)); w.Byte((byte)guest.Slot);
+            w.Long(unchecked((long)guest.Identity.Town)); w.Long(unchecked((long)guest.Identity.Serial));
+            w.Text(guest.Name, 32); w.Text(guest.Catchphrase, 64); w.Int(guest.Species); w.Int(guest.Outfit);
+            w.Int(actor.Space); w.Int((int)(actor.PosX * 65536)); w.Int((int)(actor.PosZ * 65536)); w.Int((int)(actor.Yaw * 65536));
+        }
         if (w.Count > MaximumBytes) throw new InvalidOperationException("Public town exceeds its bound.");
         return w.Count;
     }
@@ -61,7 +77,8 @@ public static class OnlineTownProjection
         var r = new OnlinePacketReader(bytes, 0, count);
         int Range(int minimum, int maximum) { int value = r.Int(); if (value < minimum || value > maximum) throw new InvalidOperationException("Invalid public town field."); return value; }
         int Item(bool empty = true) => Range(empty ? 0 : 1, Catalog.Items.Length - 1);
-        if (r.Int() != Magic) throw new InvalidOperationException("Unsupported public town.");
+        int format = r.Int();
+        if (format is not (Magic or PreviousMagic)) throw new InvalidOperationException("Unsupported public town.");
         int seed = r.Int(); ulong identity = unchecked((ulong)r.Long());
         if (identity == 0) throw new InvalidOperationException("Public town identity is missing.");
         var state = new GameState(seed,generateTown:false) { IsOnlineProjection = true }; var town = state.Town;
@@ -104,6 +121,42 @@ public static class OnlineTownProjection
         town.StockCount = Range(0, town.Stock.Length); town.Shop.Revision = Range(0, int.MaxValue);
         for (int i = 0; i < town.StockCount; i++) town.Stock[i] = Item();
         for (int i = 0; i < TownShop.StoredSaleCount; i++) { town.Shop.SaleItems[i] = Item(); town.Shop.SalePrices[i] = Range(0, GameState.WalletLimit); town.Shop.SaleOwners[i] = Range(0, GameState.ProfileCount - 1); }
+        if (format == Magic)
+        {
+            int legacy = r.Byte();
+            var away = new Jobs.JobIdentity(unchecked((ulong)r.Long()), unchecked((ulong)r.Long()));
+            int guests = r.Byte();
+            if (legacy > 1 || guests + legacy > Town.VisitorCount ||
+                (!away.IsEmpty && (!away.IsValid || town.Jobs.FindNpc(away) < 0)))
+                throw new InvalidOperationException("Invalid public visitor roster.");
+            var records = new SavedVisitor[guests];
+            var poses = new ActorLocation[guests];
+            for (int i = 0; i < guests; i++)
+            {
+                ulong homeTown = unchecked((ulong)r.Long()); int npc = r.Byte();
+                var visitor = new Jobs.JobIdentity(unchecked((ulong)r.Long()), unchecked((ulong)r.Long()));
+                string name = r.Text(32), phrase = r.Text(64);
+                int species = Range(0, ModelResidencyDemand.SpeciesCount - 1), outfit = Item();
+                int room = r.Int(); float x = Range(0, Town.Width * 65536 - 1) / 65536f;
+                float z = Range(0, Town.Height * 65536 - 1) / 65536f, yaw = r.Int() / 65536f;
+                if (homeTown == 0 || homeTown == identity || npc >= Town.LocalResidentCount || !visitor.IsValid ||
+                    name.Length == 0 || !BuildingWorld.CanVisitPublicSpace(room) || town.Jobs.FindNpc(visitor) >= 0 ||
+                    i > 0 && (records[i - 1].Identity == visitor || records[i - 1].TownId == homeTown))
+                    throw new InvalidOperationException("Invalid public visitor.");
+                records[i] = new SavedVisitor(homeTown, npc, visitor, name, phrase, species, outfit);
+                poses[i] = new ActorLocation(room, x, z, yaw);
+            }
+            state.SetHostedNpcVisitors(records, away, 0, legacy == 1);
+            for (int i = 0; i < guests; i++)
+            {
+                int slot = Town.LocalResidentCount + legacy + i;
+                if (state.NpcVisitor(slot)?.Identity != records[i].Identity)
+                    throw new InvalidOperationException("Public visitor did not fit its seat.");
+                var actor = town.NpcAt(slot); var pose = poses[i];
+                actor.Space = pose.Space.Value; actor.PosX = pose.X; actor.PosZ = pose.Z; actor.Yaw = pose.Yaw;
+                actor.X = (int)actor.PosX; actor.Z = (int)actor.PosZ;
+            }
+        }
         r.End();
         // Public house fields are independent of the recipient's private self.
         var owner = state.Profiles[0]; state.HousePlaced = owner.HousePlaced; state.HouseTier = owner.HouseTier; state.GardenTier = owner.GardenTier;
@@ -145,6 +198,19 @@ public static class OnlineTownProjection
         for(int i=0;i<b.PlacedCount;i++){var p=a.Placed[i];var q=b.Placed[i];p.Item=q.Item;p.X=q.X;p.Z=q.Z;p.Rotation=q.Rotation;p.Room=q.Room;p.Owner=q.Owner;}
         a.StockCount=b.StockCount;Array.Copy(b.Stock,a.Stock,b.Stock.Length);a.Shop.Revision=b.Shop.Revision;
         Array.Copy(b.Shop.SaleItems,a.Shop.SaleItems,TownShop.StoredSaleCount);Array.Copy(b.Shop.SalePrices,a.Shop.SalePrices,TownShop.StoredSaleCount);Array.Copy(b.Shop.SaleOwners,a.Shop.SaleOwners,TownShop.StoredSaleCount);
+        var visitors = new SavedVisitor[Town.VisitorCount];
+        int guestCount = 0;
+        for (int slot = Town.LocalResidentCount; slot < Town.NpcActorCount; slot++)
+            if (source.NpcVisitor(slot) is SavedVisitor visitor) visitors[guestCount++] = visitor;
+        if (guestCount != visitors.Length) Array.Resize(ref visitors, guestCount);
+        target.SetHostedNpcVisitors(visitors, source.HostedNpcAway, 0, b.LegacyResidentPresent);
+        for (int slot = Town.LocalResidentCount; slot < Town.NpcActorCount; slot++)
+        {
+            if (!target.NpcVisitor(slot).HasValue) continue;
+            var actor = a.NpcAt(slot); var pose = b.NpcAt(slot);
+            actor.Space = pose.Space; actor.PosX = pose.PosX; actor.PosZ = pose.PosZ; actor.Yaw = pose.Yaw;
+            actor.X = pose.X; actor.Z = pose.Z;
+        }
         if(terrainChanged)a.NotifyTerrainChanged();a.NotifyObjectsChanged();a.NotifyCastersChanged();
     }
 }

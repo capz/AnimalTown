@@ -6,7 +6,7 @@ public sealed partial class OfflineJobLedger
 {
     public const int OwnerCount=GameState.ProfileCount+1,Visitor=GameState.ProfileCount;
     public const int MaximumWords=1024*1024;
-    internal const int Magic=0x32424f4a,Schema=14;
+    internal const int Magic=0x32424f4a,Schema=15;
     public ulong TownId {get;private set;}
     private ulong nextSerial=1;
     private OfflineJobLedger? readbackMemo;
@@ -49,7 +49,7 @@ public sealed partial class OfflineJobLedger
         for(int i=0;i<players.Length;i++)w.Key(players[i]);
         for(int i=0;i<npcs.Length;i++){w.Key(npcs[i]);w.Int(outfits[i]);}
         WriteRecords(w,runtimeProjection);
-        WriteMail(w);WriteWorld(w);WriteTravel(w);WriteNpcMove(w);WriteOpening(w);WriteRecovery(w);WriteVisits(w);
+        WriteMail(w);WriteWorld(w);WriteTravel(w);WriteNpcMove(w);WriteOpening(w);WriteRecovery(w);WriteVisits(w);WriteNpcHostedAuthority(w);
     }
     internal void Decode(int[] words)=>Decode(new JobWireReader(words));
     internal void Decode(byte[] bytes,int offset,int words,OfflineJobLedger? memo=null,bool hasRuntimeClock=false,long runtimeClock=0){readbackMemo=memo;try{Decode(new JobWireReader(bytes,offset,words),hasRuntimeClock,runtimeClock);}finally{readbackMemo=null;}}
@@ -64,7 +64,7 @@ public sealed partial class OfflineJobLedger
         for(int i=0;i<npcs.Length;i++){npcs[i]=r.Key(false);outfits[i]=r.Range(0,Catalog.Items.Length-1);}
         EnsureRecords();ReadRecords(r,version);
         if(projected){if(Watermark!=long.MinValue)throw new InvalidOperationException("Noncanonical economic clock projection");Watermark=runtimeClock;}
-        ReadMail(r);ReadWorld(r);ReadTravel(r);ReadNpcMove(r,version<8);ReadOpening(r);if(version>=10)ReadRecovery(r);ReadVisits(r,version);r.End();ValidateIdentities();ValidateEconomicIdentities();
+        ReadMail(r);ReadWorld(r);ReadTravel(r);ReadNpcMove(r,version<8);ReadOpening(r);if(version>=10)ReadRecovery(r);ReadVisits(r,version);ReadNpcHostedAuthority(r,version);r.End();ValidateIdentities();ValidateEconomicIdentities();
     }
     private void ValidateIdentities()
     {
