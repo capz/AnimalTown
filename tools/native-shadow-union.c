@@ -5,6 +5,17 @@
 #endif
 #include "dnd_timing.h"
 #include <stdlib.h>
+#include "native-shadow-snow-rim.h"
+static SuSnowRim snow_rim;
+static int snow_rim_flushed;
+const uint8_t animaltown_snow_rim_pixels[SU_SNOW_RIM_BYTES] __attribute__((aligned(32)))={SU_SNOW_RIM_PIXELS};
+const SuSnowRim *animaltown_snow_rim_view(void){return snow_rim.active?&snow_rim:NULL;}
+int animaltown_shadows_snowview(int focus,int eye,int radius,int back,int snow,int terrace){
+    if(dnd_device_active())return 0;
+    su_snow_rim_view(&snow_rim,focus,eye,radius,back,snow,terrace);
+    if(snow_rim.active&&!snow_rim_flushed){dnd_draw_backend_flush((void*)animaltown_snow_rim_pixels,SU_SNOW_RIM_BYTES,0);snow_rim_flushed=1;}
+    return 1;
+}
 #ifdef GEKKO
 #include <ogc/system.h>
 #include <malloc.h>
@@ -65,6 +76,7 @@ static int snow_release_mask(void){
     return 1;
 }
 static int snow_release(void){
+    snow_rim.active=0;
     if(!snow_release_mask())return 0;
     snow_revision=snow_terrain_revision=-1;
     snow_has_wear=snow_has_edges=0;
@@ -453,7 +465,7 @@ int animaltown_shadows_scope(int mode){
     if(!shadows)return 0;
     shadows->scope=mode;dnd_draw_backend_invalidate_cache();animaltown_shadows_model_reset();return mode;
 }
-int animaltown_shadows_mode(void){return shadows&&shadows->enabled?((shadows->scope==4||shadows->scope==5)&&shadows->space?1:shadows->scope):0;}
+int animaltown_shadows_mode(void){return shadows&&shadows->enabled?((shadows->scope==4||shadows->scope==5||shadows->scope==7)&&shadows->space?1:shadows->scope):0;}
 const uint8_t *animaltown_shadows_page(float x,float z,float *origin){
     if(!shadows)return NULL;
     int px=(int)floorf(x/shadows->span),pz=(int)floorf(z/shadows->span),at=su_find(shadows,px,pz);
