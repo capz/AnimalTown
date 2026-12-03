@@ -45,7 +45,7 @@ def allowed(name):
     parts=name.split('/')
     if len(parts)==3 and parts[:2]==['scenarios','winter-memory']:
         return bool(re.fullmatch(r'winter-memory(-build)?\.json|winter-clouds-(on|off|restored)-[0-2]\.png',parts[2]))
-    return len(parts)==3 and parts[0]=='scenarios' and parts[1] in ('cliff-hud','gpu-submit','performance','jobs','villager-visuals') and Path(parts[2]).suffix in ('.png','.json','.txt','.log','.avi')
+    return len(parts)==3 and parts[0]=='scenarios' and parts[1] in ('cliff-hud','gpu-submit','performance','jobs','villager-visuals','online') and Path(parts[2]).suffix in ('.png','.json','.txt','.log','.avi')
 
 def inspect(archive, require_reports=True):
     entries=archive.infolist()
@@ -82,7 +82,7 @@ def inspect(archive, require_reports=True):
 
 def attach(archive_path, folder, namespace=''):
     archive_path=Path(archive_path);folder=Path(folder)
-    if namespace and namespace not in ('cliff-hud','gpu-submit','performance','jobs','villager-visuals','winter-memory'):raise ValueError('Invalid evidence namespace')
+    if namespace and namespace not in ('cliff-hud','gpu-submit','performance','jobs','villager-visuals','winter-memory','online'):raise ValueError('Invalid evidence namespace')
     additions={}
     for p in sorted(folder.rglob('*')):
         if p.is_symlink():raise ValueError('Symlink report input')
