@@ -824,6 +824,15 @@
         "Reuse precomputed footprint samples for the existing I8 depth mask and joined tracks.",
         "Preserve snow recovery, saved wear, terrain edges and retry behavior."
       ]
+    },
+    {
+      "id": "snow-horizon-rim-20261203",
+      "lines": [
+        "Give winter snow a softer body color and a white rim at the horizon.",
+        "Project the camera-dependent grazing band from existing cylinder positions.",
+        "Reuse shadow page selection and a 128-byte lookup without extra geometry or collection passes.",
+        "Keep foreground shading, snow cutouts, shadows and lamps on their existing paths."
+      ]
     }
   ]
 }
