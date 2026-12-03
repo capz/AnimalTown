@@ -171,6 +171,10 @@ try{
     Assert ($LASTEXITCODE -eq 0) 'The release bundle must accept every file emitted by the video publisher'
     & python3 (Join-Path $PSScriptRoot '../tools/release-bundle.py') verify $videoZip
     Assert ($LASTEXITCODE -eq 0) 'Video evidence bundle hashes and unchanged app payload verify'
+    & python3 (Join-Path $PSScriptRoot '../tools/release-bundle.py') attach $videoZip $reports
+    Assert ($LASTEXITCODE -eq 0) 'The bundle must accept the actual winter publisher paths with existing scenario evidence'
+    & python3 (Join-Path $PSScriptRoot '../tools/release-bundle.py') verify $videoZip
+    Assert ($LASTEXITCODE -eq 0) 'Winter evidence attachment preserves hashes and the immutable app payload'
     Reject {Copy-VideoEvidence $video $videoReports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('c'*64)} 'Video evidence from another ISO must not ship'
     @{passed=$false;restoredAfterRestart=$true;townUnchanged=$true}|ConvertTo-Json|Set-Content (Join-Path $video 'smoothing/aa-option.json')
     Reject {Copy-VideoEvidence $video $videoReports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'Failed video checks must not ship'
