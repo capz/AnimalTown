@@ -148,6 +148,7 @@ static partial class HostedVisitChecks
         var review=await host.Command(new(){Kind=OnlineCommandKind.ReviewBegin});
         check(review.Status==200,"The owner's placement appears in the same authenticated review");
         var lease=new OnlinePacketReader(review.Extra,0,review.Extra.Length).Id();string leaseText=OnlineIdentifiers.Format(lease);
+        while(host.State.NeedsSnapshot)await host.Receive();
         var page=await placements(leaseText,true);var row=page.GetProperty("entries")[0];
         check(row.GetProperty("id").GetString()==OnlineIdentifiers.Format(placement)&&!row.TryGetProperty("before",out _),
             "A new local placement gets a review row with no fabricated old location");
