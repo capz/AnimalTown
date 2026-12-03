@@ -102,6 +102,7 @@ public sealed partial class OfflineTownTravel : IOfflineJobTravel
     {
         TakeSnapshots(out var home,out var dest);var h=home.Town.Jobs;var d=dest.Town.Jobs;
         if((uint)profile>=GameState.ProfileCount||!home.Profiles[profile].Created||home.Profiles[profile].Tutorial<7||h.NpcMove.Pending||d.NpcMove.Pending||h.Trip.Pending||d.Trip.Pending||d.GuestProfile!=null||!h.CanAllocate(1))throw new InvalidOperationException("A town already has an unsettled trip");
+        RequirePlayerGuestSlot(dest,now);
         home.SelectProfile(profile);home.CaptureProfile();CheckCapacity(home,profile,dest);
         var t=new OfflineTrip{Id=h.Allocate(),Player=h.Player(profile),Home=h.TownId,Destination=d.TownId,HomeProfile=profile,ResidentAnchor=dest.ActiveProfile,HomeSide=true,Phase=OfflineTripPhase.Prepared};h.Trip=t;
         SaveChecked(first,home); // locks the source before a destination capsule exists
@@ -116,12 +117,18 @@ public sealed partial class OfflineTownTravel : IOfflineJobTravel
         if(d.Trip.Pending&&d.Trip.Id!=t.Id)throw new InvalidOperationException("Destination belongs to another trip");
         if(t.Phase==OfflineTripPhase.ReturnPrepared||d.Trip.Phase==OfflineTripPhase.ReturnPrepared||d.Trip.Phase==OfflineTripPhase.ReturnDecided)return FinishReturn(home,dest,now);
         if(!d.Trip.Pending){
+            RequirePlayerGuestSlot(dest,now);
             CheckCapacity(home,t.HomeProfile,dest);CopyPortable(home,t.HomeProfile,dest,OfflineJobLedger.Visitor);
             t.HomeSide=false;t.Phase=OfflineTripPhase.Prepared;d.Trip=t;d.ActiveVisitor=false;SaveChecked(second,dest);
         }
         if(h.Trip.Phase==OfflineTripPhase.Prepared){RemovePortable(home,h.Trip.HomeProfile);var decision=h.Trip;decision.Phase=OfflineTripPhase.Decided;h.Trip=decision;SaveChecked(first,home);}
         if(d.Trip.Phase==OfflineTripPhase.Prepared){var activation=d.Trip;activation.Phase=OfflineTripPhase.Active;d.Trip=activation;d.ActiveVisitor=true;SaveChecked(second,dest);}
         dest.ActivateSavedVisitor();dest.ResidentJobs.Enable(d.TownId,now);dest.ResidentJobs.Travel=this;knownFirst=home;knownSecond=dest;return dest;
+    }
+    private static void RequirePlayerGuestSlot(GameState dest,long now)
+    {
+        int visitors=dest.Town.Jobs.ActiveVisitCount(Math.Max(now,dest.Town.Jobs.Watermark));
+        if(visitors>=dest.NpcGuestCapacity)throw new InvalidOperationException("Both guest places are in use. Try again after a villager goes home.");
     }
     public GameState Return(long now)
     {

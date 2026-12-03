@@ -12,7 +12,7 @@ public sealed partial class GameState
     internal void ResumeVisitor(int profile){if(profile==OfflineJobLedger.Visitor&&Town.Jobs.GuestProfile!=null)RestoreProfile(profile);}
     internal void ActivateSavedVisitor(){if(Town.Jobs.ActiveVisitor&&Town.Jobs.GuestProfile!=null)RestoreProfile(OfflineJobLedger.Visitor);}
     public void AdvanceJobClock(int ticks)
-    {for(int n=0;n<6;n++)if(!Town.Jobs.Initialized||!Town.Jobs.NpcInTransit(n))Town.JobState.Resident(n).Advance(ticks);}
+    {for(int n=0;n<6;n++)if(!Town.Jobs.Initialized||!Town.Jobs.NpcInTransit(n)&&!Town.Jobs.AwayOnVisit(n,npcVisitNow))Town.JobState.Resident(n).Advance(ticks);}
     public void ObserveJobAcre(int acre)
     {
         if(!Visiting){Town.JobState.ObserveOutdoorAcre(ActiveProfile,acre);return;}
