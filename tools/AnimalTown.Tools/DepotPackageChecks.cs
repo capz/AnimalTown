@@ -146,6 +146,10 @@ internal static class DepotPackageChecks
             reportFiles.Add("scenarios/jobs/jobs-delivery-state.json",JsonSerializer.SerializeToUtf8Bytes(new{mode="delivery",passed=true}));
             reportFiles.Add("scenarios/villager-visuals/visuals-world-0-11.png",new byte[]{137,80,78,71,13,10,26,10});
             reportFiles.Add("scenarios/villager-visuals/villager-visuals-report.json",JsonSerializer.SerializeToUtf8Bytes(new{scenario="villager-visuals",passed=true}));
+            reportFiles.Add("scenarios/winter-memory/winter-memory.json",JsonSerializer.SerializeToUtf8Bytes(new{scenario="winter-memory",passed=true}));
+            reportFiles.Add("scenarios/winter-memory/winter-memory-build.json",JsonSerializer.SerializeToUtf8Bytes(new{commit,version}));
+            foreach(string state in new[]{"on","off","restored"})for(int cycle=0;cycle<3;cycle++)
+                reportFiles.Add("scenarios/winter-memory/winter-clouds-"+state+"-"+cycle+".png",new byte[]{137,80,78,71,13,10,26,10});
             foreach(string phase in new[]{"noon","dawn","dusk","night"}){
                 reportFiles.Add("daylight-"+phase+"-report.json",JsonSerializer.SerializeToUtf8Bytes(new{passed=true}));
                 foreach(string shot in new[]{"a","b"})reportFiles.Add("daylight-"+phase+"-"+shot+".png",new byte[]{137,80,78,71,13,10,26,10});
@@ -181,10 +185,12 @@ internal static class DepotPackageChecks
             foreach(string name in new[]{"terrain-materials.png","terrain-materials-Frame.png","terrain-materials-frame.PNG","terrain-materials-unlisted.json","terrain-materials-source.cs","terrain-materials-frame.png/source.py","scenarios/terrain-materials/frame.png"})UnsupportedReport(name);
             foreach(string name in new[]{"daylight-noon.py","daylight-noon-a.PNG","daylight-Night-a.png","daylight-midnight-a.png","daylight-night-extra.json","daylight-night-extra.png","daylight-build.json/source.py","daylight/night-a.png"})UnsupportedReport(name);
             foreach(string name in new[]{"video-options-extra.json","video-options-smoothing-extra.json","video-options-build.py","video-options-smoothing-source.cs","video-options-smoothing-aa-menu-on.PNG","video-options-smoothing-aa-menu-on.png.cs","video-options-unknown-frame.png","video-options-build.json/source.py","video-options/smoothing/frame.png"})UnsupportedReport(name);
+            foreach(string name in new[]{"source.cs","frame.png","winter-memory.log","winter-clouds-off-3.png","winter-clouds-off-0.PNG","winter-memory.json/source.py","../winter-memory.json"})UnsupportedReport("scenarios/winter-memory/"+name);
             Mutated("release/BUILD.txt",Encoding.UTF8.GetBytes("corrupt report"));
             Mutated("release/terrain-materials-mips-auto.png",Encoding.UTF8.GetBytes("corrupt capture"));
             Mutated("release/daylight-night-a.png",Encoding.UTF8.GetBytes("corrupt night capture"));
             Mutated("release/video-options-smoothing-aa-menu-on.png",Encoding.UTF8.GetBytes("corrupt video capture"));
+            Mutated("release/scenarios/winter-memory/winter-clouds-off-0.png",Encoding.UTF8.GetBytes("corrupt winter capture"));
             Mutated("release/animal-town-updater.dol");Mutated("release/source.cs");Mutated("release/scenarios/performance/source.py");
             Mutated("release/scenarios/performance/../bad.txt");Mutated("release/scenarios/performance/link.txt",attributes:unchecked((int)0xa1ff0000));
             Mutated("release/manifest.json",JsonSerializer.SerializeToUtf8Bytes(new{schema=1,commit=new string('b',40),version,files=reportManifest.files}));
