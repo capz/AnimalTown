@@ -11,7 +11,8 @@ internal static class ModelStartup
 {
     internal static int SpeciesAt(int selected,int progress,int requiredMask=0)
     {
-        if(selected<0||selected>=ModelResidencyDemand.SpeciesCount||progress<0||progress>=ModelResidencyDemand.SpeciesCount||(requiredMask&~63)!=0)
+        if(selected<0||selected>=ModelResidencyDemand.SpeciesCount||progress<0||progress>=ModelResidencyDemand.SpeciesCount||
+            (uint)requiredMask>>ModelResidencyDemand.SpeciesCount!=0)
             throw new ArgumentOutOfRangeException("species");
         if(progress==0)return selected;
         // Prepare pageable species while transient load headroom is available.
