@@ -38,9 +38,11 @@ and individual Dolphin scenarios. Examples follow.
 | Running minimap geometry | UI suite |
 | Docs/concept art only | No component tests or local console build |
 
-Large mixed files such as the game entry point still cover the runtime
-scenarios they coordinate. Unknown production paths, SDK changes, and broad
-build or workflow changes select full coverage. Edits to a test runner inside
+The shared game entry point, Dolphin driver and release-test action select
+the end-to-end Save & Quit smoke. Feature-specific paths add their own
+scenarios. The native patch script selects bridge fixtures and the publisher
+selects policy and Depot checks. Unknown production paths, SDK changes and
+broad build changes still select full coverage. Edits to a test runner inside
 one project select that project's suites. Unrecognized test fixtures fall
 back to broad host coverage. Register narrow paths in the map as new features
 and fixtures are added.

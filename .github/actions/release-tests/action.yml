@@ -32,8 +32,14 @@ runs:
         ./tests/release-publish.ps1
     - name: Check release bundle and source archive policy
       if: inputs.policy == 'true'
+      env:
+        RUN_PLANNED_CHECKS: ${{ inputs.full-pipeline == 'true' || inputs.host-checks == 'true' }}
       shell: bash
-      run: python3 tests/release-bundle.py
+      run: |
+        if [[ "$RUN_PLANNED_CHECKS" == true ]] && jq -e '.native | index("release-bundle") != null' out/validation-plan.json >/dev/null; then
+          exit 0
+        fi
+        python3 tests/release-bundle.py
     - name: Read selected release checks
       id: selection
       if: inputs.full-pipeline == 'true' || inputs.host-checks == 'true'

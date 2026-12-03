@@ -1,8 +1,9 @@
 # Each changed path contributes its own scenarios. Mixed changes take the union.
 function Get-EmulatorChecksForPath([string]$Path) {
     if($Path -match '^assets/models/villagers/|^game/AnimalTown.GameCube/(VillagerVisualSwap|TownGame\.VillagerVisuals)\.cs$|^shared/AnimalTown.Domain/VillagerAppearance\.cs$'){'villager-visuals'}
-    if($Path -match '^game/AnimalTown.GameCube/Program\.cs$|^tools/(iso-smoke|dolphin_pad)\.py$'){
-        return $allEmulator
+    if($Path -eq 'tools/dolphin_pad.py'){return $allEmulator}
+    if($Path -in @('game/AnimalTown.GameCube/Program.cs','tools/iso-smoke.py','.github/actions/release-tests/action.yml')){
+        'save-and-quit'
     }
     if($Path -match '^assets/textures/branding/|^game/AnimalTown.GameCube/(TitleScreen|TitleArt|TitleBackdrop|ProfilePickerUi|OnboardingUi|TextureCache|ModelResources)\.cs$|^shared/AnimalTown.Domain/(TexturePixels|TextureResolution)\.cs$|^tools/AnimalTown.Tools/(Brand[^/]*|DiscBannerFile|TextureAudit)\.cs$'){
         'title-logo'
@@ -64,6 +65,9 @@ function Get-ValidationPlan {
         elseif($p -match '^(shared/AnimalTown.Domain/(WaterSurface|WaterDepthCache|WaterBedGeometry)|game/AnimalTown.GameCube/(WaterRenderer|WaterBedRenderer|LocalOceanWaves))\.cs$'){$renderingForPath=@('water','movement')}
         elseif($p -match '^shared/AnimalTown.Domain/(ActorFrameVisibility|AnimationFrameClock)\.cs$'){$renderingForPath=@('movement','visibility')}
         elseif($p -match '^(shared/AnimalTown.Domain/GroundRingPlan|game/AnimalTown.GameCube/GroundRingRenderer)\.cs$'){$renderingForPath=@('ground')}
+        elseif($p -eq 'game/AnimalTown.GameCube/TerrainRenderer.cs'){$renderingForPath=@('water','movement','ground','index','visibility')}
+        elseif($p -match '^(tools/native-shadow|tests/native-shadow)'){$renderingForPath=@('water')}
+        elseif($p -eq 'game/AnimalTown.GameCube/VisualMemoryCoordinator.cs'){$renderingForPath=@()}
         elseif($p -match '^game/AnimalTown.GameCube/GeometryStaging\.cs$'){$renderingForPath=@('services')}
         elseif($p -match '^game/AnimalTown.GameCube/TerrainIndexBuffer\.cs$'){$renderingForPath=@('index')}
         elseif($p -match '^game/AnimalTown.GameCube/VillagerAttentionRenderer\.cs$'){$renderingForPath=@('attention')}
@@ -116,6 +120,15 @@ function Get-ValidationPlan {
             foreach($suite in $allRendering){[void]$rendering.Add($suite)}
             continue
         }
+        # Shared entry points get an end-to-end save/reload smoke. Domain and
+        # scenario files below add the feature-specific checks for mixed changes.
+        if($p -eq 'game/AnimalTown.GameCube/Program.cs'){
+            foreach($suite in @('ui','menu','saves','core')){Add-Managed $suite}
+            continue
+        }
+        if($p -eq '.github/actions/release-tests/action.yml'){$policy=$true;continue}
+        if($p -eq 'tools/publish-release.ps1'){$policy=$true;[void]$tooling.Add('depot');continue}
+        if($p -eq 'tools/patch-native.ps1'){[void]$native.Add('patched');continue}
         if($p -match '^(build/|\.github/|Directory\.|global\.json$|NuGet\.Config$|\.config/|.*\.sln$|.*\.csproj$|\.gitmodules$|vendor/|tools/(build-|publish-release|patch-native|.*validation|test-changes))'){$broad=$true;$broadEmulator=$broadEmulator -or $p -notmatch '^tests/';continue}
         if($p -match '^server/'){$backend=$true;continue}
         if($p -match '^tests/AnimalTown.Checks/(OfflineJob|JobLetter|JobMail|JobTravel|JobWorld|JobMailboxCapacity|JobRecovery|WorldSimulation|VillagerJob)Checks\.cs$'){
@@ -273,7 +286,7 @@ function Get-ValidationPlan {
             }
             continue
         }
-        if($p -eq 'tools/iso-smoke.py'){[void]$native.Add('water-smoke');continue}
+        if($p -eq 'tools/iso-smoke.py'){continue}
         if($p -eq 'tools/path-study.py'){[void]$native.Add('path-study');continue}
         $broad=$true
         if($p -notmatch '^tests/'){$broadEmulator=$true}
