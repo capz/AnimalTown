@@ -87,3 +87,4 @@ __pycache__/
 /tools/resource_windows.py
 /tools/resource_video.py
 /tools/resource_join.py
+/tools/resource_sessions.py
