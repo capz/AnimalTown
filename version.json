@@ -608,6 +608,15 @@
         "Preserve the existing checkpoint format and historical snow-save compatibility.",
         "Exercise winter Save and Quit, reload and Save Now against the real console build."
       ]
+    },
+    {
+      "id": "autonomous-npc-day-visits-20261203",
+      "lines": [
+        "Residents can decide to spend part of the day in another memory-card town.",
+        "Visiting NPCs follow their own routines and can carry gifts or buy goods with their own Bells.",
+        "Residents return on schedule even when the matching card is unavailable.",
+        "Card checkpoints reconcile belongings and keep arrivals within the existing two-visitor limit."
+      ]
     }
   ]
 }
