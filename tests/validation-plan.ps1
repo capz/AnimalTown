@@ -13,7 +13,8 @@ $p=Get-ValidationPlan -ChangedPaths @('server/AnimalTown.Server/Program.cs');Ass
 $p=Get-ValidationPlan -ChangedPaths @('assets/models/villagers/fox.glb');Assert ($p.release -and !$p.managed.Count -and !$p.backend) 'Model imports should use import/build audits'
 $p=Get-ValidationPlan -ChangedPaths @('assets/textures/environment/ground/test.png');Assert (($p.tooling -join ',') -eq 'terrain' -and ($p.managed -join ',') -eq 'core' -and !$p.backend) 'Ground routing incorrect'
 $p=Get-ValidationPlan -ChangedPaths @('shared/AnimalTown.Domain/GameState.cs');Assert ($p.backend -and $p.managed.Count -eq 13 -and !$p.tooling.Count) 'Shared gameplay must cover backend and all managed dependencies'
-$p=Get-ValidationPlan -ChangedPaths @('game/AnimalTown.GameCube/Program.cs');Assert ($p.managed.Count -eq 13 -and !$p.backend) 'Mixed game entry point needs managed coverage, not unrelated DB tests'
+$p=Get-ValidationPlan -ChangedPaths @('game/AnimalTown.GameCube/Program.cs');Assert (($p.managed -join ',') -eq 'ui,menu,saves,core' -and !$p.backend -and !$p.full) 'Game entry point needs focused UI, save and core checks'
+Assert (($p.emulator -join ',') -eq 'save-and-quit') 'Game entry point needs the end-to-end save and reload smoke'
 $p=Get-ValidationPlan -ChangedPaths @('tools/AnimalTown.Tools/TextureRepackerChecks.cs');Assert (($p.tooling -join ',') -eq 'repack' -and !$p.backend) 'Repacker routing incorrect'
 $p=Get-ValidationPlan -ChangedPaths @('tools/release-bundle.py','tests/release-bundle.py');Assert (($p.native -join ',') -eq 'release-bundle' -and !$p.backend -and !$p.full) 'Release bundle edits must run only their Python fixture'
 $p=Get-ValidationPlan -ChangedPaths @('tests/water-optics-smoke.py');Assert (($p.native -join ',') -eq 'water-smoke' -and !$p.release -and !$p.emulator.Count) 'A water smoke fixture edit must run only its host test'
@@ -136,4 +137,8 @@ foreach($path in @('game/AnimalTown.GameCube/TitleScreen.cs','game/AnimalTown.Ga
     Assert ('video-options' -in $p.emulator) "Video UI/settings changes must exercise the actual title controls: $path"
 }
 Assert (($p.resources -join ',') -eq 'memory,floor,snow,visual') 'Full validation must retain every resource suite'
+$p=Get-ValidationPlan -ChangedPaths @('.github/actions/release-tests/action.yml','tools/iso-smoke.py','tools/patch-native.ps1','tools/publish-release.ps1','game/AnimalTown.GameCube/Program.cs','game/AnimalTown.GameCube/CloudShadows.cs','game/AnimalTown.GameCube/NativeShadows.cs','game/AnimalTown.GameCube/TerrainRenderer.cs')
+Assert-Emulator $p @('save-and-quit','terrain-materials','daylight') 'Cloud release changes must run the affected outdoor and save flows only'
+Assert (!$p.full -and !$p.backend -and $p.policy -and 'depot' -in $p.tooling -and 'patched' -in $p.native -and 'shadows' -in $p.native) 'Keep native, packaging and policy checks without an unrelated full run'
+Assert (($p.rendering -join ',') -eq 'water,movement,ground,index,visibility') 'Terrain renderer changes must run the geometry groups it owns'
 Write-Host 'Validation routing checks passed.'
