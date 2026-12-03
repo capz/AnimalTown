@@ -170,7 +170,12 @@ internal sealed class OnlineApi:IDisposable
             }
             download.Verify();return download;
         }
-        catch{download.Dispose();throw;}
+        catch(Exception error)
+        {
+            try{DebugOverlay.WriteLine("ANIMALTOWN ONLINE DOWNLOAD FAILED stage "+(int)download.Stage+" reason "+OnlineReturnFailure.InvariantReason(error));}
+            catch(Exception){} // Evidence must not replace the original failure.
+            download.Dispose();throw;
+        }
     }
     public void Dispose(){client.Dispose();TlsConfiguration.Reset();if(NetworkRuntime.IsReady)NetworkRuntime.Stop();}
 }

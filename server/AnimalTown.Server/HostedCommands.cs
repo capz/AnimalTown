@@ -236,8 +236,8 @@ sealed partial class GameDatabase
                 long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), due = now / 86400 * 86400 + 8 * 3600;
                 if (due <= now) due += 86400;
                 await using (var send = Cmd(c, t, """
-                    INSERT INTO hosted_mail(id,host,sender,sender_identity,recipient_identity,recipient_profile,recipient_npc,body,due)
-                    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+                    INSERT INTO hosted_mail(id,host,sender,sender_identity,recipient_identity,recipient_profile,recipient_npc,body,due,next_attempt)
+                    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9)
                     """, id, authority.Host, authority.Player, JobKey(player.Town.Jobs.Player(player.ActiveProfile)), JobKey(recipient),
                     npc < 0 ? profile : -1, npc, grade.NormalizedBody, due)) await send.ExecuteNonQueryAsync();
                 player.Pockets[command.A] = 0; inventoryChanged = true;

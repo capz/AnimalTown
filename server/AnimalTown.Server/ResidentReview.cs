@@ -187,17 +187,35 @@ sealed partial class GameDatabase
                 await using var retire=Cmd(c,t,"UPDATE hosted_jobs SET phase=$2,parcel_pocket=-1,version=version+1 WHERE id=$1",job.Id,phase);await retire.ExecuteNonQueryAsync();
             }
             var departed=baseline.Town.Jobs.Npc(npc);int present=local.Town.Jobs.FindNpc(departed);
+            long mailNow=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             await using var mail=present<0
-                ?Cmd(c,t,"UPDATE hosted_mail SET returned=NOT delivered,due=CASE WHEN delivered THEN due ELSE least(due,$3) END WHERE host=$1 AND recipient_identity=$2 AND NOT replied",owner,JobKey(departed),DateTimeOffset.UtcNow.ToUnixTimeSeconds())
-                :Cmd(c,t,"UPDATE hosted_mail SET recipient_npc=$3 WHERE host=$1 AND recipient_identity=$2 AND NOT replied",owner,JobKey(departed),present);
+                ?Cmd(c,t,"""
+                    UPDATE hosted_mail SET returned=NOT delivered,claim_token=NULL,claim_expires=NULL,
+                      next_attempt=CASE WHEN delivered THEN greatest(due+86400,$3) ELSE $3 END
+                    WHERE host=$1 AND recipient_identity=$2 AND NOT replied
+                    """,owner,JobKey(departed),mailNow)
+                :Cmd(c,t,"""
+                    UPDATE hosted_mail SET recipient_npc=$3,claim_token=NULL,claim_expires=NULL,
+                      next_attempt=CASE WHEN returned THEN $4 WHEN delivered THEN greatest(due+86400,$4) ELSE greatest(due,$4) END
+                    WHERE host=$1 AND recipient_identity=$2 AND NOT replied
+                    """,owner,JobKey(departed),present,mailNow);
             await mail.ExecuteNonQueryAsync();
         }
         for(int p=0;p<GameState.ProfileCount;p++)
         {
             var previous=baseline.Town.Jobs.Player(p);if(previous.IsEmpty||local.Town.Jobs.FindPlayer(previous)>=0)continue;
             var replacement=decisions.Resolve(local,baseline,previous);int target=local.Town.Jobs.FindPlayer(replacement);
-            await using(var mail=Cmd(c,t,"UPDATE hosted_mail SET recipient_identity=$3,recipient_profile=$4 WHERE host=$1 AND recipient_identity=$2 AND recipient_npc<0 AND NOT replied",owner,JobKey(previous),JobKey(replacement),target))await mail.ExecuteNonQueryAsync();
-            await using(var mail=Cmd(c,t,"UPDATE hosted_mail SET sender_identity=$3 WHERE sender=$1 AND sender_identity=$2 AND NOT replied",owner,JobKey(previous),JobKey(replacement)))await mail.ExecuteNonQueryAsync();
+            long mailNow=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            await using(var mail=Cmd(c,t,"""
+                UPDATE hosted_mail SET recipient_identity=$3,recipient_profile=$4,claim_token=NULL,claim_expires=NULL,
+                  next_attempt=greatest(due,$5)
+                WHERE host=$1 AND recipient_identity=$2 AND recipient_npc<0 AND NOT replied
+                """,owner,JobKey(previous),JobKey(replacement),target,mailNow))await mail.ExecuteNonQueryAsync();
+            await using(var mail=Cmd(c,t,"""
+                UPDATE hosted_mail SET sender_identity=$3,claim_token=NULL,claim_expires=NULL,
+                  next_attempt=CASE WHEN returned THEN $4 WHEN delivered AND recipient_npc>=0 THEN greatest(due+86400,$4) ELSE greatest(due,$4) END
+                WHERE sender=$1 AND sender_identity=$2 AND NOT replied
+                """,owner,JobKey(previous),JobKey(replacement),mailNow))await mail.ExecuteNonQueryAsync();
             await using(var jobs=Cmd(c,t,"UPDATE hosted_jobs SET phase=CASE WHEN phase<=3 THEN 7 ELSE 6 END,version=version+1 WHERE player=$1 AND villager=$2 AND phase<=5",owner,JobKey(previous)))await jobs.ExecuteNonQueryAsync();
         }
         await using(var clear=Cmd(c,t,"DELETE FROM hosted_job_conversations WHERE host=$1",owner))await clear.ExecuteNonQueryAsync();

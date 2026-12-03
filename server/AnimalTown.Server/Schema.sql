@@ -227,6 +227,17 @@ CREATE TABLE IF NOT EXISTS hosted_mail (
  created timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 ALTER TABLE hosted_mail ADD COLUMN IF NOT EXISTS returned boolean NOT NULL DEFAULT false;
+ALTER TABLE hosted_mail ADD COLUMN IF NOT EXISTS next_attempt bigint;
+ALTER TABLE hosted_mail ADD COLUMN IF NOT EXISTS claim_token uuid;
+ALTER TABLE hosted_mail ADD COLUMN IF NOT EXISTS claim_expires timestamptz;
+-- Backfill only the new nullable column. Restarts preserve retry schedules and
+-- outstanding claims; the original delivery time still controls NPC replies.
+UPDATE hosted_mail SET next_attempt=CASE
+ WHEN delivered AND NOT returned AND recipient_npc>=0 THEN due+86400 ELSE due END
+ WHERE next_attempt IS NULL;
+ALTER TABLE hosted_mail ALTER COLUMN next_attempt SET NOT NULL;
+ALTER TABLE hosted_mail ALTER COLUMN next_attempt SET DEFAULT 0;
+CREATE INDEX IF NOT EXISTS hosted_mail_next_attempt ON hosted_mail(next_attempt,id) WHERE NOT replied;
 CREATE TABLE IF NOT EXISTS hosted_jobs (
  id uuid PRIMARY KEY, host uuid NOT NULL REFERENCES players(id), player uuid NOT NULL REFERENCES players(id),
  villager text NOT NULL, profile integer NOT NULL CHECK(profile BETWEEN 0 AND 3),

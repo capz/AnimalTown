@@ -1,5 +1,12 @@
 namespace AnimalTown.Online;
 
+// Persist these numeric meanings in qualification evidence. Stages identify
+// existing guards without exposing checkpoint data or changing retry behavior.
+public enum OnlineCheckpointDownloadStage
+{
+    Receiving=1,Completeness=2,Fingerprint=3,CommittedRecords=4,Verified=5,Publication=6
+}
+
 // Accept arbitrary HTTP page boundaries without retaining a duplicate envelope.
 // Record lengths are checked before allocating; a partial or mismatched stream
 // never exposes a publication to the card writer.
@@ -9,6 +16,7 @@ public sealed class OnlineCheckpointDownload : IDisposable
     readonly byte[][] fields=new byte[SplitSaveCodec.PartCount+1][];
     readonly byte[] prefix=new byte[4];int prefixAt,field,fieldAt,position;bool complete,disposed;
     public int Position=>position;
+    public OnlineCheckpointDownloadStage Stage {get;private set;}=OnlineCheckpointDownloadStage.Receiving;
     public OnlineCheckpointDownload(int length,string fingerprint)
     {
         if(length<256||length>SaveCodec.MaximumBytes||!OnlineCardCredential.Hex(fingerprint,0,64))throw new FormatException("Invalid return checkpoint.");
@@ -16,6 +24,7 @@ public sealed class OnlineCheckpointDownload : IDisposable
     }
     public void Append(byte[] bytes,int offset,int count)
     {
+        Stage=OnlineCheckpointDownloadStage.Receiving;
         if(disposed||complete||offset<0||count<0||offset>bytes.Length-count||count>expectedLength-position)
             throw new InvalidOperationException("Invalid return checkpoint page.");
         hash.Append(bytes,offset,count);
@@ -39,13 +48,16 @@ public sealed class OnlineCheckpointDownload : IDisposable
     }
     public void Verify()
     {
+        Stage=OnlineCheckpointDownloadStage.Completeness;
         if(disposed||complete||position!=expectedLength||field!=fields.Length||prefixAt!=0)throw new InvalidOperationException("The return checkpoint is incomplete.");
+        Stage=OnlineCheckpointDownloadStage.Fingerprint;
         if(hash.Complete()!=fingerprint)throw new InvalidOperationException("The return checkpoint fingerprint differs.");
-        SplitSaveCodec.VerifyCommitted(fields[0],Parts());complete=true;
+        Stage=OnlineCheckpointDownloadStage.CommittedRecords;
+        SplitSaveCodec.VerifyCommitted(fields[0],Parts());complete=true;Stage=OnlineCheckpointDownloadStage.Verified;
     }
     byte[][] Parts(){var records=new byte[SplitSaveCodec.PartCount][];for(int i=0;i<records.Length;i++)records[i]=fields[i+1];return records;}
     public GameState Publish(SaveRepository repository,GameState expected)
-    {if(!complete||disposed)throw new InvalidOperationException("Verify the return checkpoint before saving.");return repository.PublishOnlineCheckpoint(expected,fields[0],Parts());}
+    {Stage=OnlineCheckpointDownloadStage.Publication;if(!complete||disposed)throw new InvalidOperationException("Verify the return checkpoint before saving.");return repository.PublishOnlineCheckpoint(expected,fields[0],Parts());}
     public void Dispose()
     {
         if(disposed)return;disposed=true;hash.Dispose();Array.Clear(prefix,0,prefix.Length);
