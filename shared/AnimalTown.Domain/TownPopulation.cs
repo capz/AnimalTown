@@ -13,9 +13,10 @@ public sealed partial class Town
     private sealed class VisitorSlots
     {
         internal readonly bool KeepLegacyResident;
+        internal readonly bool Scheduled;
         internal readonly SavedVisitor[] Records=new SavedVisitor[VisitorCount];
         internal readonly Villager?[] Actors=new Villager?[VisitorCount];
-        internal VisitorSlots(bool keepLegacyResident){KeepLegacyResident=keepLegacyResident;}
+        internal VisitorSlots(bool keepLegacyResident,bool scheduled){KeepLegacyResident=keepLegacyResident;Scheduled=scheduled;}
     }
     private VisitorSlots? visitors;
 
@@ -29,15 +30,20 @@ public sealed partial class Town
         throw new ArgumentOutOfRangeException(nameof(npc));
     }
 
-    internal SavedVisitor? VisitorAt(int npc)=>(uint)(npc-LocalResidentCount)<VisitorCount&&visitors?.Actors[npc-LocalResidentCount]!=null
-        ?visitors.Records[npc-LocalResidentCount]:null;
-
-    internal void ConfigureVisitors(GameState state,SavedVisitor[] candidates,bool keepLegacy)
+    internal SavedVisitor? VisitorAt(int npc,long now)
     {
-        var current=new VisitorSlots(keepLegacy);
+        int slot=npc-LocalResidentCount;
+        if((uint)slot>=VisitorCount||visitors?.Actors[slot]==null)return null;
+        var saved=visitors.Records[slot];
+        return !visitors.Scheduled||Jobs.ActiveVisit(saved.Identity,now)!=null?saved:null;
+    }
+
+    internal void ConfigureVisitors(GameState state,SavedVisitor[] candidates,bool keepLegacy,bool scheduled=false)
+    {
+        var current=new VisitorSlots(keepLegacy,scheduled);
         visitors=current;
         int slot=keepLegacy?1:0;
-        int limit=state.Visiting?VisitorCount-1:VisitorCount;
+        int limit=VisitorCount-(state.Visiting?1:0)-(keepLegacy?1:0);
         for(int i=0,count=0;i<candidates.Length&&count<limit&&slot<VisitorCount;i++){
             var saved=candidates[i];
             if(saved.TownId==0||saved.TownId==Jobs.TownId||(uint)saved.Slot>=SavedVillagerCount||
@@ -134,16 +140,28 @@ public sealed partial class Town
 
 public sealed partial class GameState
 {
+    private long npcVisitNow;
+    internal int NpcGuestCapacity=>Town.VisitorCount-(Visiting||Town.Jobs.Trip.Pending&&!Town.Jobs.Trip.HomeSide?1:0)-(KeepLegacyResident()?1:0);
+
+    public void AdvanceNpcVisitClock(long now)=>npcVisitNow=Math.Max(npcVisitNow,now);
+
+    public void LoadNpcVisits(long now)
+    {
+        AdvanceNpcVisitClock(Math.Max(now,Town.Jobs.Watermark));
+        Town.ConfigureVisitors(this,Town.Jobs.ActiveVisitors(npcVisitNow),KeepLegacyResident(),scheduled:true);
+    }
+
     public void SetTownVisitors(SavedVisitor[] visitors)
     {
         Town.ConfigureVisitors(this,visitors,KeepLegacyResident());
     }
 
-    public SavedVisitor? NpcVisitor(int npc)=>Town.VisitorAt(npc);
+    public SavedVisitor? NpcVisitor(int npc)=>Town.VisitorAt(npc,npcVisitNow);
+    internal NpcDayVisit? ScheduledVisit(int npc)=>NpcVisitor(npc) is SavedVisitor visitor?Town.Jobs.ActiveVisit(visitor.Identity,npcVisitNow):null;
     public int NpcSpecies(int npc)=>NpcVisitor(npc)?.Species??ResidentSpecies(npc);
     public bool NpcPresent(int npc)=>NpcVisitor(npc).HasValue||ResidentPresent(npc);
     internal bool ResidentPresent(int npc)=>(uint)npc<Town.SavedVillagerCount&&
-        (npc<Town.LocalResidentCount||Town.LegacyResidentPresent)&&!Town.Jobs.NpcInTransit(npc);
+        (npc<Town.LocalResidentCount||Town.LegacyResidentPresent)&&!Town.Jobs.NpcInTransit(npc)&&!Town.Jobs.AwayOnVisit(npc,npcVisitNow);
     internal bool AllowsFreshResidentJobs(int npc)=>npc<Town.LocalResidentCount||!Town.VisitorRoster;
 
     private bool KeepLegacyResident()

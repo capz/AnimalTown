@@ -1,0 +1,56 @@
+# Autonomous NPC town visits
+
+## Visit decisions
+
+Two distinct writable town cards create an opportunity at a regular save or
+travel checkpoint. Opening the travel menu also discovers a possible route.
+The next checkpoint evaluates that route without asking the player to choose
+a resident. Save the daily decision for the pair of towns, including a decision
+to stay home. Personality and interests drive selection and duration. Familiarity
+and friendships have a smaller effect. Residents with active errands or a
+pending move remain available for those commitments.
+
+Each source town can send one resident at a time. Two guest slots share the
+eight-actor budget with the active player and five home residents. A live
+traveller uses a guest slot. An older town's sixth resident may still need a
+slot for an existing job. When two different origins already occupy the guest
+places, the next arrival waits for an opening.
+
+Visitors use the existing NPC navigation and choose quieter destinations.
+Each visitor has a scheduled return time. That time is independent of the
+player's departure. An unloaded town advances the return schedule when it is
+next read. Item and relationship changes require a simulated encounter.
+
+## Saves and ownership
+
+Store visits and daily decisions in the shared town archive. Use the existing
+save checkpoints for card writes and preserve older save formats on read.
+Perform the two-card coordination after the playable scene has released its
+resources. Resolve both sides by committed town ID, including when cards switch
+slots. A missing, full or replaced card leaves the ordinary town save usable.
+
+1. The source publishes a uniquely identified departure and keeps a copy of
+   the resident's last saved belongings. Those belongings are reserved until
+   settlement. The destination can then publish a single active visit.
+2. The destination saves purchases and gifts together with its copy of the
+   visitor's wallet and pockets. A visitor can buy ordinary shop stock with
+   their own Bells. Visitors and nearby residents can give one another eligible
+   items they already own. The visit records which exchanges took place.
+3. At the scheduled return time the visitor leaves the destination. The source
+   can show the resident again from its last saved state, even with no matching
+   destination card. The source settles the wallet and pockets against the
+   destination's committed visit when both cards are available. The destination
+   clears its receipt after the source has durably accepted the return.
+
+## Delivery and verification
+
+Ship the card lifecycle and NPC-owned item exchanges together. Keep the visit
+rules in the shared domain so a future online host can use the same decisions,
+capacity, schedule and ownership rules. Online integration will need durable
+hosted visits and a server transaction for departure and return.
+
+Verify daily declines, guest capacity, visits that outlast the player trip,
+scheduled returns with one card, and reconciliation after either card is
+removed or swapped. Inject failures around publication and prove that retries
+preserve the resident and every committed item or Bell. Run the existing
+console build and card travel checks before merging.

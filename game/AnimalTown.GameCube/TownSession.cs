@@ -21,22 +21,10 @@ internal sealed partial class TownSession
     internal void QueueTravel(int action,int profile,int from,int to,long now)
     {travelAction=action;travelProfile=profile;travelFrom=from;travelTo=to;travelAt=now;}
     private TownSession(GameState state,bool loaded,bool damaged,string status){State=state;Loaded=loaded;Damaged=damaged;Status=status;}
-    internal void RefreshVisitors()
+    internal void RefreshVisitors(long now)
     {
-        SavedVisitor[] visitors=new SavedVisitor[0];
-        if(SaveCards.Enabled&&Loaded&&!Damaged&&Draft==null&&State.Town.Jobs.Initialized){
-            int device=SaveCards.Device==4?5:4;
-            try{
-                using var card=MemoryCard.Mount((StorageDevice)device,new MemoryCardIdentity("AMTE","01"));
-                var storage=new CardSaveStorage(card,new byte[0],new byte[0],device,initializeArchive:false);
-                bool deleting=false;
-                foreach(string name in storage.Names())if(name==TownDataDeletion.Marker){deleting=true;break;}
-                // Let the live roster reject duplicate identities before applying its visitor cap.
-                if(!deleting)
-                    visitors=new SaveRepository(storage).ReadVisitors(State.Town.Jobs.TownId,Town.LocalResidentCount);
-            }catch(Exception error){DebugOverlay.WriteLine("ANIMALTOWN VISITOR CARD: "+error.Message);}
-        }
-        State.SetTownVisitors(visitors);
+        if(Draft!=null)return;
+        State.LoadNpcVisits(now);
     }
     internal void AdoptTravel(GameState state)
     {

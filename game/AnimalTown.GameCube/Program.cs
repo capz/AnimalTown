@@ -47,6 +47,8 @@ internal static class Program
             if(session.Draft!=null&&!OnboardingFlow.Run(config,session))return;
             while(true){
                 int action=RunSession(config,session);
+                if(session.NpcVisitCheckpointPending)session.CommitNpcVisitCheckpoint();
+                if(action==TownGame.NpcVisitCheckpointRestart)continue;
 #if ANIMALTOWN_ONLINE_PAIRING
                 if(action==TownGame.OnlinePairingRestart){OnlinePairing.Run(session);continue;}
 #endif
@@ -61,7 +63,8 @@ internal static class Program
     {
         LoadingScreen.Draw();TextureCache.TrimUnused();
         AnimalTown.GameCube.NativeTexturePages.Collect();
-        session.RefreshVisitors();
+        var clock=new TownClock();clock.Update(NativeCalendar.ReadClock());
+        session.RefreshVisitors((clock.CivilDay+10957L)*86400+clock.MinuteOfDay*60+NativeCalendar.ReadSecond());
         DebugOverlay.WriteLine("ANIMALTOWN TITLE RELEASED native bytes "+GraphicsDevice.Default.NativeBytes);
         DebugOverlay.WriteLine("ANIMALTOWN GAME START");
         DebugOverlay.WriteLine("ANIMALTOWN ARAM INIT BEGIN");
@@ -85,6 +88,7 @@ internal static class Program
 #endif
                 if(game.TravelRestartRequested)return TownGame.TravelRestart;
                 if(game.ExitToTitle)return OnboardingFlow.ToTitle;
+                if(session.NpcVisitCheckpointPending)return TownGame.NpcVisitCheckpointRestart;
                 if(game.NextSetup!=0)return game.NextSetup;
                 // Setup and preview scopes have returned before gameplay starts.
                 // Their disposed views/snapshots cannot remain stack roots here.
@@ -253,6 +257,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         BuildingCatalog.Configure(File.ReadAllBytes(ContentPaths.Asset("buildings.bin")));
         LoadingScreen.Pulse();
         screen=session.Draft!=null?"plot":"world";
+        if(session.ResumeNpcVisitSaveMenu){screen="menu";menuTab=SettingsTab;selected=0;session.ResumeNpcVisitSaveMenu=false;}
         if(session.Draft!=null&&!session.PreviewStarted){
             DebugOverlay.WriteLine("ANIMALTOWN INITIAL PLOT BEGIN");
             FindStartingPlot();session.PreviewStarted=true;
@@ -621,6 +626,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
                     +" / close "+((resumeAt-closeAt)/1000)+" / restore "+((finished-resumeAt)/1000)+" / quit "+(quit?1:0));
             }
         }
+        if(saved&&!travelCheckpoint)session.QueueNpcVisitCheckpoint(JobNow,banner,icon,quit);
         return saved;
     }
     private void Say(string name,string text){ClearChatPresentation();if(!jobWritingDialogue)ResetJobConversation();dialogueVoice.Begin();voiceTick=0;returnToMenu=screen=="menu"&&(menuTab==SettingsTab||menuTab==TestingTab||godMode&&menuTab==2);if(returnToMenu){returnMenuTab=menuTab;returnMenuSelection=selected;}speaker=name;message=text;wrappedDialogue=dialogueText.Get(text);typeAt=0;screen="dialogue";}
