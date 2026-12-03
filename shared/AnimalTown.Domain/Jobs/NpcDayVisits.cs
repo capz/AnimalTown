@@ -89,7 +89,7 @@ public sealed partial class OfflineJobLedger
         int day = VisitDay(now);
         if (day != visitDecisionDay)
         {
-            Array.Clear(visitDecisions);
+            Array.Clear(visitDecisions, 0, visitDecisions.Length);
             visitDecisionDay = day;
         }
         visitDecisions[Array.IndexOf(visitDecisions, 0UL)] = host.TownId;
@@ -220,7 +220,10 @@ public sealed partial class OfflineJobLedger
     {
         OutboundVisit = null;
         visitDecisionDay = -1;
-        Array.Clear(visitDecisions); Array.Clear(lastVisitDay); Array.Clear(visitFriend); Array.Clear(inboundVisits);
+        Array.Clear(visitDecisions, 0, visitDecisions.Length);
+        Array.Clear(lastVisitDay, 0, lastVisitDay.Length);
+        Array.Clear(visitFriend, 0, visitFriend.Length);
+        Array.Clear(inboundVisits, 0, inboundVisits.Length);
         if (version < 14) return;
         visitDecisionDay = r.Range(-1, int.MaxValue);
         for (int i = 0; i < visitDecisions.Length; i++) visitDecisions[i] = r.ULong();
