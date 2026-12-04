@@ -1,5 +1,7 @@
 # Stronger cylinder and session rendering controls
 
+> The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
+
 Villager rim lighting was removed on 2026-12-01, including its native lookup
 and additive shader stage. The **World rim** diagnostic below colors terrain
 only. Earlier rim-control captures in this document describe retired behavior;

@@ -1,5 +1,7 @@
 # Graphical villager picker
 
+> The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
+
 This implements the supplied “Welcome back!” mockup as native GameCube UI at
 640×480. Start opens one cream, rounded panel over the existing drifting mint
 dots. The doorway/wordmark and welcome banner sit above the selected resident's

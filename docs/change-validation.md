@@ -8,28 +8,25 @@ Native checks use the Linux builder image through Docker, or `-NativeInProcess`
 when already inside it. Use `-Full` when a broad run is deliberately required.
 
 The runner and release workflow use the same dependency map in
-`tools/validation-plan.ps1`. The plan picks host suites, resource fixtures,
-and individual Dolphin scenarios. Examples follow.
+`tools/validation-plan.ps1`. The plan picks host suites and resource fixtures.
 
 | Change | Selected checks |
 | --- | --- |
 | Menu navigation | Menu suite |
-| Title video controls and saved preferences | Video-options Dolphin scenario, including smoothing, restart, deletion and unsupported cables |
+| Title video controls and saved preferences | UI, menu, video options and card-storage checks |
 | Text wrapping | Text suite |
 | Native UV diagnostics | Native UV topology checks |
 | Ground texture/import | Terrain importer and core render/texture checks |
 | Repacker | Repacker checks |
 | Buildings, portals, interiors and journeys | Building, movement, life and save checks; definition/model changes also run the building importer checks |
 | Villager navigation/naming | Terrain-life and generation checks |
-| Server/database | Backend integration without Dolphin |
+| Server/database | Backend integration |
 | Multiplayer wire codec | Movement and backend integration |
 | Multiplayer pose pump | Movement only |
 | Memory resource fixture | Its resource project |
-| Job delivery UI | Delivery scenario |
-| Mail UI | Mail scenario |
-| Helipad travel UI | Helipad scenario |
-| Online review or linked-town erasure UI | Actual split review, camera inspection and cancellation on a disposable Ready card; this does not qualify the network route |
-| Online SDK/client transport and target controls | Actual Dolphin broadband-adapter HTTPS/WSS, three connected humans, movement, chat, fenced reconnect and verified card return through CI's independent free tunnel |
+| Job delivery, mail and travel UI | UI and menu suites |
+| Online review or linked-town erasure | Managed save and backend integration checks |
+| Online SDK/client transport | Native protocol checks and backend integration through CI's independent Cloudflare tunnel |
 | Shared gameplay/save behavior | Managed domain suites and backend integration |
 | Water material/pattern | Terrain/core domain checks and water rendering checks |
 | Water surface/depth/renderer | Terrain/core as applicable, water and movement rendering checks |
@@ -40,9 +37,8 @@ and individual Dolphin scenarios. Examples follow.
 | Running minimap geometry | UI suite |
 | Docs/concept art only | No component tests or local console build |
 
-The shared game entry point, Dolphin driver and release-test action select
-the end-to-end Save & Quit smoke. Feature-specific paths add their own
-scenarios. The native patch script selects bridge fixtures and the publisher
+The shared game entry point selects focused UI, save and core checks.
+Feature-specific paths add their own suites. The native patch script selects bridge fixtures and the publisher
 selects policy and Depot checks. Unknown production paths, SDK changes and
 broad build changes still select full coverage. Edits to a test runner inside
 one project select that project's suites. Unrecognized test fixtures fall
@@ -76,8 +72,9 @@ an invalid base or manual workflow dispatch selects full validation. Reruns excl
 the current commit's own tag when finding the preceding release.
 
 The release workflow runs **Tests → Build → Release** for main, manual release
-runs, and PRs that affect release contents or need a Dolphin candidate. Tests
-runs the selected host suites and creates a bootable console candidate.
+runs, and PRs that affect release contents. Tests runs the selected host suites
+and verifies the bootable console packages. PRs that change the online client
+can build an experimental online candidate for manual qualification.
 Build uses that same ISO and Depot app, compiles the backend and tools, and
 prepares release files from the same clean commit. Release verifies recorded
 identity and hashes before uploading. PRs with host-only tests skip the
@@ -92,13 +89,11 @@ build. Full validation also runs them against the independently built Depot
 candidate. Cooked model admission and package verification run for every
 release candidate.
 
-Every release includes schema 3 `validation-plan.json` with its source commit,
+Every release includes schema 4 `validation-plan.json` with its source commit,
 comparison base, changed paths and selected checks. Its SHA-256 is in SHA256SUMS.txt. Stale
 plans and older plan schemas are rejected by build and release scripts. The
 selector's routing checks run when the routing or build gates change, or when
 full coverage is requested.
 
-Choose Dolphin/hardware scenarios for the behavior actually changed. A concept
-sheet, palette adjustment or test-routing edit does not justify repeating every
-movement, dialogue, backpack and migration smoke scenario. Re-run a scenario
-after a related implementation change, a failure or an unresolved concern.
+Automated validation runs without the Dolphin emulator. Record manual gameplay
+and physical hardware results against the exact release artifacts tested.

@@ -1,5 +1,7 @@
 # Dialogue text preparation
 
+> The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
+
 The 5a45abe release rebuilt every visible dialogue prefix every frame. Wrapping
 used a new one-character array/string followed by string concatenation for each
 character. Each growing result copied all earlier characters again. Completing

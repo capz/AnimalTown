@@ -144,18 +144,10 @@ historical architecture context where the newer scope has not superseded it.
 See [change validation](docs/change-validation.md) for targeted checks, plan-only
 inspection and explicit full runs. Releases record their selected checks.
 
-For an explicit backend-only run, `./tests/server-integration.ps1` starts and removes its own local PostgreSQL test
-container. It uses ports 55439 and 5189. To inspect a direct ISO boot in a Linux
-container:
-
-```powershell
-docker build -t animaltown-dolphin -f build/Dockerfile.dolphin build
-docker run --rm --init --shm-size=512m --mount "type=bind,src=$PWD,dst=/work" -w /work animaltown-dolphin python3 tools/iso-smoke.py out/AnimalTown-VERSION.nkit.iso out/smoke --play
-```
-
-Inspect screenshots and logs; smoke script capture alone is not a gameplay
-success assertion. Runtime uses the pinned SDK's custom AOT APIs, so host build
-success alone is not console validation. `tools/patch-native.ps1` adds the small
+For a backend-only run, `./tests/server-integration.ps1` starts and removes a local
+PostgreSQL test container. It uses ports 55439 and 5189. To check a disc boot
+manually, open the built NKit ISO in Dolphin or use a GameCube loader.
+`tools/patch-native.ps1` adds the small
 RTC bridge, sector-aligned card reader fix and card diagnostics to the pinned native bundle, configures the managed heap, and hides startup diagnostics;
 it fails if the expected AOT signature changes.
 

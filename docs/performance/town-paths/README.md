@@ -1,5 +1,7 @@
 # Town paths: measured costs
 
+> The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
+
 Approach B uses one original painted 64×64 dirt tile, without a noise overlay.
 The native CMPR page has five mip levels and occupies **2,752 pixel bytes**.
 Main lanes have two-metre footprints; home entrance spurs are one metre wide.

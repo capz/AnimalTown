@@ -9,7 +9,7 @@ $plan='out/validation-plan.json'
 if($Target -in @('all','release','tests','checks','game')){
     if(!(Test-Path $plan)){& ./tools/select-validation.ps1 -Full -SkipPolicyChecks:($Target -eq 'game')}
     $validation=Get-Content -LiteralPath $plan -Raw|ConvertFrom-Json
-    if($validation.schema -ne 3 -or $validation.commit -ne (& git rev-parse HEAD).Trim()){throw 'Stale validation plan; regenerate it for this commit'}
+    if($validation.schema -ne 4 -or $validation.commit -ne (& git rev-parse HEAD).Trim()){throw 'Stale validation plan; regenerate it for this commit'}
     $runTests=$Target -ne 'game'
     if($runTests){
         if($validation.backend -and !$env:ANIMALTOWN_TEST_CONNECTION){throw 'A disposable PostgreSQL test database is required; use build/compose.yml'}

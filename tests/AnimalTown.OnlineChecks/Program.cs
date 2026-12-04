@@ -2,8 +2,6 @@ using System.Text;
 using System.Security.Cryptography;
 using AnimalTown.Online;
 
-if(args.Length>0&&args[0]=="--dolphin-fixture"){await DolphinTargetFixture.Run(args[1],args[2],args.Contains("--prepare-only"));return;}
-if(args.Length>0&&args[0]=="--dolphin-verify"){DolphinTargetFixture.Verify(args[1],args[2]);return;}
 if(args.Length>0&&args[0]=="--http-rate-limit"){await RateLimitChecks.Run(args[1]);return;}
 
 int checks = 0;

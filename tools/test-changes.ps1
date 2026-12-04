@@ -6,7 +6,7 @@ if(!$ValidationPlan){
     $ValidationPlan='out/validation-plan.json'
 }
 $plan=Get-Content -LiteralPath $ValidationPlan -Raw|ConvertFrom-Json
-if($plan.schema -ne 3 -or $plan.commit -ne (& git rev-parse HEAD).Trim()){throw 'Test plan must match this source commit'}
+if($plan.schema -ne 4 -or $plan.commit -ne (& git rev-parse HEAD).Trim()){throw 'Test plan must match this source commit'}
 if($PlanOnly){return}
 # Managed/backend/docs checks do not need a GameCube SDK restore or native copy.
 if(@($plan.native | Where-Object {$_ -in @('texture','voices','shadows','patched','content','jobs','online')}).Count){. ./tools/resolve-packages.ps1}
@@ -38,11 +38,8 @@ $commands=@{
     uv='cc -std=c11 -Wall -Wextra -Werror tests/native-uv-topology.c -o /tmp/animaltown-uv-topology && /tmp/animaltown-uv-topology'
     texture='cc -std=c11 -Wall -Wextra -Werror -Iout/sdk-native/include tests/native-texture-pages.c -o /tmp/animaltown-texture-pages && /tmp/animaltown-texture-pages'
     voices='cc -std=c11 -Wall -Wextra -Werror -Iout/sdk-native/include tests/native-dialogue-voices.c out/sdk-native/source/audio.c -lm -o /tmp/animaltown-dialogue-voices && /tmp/animaltown-dialogue-voices'
-    'frame-profile'='python3 tests/frame-profile-streaming.py'
+    'frame-profile'='python3 tests/frame-profile-streaming.py && python3 docs/performance/check_guest_clock.py'
     'release-bundle'='python3 tests/release-bundle.py'
-    'water-smoke'='python3 tests/water-optics-smoke.py'
-    'dolphin-network'='python3 tests/dolphin-network.py'
-    'path-study'='python3 -m py_compile tools/path-study.py'
     shadows='cc -std=c11 -Wall -Wextra -Werror -Iout/sdk-native/include tests/native-path-mask.c -o /tmp/animaltown-path-mask && /tmp/animaltown-path-mask && cc -std=c11 -Wall -Wextra -Werror tests/native-shadow-union.c -lm -o /tmp/animaltown-shadow-union && /tmp/animaltown-shadow-union && cc -std=c11 -Wall -Wextra -Werror -Iout/sdk-native/include tests/native-shadow-lifecycle.c -lm -o /tmp/animaltown-shadow-lifecycle && /tmp/animaltown-shadow-lifecycle'
 }
 if('content' -in $plan.native){

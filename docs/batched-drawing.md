@@ -1,5 +1,7 @@
 # Bounded drawing batches
 
+> The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
+
 L+R+X switches batching against the original submission paths inside one ISO.
 L+R+Z enables telemetry; L+R+Y independently switches indexed/direct model
 geometry. Batching and indexed drawing default on. Rounded corners, side bulges,

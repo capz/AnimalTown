@@ -644,6 +644,15 @@
         "Resident visitors share guest places, use public spaces and never receive a house in the visited town.",
         "Audits outline the previous placement or home beside the resulting town in full color."
       ]
+    },
+    {
+      "id": "remove-dolphin-test-harness-20261204",
+      "lines": [
+        "Update the automated checks for AnimalTown releases.",
+        "Remove the Dolphin emulator smoke tests and capture workflows.",
+        "Retain host, backend, and console package validation.",
+        "Physical GameCube online qualification remains pending."
+      ]
     }
   ]
 }

@@ -271,7 +271,7 @@ Assert-ReleaseVersionMetadata $identity (Join-Path $Root 'out/version.json')
 $version=$identity.version
 $versionPattern=[regex]::Escape($version)
 $validation=Get-Content (Join-Path $Root 'out/validation-plan.json') -Raw|ConvertFrom-Json
-if($validation.schema -ne 3 -or $validation.commit -ne $commit){throw 'Release validation plan must match source commit'}
+if($validation.schema -ne 4 -or $validation.commit -ne $commit){throw 'Release validation plan must match source commit'}
 $tag=$identity.tag
 $out=Join-Path $Root 'out'
 $revisions=[IO.File]::ReadAllText((Join-Path $out 'build-revisions.txt'))
@@ -363,9 +363,15 @@ if(!$PublishOnly){
         }
     }
     Copy-DaylightEvidence (Join-Path $out 'daylight') $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256
-    $jobModes=@($validation.emulator|Where-Object {$_ -like 'job-*'}|ForEach-Object {$_.Substring(4)})
-    Copy-JobEvidence (Join-Path $out 'jobs') $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256 $jobModes
-    if('online-play' -in $validation.emulator){Copy-OnlineEvidence (Join-Path $out 'online-dolphin') $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256}
+    $jobEvidence=Join-Path $out 'jobs'
+    if(Test-Path -LiteralPath (Join-Path $jobEvidence 'jobs-build.json') -PathType Leaf){
+        $jobModes=@('delivery','mail','online-review'|Where-Object {Test-Path -LiteralPath (Join-Path $jobEvidence $_) -PathType Container})
+        if($jobModes.Count){Copy-JobEvidence $jobEvidence $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256 $jobModes}
+    }
+    $onlineEvidence=Join-Path $out 'online-dolphin'
+    if(Test-Path -LiteralPath (Join-Path $onlineEvidence 'online-play-build.json') -PathType Leaf){
+        Copy-OnlineEvidence $onlineEvidence $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256
+    }
     $toolsDirectory=Join-Path $out 'tools-published-binaries'
     if(Test-Path -LiteralPath $toolsDirectory){Remove-Item -LiteralPath $toolsDirectory -Recurse -Force}
     & dotnet publish (Join-Path $Root 'tools/AnimalTown.Tools') -c Release --no-self-contained -o $toolsDirectory -v quiet

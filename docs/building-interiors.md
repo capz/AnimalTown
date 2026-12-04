@@ -1,5 +1,7 @@
 # Buildings, interiors and villager journeys
 
+> The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
+
 The cottage kit and its shared doorway system run on DolphinDotNet/hypercube-engine.
 Both player and NPC transitions use `PortalSystem`; rendering never owns actor
 locations. Source assets are original generated low-poly geometry. Supplied shop,

@@ -1,5 +1,7 @@
 # Reusable cylinder ground prototype
 
+> The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
+
 The common flat grass floor can use one persistent indexed mesh instead of many
 streamed section meshes. The existing cylinder transform still moves the entire
 landscape. A 64-column × 48-row toroidal allocation covers the visible flat
