@@ -49,6 +49,9 @@ internal static class SnowEdgeAllocationChecks
         memory.Observe(8*1024*1024,0,0,Dolphin.Timing.Clock.Timestamp);
         check(edges.Prepare(state,coverage,memory,completed,Dolphin.Timing.Clock.Timestamp)&&GraphicsMemory.Bytes==0,
             "an expired shared deadline starts no snow guard stage");
+        int firstUploads=NativeFrame.Uploads;
+        check(edges.Prepare(state,coverage,memory,completed,Dolphin.Timing.Clock.Timestamp,200)&&NativeFrame.Uploads==firstUploads+1&&!edges.HasGeometry,
+            "a dedicated snow guard grant survives exhausted earlier work and prewarms one offscreen mesh");
         for(int frame=0;frame<50;frame++){
             edges.Begin();int priority=1;
             for(int z=32;z<80;z+=8)for(int x=32;x<80;x+=8)edges.Include(x,z,8,false,priority++);
