@@ -249,7 +249,7 @@ internal sealed partial class TerrainRenderer : IDisposable
             archive!.WarmPrefetch=WarmTerrainPrefetch;
             long at=FrameProfile.Start();archive.Prepare(state.X,state.Z,Rows);FrameProfile.DetailEnd(0,at);
             if(archive.Regional){
-                long buildDeadline=archive.InitialPrepared?Math.Min(deadline,Clock.Timestamp+500):BakeWorkDeadline>0?BakeWorkDeadline:Clock.Timestamp+12000;
+                long buildDeadline=archive.InitialPrepared?Clock.Timestamp+500:BakeWorkDeadline>0?BakeWorkDeadline:Clock.Timestamp+12000;
                 archive.PumpRegions(state,this,staging,data,buildDeadline,archive.InitialPrepared?32:256);
             }else if(!archive.Ready)BakeArchive(state,staging,data);
             if(drawSnow&&archive.Presentable){
@@ -390,7 +390,7 @@ internal sealed partial class TerrainRenderer : IDisposable
     private bool PrepareSnowEdges(GameState state,long deadline=long.MaxValue)
     {
         if(snowEdges==null){
-            int ticket=0,bytes=Town.Cells*2+512;
+            int ticket=0,bytes=Town.Cells*2+TerrainArchivePlan.Count+512;
             if(Memory!=null&&!Memory.TryReserve(bytes,Clock.Timestamp,true,out ticket))return false;
             try{snowEdges=new SnowEdges();CompleteSnowTicket(ticket);ticket=0;}
             catch(OutOfMemoryException){Memory?.AllocationFailed(bytes,Clock.Timestamp);return false;}
@@ -403,8 +403,10 @@ internal sealed partial class TerrainRenderer : IDisposable
                 int section=archive.Section(i);snowEdgeRenderer.Include(TerrainArchivePlan.X(section),TerrainArchivePlan.Z(section),TerrainArchivePlan.Height);
             }
         }else for(int i=0;i<stream.Count;i++)if(stream.Visible[i])snowEdgeRenderer.Include(stream.X[i],stream.Z[i],TerrainStream.Height);
-        if(!legacy&&archive!.Regional)for(int i=0;i<archive.GuardCount;i++){
-            int section=archive.GuardSection(i);snowEdgeRenderer.Include(TerrainArchivePlan.X(section),TerrainArchivePlan.Z(section),TerrainArchivePlan.Height,false,i+1);
+        int guardPages=0;
+        if(!legacy&&archive!.Regional)for(int i=0;i<archive.GuardCount&&guardPages<SnowEdgeRenderer.GuardPages;i++){
+            int section=archive.GuardSection(i);if(archive.DrawableRegion(section)||snowEdges.EdgeRegions[section]==0)continue;
+            snowEdgeRenderer.Include(TerrainArchivePlan.X(section),TerrainArchivePlan.Z(section),TerrainArchivePlan.Height,false,i+1);guardPages++;
         }
         bool ready=snowEdgeRenderer.Prepare(state,snowEdges,Memory,snowCompleted!,deadline);snowHasEdges=snowEdgeRenderer.HasGeometry;return ready;
     }

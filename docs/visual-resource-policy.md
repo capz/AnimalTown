@@ -107,15 +107,20 @@ reserves only its 8 KiB metadata allowance and continues despite larger waiting
 model demand. Cancellation retains workspace debt
 until physical sampling. Region metadata and CPU arrays remain bounded.
 
-Movement uses the shared residency deadline and at most another 0.5 ms of draw
-preparation for construction. Individual stages may exceed a remaining grant;
+Movement uses the shared residency deadline and a dedicated 0.5 ms draw-time
+construction grant, so selection cannot starve region jobs. Individual stages may exceed a remaining grant;
 no additional stage is knowingly started after its deadline. Initial loads,
 explicit distant view changes, edits and season resets may use the existing
 loading screen. Ordinary movement/reversal checks inject slow construction and
 2/8/16-poll read/write DMA; native fixtures cover exact payloads, hard limits,
 protected eviction, cancellation, suspension and repeated region reuse.
 
+Priority calculation reuses occupied row intervals collected with draw demand;
+one exact nearest candidate per row replaces the all-page search.
+
 Derived snow edges reuse that nearby selection and its entering-edge priority.
+An edge-presence map is filled by the existing coverage pass, so only the
+nearest eight offscreen pages containing edges enter lookahead.
 Only current pages draw; offscreen edge payloads are capped at 64 KiB, with at
 most one guard mesh upload under a 0.2 ms remaining-deadline grant. Coverage
 counts/signatures are cached per revision, including deferred pages, so admission

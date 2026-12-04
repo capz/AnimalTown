@@ -10,6 +10,7 @@ internal sealed partial class SnowEdgeRenderer : IDisposable
 {
     private const int Capacity=TerrainStream.Capacity;
     internal const int GuardBytes=64*1024;
+    internal const int GuardPages=8;
     private sealed class Part
     {
         internal int X,Z,Height,Revision=-1;

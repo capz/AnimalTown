@@ -24,6 +24,8 @@ internal sealed partial class TerrainArchive
     private readonly TerrainArchiveView selection=new TerrainArchiveView();
     private readonly TerrainArchiveView drawSelection=new TerrainArchiveView();
     private readonly float[] prefetchPriority=new float[TerrainStream.Capacity];
+    private readonly int[] prefetchMinX=new int[TerrainArchivePlan.Rows],prefetchMaxX=new int[TerrainArchivePlan.Rows],prefetchRows=new int[TerrainArchivePlan.Rows];
+    private int prefetchRowCount;
     private TerrainSection? scratch;
     private int baked,half,revision=-1,drawRevision=-1;
     private int priorityRevision=-1,priorityDrawRevision=-1,regionDemandRevision=-1,regionDemandDrawRevision=-1;
@@ -232,9 +234,13 @@ internal sealed partial class TerrainArchive
                 regionDemandRevision=selection.Revision;regionDemandDrawRevision=drawSelection.Revision;
             }
             Array.Clear(drawable,0,drawable.Length);
+            prefetchRowCount=0;for(int row=0;row<prefetchMinX.Length;row++)prefetchMinX[row]=int.MaxValue;
             int requiredParts=0;
             for(int i=0;i<drawSelection.Count;i++){
                 int section=drawSelection.Sections[i];visible[section]=drawable[section]=true;requiredParts+=count[section];
+                int row=section/TerrainArchivePlan.Columns,x0=TerrainArchivePlan.X(section);
+                if(prefetchMinX[row]==int.MaxValue){prefetchRows[prefetchRowCount++]=row;prefetchMinX[row]=prefetchMaxX[row]=x0;}
+                else{prefetchMinX[row]=Math.Min(prefetchMinX[row],x0);prefetchMaxX[row]=Math.Max(prefetchMaxX[row],x0);}
             }
             if(WarmPrefetch&&(priorityRevision!=selection.Revision||priorityDrawRevision!=drawSelection.Revision)){
                 PrioritizePrefetch();priorityRevision=selection.Revision;priorityDrawRevision=drawSelection.Revision;
@@ -317,8 +323,13 @@ internal sealed partial class TerrainArchive
         for(int i=0;i<selection.Count;i++){
             int section=selection.Sections[i];float nearest=float.MaxValue;
             float x=TerrainArchivePlan.X(section),z=TerrainArchivePlan.Z(section);
-            for(int n=0;n<drawSelection.Count;n++){
-                int current=drawSelection.Sections[n];float dx=x-TerrainArchivePlan.X(current),dz=z-TerrainArchivePlan.Z(current);
+            int gridX=(int)Math.Floor((x-leadX*TerrainStream.Width)/TerrainStream.Width+.5f)*TerrainStream.Width;
+            // Each selected row is a contiguous grid interval. Its closest
+            // point to the lead-shifted query is sufficient: the exact old
+            // all-page score now visits one candidate per occupied row.
+            for(int n=0;n<prefetchRowCount;n++){
+                int row=prefetchRows[n],closest=Math.Max(prefetchMinX[row],Math.Min(prefetchMaxX[row],gridX));
+                float dx=x-closest,dz=z-TerrainArchivePlan.Z(row*TerrainArchivePlan.Columns);
                 // The first entering border gets the earliest DMA slot. Keep
                 // the all-direction guard for immediate running reversals.
                 nearest=Math.Min(nearest,dx*dx+dz*dz-(dx*leadX+dz*leadZ)*TerrainStream.Width*2);

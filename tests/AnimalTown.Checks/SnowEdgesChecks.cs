@@ -28,6 +28,11 @@ internal static class SnowEdgesChecks
         int revision=edges.Revision;before=GC.GetAllocatedBytesForCurrentThread();
         for(int i=0;i<100;i++)check(!edges.Prepare(state,data,1),"unchanged coverage does no rebuilding");
         check(edges.Revision==revision&&GC.GetAllocatedBytesForCurrentThread()==before,"steady winter coverage preparation allocates no scratch");
+        for(int region=0;region<TerrainArchivePlan.Count;region++){
+            bool expected=false;int left=TerrainArchivePlan.X(region),top=TerrainArchivePlan.Z(region);
+            for(int z=Math.Max(0,top);z<Math.Min(Town.Height,top+TerrainArchivePlan.Height);z++)for(int x=Math.Max(0,left);x<Math.Min(Town.Width,left+TerrainStream.Width);x++)expected|=edges.Edges[z*Town.Width+x]!=0;
+            check((edges.EdgeRegions[region]!=0)==expected,"the existing coverage pass publishes an exact region edge-presence map");
+        }
         for(int bits=1;bits<16;bits++)for(int side=0;side<4;side++)if((bits&(1<<side))!=0){
             SnowEdges.Quad(0,0,bits,side,out float ax,out float az,out float bx,out float bz,out float cx,out float cz,out float dx,out float dz);
             float area=(ax*bz+bx*cz+cx*dz+dx*az-az*bx-bz*cx-cz*dx-dz*ax)/2;
