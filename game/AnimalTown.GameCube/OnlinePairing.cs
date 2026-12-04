@@ -66,7 +66,7 @@ internal sealed class OnlinePairing
             if(roots!=null)
             {
                 try{remembered=OnlineCredentialCard.Load(session.State);OnlineCredentialCard.RequireFirstLink(session.State,remembered);}
-                catch(IOException error) when(error.Message==OnlineCredentialCard.PendingNpcVisits){Complete(OnlineCredentialCard.PendingNpcVisits);}
+                catch(IOException error){Complete(error.Message==OnlineCredentialCard.PendingNpcVisits?OnlineCredentialCard.PendingNpcVisits:"The selected town card could not be checked. Reload your town and retry.");}
                 catch(Exception){Complete("The selected town card could not be checked. Reload your town and retry.");}
                 var active=session.OnlineCredentials;
                 if(!finished&&active!=null&&remembered!=null&&remembered.Credential.RotationId.Length==0&&

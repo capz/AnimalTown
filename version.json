@@ -671,6 +671,15 @@
         "Preserve existing credential renewal and accepted online return recovery.",
         "Complete torn NPC returns on the ordinary peer without writing its linked source card."
       ]
+    },
+    {
+      "id": "native-pairing-npc-error-handling-20261204",
+      "lines": [
+        "Keep offline NPC visit guidance available when linking online.",
+        "Handle card-check errors without a conditional catch unsupported by the pinned native compiler.",
+        "Preserve the pending-visit message and the existing fallback for other card failures.",
+        "Retain first-link fences, recovery behavior and release qualification requirements."
+      ]
     }
   ]
 }
