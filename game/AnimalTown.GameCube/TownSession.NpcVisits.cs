@@ -7,13 +7,14 @@ internal sealed partial class TownSession
 {
     private ulong requestedVisitPartner, checkedVisitPartner;
     private long visitCheckpointAt, checkedVisitDay = -1;
+    private bool visitOrphanCleanup;
     private bool OfflineNpcVisitsAllowed => SaveCards.Enabled && Loaded && !Damaged && Draft == null &&
         !State.HostedCommerceLocked && !State.IsOnlineProjection && !OnlineRecoveryRequired && OnlineCredentials == null
 #if ANIMALTOWN_ONLINE_PLAY
         && Online == null
 #endif
         ;
-    private void CancelNpcVisitCheckpoint() { visitCheckpointAt = 0; ResumeNpcVisitSaveMenu = false; }
+    private void CancelNpcVisitCheckpoint() { visitCheckpointAt = 0; visitOrphanCleanup=false; ResumeNpcVisitSaveMenu = false; }
     internal bool NpcVisitCheckpointPending
     {
         get { if (visitCheckpointAt != 0 && !OfflineNpcVisitsAllowed) CancelNpcVisitCheckpoint(); return visitCheckpointAt != 0; }
@@ -25,32 +26,53 @@ internal sealed partial class TownSession
     private ulong VisitPartner(OfflineTravelPreview route) =>
         route.Home.TownId == State.Town.Jobs.TownId ? route.Destination.TownId : route.Home.TownId;
 
+    private bool QueueNpcVisitOrphanCleanup(long now,bool quit)
+    {
+        try
+        {
+            if(!NpcVisitOrphanCleanup.CanQueue(State,now))return false;
+            visitCheckpointAt=now;visitOrphanCleanup=true;ResumeNpcVisitSaveMenu=!quit;return true;
+        }
+        catch(Exception){return false;}
+    }
+
     internal void QueueNpcVisitCheckpoint(long now, byte[] banner, byte[] icon, bool quit)
     {
         if (!OfflineNpcVisitsAllowed) { CancelNpcVisitCheckpoint(); return; }
         if (!State.Town.Jobs.Initialized || now <= 0) return;
         int other = SaveCards.Device == 4 ? 5 : 4;
         var info = SaveCards.Inspect(other);
-        if (!info.CanSave || !info.HasArchive && !info.HasLooseTown) return;
+        if (!info.CanSave || !info.HasArchive && !info.HasLooseTown) { QueueNpcVisitOrphanCleanup(now,quit); return; }
         ulong partner;
         try { partner = VisitPartner(OfflineTravelCards.Preview(State, banner, icon, npcVisits:true)); }
-        catch (Exception error) { DebugOverlay.WriteLine("ANIMALTOWN NPC VISIT ROUTE " + error.Message); return; }
+        catch (Exception error)
+        {
+            if(QueueNpcVisitOrphanCleanup(now,quit))return;
+            DebugOverlay.WriteLine("ANIMALTOWN NPC VISIT ROUTE " + error.Message); return;
+        }
         long day = (now - TownClock.DayRolloverMinute * 60) / 86400;
         if (checkedVisitPartner == partner && checkedVisitDay == day &&
             requestedVisitPartner != partner && !State.Town.Jobs.HasVisitReturn(partner, now)) return;
         visitCheckpointAt = now;
+        visitOrphanCleanup=false;
         ResumeNpcVisitSaveMenu = !quit;
     }
 
     internal void CommitNpcVisitCheckpoint()
     {
         long now = visitCheckpointAt;
+        bool orphan=visitOrphanCleanup;visitOrphanCleanup=false;
         visitCheckpointAt = 0;
         if (!OfflineNpcVisitsAllowed || now <= 0) { ResumeNpcVisitSaveMenu = false; return; }
         LoadingScreen.Draw();
         TextureCache.TrimUnused(); AnimalTown.GameCube.NativeTexturePages.Collect();
         try
         {
+            if(orphan)
+            {
+                State=NpcVisitOrphanCleanup.Commit(State,File.ReadAllBytes(ContentPaths.Asset("savebanner.rgb5a3")),File.ReadAllBytes(ContentPaths.Asset("saveicon.rgb5a3")),now);
+                return;
+            }
             using var cards = new OfflineTravelCards(State, File.ReadAllBytes(ContentPaths.Asset("savebanner.rgb5a3")),
                 File.ReadAllBytes(ContentPaths.Asset("saveicon.rgb5a3")), npcVisits:true);
             State = ReconcileNpcVisits(cards, State, now);

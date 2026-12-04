@@ -65,7 +65,8 @@ internal sealed class OnlinePairing
             catch(FormatException){Complete("The online service address is invalid.");}
             if(roots!=null)
             {
-                try{remembered=OnlineCredentialCard.Load(session.State);}
+                try{remembered=OnlineCredentialCard.Load(session.State);OnlineCredentialCard.RequireFirstLink(session.State,remembered);}
+                catch(IOException error) when(error.Message==OnlineCredentialCard.PendingNpcVisits){Complete(OnlineCredentialCard.PendingNpcVisits);}
                 catch(Exception){Complete("The selected town card could not be checked. Reload your town and retry.");}
                 var active=session.OnlineCredentials;
                 if(!finished&&active!=null&&remembered!=null&&remembered.Credential.RotationId.Length==0&&

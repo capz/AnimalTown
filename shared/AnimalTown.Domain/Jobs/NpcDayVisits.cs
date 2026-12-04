@@ -31,12 +31,25 @@ public sealed partial class OfflineJobLedger
     private readonly ulong[] visitFriend = new ulong[Town.LocalResidentCount];
     private readonly NpcDayVisit?[] inboundVisits = new NpcDayVisit[Town.VisitorCount];
     public NpcDayVisit? OutboundVisit { get; private set; }
+    public bool HasUnsettledNpcVisits
+    {
+        get { if (OutboundVisit != null) return true; foreach (var visit in inboundVisits) if (visit != null) return true; return false; }
+    }
+    public bool HasExpiredIncomingNpcVisit(long now)
+    {foreach(var visit in inboundVisits)if(visit!=null&&now>=visit.ReturnAt)return true;return false;}
 
     public NpcDayVisit? IncomingVisit(ulong home)
     {
         foreach (var visit in inboundVisits)
             if (visit?.Guest.TownId == home) return visit;
         return null;
+    }
+
+    public bool ClearExpiredOrphanNpcVisit(SavedNpcVisitGrant source,long now)
+    {
+        var visit=IncomingVisit(source.TownId);
+        if(visit==null||visit.Destination!=TownId||now<visit.ReturnAt||source.OutboundId==visit.Id)return false;
+        ClearVisit(visit);return true;
     }
 
     internal NpcDayVisit? ActiveVisit(JobIdentity resident, long now)

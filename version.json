@@ -770,6 +770,15 @@
         "Run unrelated emulator scenarios only when their features change or full validation is requested.",
         "Keep the native bridge and release package checks for the same build."
       ]
+    },
+    {
+      "id": "npc-first-online-ownership-fence-20261204",
+      "lines": [
+        "Finish offline NPC visits before linking a town online.",
+        "Keep pending and expired NPC receipts outside new online credentials, lineage and first imports.",
+        "Preserve existing credential renewal and accepted online return recovery.",
+        "Complete torn NPC returns on the ordinary peer without writing its linked source card."
+      ]
     }
   ]
 }
