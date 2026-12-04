@@ -15,7 +15,8 @@ internal sealed class TerrainWalls
     private readonly DynamicMeshBuffer?[] groundMesh=new DynamicMeshBuffer?[FloorStrips.MaximumMaterials];
     private readonly int[] used=new int[FloorStrips.MaximumMaterials];
     private readonly TerrainSoil shared;
-    internal TerrainWalls(TerrainSoil shared){this.shared=shared;}
+    private readonly bool archiveOnly;
+    internal TerrainWalls(TerrainSoil shared,bool archiveOnly=false){this.shared=shared;this.archiveOnly=archiveOnly;}
     private int soilUsed,total;
     private Town? town;private float x,z;private int version=-1,materials=-1;private bool gallery;
     private readonly CylinderPose[] rows=new CylinderPose[TerrainStream.Height+1];
@@ -46,8 +47,14 @@ internal sealed class TerrainWalls
         TerrainSection.ArchivePart(section,106,SoilMesh,soilUsed);
         for(int i=0;i<used.Length;i++)TerrainSection.ArchivePart(section,52+i,GroundMesh(i),used[i]);
     }
+    internal int ArchiveRegionPart(int section,int kind)
+    {
+        int slot=kind-52,count=kind==106?soilUsed:used[slot];
+        if(count==0)return 0;
+        return NativeTerrain.AppendColor(section,kind,kind==106?soil:ground[slot]!,count);
+    }
     internal void Dispose(){soilMesh?.Dispose();soilMesh=null;for(int i=0;i<groundMesh.Length;i++){groundMesh[i]?.Dispose();groundMesh[i]=null;}}
-    internal void Finish()=>Commit();
+    internal void Finish(){if(!archiveOnly)Commit();}
     internal void PrepareGallery(GameState state,TerrainRenderer floor,bool preview)
     {
         int px=(int)CylinderWorld.ScrollAnchor(state.X),pz=(int)CylinderWorld.ScrollAnchor(state.Z);
@@ -109,6 +116,11 @@ internal sealed class TerrainWalls
     private void Add(int slot,VertexPositionColorTexture a,VertexPositionColorTexture b,VertexPositionColorTexture c)
     {
         if(total+3>Capacity)throw new InvalidOperationException("Cliff geometry exceeds batch budget");total+=3;
+        if(archiveOnly){
+            if(slot<0){soil=GeometryStaging.ReserveArchive(soil,soilUsed,soilUsed+3);soil[soilUsed++]=a;soil[soilUsed++]=b;soil[soilUsed++]=c;}
+            else{int written=used[slot];var data=ground[slot]=GeometryStaging.ReserveArchive(ground[slot]??Array.Empty<VertexPositionColorTexture>(),written,written+3);data[written++]=a;data[written++]=b;data[written++]=c;used[slot]=written;}
+            return;
+        }
         if(slot<0){if(soilMesh==null)soilMesh=new DynamicMeshBuffer(3072);soil=GeometryStaging.Reserve(soilMesh,soil,soilUsed,soilUsed+3,FrameProfile.Counters);soil[soilUsed++]=a;soil[soilUsed++]=b;soil[soilUsed++]=c;return;}
         int at=used[slot];if(groundMesh[slot]==null){
             for(int old=0;old<used.Length;old++)if(used[old]==0&&groundMesh[old]!=null){groundMesh[slot]=groundMesh[old];ground[slot]=ground[old];groundMesh[old]=null;ground[old]=null;break;}

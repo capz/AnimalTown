@@ -19,6 +19,8 @@ internal sealed class WaterBedRenderer : IDisposable
     private CylinderPose rowA,rowB;
     private float[]? depths;
     private bool[]? depthReady;
+    private readonly bool archiveOnly;
+    internal WaterBedRenderer(bool archiveOnly=false){this.archiveOnly=archiveOnly;}
     internal Mesh? BedMesh=>bedCount==0?null:bedMesh?.Mesh;
     internal Mesh? RocksMesh=>rockCount==0?null:rockMesh?.Mesh;
     internal int Triangles=>(bedCount+rockCount)/3;
@@ -39,6 +41,7 @@ internal sealed class WaterBedRenderer : IDisposable
     }
     internal void Finish()
     {
+        if(archiveOnly)return;
         revision++;
         if(bedCount>0)bedMesh!.Commit(bedCount,revision,FrameProfile.Counters);
         else if(bedMesh!=null){bedMesh.Dispose();bedMesh=null;bed=new VertexPositionColorTexture[0];}
@@ -49,6 +52,11 @@ internal sealed class WaterBedRenderer : IDisposable
     {
         TerrainSection.ArchivePart(section,BedPart,BedMesh,bedCount);
         TerrainSection.ArchivePart(section,RocksPart,RocksMesh,rockCount);
+    }
+    internal int ArchiveRegionPart(int section,int kind)
+    {
+        int count=kind==BedPart?bedCount:rockCount;if(count==0)return 0;
+        return NativeTerrain.AppendColor(section,kind,kind==BedPart?bed:rocks,count);
     }
     public void Dispose()
     {
@@ -81,15 +89,15 @@ internal sealed class WaterBedRenderer : IDisposable
     private void BedQuad(VertexPositionColorTexture a,VertexPositionColorTexture b,VertexPositionColorTexture c,VertexPositionColorTexture d)
     {
         if(bedCount+6>BedCapacity)throw new InvalidOperationException("Riverbed geometry exceeds section budget");
-        if(bedMesh==null)bedMesh=new DynamicMeshBuffer(BedCapacity);
-        bed=GeometryStaging.Reserve(bedMesh,bed,bedCount,bedCount+6,FrameProfile.Counters);
+        if(!archiveOnly&&bedMesh==null)bedMesh=new DynamicMeshBuffer(BedCapacity);
+        bed=archiveOnly?GeometryStaging.ReserveArchive(bed,bedCount,bedCount+6):GeometryStaging.Reserve(bedMesh!,bed,bedCount,bedCount+6,FrameProfile.Counters);
         bed[bedCount++]=a;bed[bedCount++]=b;bed[bedCount++]=c;bed[bedCount++]=a;bed[bedCount++]=c;bed[bedCount++]=d;
     }
     private void Rock(int z,WaterBedRock rock)
     {
         if(rockCount+WaterBedGeometry.MaximumRockVertices>RockCapacity)throw new InvalidOperationException("River stones exceed section budget");
-        if(rockMesh==null)rockMesh=new DynamicMeshBuffer(RockCapacity);
-        rocks=GeometryStaging.Reserve(rockMesh,rocks,rockCount,rockCount+WaterBedGeometry.MaximumRockVertices,FrameProfile.Counters);
+        if(!archiveOnly&&rockMesh==null)rockMesh=new DynamicMeshBuffer(RockCapacity);
+        rocks=archiveOnly?GeometryStaging.ReserveArchive(rocks,rockCount,rockCount+WaterBedGeometry.MaximumRockVertices):GeometryStaging.Reserve(rockMesh!,rocks,rockCount,rockCount+WaterBedGeometry.MaximumRockVertices,FrameProfile.Counters);
         int variation=(int)((rock.Variation>>20)&15);var top=new RiverBankPoint(rock.X,rock.Z,rock.Top);
         for(int side=0;side<WaterBedGeometry.RockSides;side++){
             var a=WaterBedGeometry.RockPoint(rock,side,false);var b=WaterBedGeometry.RockPoint(rock,side+1,false);

@@ -47,6 +47,8 @@ internal sealed partial class TerrainRenderer
     internal int BuiltThisFrame {get;private set;}
     internal readonly CylinderRows Rows=new CylinderRows();
     internal TerrainSection CreateSection()=>new TerrainSection();
+    internal TerrainSection CreateArchiveSection()=>new TerrainSection(true);
+    internal void RecordRegionStage(){BuiltThisFrame++;}
     internal int SeasonAt(int month,int preview)=>TerrainTiles.Season(month,preview);
     internal void PumpBake(TerrainArchive source,GameState state,FloorStrips staging,byte[] data)
     {archive=source;BuiltThisFrame=0;BakeArchive(state,staging,data);}
@@ -54,8 +56,12 @@ internal sealed partial class TerrainRenderer
 internal static class WaterRenderer {internal const int PartKinds=110;}
 internal sealed class TerrainSection
 {
-    internal void Begin(GameState state,int x,int z,CylinderRows rows){}
-    internal bool Advance(GameState state,TerrainRenderer renderer,FloorStrips staging,byte[] data)=>true;
+    private readonly bool regional;private int steps;
+    internal TerrainSection(bool regional=false){this.regional=regional;}
+    internal static int StageCostUs=80;
+    internal void Begin(GameState state,int x,int z,CylinderRows rows){steps=0;}
+    internal bool Advance(GameState state,TerrainRenderer renderer,FloorStrips staging,byte[] data){if(!regional)return true;Clock.Timestamp+=StageCostUs;return ++steps>=12;}
+    internal bool ArchiveStep(int section,ref int cursor){Clock.Timestamp+=10;return ++cursor>=2;}
     internal void Archive(int section,bool final){}
     internal void Dispose(){}
 }
@@ -64,14 +70,22 @@ internal static class NativeTerrain
     internal static int CacheBytes,AramBytes,CreatedViews,ReleasedViews,BindCalls,StepCalls,ResumeCalls,ResetCalls;
     internal static int PollsPerTransfer=2;
     internal static bool FailResume,FailStep,Empty,PauseTransfers,FailReset,ThrowResume;
-    private static readonly int[] entries=new int[2048];
+    private static readonly int[] entries=new int[4096];
+    private static readonly bool[] regions=new bool[4096];
+    private static bool regional,workspace;private static int activeRegion=-1,writePolls,cancelWrite;
+    internal static int ResidentRegions,WritePolls=2,RegionBegins;
+    internal static int Regions(int sections){int rc=Reset(sections);regional=true;workspace=false;AramBytes=ResidentRegions=0;Array.Clear(regions);return rc;}
+    internal static int BeginRegion(int section){if(activeRegion>=0||regions[section])throw new Exception("Duplicate region build");if(ResidentRegions>=192)return -4;workspace=true;activeRegion=section;writePolls=WritePolls;cancelWrite=2;RegionBegins++;return 1;}
+    internal static int CancelRegion(){if(activeRegion>=0&&writePolls<WritePolls&&--cancelWrite>0)return 0;activeRegion=-1;return 1;}
+    internal static int Complete(int section){if(activeRegion!=section)throw new Exception("Wrong region completion");if(--writePolls>0)return 0;regions[section]=true;ResidentRegions++;AramBytes+=96;activeRegion=-1;return 1;}
+    internal static int DropRegion(int section){for(int i=1;i<=CreatedViews;i++)if(entries[i]>=0&&entries[i]/2==section)return 0;if(pending!=0&&entry/2==section)return 0;if(regions[section]){regions[section]=false;ResidentRegions--;AramBytes-=96;}return 1;}
     private static int pending,entry,remaining,cancelRemaining;
     internal static int Reset(int sections)
     {
         ResetCalls++;
         if(pending!=0)throw new InvalidOperationException("Reset lost an active DMA hold.");
         if(sections!=0&&FailReset)return -2;
-        CacheBytes=sections==0?0:1048576;AramBytes=sections*96;
+        regional=false;CacheBytes=sections==0?0:1048576;AramBytes=sections*96;
         return 1;
     }
     internal static int View(){int token=++CreatedViews;entries[token]=-1;return token;}
@@ -84,6 +98,7 @@ internal static class NativeTerrain
     internal static int Bind(int token,int value){if(CacheBytes==0)throw new InvalidOperationException("Bound a cold cache.");BindCalls++;entries[token]=value;return 1;}
     internal static int BindStep(int token,int value)
     {
+        if(regional&&!regions[value/2])throw new Exception("Unpublished region read");
         StepCalls++;
         if(PauseTransfers)return 0;
         if(FailStep){FailStep=false;pending=0;return -3;}
@@ -96,13 +111,13 @@ internal static class NativeTerrain
     {
         if(pending!=0)throw new InvalidOperationException("Freed the cache before DMA drained.");
         for(int i=1;i<=CreatedViews;i++)if(entries[i]>=0)throw new InvalidOperationException("Freed a cache with a published alias.");
-        CacheBytes=0;return 1;
+        CacheBytes=0;workspace=false;return 1;
     }
     internal static int Resume(){ResumeCalls++;if(ThrowResume)throw new InvalidOperationException("Injected resume exception");if(FailResume)return -2;CacheBytes=1048576;return 1;}
     internal static int Cache(int enabled)=>enabled==1?Resume():Suspend();
-    internal static int Info(int section,int kind)=>kind==0?section*2:kind==1?(Empty?0:2):kind==2?(Empty?0:4):-1;
+    internal static int Info(int section,int kind)=>regional&&kind==3?(regions[section]?1:0):kind==0?section*2:kind==1?(Empty?0:2):kind==2?(Empty?0:4):-1;
     internal static int Kind(int value)=>value%2==1?104:(value/2)%4;
-    internal static int Stat(int kind)=>kind==0?CacheBytes+9216:kind==5?AramBytes:kind==8?CacheBytes:0;
+    internal static int Stat(int kind)=>regional&&kind==16?(workspace?278144:0):kind==0?CacheBytes+9216:kind==5?AramBytes:kind==8?CacheBytes:0;
 }
 internal static class TerrainResidencyChecks
 {
@@ -328,8 +343,8 @@ internal static class TerrainResidencyChecks
         owner.PumpBake(archive,state,strips,data);
         check(owner.BuiltThisFrame==0&&NativeTerrain.ResetCalls==resets,
             "production bake loop stops on denied admission without counting 256 nonexistent build stages");
-        check(!owner.WarmTerrainPrefetch,
-            "production terrain demand does not admit offscreen prefetch pages");
+        check(owner.WarmTerrainPrefetch,
+            "production terrain keeps a bounded preparation margin for normal movement");
         memory.Cancel(other);owner.PumpBake(archive,state,strips,data);
         check(owner.BuiltThisFrame==256&&!archive.Ready&&NativeTerrain.ResetCalls==resets+1,
             "reclaimed headroom resumes useful baking under the existing 256-stage frame limit");

@@ -10,8 +10,9 @@ internal sealed class WaterRenderer
 {
     internal const int PartKinds=110;
     private readonly WaterMaterial material;
-    internal readonly WaterBedRenderer Bed=new WaterBedRenderer();
-    internal WaterRenderer(WaterMaterial material){this.material=material;}
+    internal readonly WaterBedRenderer Bed;
+    private readonly bool archiveOnly;
+    internal WaterRenderer(WaterMaterial material,bool archiveOnly=false){this.material=material;this.archiveOnly=archiveOnly;Bed=new WaterBedRenderer(archiveOnly);}
     private VertexPositionColorTexture[] surface=new VertexPositionColorTexture[0],ocean=new VertexPositionColorTexture[0],foam=new VertexPositionColorTexture[0];
     private DynamicMeshBuffer? surfaceMesh,oceanMesh,foamMesh;
     private long revision;
@@ -66,6 +67,7 @@ internal sealed class WaterRenderer
     internal void Finish()
     {
         Bed.Finish();
+        if(archiveOnly)return;
         revision++;
         if(surfaceCount>0)surfaceMesh!.Commit(surfaceCount,revision,FrameProfile.Counters);
         else if(surfaceMesh!=null){surfaceMesh.Dispose();surfaceMesh=null;surface=new VertexPositionColorTexture[0];}
@@ -80,6 +82,12 @@ internal sealed class WaterRenderer
         TerrainSection.ArchivePart(section,105,FoamMesh,foamCount);
         TerrainSection.ArchivePart(section,107,OceanMesh,oceanCount);
         Bed.Archive(section);
+    }
+    internal int ArchiveRegionPart(int section,int kind)
+    {
+        if(kind>=108)return Bed.ArchiveRegionPart(section,kind);
+        int count=kind==104?surfaceCount:kind==105?foamCount:oceanCount;if(count==0)return 0;
+        return NativeTerrain.AppendColor(section,kind,kind==104?surface:kind==105?foam:ocean,count);
     }
     internal void Dispose(){Bed.Dispose();surfaceMesh?.Dispose();oceanMesh?.Dispose();foamMesh?.Dispose();surfaceMesh=oceanMesh=foamMesh=null;}
     private void RiverFoam(int x,int z)
@@ -96,11 +104,11 @@ internal sealed class WaterRenderer
     internal void SetTerrainTint(uint rgba)=>material.SetTerrainTint(rgba);
     private void Quad(ref VertexPositionColorTexture[] buffer,ref int used,int cx,int cz,float ax,float az,float bx,float bz,float dx,float dz,float ex,float ez,bool isFoam)
     {
-        if(isFoam&&foamMesh==null)foamMesh=new DynamicMeshBuffer(TerrainStream.Width*TerrainStream.Height*24);
+        if(!archiveOnly&&isFoam&&foamMesh==null)foamMesh=new DynamicMeshBuffer(TerrainStream.Width*TerrainStream.Height*24);
         bool sea=!isFoam&&(deepSea||WaterTerrain.IsSea(state.Town,cx,cz));
-        if(!isFoam){if(sea&&oceanMesh==null)oceanMesh=new DynamicMeshBuffer(TerrainStream.Width*TerrainStream.Height*6);
+        if(!archiveOnly&&!isFoam){if(sea&&oceanMesh==null)oceanMesh=new DynamicMeshBuffer(TerrainStream.Width*TerrainStream.Height*6);
             if(!sea&&surfaceMesh==null)surfaceMesh=new DynamicMeshBuffer(TerrainStream.Width*TerrainStream.Height*6);}
-        buffer=GeometryStaging.Reserve(isFoam?foamMesh!:sea?oceanMesh!:surfaceMesh!,buffer,used,used+6,FrameProfile.Counters);
+        buffer=archiveOnly?GeometryStaging.ReserveArchive(buffer,used,used+6):GeometryStaging.Reserve(isFoam?foamMesh!:sea?oceanMesh!:surfaceMesh!,buffer,used,used+6,FrameProfile.Counters);
         var a=Vertex(cx,cz,ax,az,isFoam);var b=Vertex(cx,cz,bx,bz,isFoam);var d=Vertex(cx,cz,dx,dz,isFoam);var e=Vertex(cx,cz,ex,ez,isFoam);
         buffer[used++]=a;buffer[used++]=b;buffer[used++]=d;buffer[used++]=a;buffer[used++]=d;buffer[used++]=e;
     }
