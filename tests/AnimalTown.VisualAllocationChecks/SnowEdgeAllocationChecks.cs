@@ -34,5 +34,40 @@ internal static class SnowEdgeAllocationChecks
         edges.Begin();check(edges.Prepare(state,coverage,memory,completed)&&!edges.HasGeometry&&GraphicsMemory.Bytes==0,
             "departed ramp pages release their meshes before admitting replacements");
         edges.Dispose();check(GraphicsMemory.Bytes==0,"winter ramp teardown returns every native allocation once");
+        Guard(check,state,floor,memory);
+    }
+    private static void Guard(Action<bool,string> check,GameState state,byte[] floor,VisualMemoryPressure memory)
+    {
+        var town=state.Town;
+        for(int z=32;z<80;z++)for(int x=32;x<80;x++)town.Tiles[z*Town.Width+x]=(byte)((x+z)%2==0?Terrain.Camp:Terrain.Grass);
+        town.NotifyTerrainChanged();var coverage=new SnowEdges();coverage.Prepare(state,floor,1);
+        var edges=new SnowEdgeRenderer();edges.Begin();edges.Include(32,32,8,false,1);
+        Action<int> completed=memory.Complete;
+        memory.Observe(0,0,0,Dolphin.Timing.Clock.Timestamp);
+        check(edges.Prepare(state,coverage,memory,completed)&&GraphicsMemory.Bytes==0&&!edges.HasGeometry,
+            "unadmitted snow lookahead never blocks current terrain or creates a native owner");
+        memory.Observe(8*1024*1024,0,0,Dolphin.Timing.Clock.Timestamp);
+        check(edges.Prepare(state,coverage,memory,completed,Dolphin.Timing.Clock.Timestamp)&&GraphicsMemory.Bytes==0,
+            "an expired shared deadline starts no snow guard stage");
+        for(int frame=0;frame<50;frame++){
+            edges.Begin();int priority=1;
+            for(int z=32;z<80;z+=8)for(int x=32;x<80;x+=8)edges.Include(x,z,8,false,priority++);
+            memory.Observe(8*1024*1024-GraphicsMemory.Bytes,0,0,Dolphin.Timing.Clock.Timestamp);
+            int uploads=NativeFrame.Uploads;
+            check(edges.Prepare(state,coverage,memory,completed)&&NativeFrame.Uploads-uploads<=1,
+                "snow guard uploads at most one mesh per opportunity");
+            check(GraphicsMemory.Bytes<=SnowEdgeRenderer.GuardBytes&&!edges.HasGeometry,
+                "dense snow lookahead stays within 64 KiB without requesting a visible mask");
+            var renderer=new Dolphin.Graphics.Renderer();edges.Draw(renderer,new Dolphin.Graphics.Transform());
+            check(renderer.Draws==0,"prepared offscreen snow edges issue no draw calls");
+        }
+        int allocations=GraphicsMemory.Allocations,updates=NativeFrame.Uploads;
+        edges.Begin();edges.Include(32,32,8);
+        memory.Observe(0,0,0,Dolphin.Timing.Clock.Timestamp);
+        check(edges.Prepare(state,coverage,memory,completed)&&edges.HasGeometry&&NativeFrame.Uploads==updates&&GraphicsMemory.Allocations==allocations,
+            "entering a prewarmed snow page needs no allocation even with zero free headroom");
+        var visible=new Dolphin.Graphics.Renderer();edges.Draw(visible,new Dolphin.Graphics.Transform());
+        check(visible.Draws==1,"the prepared page draws exactly when it becomes visible");
+        edges.Dispose();check(GraphicsMemory.Bytes==0,"guard retirement returns every derived native mesh");
     }
 }

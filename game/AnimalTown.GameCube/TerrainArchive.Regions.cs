@@ -17,6 +17,8 @@ internal sealed partial class TerrainArchive
     internal int RegionWorkSteps {get;private set;}
     internal bool InitialReady=>!Regional?Presentable:initialReady&&Presentable;
     internal bool InitialPrepared=>initialReady;
+    internal int GuardCount=>selection.Count;
+    internal int GuardSection(int index)=>selection.Sections[index];
     private bool RegionGuardReady
     {
         get{if(regionBudgetBlocked)return true;for(int i=0;i<selection.Count;i++)if(!prepared[selection.Sections[i]])return false;return true;}
