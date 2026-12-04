@@ -176,9 +176,11 @@ static int town_snow_rim(int stage,const SuSnowRim *view,const float *world,unsi
     GX_SetTexCoordScaleManually(GX_TEXCOORD7,GX_FALSE,1,1);GX_SetTexCoordBias(GX_TEXCOORD7,GX_FALSE,GX_FALSE);
     GX_SetTevDirect((u8)stage);GX_SetTevSwapMode((u8)stage,GX_TEV_SWAP0,GX_TEV_SWAP0);
     GX_SetTevOrder((u8)stage,GX_TEXCOORD7,GX_TEXMAP5,GX_COLOR_NULL);
-    GX_SetTevColor(GX_TEVREG0,(GXColor){view->body,view->body,view->body,0});
+    /* REG1 is consumed here before optional relief overwrites it on the GPU.
+     * The lamp uses REG0; CPU writes to a register affect every stage. */
+    GX_SetTevColor(GX_TEVREG1,(GXColor){view->body,view->body,view->body,0});
     GX_SetTevKColor(GX_KCOLOR0,(GXColor){view->gain,view->gain,view->gain,0});GX_SetTevKColorSel((u8)stage,GX_TEV_KCSEL_K0);
-    GX_SetTevColorIn((u8)stage,GX_CC_ZERO,GX_CC_TEXC,GX_CC_KONST,GX_CC_C0);
+    GX_SetTevColorIn((u8)stage,GX_CC_ZERO,GX_CC_TEXC,GX_CC_KONST,GX_CC_C1);
     GX_SetTevColorOp((u8)stage,GX_TEV_ADD,GX_TB_ZERO,GX_CS_SCALE_1,GX_TRUE,GX_TEVPREV);town_alpha_pass(stage);
     return stage+1;
 }
@@ -239,6 +241,7 @@ static void town_shadow_apply_stage(float x,float z,const float *world,const Dnd
     stage++;GX_SetTevDirect((u8)stage);GX_SetTevSwapMode((u8)stage,GX_TEV_SWAP0,GX_TEV_SWAP0);
     GX_SetTevOrder((u8)stage,GX_TEXCOORD_NULL,GX_TEXMAP_NULL,GX_COLOR_NULL);
     int strength=animaltown_light_strength(),lamp_register=town_shadow_lamp_register(effect);
+    if(rim)lamp_register=GX_TEVREG0;
     GXColor lamp={220*strength/255,158*strength/255,74*strength/255,0};
     int lamp_input=GX_CC_KONST;
     if(lamp_register){GX_SetTevColor((u8)lamp_register,lamp);lamp_input=GX_CC_C0+2*(lamp_register-GX_TEVREG0);}
