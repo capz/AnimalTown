@@ -55,7 +55,13 @@ internal sealed partial class TerrainArchive
             int next=NextRegion();if(next<0)return false;
             long now=Clock.Timestamp;if(now<retryAt)return false;
             int peak=NativeTerrain.Stat(16)>0?AllocationGuardBytes:RegionPeakBytes;
-            if(Memory!=null&&!Memory.TryReserve(peak,now,drawable[next],out regionTicket))return false;
+            // This small margin is necessary for uninterrupted movement, even
+            // below the low watermark. Yield to a larger foreground request;
+            // every admission still preserves physical headroom and safety.
+            if(Memory!=null){
+                if(!drawable[next]&&Memory.WaitingPeakBytes>peak)return false;
+                if(!Memory.TryReserve(peak,now,true,out regionTicket))return false;
+            }
             int rc=NativeTerrain.BeginRegion(next);
             if(rc!=1){
                 Memory?.Cancel(regionTicket);regionTicket=0;
