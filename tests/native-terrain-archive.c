@@ -308,9 +308,9 @@ static void regional_checks(void){
     /* A rejected metadata allocation returns its range while preserving other
      * regions sharing that pool; cancellation must not free it twice. */
     assert(animaltown_terrain_begin_region(8)==1&&animaltown_terrain_append_region(8,104,v,12,NULL,0,2)==1);
-    denied_resource_size=sizeof(TaPart)+31u;
+    denied_resource_size=((sizeof(TaPart)+31u)&~(size_t)31u)+31u;
     assert(finish_region(8)==-2&&tr_reserved==TR_POOL_BYTES&&animaltown_terrain_cancel_region()==1);
-    denied_resource_size=0;
+    denied_resource_size=0;denied_resource_allocations=0;
     assert(animaltown_terrain_begin_region(9)==1&&animaltown_terrain_append_region(9,104,v,12,NULL,0,2)==1);
     while(!tr_request){int rc=animaltown_terrain_complete(9);assert(rc==0||rc==2);}
     assert(animaltown_terrain_reset(0)==-1); /* Never drop an in-flight write's owners. */
