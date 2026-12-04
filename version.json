@@ -867,7 +867,7 @@
         "Keep the original identity of each received town-chat message.",
         "Preserve its reliable event cursor alongside its sender and text.",
         "Keep selected messages stable as later events and chat history arrive.",
-        "Prepare received-message selection without changing chat delivery or online controls."
+        "Only fully validated received messages enter the bounded chat history."
       ]
     }
   ]

@@ -89,6 +89,7 @@ public sealed class OnlineVisitState : IOnlineMessageSink, IDisposable
             {
                 var message = new OnlineChatMessage(cursor, r.Id(), r.Text(32), r.Text(TownChat.MaximumLength));
                 if (message.Sender.IsEmpty || !TownChat.Supported(message.Text)) return false;
+                r.End();
                 int at = (chatStart + chatCount) % chat.Length;
                 if (chatCount == chat.Length) { at = chatStart; chatStart = (chatStart + 1) % chat.Length; } else chatCount++;
                 chat[at] = message;
