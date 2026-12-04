@@ -99,7 +99,7 @@ internal sealed partial class TownGame
         if(model.Page==OnlinePeoplePage.Messages)
         {if(selected<model.MessageCount)model.SelectMessage(selected);else model.Back();return;}
         if(model.Page==OnlinePeoplePage.Confirm)
-        {if(selected==0)SendPeople(model.PrepareReport());else model.Back();return;}
+        {if(selected==1)SendPeople(model.PrepareReport());else model.Back();return;}
         if(model.Page==OnlinePeoplePage.Reported)
         {if(selected==0)SendPeople(model.PrepareMute(true));else model.Done();}
     }
@@ -165,7 +165,7 @@ internal sealed partial class TownGame
             peopleTitle="Report message?";peopleSubtitle=model.SelectedMessage.Name+" · selected message";
             PeopleDetails("Send this message for review? Only this message is included.");
             peopleQuote.Set(model.SelectedMessage.Text);peopleQuotes[0]=peopleQuote.Window(0,peopleQuote.Lines);
-            peopleRows[0]=model.Operation==null?"Send report":"Try again";peopleRows[1]="Cancel";
+            peopleRows[0]="Cancel";peopleRows[1]=model.Operation==null?"Send report":"Try again";
         }
         else
         {
