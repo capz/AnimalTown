@@ -103,6 +103,7 @@ jobs:
             const job = positive('JOB_MINUTES_JSON');
             const step = positive('STEP_MINUTES_JSON');
             const verifier = positive('VERIFIER_SECONDS_JSON');
+            ensure(verifier <= 2147483647, 'Verifier deadline exceeds the source parameter integer range');
             ensure(step < job && Number.isSafeInteger(step * 60) && verifier + 20 < step * 60,
               'Leave explicit setup, verifier cleanup and publication headroom');
             const { data: artifact } = await github.rest.actions.getArtifact({
@@ -111,6 +112,10 @@ jobs:
             ensure(artifact.id === artifactId && artifact.expired === false &&
               artifact.workflow_run && artifact.workflow_run.id === context.runId,
               'Producer artifact must belong to this exact workflow run');
+            if (Object.hasOwn(artifact.workflow_run, 'head_sha')) {
+              ensure(artifact.workflow_run.head_sha === env.SOURCE_SHA,
+                'Producer artifact belongs to another source head');
+            }
             ensure(artifact.digest === 'sha256:' + env.ARTIFACT_SHA256,
               'Producer artifact metadata digest changed');
             ensure(Number.isSafeInteger(artifact.size_in_bytes) && artifact.size_in_bytes > 0 &&
@@ -134,7 +139,7 @@ jobs:
           TRANSPORT_BYTES: ${{ steps.request.outputs.transport_bytes }}
         run: |
           set -euo pipefail
-          handoff="$RUNNER_TEMP/resource-publication"
+          handoff="$GITHUB_WORKSPACE/.resource-publication"
           test ! -e "$handoff"
           mkdir -- "$handoff"
           archive="$handoff/producer.zip"
@@ -192,9 +197,10 @@ jobs:
       - name: Unpack and restore the closed publication handoff
         id: restore
         working-directory: source
-        shell: bash
+        shell: pwsh
         env:
           ARTIFACT_ARCHIVE: ${{ steps.archive.outputs.archive }}
+          ARTIFACT_ID: ${{ steps.request.outputs.artifact_id }}
           ARTIFACT_SHA256: ${{ steps.request.outputs.artifact_sha256 }}
           TRANSPORT_BYTES: ${{ steps.request.outputs.transport_bytes }}
           FROZEN_SOURCE: ${{ inputs.source-sha }}
@@ -202,16 +208,21 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
           VERIFIER_IMAGE_ID: ${{ steps.request.outputs.verifier_image_id }}
         run: |
-          set -euo pipefail
-          helper="$SOURCE_ROOT/out/validation/repository/payload/tools/resource_release.py"
-          quarantine="$RUNNER_TEMP/resource-publication/quarantine"
-          python3 "$helper" unpack --archive "$ARTIFACT_ARCHIVE" \
-            --expected-archive-sha256 "$ARTIFACT_SHA256" --bundle-root "$quarantine" \
-            --maximum-extracted-bytes "$TRANSPORT_BYTES"
-          python3 "$helper" restore --source-root "$SOURCE_ROOT" \
-            --harness-root "$SOURCE_ROOT/out/validation/repository" --main-commit "$FROZEN_MAIN" \
-            --bundle-root "$quarantine" --expected-source "$FROZEN_SOURCE" --expected-tag "$RELEASE_TAG" \
-            --expected-verifier-image-id "$VERIFIER_IMAGE_ID" --github-output "$GITHUB_OUTPUT"
+          $ErrorActionPreference='Stop'
+          $quarantine=Join-Path $env:GITHUB_WORKSPACE '.resource-publication/quarantine'
+          $harness=Join-Path $env:SOURCE_ROOT 'out/validation/repository'
+          & ./tools/invoke-resource-guard.ps1 -Root $env:SOURCE_ROOT -GuardArguments @(
+            'unpack','--archive',$env:ARTIFACT_ARCHIVE,
+            '--expected-archive-sha256',$env:ARTIFACT_SHA256,'--bundle-root',$quarantine,
+            '--maximum-extracted-bytes',$env:TRANSPORT_BYTES)
+          & ./tools/invoke-resource-guard.ps1 -Root $env:SOURCE_ROOT -GuardArguments @(
+            'restore','--source-root',$env:SOURCE_ROOT,'--harness-root',$harness,
+            '--main-commit',$env:FROZEN_MAIN,'--bundle-root',$quarantine,
+            '--expected-source',$env:FROZEN_SOURCE,'--expected-tag',$env:RELEASE_TAG,
+            '--expected-verifier-image-id',$env:VERIFIER_IMAGE_ID,
+            '--artifact-archive',$env:ARTIFACT_ARCHIVE,'--artifact-id',$env:ARTIFACT_ID,
+            '--artifact-sha256',$env:ARTIFACT_SHA256,'--producer-run-id',$env:GITHUB_RUN_ID,
+            '--github-output',$env:GITHUB_OUTPUT)
       - name: Load only the checked immutable verifier image
         shell: bash
         env:
@@ -231,12 +242,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RESOURCE_INPUTS: ${{ steps.restore.outputs.resource_inputs }}
+          RESOURCE_PUBLICATION_BINDING: ${{ steps.restore.outputs.publication_binding }}
           FROZEN_MAIN: ${{ inputs.main-sha }}
           VERIFIER_IMAGE_ID: ${{ steps.restore.outputs.verifier_image_id }}
           VERIFIER_SECONDS: ${{ steps.request.outputs.verifier_seconds }}
         run: |
           $ErrorActionPreference='Stop'
-          ./tools/publish-release.ps1 -Root $env:SOURCE_ROOT -Repository $env:GITHUB_REPOSITORY -PublishOnly -ResourceInputs $env:RESOURCE_INPUTS -ResourceMainCommit $env:FROZEN_MAIN -ResourceVerifierImage $env:VERIFIER_IMAGE_ID -ResourceVerifierSeconds ([int]$env:VERIFIER_SECONDS)
+          ./tools/publish-release.ps1 -Root $env:SOURCE_ROOT -Repository $env:GITHUB_REPOSITORY -PublishOnly -ResourceInputs $env:RESOURCE_INPUTS -ResourceMainCommit $env:FROZEN_MAIN -ResourceVerifierImage $env:VERIFIER_IMAGE_ID -ResourceVerifierSeconds ([int]$env:VERIFIER_SECONDS) -ResourcePublicationBinding $env:RESOURCE_PUBLICATION_BINDING
           if($LASTEXITCODE){throw 'Strict resource publication failed'}
           Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value 'published=true'
   result:
