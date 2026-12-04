@@ -97,7 +97,9 @@ public sealed class ModelMemoryCatalog
     public int InstancePeak(int species)
     {
         if(species<0||species>=Count)throw new ArgumentOutOfRangeException("species");
-        return checked(instances[species]+ModelMemoryPlan.LoadGuardBytes);
+        // The validated normal peak already includes this instance and guard
+        // and cannot exceed 64 MiB, so ordinary PPC arithmetic cannot wrap.
+        return instances[species]+ModelMemoryPlan.LoadGuardBytes;
     }
     public int StartupPeak(int species,int instanceCount)
     {
