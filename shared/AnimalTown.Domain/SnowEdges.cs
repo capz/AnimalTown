@@ -7,6 +7,7 @@ public sealed class SnowEdges
 {
     public const float Width=.25f;
     public readonly byte[] Levels=new byte[Town.Cells],Edges=new byte[Town.Cells];
+    public readonly byte[] EdgeRegions=new byte[TerrainArchivePlan.Count];
     public int Revision {get;private set;}
     private Town? town;
     private byte[]? floor;
@@ -27,6 +28,7 @@ public sealed class SnowEdges
             if(Levels[cell]!=value){Levels[cell]=value;changed=true;}
         }
         if(!changed)return false;
+        Array.Clear(EdgeRegions,0,EdgeRegions.Length);
         for(int z=0;z<Town.Height;z++)for(int x=0;x<Town.Width;x++){
             int cell=z*Town.Width+x,bits=0;
             if((Levels[cell]&~1)==64){
@@ -34,6 +36,7 @@ public sealed class SnowEdges
                 if(!Covered(x,z+1))bits|=4;if(!Covered(x-1,z))bits|=8;
             }
             Edges[cell]=(byte)bits;
+            if(bits!=0)EdgeRegions[TerrainArchivePlan.Index(x-x%TerrainStream.Width,z-z%TerrainArchivePlan.Height)]=1;
         }
         Revision++;return true;
     }

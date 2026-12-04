@@ -19,6 +19,7 @@ internal sealed partial class TerrainArchive
     internal bool InitialPrepared=>initialReady;
     internal int GuardCount=>selection.Count;
     internal int GuardSection(int index)=>selection.Sections[index];
+    internal bool DrawableRegion(int section)=>drawable[section];
     private bool RegionGuardReady
     {
         get{if(regionBudgetBlocked)return true;for(int i=0;i<selection.Count;i++)if(!prepared[selection.Sections[i]])return false;return true;}
