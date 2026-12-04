@@ -716,6 +716,24 @@
         "Preserve the exact private home state when card ownership cannot be verified.",
         "Keep visitor purchases and gifts within the existing offline commerce authority."
       ]
+    },
+    {
+      "id": "cloud-toggle-winter-memory-20261202",
+      "lines": [
+        "Turn clouds off or on in the session debug options.",
+        "Release the cloud pattern and composite field when disabled, retaining other shadows and lights.",
+        "Recreate cloud resources on demand without changing town saves or persistent preferences.",
+        "Measure winter allocator headroom and verify repeated cloud cleanup and restoration."
+      ]
+    },
+    {
+      "id": "focused-cloud-release-validation",
+      "lines": [
+        "Faster validation for cloud and release changes.",
+        "Keep the winter save and reload, outdoor lighting and cloud lifecycle checks.",
+        "Run unrelated emulator scenarios only when their features change or full validation is requested.",
+        "Keep the native bridge and release package checks for the same build."
+      ]
     }
   ]
 }

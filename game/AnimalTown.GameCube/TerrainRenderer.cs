@@ -350,6 +350,8 @@ internal sealed partial class TerrainRenderer : IDisposable
         return true;
     }
     internal void AnimateShadows(double seconds,int month,int sunlight)=>clouds.Animate(seconds,TerrainTiles.Season(month,SeasonOverride>=0?SeasonOverride:forced),sunlight);
+    internal bool CloudsEnabled=>clouds.Enabled;
+    internal bool SetCloudsEnabled(bool enabled)=>clouds.SetEnabled(enabled);
     internal bool RoughOcean {get=>waterMaterial.RoughOcean;set=>waterMaterial.RoughOcean=value;}
     internal void Animate(double seconds)
     {
