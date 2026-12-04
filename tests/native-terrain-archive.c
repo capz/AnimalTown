@@ -302,6 +302,7 @@ static void regional_checks(void){
     /* A new region can publish while the old region remains a live GX alias. */
     assert(animaltown_terrain_begin_region(4)==1&&animaltown_terrain_append_region(4,104,v,12,NULL,0,2)==1);
     assert(finish_region(4)==1&&animaltown_terrain_info(4,3)==1&&mesh->terrain_parent);
+    assert(tr_reserved==TR_POOL_BYTES&&dnd_aram_stat(4)==1); /* Multiple regions share one lazy owner. */
     assert(animaltown_terrain_unbind(view)==1&&animaltown_terrain_drop_region(700)==1);
     assert(animaltown_terrain_info(700,3)==0&&animaltown_terrain_info(4,3)==1);
     assert(animaltown_terrain_begin_region(9)==1&&animaltown_terrain_append_region(9,104,v,12,NULL,0,2)==1);
@@ -311,6 +312,7 @@ static void regional_checks(void){
     assert(animaltown_terrain_info(9,3)==0&&animaltown_terrain_info(4,3)==1);
     assert(animaltown_terrain_suspend()==1&&tr_input==0&&tr_output==0&&tr_descriptors==0);
     assert(animaltown_terrain_resume()==1&&finish_bind(view,animaltown_terrain_info(4,0))==1);
+    assert(!memcmp(find(view,MESH)->data,expected,12*sizeof(DndDrawVertex))); /* Nonzero pool offset. */
     assert(animaltown_terrain_unbind(view)==1&&animaltown_terrain_drop_region(4)==1);
     /* Long visits/revisits reuse region slots and return every native/ARAM byte. */
     for(int cycle=0;cycle<1000;cycle++){
@@ -324,9 +326,11 @@ static void regional_checks(void){
     for(int i=0;i<64;i++){
         assert(animaltown_terrain_begin_region(i)==1&&animaltown_terrain_append_region(i,0,large,3000,NULL,0,2)==1);
         int rc=finish_region(i);if(rc==-4){capacity_hit=1;while(!animaltown_terrain_cancel_region()){}break;}assert(rc==1);
+        assert(tr_reserved<=TR_LIMIT&&dnd_aram_stat(4)<=TR_POOLS);
     }
     assert(capacity_hit&&tr_bytes<=TR_LIMIT&&tr_regions_live<64);free(large);
     for(int i=0;i<64;i++)assert(animaltown_terrain_drop_region(i)==1);
+    assert(tr_reserved==0&&dnd_aram_stat(4)==0);
     for(int i=0;i<TR_REGIONS;i++)assert(animaltown_terrain_begin_region(i)==1&&finish_region(i)==1);
     assert(animaltown_terrain_begin_region(999)==-4&&tr_regions_live==TR_REGIONS); /* Empty pages are bounded too. */
     for(int i=0;i<TR_REGIONS;i++)assert(animaltown_terrain_drop_region(i)==1);
