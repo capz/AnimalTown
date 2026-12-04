@@ -30,7 +30,7 @@ public sealed partial class VillagerJobService
     private bool StartConversation(int npc,bool opening,out JobConversation context)
     {
         context=default;
-        if(!Enabled||(uint)npc>=6||ledger.NpcInTransit(npc)||!InReach(npc))return false;
+        if(!Enabled||(uint)npc>=6||ledger.NpcInTransit(npc)||ledger.AwayOnVisit(npc,Now)||!InReach(npc))return false;
         EndConversation();if(!opening&&!state.Town.JobState.Resident(npc).CanStartConversation&&!HasActionable(npc))return false;
         if(nextSession==ulong.MaxValue)nextSession=1;
         openingConversation=opening;conversation=new JobConversation(nextSession++,ledger.EnsurePlayer(state.ActiveProfile),ledger.Npc(npc));

@@ -8,6 +8,7 @@ using Dolphin.Timing;
 internal sealed partial class TownGame
 {
     internal const int TravelRestart=27;
+    internal const int NpcVisitCheckpointRestart=29;
     internal bool TravelRestartRequested {get;private set;}
 #if ANIMALTOWN_ONLINE_PAIRING
     internal const int OnlinePairingRestart=28;
@@ -28,6 +29,7 @@ internal sealed partial class TownGame
         try{
             card?.Dispose();card=null;
             var cards=OfflineTravelCards.Preview(state,banner,icon);
+            session.NoteVisitRoute(cards);
             travelHome=(cards.HomeDevice==4?"Slot A":"Slot B")+" · Town "+cards.Home.Seed;
             travelDestination=(cards.DestinationDevice==4?"Slot A":"Slot B")+" · Town "+cards.Destination.Seed;
             travelFromName=cards.Home.NpcName(travelFrom);travelToName=cards.Destination.NpcName(travelTo);

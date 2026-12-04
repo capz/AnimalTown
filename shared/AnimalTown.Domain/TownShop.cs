@@ -3,7 +3,7 @@ namespace AnimalTown;
 public enum ShopSource { Display, Cabinet, Consignment }
 
 // Shared by the console and service. No models, network state or per-frame allocations.
-public sealed class TownShop
+public sealed partial class TownShop
 {
     public const int DisplayCount=12,SaleCount=7,NpcCapacity=16,Room=24;
     // Keep the original eight serialized cells so older listings can be reclaimed.
@@ -51,7 +51,7 @@ public sealed class TownShop
     }
     public bool BuyNpc(GameState host,int npc,ShopSource source,int slot,int expectedRevision=-1)
     {
-        if(host.HostedCommerceLocked||(uint)npc>=6)return false;int item=Item(host,source,slot),price=Price(host,source,slot);
+        if(host.HostedCommerceLocked||(uint)npc>=6||host.Town.Jobs.VisitBelongingsReserved(npc))return false;int item=Item(host,source,slot),price=Price(host,source,slot);
         if(expectedRevision>=0&&expectedRevision!=Revision||price<=0||!Catalog.Valid(item)||NpcCount[npc]>=NpcCapacity||NpcWallet[npc]<price||!CanCredit(source,slot,price))return false;
         NpcWallet[npc]-=price;NpcItems[npc*NpcCapacity+NpcCount[npc]++]=item;NpcDay[npc]=host.Town.Day;
         Complete(host,source,slot,price);return true;
@@ -80,7 +80,7 @@ public sealed class TownShop
     public void NewDay(){for(int i=0;i<6;i++)NpcWallet[i]=Math.Min(20000,NpcWallet[i]+1000);Changed();}
     public int ChooseNpcDisplay(GameState host,int npc)
     {
-        if(NpcCount[npc]>=NpcCapacity||NpcDay[npc]==host.Town.Day)return -1;
+        if(host.Town.Jobs.VisitBelongingsReserved(npc)||NpcCount[npc]>=NpcCapacity||NpcDay[npc]==host.Town.Day)return -1;
         int count=DisplayCount+SaleSlots(host);
         for(int n=0;n<count;n++){
             int index=(n+npc+Math.Max(host.Town.Day,0)%count)%count;

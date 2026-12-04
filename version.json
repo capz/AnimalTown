@@ -734,6 +734,15 @@
         "Retain the expanded playable catalog, sparse winter snow saves and authored lighting.",
         "Keep qualification and release checks in the separately versioned validation repository."
       ]
+    },
+    {
+      "id": "autonomous-npc-day-visits-20261203",
+      "lines": [
+        "Residents can decide to spend part of the day in another memory-card town.",
+        "Visiting NPCs follow their own routines and can carry gifts or buy goods with their own Bells.",
+        "Residents return on schedule even when the matching card is unavailable.",
+        "Card checkpoints reconcile belongings and keep arrivals within the existing two-visitor limit."
+      ]
     }
   ]
 }

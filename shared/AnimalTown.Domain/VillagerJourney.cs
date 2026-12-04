@@ -10,6 +10,7 @@ public sealed class VillagerJourney
     public readonly bool[] Moving=new bool[Town.NpcActorCount];
     public readonly bool[] ExternallyPaused=new bool[Town.NpcActorCount];
     private readonly Villager?[] actors=new Villager?[Town.NpcActorCount];
+    private readonly int[] visitorShopTarget=new int[Town.NpcActorCount],visitorShopItem=new int[Town.NpcActorCount];
     private GameState? current;private int tick;
     public void Tick(GameState s)
     {
@@ -19,6 +20,7 @@ public sealed class VillagerJourney
             int actor=i+1;var v=s.NpcPresent(i)?s.Town.NpcAt(i):null;
             if(v!=actors[i]){
                 actors[i]=v;Outdoors.Stop(i);Indoors.Reset(actor);
+                visitorShopTarget[i]=-1;visitorShopItem[i]=0;
                 if(Doors.Busy(actor))Doors.Cancel(actor);
                 if(v!=null&&v.JourneyPhase==0&&v.Dwell==0)v.Dwell=90+i*45;
             }
@@ -30,15 +32,23 @@ public sealed class VillagerJourney
             if(v==null)continue;
             if(i==talking||ExternallyPaused[i]){Outdoors.Stop(i);continue;}
             if(Doors.Busy(actor)){Outdoors.Stop(i);Moving[i]=Doors.Moving(actor);continue;}
+            var visit=s.ScheduledVisit(i);
+            if(visit!=null&&tick%30==i)TryVisitGifts(s,v,visit,talking);
             if(v.Space!=0){
                 Outdoors.Stop(i);
-                bool shopping=v.Space==TownShop.Room&&!s.NpcVisitor(i).HasValue;
+                bool shopping=v.Space==TownShop.Room&&(visit!=null||!s.NpcVisitor(i).HasValue);
                 if(v.JourneyPhase<2){v.JourneyPhase=2;v.Dwell=0;}
                 if(v.JourneyPhase==2){
                     var points=BuildingWorld.Definition(s,BuildingWorld.Building(v.Space)).Activities;int spot=i%(points.Length/2)*2;float gx=points[spot],gz=points[spot+1];
                     if(shopping){
-                        if(v.Dwell==0)s.Town.Shop.NpcTarget[i]=s.Town.Shop.ChooseNpcDisplay(s,i);
-                        int target=s.Town.Shop.NpcTarget[i];
+                        if(v.Dwell==0){
+                            if(visit==null)s.Town.Shop.NpcTarget[i]=s.Town.Shop.ChooseNpcDisplay(s,i);
+                            else{
+                                visitorShopTarget[i]=s.Town.Shop.ChooseVisitorDisplay(s,visit);
+                                visitorShopItem[i]=s.Town.Shop.Item(s,ShopSource.Display,visitorShopTarget[i]);
+                            }
+                        }
+                        int target=visit==null?s.Town.Shop.NpcTarget[i]:visitorShopTarget[i];
                         if(target<0||target>=TownShop.DisplayCount+TownShop.SaleCount||!ShopLayout.Active(s,target)){v.JourneyPhase=4;Indoors.Reset(actor);continue;}
                         ShopLayout.Approach(target,out gx,out gz);
                     }
@@ -47,7 +57,10 @@ public sealed class VillagerJourney
                     Moving[i]=Indoors.Tick(s,actor,gx,gz,Doors);
                     if(Indoors.Arrived(actor)){v.JourneyPhase=3;v.Dwell=120+i*19;}
                 }else if(v.JourneyPhase==3){
-                    if(shopping&&v.Dwell==60){int target=s.Town.Shop.NpcTarget[i];if(target>=0)s.Town.Shop.BuyNpc(s,i,target<12?ShopSource.Display:ShopSource.Consignment,target<12?target:target-12);s.Town.Shop.NpcTarget[i]=-1;}
+                    if(shopping&&v.Dwell==60){
+                        if(visit!=null)s.Town.Shop.BuyVisitorDisplay(s,visit,visitorShopTarget[i],visitorShopItem[i]);
+                        else{int target=s.Town.Shop.NpcTarget[i];if(target>=0)s.Town.Shop.BuyNpc(s,i,target<12?ShopSource.Display:ShopSource.Consignment,target<12?target:target-12);s.Town.Shop.NpcTarget[i]=-1;}
+                    }
                     if(v.Dwell>0)v.Dwell--;else{v.JourneyPhase=4;Indoors.Reset(actor);}
                 }
                 else{BuildingWorld.InsideDoor(s,v.Space,out float x,out float z);
@@ -86,6 +99,19 @@ public sealed class VillagerJourney
                 if(dx*dx+dz*dz<.7f){Outdoors.Stop(i);Doors.Request(s,actor,b);}
                 else{Moving[i]=r.Moving;if(r.GoalX!=(int)x||r.GoalZ!=(int)z||r.Index>=r.Length&&r.Wait==0&&!Outdoors.Planning(i))Outdoors.Target(i,(int)x,(int)z);}
             }
+        }
+    }
+
+    private void TryVisitGifts(GameState s,Villager visitor,Jobs.NpcDayVisit visit,int talking)
+    {
+        if(visit.GaveGift&&visit.ReceivedGift)return;
+        for(int i=0;i<Town.SavedVillagerCount;i++){
+            if(i==talking||!s.ResidentPresent(i)||Doors.Busy(i+1))continue;
+            var resident=s.Town.Residents[i];
+            float dx=visitor.PosX-resident.PosX,dz=visitor.PosZ-resident.PosZ;
+            if(visitor.Space!=resident.Space||dx*dx+dz*dz>4)continue;
+            s.Town.Shop.ExchangeVisitGifts(s,visit,i);
+            return;
         }
     }
 

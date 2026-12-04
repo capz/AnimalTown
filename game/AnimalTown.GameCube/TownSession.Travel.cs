@@ -14,7 +14,9 @@ internal sealed partial class TownSession
         LoadingScreen.Draw();TextureCache.TrimUnused();AnimalTown.GameCube.NativeTexturePages.Collect();
         try{
             using var cards=new OfflineTravelCards(State,File.ReadAllBytes(ContentPaths.Asset("savebanner.rgb5a3")),File.ReadAllBytes(ContentPaths.Asset("saveicon.rgb5a3")));
-            var result=cards.Execute(travelAction,travelProfile,travelFrom,travelTo,travelAt);cards.SelectResult(result);AdoptTravel(result);
+            var result=cards.Execute(travelAction,travelProfile,travelFrom,travelTo,travelAt);cards.SelectResult(result);
+            if(travelAction<3)result=ReconcileNpcVisits(cards,result,travelAt);
+            AdoptTravel(result);
             if(Flight.Phase==FlightPhase.Cruise){
                 if(HelipadSite.TryArrival(result,out float x,out float z)){
                     result.Space=0;result.X=x;result.Z=z;result.Facing=0;
