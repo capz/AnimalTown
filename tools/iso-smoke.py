@@ -2436,9 +2436,9 @@ def card_dev_config(path):
     if not path.exists():return None
     try:payload=options_card_files(path).get('dev_config')
     except AssertionError:return None
-    if not payload or len(payload)<4 or payload[:3]!=b'ATD' or payload[3] not in (1,2,3,4,5,6,7):return None
+    if not payload or len(payload)<4 or payload[:3]!=b'ATD' or payload[3] not in (1,2,3,4,5,6,7,8):return None
     version=payload[3];checksum_at=32 if version==1 else 40 if version>=6 else 36
-    count={1:27,2:29,3:30,4:31,5:32,6:34,7:34}[version]
+    count={1:27,2:29,3:30,4:31,5:32,6:34,7:34,8:36}[version]
     if len(payload)!=checksum_at+4 or any(payload[4+count:checksum_at]):return None
     if version>=7 and payload[34]!=0:return None
     checksum=2166136261

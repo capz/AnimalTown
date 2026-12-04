@@ -719,18 +719,20 @@ config_namespace=dict(namespace)
 exec(compile(ast.Module(body=[config_reader],type_ignores=[]),'<developer config reader>','exec'),config_namespace)
 with TemporaryDirectory() as fixture:
     card=Path(fixture)/'MemoryCardA.USA.raw';card.touch()
-    for version in (5,6,7):
+    for version in (5,6,7,8):
         for retired in (0,1):
             for retired_warm in (0,1):
                 checksum_at=40 if version>=6 else 36
                 payload=bytearray(checksum_at+4);payload[:4]=b'ATD'+bytes([version]);payload[33]=retired
                 if version>=6:payload[36]=retired_warm
+                if version==8:payload[38]=50;payload[39]=20
                 struct.pack_into('<I',payload,checksum_at,fnv(payload[:checksum_at]))
                 config_namespace['options_card_files']=lambda path:{'dev_config':payload}
                 decoded=config_namespace['card_dev_config'](card)
                 assert decoded['retired_terrain_cache_value']==retired and decoded['values'][29]==retired
                 assert decoded['retired_warm_prefetch_value']==(retired_warm if version>=6 else None)
                 assert not decoded['full_resolution_aa']
+                if version==8:assert decoded['values'][34:36]==[50,20]
                 assert 'discard_terrain_cache_when_indoors' not in decoded and 'warm_terrain_prefetch' not in decoded
 print('Developer config smoke: retired terrain slots remain decodable without controlling automatic memory policy')
 
