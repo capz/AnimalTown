@@ -253,7 +253,7 @@ internal sealed partial class TerrainRenderer : IDisposable
                 archive.PumpRegions(state,this,staging,data,buildDeadline,archive.InitialPrepared?32:256);
             }else if(!archive.Ready)BakeArchive(state,staging,data);
             if(drawSnow&&archive.Presentable){
-                if(!PrepareSnowEdges(state,Math.Min(deadline,Clock.Timestamp+200))){snowEdgeReady=false;return;}
+                if(!PrepareSnowEdges(state,200)){snowEdgeReady=false;return;}
                 snowEdgeReady=true;
                 archive.GroundBounds(snowGroundMask,out int minZ,out int maxZ);
                 snowMaskReady=PrepareSnowMask(state.Town,state.X,state.Z,minZ,maxZ);
@@ -387,7 +387,7 @@ internal sealed partial class TerrainRenderer : IDisposable
     }
     // Called before essential residency pumps, including while Draw is loading.
     internal bool ReclaimWaterOptics()=>waterBump.ReclaimForPressure();
-    private bool PrepareSnowEdges(GameState state,long deadline=long.MaxValue)
+    private bool PrepareSnowEdges(GameState state,int guardBudgetUs=0)
     {
         if(snowEdges==null){
             int ticket=0,bytes=Town.Cells*2+TerrainArchivePlan.Count+512;
@@ -408,7 +408,7 @@ internal sealed partial class TerrainRenderer : IDisposable
             int section=archive.GuardSection(i);if(archive.DrawableRegion(section)||snowEdges.EdgeRegions[section]==0)continue;
             snowEdgeRenderer.Include(TerrainArchivePlan.X(section),TerrainArchivePlan.Z(section),TerrainArchivePlan.Height,false,i+1);guardPages++;
         }
-        bool ready=snowEdgeRenderer.Prepare(state,snowEdges,Memory,snowCompleted!,deadline);snowHasEdges=snowEdgeRenderer.HasGeometry;return ready;
+        bool ready=snowEdgeRenderer.Prepare(state,snowEdges,Memory,snowCompleted!,long.MaxValue,guardBudgetUs);snowHasEdges=snowEdgeRenderer.HasGeometry;return ready;
     }
     private void Add(Renderer renderer,Material material,Mesh? mesh,bool snow=false)
     {

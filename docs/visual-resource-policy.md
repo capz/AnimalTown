@@ -124,7 +124,9 @@ Derived snow edges reuse that nearby selection and its entering-edge priority.
 An edge-presence map is filled by the existing coverage pass, so only the
 nearest eight offscreen pages containing edges enter lookahead.
 Only current pages draw; offscreen edge payloads are capped at 64 KiB, with at
-most one guard mesh upload under a 0.2 ms remaining-deadline grant. Coverage
+most one guard mesh upload under a dedicated 0.2 ms grant that begins after
+current-page preparation and bookkeeping, so an exhausted shared deadline cannot
+starve snow lookahead. Coverage
 counts/signatures are cached per revision, including deferred pages, so admission
 retries do not recollect terrain. Unadmitted guards do not block the current
 view; becoming visible reuses an already prepared mesh.
