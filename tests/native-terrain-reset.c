@@ -34,6 +34,8 @@ static bool array_range(DndArray *array,int index,int count){
 static bool vertices(DndArray *array,int first,int count,int format,DndDrawVertex *out){
     (void)array;(void)first;(void)count;(void)format;(void)out;assert(false);return false;
 }
+int dnd_aram_request_cancel(int token){(void)token;assert(false);return -1;}
+int dnd_aram_request_poll(int token){(void)token;assert(false);return -1;}
 #define fprintf capture_report
 #include "../tools/native-terrain-archive.inc"
 #undef fprintf
