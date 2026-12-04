@@ -779,6 +779,24 @@
         "Preserve existing credential renewal and accepted online return recovery.",
         "Complete torn NPC returns on the ordinary peer without writing its linked source card."
       ]
+    },
+    {
+      "id": "networked-play-npc-interoperability-gates-20261204",
+      "lines": [
+        "Keep offline NPC visits and online card recovery in sync.",
+        "Retain the current cloud resource and winter evidence checks.",
+        "Pin reviewed external regressions for first-link and interrupted-return behavior.",
+        "Keep clean emulator exit, final card verification and matching delivery required."
+      ]
+    },
+    {
+      "id": "phase1-development-resource-pilot-20261204",
+      "lines": [
+        "Prepare matched offline and online resource measurements.",
+        "Pin reviewed validation helpers for original recordings and card evidence.",
+        "Keep short development pilot results separate from the complete release gate.",
+        "Retain existing heap limits and pending physical hardware qualification."
+      ]
     }
   ]
 }

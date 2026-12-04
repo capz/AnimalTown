@@ -88,3 +88,5 @@ __pycache__/
 /tools/resource_video.py
 /tools/resource_join.py
 /tools/resource_sessions.py
+/tools/resource_pilot.py
+/tools/resource_pilot_audit.py
