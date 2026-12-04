@@ -74,6 +74,7 @@ internal static class NativeTerrain
     private static readonly bool[] regions=new bool[4096];
     private static bool regional,workspace;private static int activeRegion=-1,writePolls,cancelWrite;
     internal static int ResidentRegions,WritePolls=2,RegionBegins;
+    internal static int BoundViews {get{int count=0;for(int i=1;i<=CreatedViews;i++)if(entries[i]>=0)count++;return count;}}
     internal static int Regions(int sections){int rc=Reset(sections);regional=true;workspace=false;AramBytes=ResidentRegions=0;Array.Clear(regions);return rc;}
     internal static int BeginRegion(int section){if(activeRegion>=0||regions[section])throw new Exception("Duplicate region build");if(ResidentRegions>=192)return -4;workspace=true;activeRegion=section;writePolls=WritePolls;cancelWrite=2;RegionBegins++;return 1;}
     internal static int CancelRegion(){if(activeRegion>=0&&writePolls<WritePolls&&--cancelWrite>0)return 0;activeRegion=-1;return 1;}
