@@ -224,7 +224,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     // Stable IDs keep hidden/retired controls out of both debug menus.
     private const int SeasonPreviewOption=18,TimePreviewOption=39;
     private const int ProfilingModeOption=41,ExportProfileOption=42,VillagerVisualOption=44;
-    private static readonly int[] testingOptions={0,2,3,11,16,17,35,SeasonPreviewOption,TimePreviewOption,19,21,22,23,34,36,37,38,31,32,ProfilingModeOption,ExportProfileOption,VillagerVisualOption};
+    private const int SnowDarknessOption=45,SnowRimStrengthOption=46;
+    private bool snowConfigDirty;
+    private static readonly int[] testingOptions={0,2,3,11,16,17,35,SeasonPreviewOption,TimePreviewOption,19,SnowDarknessOption,SnowRimStrengthOption,21,22,23,34,36,37,38,31,32,ProfilingModeOption,ExportProfileOption,VillagerVisualOption};
     private static readonly string[] groundMipLabels={"0","1"};
     private static int TestingOption(int row)=>testingOptions[row];
     private static readonly string[] tabs={"Backpack","Jobs","Catalog","Home","Post office","Settings","Debug / testing"};
@@ -279,6 +281,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         renderDebug.ForceAttention=config.Values[19]!=0;
         renderDebug.GroundMipmaps=config.Values[22]!=0;for(int i=0;i<config.Values[23];i++)renderDebug.AdjustGroundMipDistance(1);
         renderDebug.ShowGroundMipBands=config.Values[DevConfig.GroundMipBandsIndex]!=0;
+        ApplySnowSettings();
         terrain.FreezeMotion=config.Values[24]!=0;terrain.RecreateMeshes=config.Values[25]!=0;if(config.Values[26]!=0)terrain.ToggleGroundRing();
     }
     private void FindStartingPlot()
@@ -674,6 +677,11 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             if(left||right){renderDebug.AdjustGroundMipDistance(right?1:-1);return;}
             if(p.X.WasPressed){renderDebug.ResetGroundMipDistance();return;}
         }
+        if(!chord&&(TestingFocused(SnowDarknessOption)||TestingFocused(SnowRimStrengthOption))){
+            int row=TestingFocused(SnowDarknessOption)?DevConfig.SnowDarknessIndex:DevConfig.SnowRimStrengthIndex;
+            if(left||right){debugConfig.Adjust(row,right?1:-1);snowConfigDirty=true;ApplySnowSettings();return;}
+            if(p.A.WasPressed){debugConfig.Reset(row);snowConfigDirty=true;ApplySnowSettings();return;}
+        }
         if(p.L.IsHeld&&p.R.IsHeld&&p.Z.WasPressed){FrameProfile.Enabled=!FrameProfile.OverlayVisible;debugConfig.SelectProfilingMode(FrameProfile.Mode);return;}
         if(p.L.IsHeld&&p.R.IsHeld)return;
         if(screen==DaylightLocationMenu.Screen){
@@ -712,13 +720,13 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(p.Start.WasPressed){screen="menu";menuTab=SettingsTab;selected=0;return;}
         if(p.Y.WasPressed){screen=screen=="map"?"world":"map";return;}
         if(p.B.WasPressed&&screen=="item"){screen="menu";menuTab=0;selected=slot;return;}
-        if(p.B.WasPressed&&screen!="world"){screen="world";return;}
+        if(p.B.WasPressed&&screen!="world"){if(screen=="menu")SaveSnowSettings();screen="world";return;}
         if(screen=="lost"&&p.X.WasPressed){
             int index=LostIndex(selected),id=state.Town.LostAndFound.RecoveryIdAt(index);
             bool restored=KobanSite.InReach(state)&&TownItemActions.RestoreRecovery(state,state,TownItemActor.ForActivePlayer(state),id);
             Say("Koban",state.Visiting?"Lost property stays with this town's residents.":restored?"The visitor's removal has been undone.":id==0?"This item has no visitor removal to undo.":"The original spot is occupied. The item is still safe here.");return;
         }
-        if(p.X.WasPressed){screen=screen=="menu"?"world":"menu";selected=0;menuTab=0;return;}
+        if(p.X.WasPressed){if(screen=="menu")SaveSnowSettings();screen=screen=="menu"?"world":"menu";selected=0;menuTab=0;return;}
         if(screen=="map")return;
         if(screen=="world")
         {
@@ -886,6 +894,12 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     }
     private static string OnOff(bool value)=>value?"On":"Off";
     private bool TestingFocused(int option)=>screen=="menu"&&menuTab==TestingTab&&TestingOption(selected)==option;
+    private void ApplySnowSettings()
+    {
+        renderDebug.SnowDarkness=debugConfig.Values[DevConfig.SnowDarknessIndex];
+        renderDebug.SnowRimStrength=debugConfig.Values[DevConfig.SnowRimStrengthIndex];
+    }
+    private void SaveSnowSettings(){if(snowConfigDirty&&DevConfigStorage.Save(debugConfig))snowConfigDirty=false;}
     private static string PreviewSeasonName(int season)=>season<0?"Auto":TerrainTiles.SeasonName(season);
     private static string PreviewTimeName(int minute)=>minute<0?"Live":TownClock.FormatTime(minute);
     private string TestingLabel(int row)
@@ -910,6 +924,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
                 string time=PreviewTimeName(renderDebug.TimeOverride);
                 return "Time preview: "+(row==selected?"< "+PreviewTimeName(renderDebug.TimeSelection)+" >   Active: "+time:time);
             case 19:return "Villager attention bubbles: "+OnOff(renderDebug.ForceAttention);
+            case SnowDarknessOption:return "Snow darkness: "+renderDebug.SnowDarkness+"%";
+            case SnowRimStrengthOption:return "Snow rim strength: "+(renderDebug.SnowRimStrength*25)+"%";
             case DevConfig.SdkPerformanceIndex:return "SDK performance overlay: "+OnOff(DebugOverlay.PerformanceVisible)+" (session)";
             case 22:return "Ground mipmaps: "+OnOff(renderDebug.GroundMipmaps);
             case 23:return "Ground mip switch: "+RenderDebugOptions.GroundMipDistanceLabel(renderDebug.GroundMipDistance);
@@ -1105,7 +1121,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         }
         PrepareHelipad();
         LoadingScreen.Finish();
-        terrain.PrepareWaterOptics(state.Z,sunlight,environmentTint,room==0,cachedPlayerHeight);
+        terrain.PrepareWaterOptics(state.Z,sunlight,environmentTint,room==0,cachedPlayerHeight,renderDebug.SnowDarkness,renderDebug.SnowRimStrength*25);
         if((weather.Raining(room)||weather.Snowing(room))&&villagers.Doors.PlayerFade<1)rain.Prepare(state,(Clock.Timestamp-sessionStart)/1000000.0,cachedPlayerHeight,weather.Snowing(room));
         else rain.Dispose();
         PrepareFoliage(environmentTint);
@@ -1417,6 +1433,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         Text(screen=="lost"?(state.Visiting?"Town residents may collect these items. B close":"A collect   X undo visitor removal   B close"):
             TestingFocused(SeasonPreviewOption)?"Left/Right: choose   A: apply   B: close":
             TestingFocused(TimePreviewOption)?"Left/Right: 15 min   A: apply   X: select Live   B: close":
+            TestingFocused(SnowDarknessOption)||TestingFocused(SnowRimStrengthOption)?"Left/Right: adjust live   A: reset   B: save and close":
             screen=="menu"&&menuTab==TestingTab&&TestingOption(selected)==23?"Left/Right: 1 square   A: +1   X: Auto":
             screen=="menu"&&menuTab==TestingTab&&TestingOption(selected)==34?"A: toggle   Pink line marks the mip switch":"Stick / D-pad choose   L/R tabs   A select   B close",65,392,ink,1);
         if(screen=="menu"&&menuTab==SettingsTab){

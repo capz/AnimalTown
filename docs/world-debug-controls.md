@@ -27,6 +27,11 @@ console preferences. Then open **START → Settings → Debug / testing**.
   dialogue or journeys. A shared depth-tested 3D billboard lets scenery hide it.
   Anchors are derived once from each rig's node heights; indoor camera rotation,
   doorway positions, viewport/horizon culling and opaque fades are respected.
+- **Snow darkness:** 0–50% in 1% steps, default 11%. **Snow rim strength:**
+  0–500% in 25% steps, default 100%. Left/Right changes either live; A resets
+  the selected control and B saves and closes. These controls are also available
+  in the title debug menu. They apply to winter snow and need no mesh rebuild
+  or texture upload. Zero rim strength skips its extra texture sample.
 - **SDK performance overlay** shows the SDK panel with FPS, frame time,
   triangles, and main and ARAM memory. It starts off each time the game boots
   and can be toggled from the title or town debug menu. **Performance display**

@@ -6,14 +6,16 @@
 #include "dnd_timing.h"
 #include <stdlib.h>
 #include "native-shadow-snow-rim.h"
-static SuSnowRim snow_rim;
+static SuSnowRim snow_rim={.body=SU_SNOW_BODY,.gain=255-SU_SNOW_BODY};
 static int snow_rim_flushed;
 const uint8_t animaltown_snow_rim_pixels[SU_SNOW_RIM_BYTES] __attribute__((aligned(32)))={SU_SNOW_RIM_PIXELS};
 const SuSnowRim *animaltown_snow_rim_view(void){return snow_rim.active?&snow_rim:NULL;}
-int animaltown_shadows_snowview(int focus,int eye,int radius,int back,int snow,int terrace){
-    if(dnd_device_active())return 0;
+int animaltown_shadows_snowview(int focus,int eye,int radius,int back,int snow,int terrace,int darkness,int strength){
+    if(dnd_device_active()||darkness<0||darkness>50||strength<0||strength>500)return 0;
+    snow_rim.body=(255*(100-darkness)+50)/100;
+    snow_rim.gain=(255-snow_rim.body)*strength/100;if(snow_rim.gain>255)snow_rim.gain=255;
     su_snow_rim_view(&snow_rim,focus,eye,radius,back,snow,terrace);
-    if(snow_rim.active&&!snow_rim_flushed){dnd_draw_backend_flush((void*)animaltown_snow_rim_pixels,SU_SNOW_RIM_BYTES,0);snow_rim_flushed=1;}
+    if(snow_rim.active&&snow_rim.gain&&!snow_rim_flushed){dnd_draw_backend_flush((void*)animaltown_snow_rim_pixels,SU_SNOW_RIM_BYTES,0);snow_rim_flushed=1;}
     return 1;
 }
 #ifdef GEKKO

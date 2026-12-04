@@ -2,7 +2,7 @@
 // is charged to the SDK's fixed native budget; no framebuffer copies or overlays.
 internal static class NativeShadows
 {
-    internal static int SnowView(int focusMm,int eyeMm,int radiusMm,int backMm,int snowMm,int terraceMm)=>throw new System.PlatformNotSupportedException("Native snow horizon bridge required");
+    internal static int SnowView(int focusMm,int eyeMm,int radiusMm,int backMm,int snowMm,int terraceMm,int darkness,int strength)=>throw new System.PlatformNotSupportedException("Native snow horizon bridge required");
     internal static int Init(byte[] atlas,byte[] circle,byte[] clouds)=>throw new System.PlatformNotSupportedException("Native shadow union bridge required");
     internal static int Snow(byte[]? visits,byte[]? tiles,byte[]? elevation,ushort[]? recovery,int revision,int terrainRevision,int winter,int focus,int elapsedMs,int snowfallTicks,int minZ,int maxZ)=>throw new System.PlatformNotSupportedException("Native snow coverage bridge required");
     internal static int Cloud(float[] offset)=>throw new System.PlatformNotSupportedException("Native cloud shadow bridge required");

@@ -31,10 +31,10 @@ static void native_snow_rim_checks(void){
     int previous=256;
     for(int x=0;x<32;x++){
         int value=animaltown_snow_rim_pixels[x/8*32+x%8];
-        assert(value<=previous&&value>=SU_SNOW_BODY);previous=value;
+        assert(value<=previous&&value>=0);previous=value;
         for(int y=1;y<4;y++)assert(animaltown_snow_rim_pixels[x/8*32+y*8+x%8]==value);
     }
-    assert(animaltown_snow_rim_pixels[0]==255&&previous==SU_SNOW_BODY);
+    assert(animaltown_snow_rim_pixels[0]==255&&previous==0);
     su_snow_rim_view(&test_snow_rim,64000,5400,radius_mm,7200,200,2000);
     DndDrawMaterial material={0};
     const DndDrawVertex near[]={{0,32,254},{1,32,254},{0,33,254}};
@@ -51,7 +51,7 @@ static void native_snow_rim_checks(void){
             bindings=0;reset_shadow_recording();town_shadow_ground(far,NULL,3,NULL,&material,world,&bindings);
             assert(alpha_command_count==stages+1&&texture_loads==loads+1&&texgens==8);
             assert(tev_orders[0].coord==GX_TEXCOORD7&&tev_orders[0].map==GX_TEXMAP5);
-            assert(color_commands[0].input[3]==GX_CC_TEXC&&konst_colors[2].r==255);
+            assert(color_commands[0].input[1]==GX_CC_TEXC&&color_commands[0].input[3]==GX_CC_C0&&konst_colors[2].r==255);
             if(mode!=7){
                 path_test_alpha=0;assert(footer_alpha_for_raster(0,0,0,254)==254);
                 if(depth)assert(footer_alpha_for_raster(0,0,255,254)==0);
@@ -59,6 +59,12 @@ static void native_snow_rim_checks(void){
             }
         }
     }
+    test_snow_rim.gain=0;shadow_test_mode=7;
+    unsigned off_bindings=0;reset_shadow_recording();town_shadow_ground(far,NULL,3,NULL,&material,world,&off_bindings);
+    assert(texgens<8&&konst_colors[2].r==SU_SNOW_BODY&&alpha_command_count==4);
+    test_snow_rim.body=128;
+    reset_shadow_recording();town_shadow_ground(far,NULL,3,NULL,&material,world,&off_bindings);assert(konst_colors[2].r==128);
+    test_snow_rim.body=SU_SNOW_BODY;test_snow_rim.gain=255-SU_SNOW_BODY;
     /* Other receiver scopes do not pay for snow even while the view is active. */
     for(int mode=0;mode<=3;mode++){
         shadow_test_mode=mode;unsigned bindings=0;reset_shadow_recording();

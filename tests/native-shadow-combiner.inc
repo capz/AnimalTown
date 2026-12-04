@@ -186,7 +186,7 @@ const uint8_t *animaltown_shadows_page(float x,float z,float *origin){
     origin[3]=(float)shadow_page_side;origin[4]=shadow_page_side==SU_SIDE?8:(SU_TERRAIN_HEIGHT-2)/SU_TERRAIN_TEXELS_PER_METRE;origin[5]=shadow_page_side==SU_SIDE?SU_SIDE:SU_TERRAIN_HEIGHT;return shadow_page_missing?NULL:pixels;
 }
 #include "../tools/native-shadow-snow-rim.h"
-static SuSnowRim test_snow_rim;
+static SuSnowRim test_snow_rim={.body=SU_SNOW_BODY,.gain=255-SU_SNOW_BODY};
 const uint8_t animaltown_snow_rim_pixels[SU_SNOW_RIM_BYTES]={SU_SNOW_RIM_PIXELS};
 const SuSnowRim *animaltown_snow_rim_view(void){return test_snow_rim.active?&test_snow_rim:NULL;}
 #include "../tools/native-shadow-union-gx.inc"
