@@ -101,7 +101,9 @@ rebasing. Asynchronous writes publish the region only after every byte lands.
 Neither writes nor the ordinary cache binds busy-wait during movement.
 
 The MEM1 draw cache stays at 1 MiB. Reusable native build workspace is about
-272 KiB, created only when construction is needed and released with the cache
+272 KiB. Nearby DMA may use all otherwise idle aliases in the existing fixed
+256-view pool; a separate 128-prefetch cap must not leave the margin incomplete.
+The workspace is created only when construction is needed and released with the cache
 indoors. First allocation reserves 384 KiB including metadata/guards; warm work
 reserves only its 8 KiB metadata allowance and continues despite larger waiting
 model demand. Cancellation retains workspace debt
