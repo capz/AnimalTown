@@ -67,6 +67,8 @@ internal static class VillagerLodChecks
         var resident=state.Town.Residents[0];resident.Space=0;resident.PosX=63.5f;resident.PosZ=25;
         actors.Prepare(state,doors,camera,0,0);check(actors.Visible[1],"a real 2.7m animated envelope survives the previous viewport/horizon culling behind a nearby cottage");
         actors.Prepare(state,doors,camera,0,0,1);check(!actors.Visible[1]&&actors.OccludedActors>0,"opaque building rejection removes an actual established actor bound before animation and submission");
+        var demand=new ModelResidencyDemand();demand.Prepare(state,doors,visibleActors:actors.NeededMask);
+        check((demand.RequiredActors&2)==0,"a proven occluded actor has no package or instance demand");
         resident.PosX+=4;actors.Prepare(state,doors,camera,0,0,1);check(actors.Visible[1],"a real animated silhouette beside the opaque core remains visible");
         state.X=32.5f;state.Z=30;
         proxies.Prepare(state,0,0,true);check(proxies.Count==0,"flat ground does not invent raised-cliff occluders");

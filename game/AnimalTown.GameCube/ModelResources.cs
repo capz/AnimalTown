@@ -12,6 +12,8 @@ internal static class ModelResources
     // Variants are compiled from the original GLB; only the requested one enters
     // RAM. Never upscale an already reduced texture to satisfy a larger option.
     internal static System.Threading.Tasks.Task<Model> LoadAsync(string name)=>LoadAsync(name,AnimalTown.TexturePolicy.DefaultForModel(name));
+    internal static System.Threading.Tasks.Task<Model> LoadAsync(string name,System.Threading.CancellationToken token)
+        =>Model.LoadAsync(AnimalTown.TexturePolicy.ModelPath(name,AnimalTown.TexturePolicy.DefaultForModel(name)),token,DefaultBudget);
     internal static System.Threading.Tasks.Task<Model> LoadAsync(string name,AnimalTown.TextureResolution resolution)
     {
         int edge=AnimalTown.TexturePolicy.ModelEdge(name,resolution);

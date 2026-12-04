@@ -34,10 +34,10 @@ internal sealed class VillagerModelLod : IDisposable
     internal int PendingSpecies=>active;
     internal bool FullReady {get{if(pending!=null)return false;for(int i=0;i<current.Length;i++)if(current[i]!=0)return false;return true;}}
     internal bool FullForSpace(GameState state,PortalSystem doors,int space)
-    {if(space==0)return true;for(int i=0;i<current.Length;i++)if(current[i]!=0&&ModelResidencyDemand.UsesSpace(state,doors,i,space))return false;return true;}
+    {if(space==0)return true;for(int i=0;i<current.Length;i++)if(current[i]!=0&&(residency.VisibleActors>=0?residency.Required(i):ModelResidencyDemand.UsesSpace(state,doors,i,space)))return false;return true;}
     internal VillagerModelLod(Model[] models,ModelInstance?[] actors,ModelResidency residency)
     {this.models=models;this.actors=actors;this.residency=residency;candidates=new ModelInstance?[actors.Length];retired=new ModelInstance?[actors.Length];}
-    internal int Level(int species)=>current[species];
+    internal int Level(int species)=>species<current.Length?current[species]:0;
     internal int ReplacementPeak(int species)
     {
         // The coarse cooker preserves every non-geometry section byte for
@@ -63,7 +63,7 @@ internal sealed class VillagerModelLod : IDisposable
     internal void Require(GameState state,ActorFrameVisibility visibility,bool pinFull=false,PortalSystem? doors=null)
     {
         for(int species=0;species<6;species++){
-            bool indoorRequired=NeedsFullIndoor(state,doors,species);
+            bool indoorRequired=residency.VisibleActors>=0?state.Space!=0&&residency.Required(species):NeedsFullIndoor(state,doors,species);
             essential[species]=pinFull||indoorRequired||(OnlineSpeciesMask&(1<<species))!=0;
             bool playerModel=actors[0]!=null&&actors[0]!.Model==models[species];
             if(species==state.Species||playerModel||essential[species])wanted[species]=0;

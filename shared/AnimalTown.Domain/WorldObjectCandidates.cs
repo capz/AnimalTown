@@ -15,6 +15,9 @@ public sealed class WorldObjectCandidates
     public int GroundCount {get;private set;}
     public int PlacementCount {get;private set;}
     public int Rebuilds {get;private set;}
+    private readonly ulong[] visibleTrees=new ulong[8];
+    public int TreeKinds {get;private set;}
+    public bool TreeVisible(int index)=>(visibleTrees[index>>6]&(1UL<<(index&63)))!=0;
     private Town? town;
     private int groundVersion=-1,objectVersion=-1,groundCount=-1,placementCount=-1,terrainVersion=-1,space=-1;
     private float viewX=float.NaN,viewZ,viewHeight,aspect;
@@ -41,7 +44,7 @@ public sealed class WorldObjectCandidates
         }
         if(!changed&&viewX==focusX&&viewZ==focusZ&&viewHeight==eyeHeight&&space==room&&terrainVersion==t.TerrainVersion&&aspect==RenderView.AspectRatio)return;
         viewX=focusX;viewZ=focusZ;viewHeight=eyeHeight;space=room;terrainVersion=t.TerrainVersion;aspect=RenderView.AspectRatio;
-        GroundCount=PlacementCount=0;
+        GroundCount=PlacementCount=TreeKinds=0;Array.Clear(visibleTrees,0,visibleTrees.Length);
         if(room!=0){
             if((uint)room<44)for(int i=placementHeads[RoomBase+room];i>=0;i=placementNext[i])PlacementIndices[PlacementCount++]=i;
             return;
@@ -63,7 +66,12 @@ public sealed class WorldObjectCandidates
     }
     private void Append(int bin)
     {
-        for(int i=groundHeads[bin];i>=0;i=groundNext[i])GroundIndices[GroundCount++]=i;
+        for(int i=groundHeads[bin];i>=0;i=groundNext[i]){
+            GroundIndices[GroundCount++]=i;var item=town!.Ground[i];
+            if(TreeDrawBatch.IsTree(item)&&TreeDrawBatch.Visible(town,item,viewX,viewZ,viewHeight)){
+                visibleTrees[i>>6]|=1UL<<(i&63);TreeKinds|=1<<TreeDrawBatch.Kind(item);
+            }
+        }
         for(int i=placementHeads[bin];i>=0;i=placementNext[i])PlacementIndices[PlacementCount++]=i;
     }
     private static void Sort(int[] values,int count)

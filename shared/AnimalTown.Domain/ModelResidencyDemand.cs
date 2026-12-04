@@ -12,9 +12,21 @@ public sealed class ModelResidencyDemand
     public const float ImminentGuard=12;
     public readonly bool[] Required=new bool[SpeciesCount];
     public int DestinationSpace {get;private set;}=-1;
-    public void Prepare(GameState state,PortalSystem doors,bool pinAll=false,int targetSpace=-1,bool underMemoryPressure=false,bool waitingForHeadroom=false)
+    public int RequiredActors {get;private set;}=1;
+    public void Prepare(GameState state,PortalSystem doors,bool pinAll=false,int targetSpace=-1,bool underMemoryPressure=false,bool waitingForHeadroom=false,int visibleActors=-1)
     {
         DestinationSpace=doors.Busy(0)?doors.Actors[0].Destination.Space.Value:targetSpace;
+        if(visibleActors>=0){
+            RequiredActors=visibleActors|1;Array.Clear(Required,0,Required.Length);
+            Required[state.Species]=true;
+            for(int npc=0;npc<Town.NpcActorCount;npc++)if(state.NpcPresent(npc)){
+                int actor=npc+1;
+                if(pinAll)RequiredActors|=1<<actor;
+                if((RequiredActors&(1<<actor))!=0)Required[state.NpcSpecies(npc)]=true;
+            }
+            if(pinAll)Array.Fill(Required,true);
+            return;
+        }
         // An actual essential allocation waiting for reclamation takes
         // precedence over optional lookahead. Zero guard retains full drawable
         // bounds and transition endpoints, including both portal spaces.

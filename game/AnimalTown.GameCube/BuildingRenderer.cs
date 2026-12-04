@@ -3,8 +3,7 @@ using AnimalTown;
 using Dolphin.Graphics;
 using Dolphin.Timing;
 
-// Exteriors/doors share a compact permanent kit. Floors/walls follow the player
-// and both sides of their doorway; invisible NPC rooms never create demand.
+// Shared parts follow the actual draw mask and explicit player door crossings.
 internal sealed class BuildingRenderer : IDisposable
 {
     private const int PartsPerDefinition=7;
@@ -13,7 +12,10 @@ internal sealed class BuildingRenderer : IDisposable
     private readonly Transform[] roots=new Transform[BuildingWorld.Count],poses=new Transform[32];
     private readonly bool[] ready=new bool[BuildingCatalog.MaximumDefinitions];
     private readonly bool[] required=new bool[BuildingCatalog.MaximumDefinitions],wanted=new bool[BuildingCatalog.MaximumDefinitions];
-    private readonly long[] lastRequired=new long[BuildingCatalog.MaximumDefinitions],retryAt=new long[BuildingCatalog.MaximumDefinitions];
+    private readonly long[] lastRequired=new long[BuildingCatalog.MaximumDefinitions*PartsPerDefinition],retryAt=new long[BuildingCatalog.MaximumDefinitions];
+    private readonly BuildingGraphicsDemand graphicsDemand;
+    internal InteriorCamera? InteriorView;
+    internal bool TerrainOcclusion,PreviewRequired;
     private readonly int[] ownedBytes=new int[BuildingCatalog.MaximumDefinitions*PartsPerDefinition];
     private const long IdleGraceUs=3000000,RetryDelayUs=1000000;
     private const int ModelBudgetBytes=256*1024,PartPeakBytes=ModelBudgetBytes+16*1024;
@@ -26,13 +28,13 @@ internal sealed class BuildingRenderer : IDisposable
     internal VisualMemoryPressure? Memory;
     private int used;
     internal int ResidentBytes {get;private set;}
-    internal BuildingRenderer(Transform world)
+    internal BuildingRenderer(Transform world,OpaqueActorOcclusion? occlusion=null)
     {
+        graphicsDemand=new BuildingGraphicsDemand(occlusion);
+        for(int type=0;type<BuildingCatalog.Count;type++)ready[type]=true;
         for(int i=0;i<roots.Length;i++)roots[i]=new Transform{Parent=world};for(int i=0;i<poses.Length;i++)poses[i]=new Transform{Parent=world};
     }
     private System.Threading.Tasks.Task<Model>? pending;
-    private int loadType,loadPart,typeStartBytes;
-    internal int LoadedParts=>loadType*PartsPerDefinition+loadPart;
     internal string LoadingLabel {get;private set;}="Loading buildings";
     public void Dispose()
     {
@@ -44,49 +46,13 @@ internal sealed class BuildingRenderer : IDisposable
         unadopted?.Dispose();
         for(int i=0;i<models.Length;i++){models[i]?.Dispose();models[i]=null;}
         Memory?.Cancel(memoryTicket);memoryTicket=0;
-        Array.Clear(ready,0,ready.Length);Array.Clear(ownedBytes,0,ownedBytes.Length);ResidentBytes=0;loadType=BuildingCatalog.Count;loadPart=used=0;residencySlot=-1;
+        Array.Clear(ready,0,ready.Length);Array.Clear(ownedBytes,0,ownedBytes.Length);ResidentBytes=0;used=0;residencySlot=-1;
     }
-    internal bool AdvanceLoading(GameState? state=null)
+    internal bool AdvanceLoading(GameState state,PortalSystem? doors=null)
     {
-        if(loadType>=BuildingCatalog.Count)return true;
-        if(Clock.Timestamp<retryAt[loadType])return false;
-        var d=BuildingCatalog.Get(loadType);
-        try{
-            if(pending==null){
-                int indoor=state==null?-1:BuildingWorld.Building(state.Space);
-                if(state!=null&&loadPart==2&&(indoor<0||state.BuildingTypes[indoor]!=loadType)){
-                    ready[loadType]=true;loadType++;loadPart=0;typeStartBytes=ResidentBytes;return loadType>=BuildingCatalog.Count;
-                }
-                string name=PartName(d,loadPart);
-                LoadingLabel="Loading "+name;
-                if(Memory!=null&&!Memory.TryReserve(PartPeakBytes,Clock.Timestamp,true,out memoryTicket))return false;
-                pendingFailureCount=Memory?.FailureCount??0;
-                pending=Model.LoadAsync(TexturePolicy.ModelPath(name,TextureResolution.Size128),default,ModelBudgetBytes);
-                Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN BUILDING PART BEGIN type "+loadType+" part "+loadPart+" required 1");return false;
-            }
-            if(!pending.IsCompleted)return false;
-            int slot=loadType*PartsPerDefinition+loadPart;models[slot]=pending.GetAwaiter().GetResult();
-            if(NativeBuildings.Retain(models[slot]!)!=1)throw new InvalidOperationException("Static building geometry retention failed");
-            parts[slot]=models[slot]!.CreateInstance(16*1024);
-            ownedBytes[slot]=models[slot]!.NativeBytes+parts[slot]!.NativeBytes;ResidentBytes+=ownedBytes[slot];
-            if(ResidentBytes>768*1024)throw new InvalidOperationException("Building resident memory budget");
-            Memory?.Complete(memoryTicket);memoryTicket=0;
-            Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN BUILDING PART READY type "+loadType+" part "+loadPart+" required 1 bytes "+ownedBytes[slot]);
-            loadPart++;if(loadPart==PartsPerDefinition)ready[loadType]=true;
-        }catch(Exception error){
-            for(int i=0;i<PartsPerDefinition;i++)ReleasePart(loadType*PartsPerDefinition+i);
-            ResidentBytes=typeStartBytes;
-            Memory?.Cancel(memoryTicket);memoryTicket=0;
-            // The SDK reports an invalid package and allocation exhaustion using
-            // the same IOException. Retry startup only with allocator evidence;
-            // a malformed/missing kit retains its normal unavailable-art path.
-            bool allocationFailure=AllocationEvidence(error,Clock.Timestamp);
-            if(allocationFailure){loadPart=0;retryAt[loadType]=Clock.Timestamp+RetryDelayUs;Memory?.AllocationFailed(PartPeakBytes,Clock.Timestamp);}
-            else loadPart=PartsPerDefinition;
-            Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN BUILDING ASSET "+(allocationFailure?"RETRY ":"ERROR ")+d.Id+": "+error.Message);
-        }
-        pending=null;if(loadPart==PartsPerDefinition){loadType++;loadPart=0;typeStartBytes=ResidentBytes;}
-        return loadType>=BuildingCatalog.Count;
+        PrepareDemand(state,doors,Clock.Timestamp,Memory?.UnderPressure==true);
+        PrepareResidency(state,doors,Clock.Timestamp,Clock.Timestamp+1000,Memory?.UnderPressure==true,allowOptional:false);
+        return !RequiredWorkPending;
     }
     private static string PartName(BuildingDefinition d,int part)
         =>part==0?d.Exterior:part==1?d.Door:part==2?d.Floor:part==3?d.North:part==4?d.East:part==5?d.South:d.West;
@@ -104,49 +70,43 @@ internal sealed class BuildingRenderer : IDisposable
         parts[slot]?.Dispose();parts[slot]=null;models[slot]?.Dispose();models[slot]=null;
         ResidentBytes-=ownedBytes[slot];ownedBytes[slot]=0;
     }
-    private void DemandSpace(GameState state,int space)
-    {
-        int building=BuildingWorld.Building(space);if(building<0||!BuildingWorld.Exists(state,building))return;
-        int type=state.BuildingTypes[building];if(type>=0&&type<required.Length)required[type]=wanted[type]=true;
-    }
-    internal void PrepareDemand(GameState state,PortalSystem doors,long now,bool pressure)
+    internal void PrepareDemand(GameState state,PortalSystem? doors,long now,bool pressure)
     {
         Array.Clear(required,0,required.Length);Array.Clear(wanted,0,wanted.Length);
-        DemandSpace(state,state.Space);
-        if(doors.Busy(0)){DemandSpace(state,doors.Actors[0].Source.Space.Value);DemandSpace(state,doors.Actors[0].Destination.Space.Value);}
-        // Eight metres gives disc restoration time before A can request entry.
-        // Optional approach loads yield to global pressure and do not pin rooms.
-        if(state.Space==0&&!pressure)for(int building=0;building<BuildingWorld.Count;building++)if(BuildingWorld.Exists(state,building)){
-            BuildingWorld.Entrance(state,building,out float x,out float z);float dx=x-state.X,dz=z-state.Z;
-            int type=state.BuildingTypes[building];if(dx*dx+dz*dz<=64&&type>=0&&type<wanted.Length)wanted[type]=true;
+        int opaque=0;for(int type=0;type<BuildingCatalog.Count;type++)if(ExteriorReady(type))opaque|=1<<type;
+        graphicsDemand.Prepare(state,doors,InteriorView,opaque,TerrainOcclusion,PreviewRequired);
+        for(int type=0;type<wanted.Length;type++){
+            int mask=graphicsDemand.Parts[type];required[type]=wanted[type]=mask!=0;
+            for(int part=0;part<PartsPerDefinition;part++)if((mask&(1<<part))!=0)lastRequired[type*PartsPerDefinition+part]=now;
         }
-        for(int type=0;type<wanted.Length;type++)if(wanted[type])lastRequired[type]=now;
     }
     internal bool ReadyForSpace(GameState state,int space)
     {
         int building=BuildingWorld.Building(space);if(building<0)return space==0;
         int type=state.BuildingTypes[building];if(!Ready(type))return false;
-        for(int part=2;part<PartsPerDefinition;part++)if(parts[type*PartsPerDefinition+part]==null)return false;
+        int mask=graphicsDemand.Parts[type];if((mask&4)==0)return false;
+        for(int part=0;part<PartsPerDefinition;part++)if((mask&(1<<part))!=0&&parts[type*PartsPerDefinition+part]==null)return false;
         return true;
     }
     internal bool RequiredWorkPending
     {
         get{
-            for(int type=0;type<required.Length;type++)if(required[type])
-                for(int part=2;part<PartsPerDefinition;part++)if(parts[type*PartsPerDefinition+part]==null)return true;
+            for(int type=0;type<required.Length;type++)if(ready[type]&&required[type])
+                for(int part=0;part<PartsPerDefinition;part++)if((graphicsDemand.Parts[type]&(1<<part))!=0&&parts[type*PartsPerDefinition+part]==null)return true;
             return false;
         }
     }
     internal bool ReleaseUnused(GameState state,PortalSystem doors,long now,bool pressure,bool demandPrepared=false)
     {
         if(!demandPrepared)PrepareDemand(state,doors,now,pressure);
-        for(int type=0;type<ready.Length;type++)if(!required[type]&&(pressure||!wanted[type]&&now-lastRequired[type]>=IdleGraceUs))
-            for(int part=PartsPerDefinition-1;part>=2;part--)if(parts[type*PartsPerDefinition+part]!=null){ReleasePart(type*PartsPerDefinition+part);return true;}
+        for(int type=0;type<ready.Length;type++)
+            for(int part=PartsPerDefinition-1;part>=0;part--){int slot=type*PartsPerDefinition+part;
+                if((graphicsDemand.Parts[type]&(1<<part))==0&&(pressure||now-lastRequired[slot]>=IdleGraceUs)&&parts[slot]!=null){ReleasePart(slot);return true;}
+            }
         return false;
     }
-    internal void PrepareResidency(GameState state,PortalSystem doors,long now,long deadline,bool pressure,bool allowOptional=true)
+    internal void PrepareResidency(GameState state,PortalSystem? doors,long now,long deadline,bool pressure,bool allowOptional=true)
     {
-        if(loadType<BuildingCatalog.Count)return;
         if(pending!=null){
             TracePending(deadline);
             if(!pending.IsCompleted)return;
@@ -154,12 +114,13 @@ internal sealed class BuildingRenderer : IDisposable
             // optional result may be disposed, but adoption/native allocation
             // waits for its proper priority and a new bounded work grant.
             int candidateType=residencySlot/PartsPerDefinition;
-            if(wanted[candidateType]&&(Clock.Timestamp>=deadline||!required[candidateType]&&!allowOptional))return;
+            bool stillWanted=(graphicsDemand.Parts[candidateType]&(1<<(residencySlot%PartsPerDefinition)))!=0;
+            if(stillWanted&&(Clock.Timestamp>=deadline||!required[candidateType]&&!allowOptional))return;
             int slot=residencySlot,type=slot/PartsPerDefinition;residencySlot=-1;
             Model? loaded=null;
             try{
                 loaded=pending.GetAwaiter().GetResult();pending=null;
-                if(!wanted[type]){loaded.Dispose();Memory?.Cancel(memoryTicket);memoryTicket=0;return;}
+                if(!stillWanted){loaded.Dispose();Memory?.Cancel(memoryTicket);memoryTicket=0;return;}
                 if(NativeBuildings.Retain(loaded)!=1)throw new InvalidOperationException("Static building geometry retention failed");
                 models[slot]=loaded;loaded=null;parts[slot]=models[slot]!.CreateInstance(16*1024);
                 ownedBytes[slot]=models[slot]!.NativeBytes+parts[slot]!.NativeBytes;ResidentBytes+=ownedBytes[slot];
@@ -169,16 +130,17 @@ internal sealed class BuildingRenderer : IDisposable
             }catch(Exception error){
                 pending=null;loaded?.Dispose();ReleasePart(slot);retryAt[type]=now+RetryDelayUs;
                 Memory?.Cancel(memoryTicket);memoryTicket=0;
-                if(AllocationEvidence(error,now))Memory?.AllocationFailed(PartPeakBytes,now);
+                if(AllocationEvidence(error,now))Memory?.AllocationFailed(PartPeakBytes,now);else ready[type]=false;
                 Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN BUILDING RESIDENCY RETRY "+type+": "+error.Message);
             }
             return;
         }
         if(Clock.Timestamp>=deadline)return;
         for(int rank=0;rank<(allowOptional?2:1);rank++)for(int type=0;type<ready.Length;type++)if(ready[type]&&wanted[type]&&required[type]==(rank==0)&&now>=retryAt[type]){
-            for(int part=2;part<PartsPerDefinition;part++)if(parts[type*PartsPerDefinition+part]==null){
+            for(int part=0;part<PartsPerDefinition;part++)if((graphicsDemand.Parts[type]&(1<<part))!=0&&parts[type*PartsPerDefinition+part]==null){
                 if(Memory!=null&&!Memory.TryReserve(PartPeakBytes,now,required[type],out memoryTicket))return;
                 try{
+                    LoadingLabel="Loading "+PartName(BuildingCatalog.Get(type),part);
                     pendingFailureCount=Memory?.FailureCount??0;
                     pending=Model.LoadAsync(TexturePolicy.ModelPath(PartName(BuildingCatalog.Get(type),part),TextureResolution.Size128),default,ModelBudgetBytes);
                     residencySlot=type*PartsPerDefinition+part;
@@ -200,6 +162,7 @@ internal sealed class BuildingRenderer : IDisposable
     }
     internal void Begin(PortalSystem doors){used=0;for(int i=0;i<ready.Length;i++)doors.Ready[i]=ready[i];}
     internal bool Ready(int type)=>type>=0&&type<ready.Length&&ready[type];
+    internal bool ExteriorReady(int type)=>Ready(type)&&parts[type*PartsPerDefinition]!=null&&parts[type*PartsPerDefinition+1]!=null;
     private void Part(Renderer renderer,int type,int part,Transform parent,Vector3 position,Vector3 scale,float yaw=0)
     {
         if(!Ready(type)||parts[type*PartsPerDefinition+part]==null)return;if(used==poses.Length)throw new InvalidOperationException("Building draw budget");var pose=poses[used++];pose.Parent=parent;pose.LocalPosition=position;pose.LocalScale=scale;pose.LocalRotation=new Quaternion(0,(float)Math.Sin(yaw*.5f),0,(float)Math.Cos(yaw*.5f));renderer.DrawModel(parts[type*PartsPerDefinition+part]!,pose);
@@ -215,10 +178,8 @@ internal sealed class BuildingRenderer : IDisposable
     internal void Exterior(Renderer renderer,GameState state,int building,PortalSystem doors)
     {
         if(!BuildingWorld.Exists(state,building))return;int type=state.BuildingTypes[building];if(!Ready(type))return;
+        if((graphicsDemand.VisibleBuildings&(1<<building))==0)return;
         BuildingWorld.Origin(state,building,out float x,out float z);float h=TerrainElevation.At(state.Town,x+1.5f,z+1.5f);var p=CylinderWorld.Surface(z,state.Z,h);
-        float eye=TerrainElevation.At(state.Town,state.X,state.Z);
-        if(!RenderView.Sphere(x+1.5f,p.Y+1.6f,p.Z+1.5f,3.5f,state.X,state.Z,eye)||
-           !RenderView.AboveHorizon(p.Y+1.6f,p.Z+1.5f,3.5f,state.Z,eye))return;
         var root=roots[building];root.LocalPosition=new Vector3(x,p.Y,p.Z);float a=(z-state.Z)/CylinderWorld.Radius*.5f;root.LocalRotation=new Quaternion((float)Math.Sin(a),0,0,(float)Math.Cos(a));root.LocalScale=new Vector3(1,1,1);
         ExteriorParts(renderer,state,building,root,doors.Openness(building));
     }

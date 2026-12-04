@@ -34,11 +34,17 @@ internal sealed class StartupModelAdmission
     internal bool Begin(int species,bool selected,long now)
         =>Begin(species,selected?2:1,now);
     internal bool Begin(int species,int instanceCount,long now)
+        =>Reserve(species,Peak(species,instanceCount),now);
+    internal bool BeginInstance(int species,long now)
+    {
+        catalog??=new ModelMemoryCatalog(File.ReadAllBytes(ContentPaths.Asset("villager-memory.bin")));
+        return Reserve(species,catalog.InstancePeak(species),now);
+    }
+    private bool Reserve(int species,int peak,long now)
     {
         if(active>=0)throw new InvalidOperationException("A startup model already owns admission");
         if(species<0||species>=retryAt.Length)throw new ArgumentOutOfRangeException("species");
         if(now<retryAt[species])return false;
-        int peak=Peak(species,instanceCount);
         if(!memory.TryReserve(peak,now,true,out ticket))return false;
         active=species;ReservedPeak=peak;failureAtAdmission=memory.FailureCount;return true;
     }
