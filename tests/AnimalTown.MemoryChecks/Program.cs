@@ -127,6 +127,7 @@ humanMemory.Cancel(firstHumanTicket);humanMemory.Cancel(secondHumanTicket);
 Check(humanMemory.ReservedBytes==0&&humanAdmission.Active<0,"drained live-instance admission returns its tickets without owning a startup load");
 var startupMemory=new VisualMemoryPressure();startupMemory.Observe(NativeMemory.FreeBytes,0,0,Clock.Timestamp);
 var admission=new StartupModelAdmission(startupMemory,catalog);
+Check(admission.Peak(0,2)==catalog.StartupPeak(0,2)&&admission.Active<0&&startupMemory.ReservedBytes==0,"startup can prioritize its actual next package peak without allocating an admission ticket");
 Check(admission.Begin(0,true,Clock.Timestamp)&&admission.ReservedPeak==catalog.StartupPeak(0,true),"startup reserves its actual selected-species two-instance package plan before native load");
 var loaded=Model.LoadAsync("fox").GetAwaiter().GetResult();admission.Validate(loaded);
 var npc=loaded.CreateInstance(512*1024);var player=loaded.CreateInstance(512*1024);

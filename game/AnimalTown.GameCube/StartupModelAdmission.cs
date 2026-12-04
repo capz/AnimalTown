@@ -26,6 +26,11 @@ internal sealed class StartupModelAdmission
         catalog??=new ModelMemoryCatalog(File.ReadAllBytes(ContentPaths.Asset("villager-memory.bin")));
         return catalog.StartupPeak(species,1)-catalog.StartupPeak(species,0);
     }
+    internal int Peak(int species,int instanceCount)
+    {
+        catalog??=new ModelMemoryCatalog(File.ReadAllBytes(ContentPaths.Asset("villager-memory.bin")));
+        return catalog.StartupPeak(species,instanceCount);
+    }
     internal bool Begin(int species,bool selected,long now)
         =>Begin(species,selected?2:1,now);
     internal bool Begin(int species,int instanceCount,long now)
@@ -33,8 +38,7 @@ internal sealed class StartupModelAdmission
         if(active>=0)throw new InvalidOperationException("A startup model already owns admission");
         if(species<0||species>=retryAt.Length)throw new ArgumentOutOfRangeException("species");
         if(now<retryAt[species])return false;
-        catalog??=new ModelMemoryCatalog(File.ReadAllBytes(ContentPaths.Asset("villager-memory.bin")));
-        int peak=catalog.StartupPeak(species,instanceCount);
+        int peak=Peak(species,instanceCount);
         if(!memory.TryReserve(peak,now,true,out ticket))return false;
         active=species;ReservedPeak=peak;failureAtAdmission=memory.FailureCount;return true;
     }
