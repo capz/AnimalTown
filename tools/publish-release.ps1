@@ -10,20 +10,35 @@ function Run([string]$Command,[string[]]$Arguments){
     & $Command @Arguments
     if($LASTEXITCODE -ne 0){throw "$Command failed"}
 }
-function Assert-BinaryArchive([string]$Path){
+function Assert-BinaryArchive([string]$Path,[string]$BackendLauncherDirectory=''){
+    $launchers=@{}
+    if($BackendLauncherDirectory){
+        foreach($name in @('online-poc.ps1','online-account.ps1')){
+            $launchers[$name]=(Get-FileHash -LiteralPath (Join-Path $BackendLauncherDirectory $name) -Algorithm SHA256).Hash
+        }
+    }
     $archive=[IO.Compression.ZipFile]::OpenRead($Path)
     try{
         foreach($entry in $archive.Entries){
+            if($entry.FullName -cin $launchers.Keys){
+                $stream=$entry.Open()
+                try{$hash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream))}
+                finally{$stream.Dispose()}
+                if($hash -cne $launchers[$entry.FullName]){throw "Backend launcher differs from release source: $($entry.FullName)"}
+                $launchers.Remove($entry.FullName)
+                continue
+            }
             if($entry.FullName -match '(?i)\.(cs|csproj|sln|py|ps1|sh|c|cpp|h|glb|gltf|blend|fbx|zip|tar|gz)$'){
                 throw "Source/authoring file in release archive: $($entry.FullName)"
             }
         }
+        if($launchers.Count){throw 'Missing backend runtime launchers'}
     }finally{$archive.Dispose()}
 }
-function Assert-ReleaseAsset([string]$Path){
+function Assert-ReleaseAsset([string]$Path,[string]$BackendLauncherDirectory=''){
     if([IO.Path]::GetFileName($Path) -ceq 'update.json'){return}
     if([IO.Path]::GetExtension($Path) -cnotin @('.zip','.iso')){throw "Forbidden release asset: $Path"}
-    if($Path.EndsWith('.zip')){Assert-BinaryArchive $Path}
+    if($Path.EndsWith('.zip')){Assert-BinaryArchive $Path $BackendLauncherDirectory}
 }
 function Assert-ReleaseAssetSet($Release,[string[]]$Names,[switch]$AllowMissingUpdateFeed){
     $actual=@($Release.assets | ForEach-Object name)
@@ -403,7 +418,10 @@ if(!$PublishOnly){
     [IO.File]::WriteAllText((Join-Path $reports 'SHA256SUMS.txt'),($checksums -join "`n")+"`n")
     Run python3 @($bundle,'attach',$depot,$reports)
     Run dotnet @('run','--project',(Join-Path $Root 'tools/AnimalTown.Tools'),'-c','Release','--no-build','--','verify-depot',$Root,$depot)
-    foreach($asset in $assets){Assert-ReleaseAsset $asset}
+    foreach($asset in $assets){
+        $launchers=if($asset -ceq $serverZip){Join-Path $Root 'tools'}else{''}
+        Assert-ReleaseAsset $asset $launchers
+    }
     $receipt=Get-PreparedReleaseReceipt $identity ($assets+@($notesPath))
     [IO.File]::WriteAllText($receiptPath,(ConvertTo-Json -InputObject $receipt -Depth 4)+"`n")
 }

@@ -79,6 +79,26 @@ try{
         else{Reject {Assert-BinaryArchive $zip} "Source file must fail: $name"}
         Remove-Item -LiteralPath $zip
     }
+    $backendZip=Join-Path $directory $names[2]
+    $launchers=Join-Path $PSScriptRoot '../tools'
+    $archive=[IO.Compression.ZipFile]::Open($backendZip,[IO.Compression.ZipArchiveMode]::Create)
+    try{
+        foreach($name in @('online-poc.ps1','online-account.ps1')){
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,(Join-Path $launchers $name),$name)
+        }
+    }finally{$archive.Dispose()}
+    Assert-ReleaseAsset $backendZip $launchers
+    Assert $true 'The backend archive can include the exact runtime launchers'
+    Reject {Assert-ReleaseAsset $backendZip} 'Other release archives must reject PowerShell scripts'
+    $archive=[IO.Compression.ZipFile]::Open($backendZip,[IO.Compression.ZipArchiveMode]::Update)
+    try{
+        $archive.GetEntry('online-poc.ps1').Delete()
+        $archive.CreateEntry('online-poc.ps1') | Out-Null
+    }finally{$archive.Dispose()}
+    Reject {Assert-ReleaseAsset $backendZip $launchers} 'A substituted backend launcher must fail'
+    $archive=[IO.Compression.ZipFile]::Open($backendZip,[IO.Compression.ZipArchiveMode]::Update)
+    try{$archive.GetEntry('online-poc.ps1').Delete()}finally{$archive.Dispose()}
+    Reject {Assert-ReleaseAsset $backendZip $launchers} 'A missing backend launcher must fail'
     $capture=Join-Path $directory 'daylight';$reports=Join-Path $directory 'reports'
     New-Item -ItemType Directory -Path $capture,$reports|Out-Null
     Copy-DaylightEvidence $capture $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)
