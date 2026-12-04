@@ -34,6 +34,7 @@ internal sealed partial class TownGame
     {
         var visit=session.Online;if(visit==null)return;
         visit.Tick(screen=="world"?onlineMovement:default);
+        RestoreOnlinePeople();
         if(visit.Reviewing&&screen!="online-wait"){onlinePausedScreen=screen;screen="online-wait";}
         if(!visit.Reviewing&&screen=="online-wait")screen=onlinePausedScreen;
         if(visit.ReplySerial!=onlineReply){onlineReply=visit.ReplySerial;OnlineReply(visit);}
@@ -41,6 +42,7 @@ internal sealed partial class TownGame
     void OnlineReply(OnlinePlayVisit visit)
     {
         var kind=visit.RepliedKind;if(kind==OnlineCommandKind.Snapshot||kind==OnlineCommandKind.Replay)return;
+        if(kind==OnlineCommandKind.Mute||kind==OnlineCommandKind.Report)return;
         bool ok=visit.Status>=200&&visit.Status<300;
         if(!ok&&(visit.Error=="shop-changed"||visit.Error=="visitor-inventory-changed"||visit.Error=="placement-changed"||visit.Error=="guest-placement-not-found"))visit.State.ExpectSnapshot();
         string failure=visit.Error=="visitor-pockets-full"||visit.Error=="job-capacity-required"?"Make a free pocket, then try again.":
@@ -98,7 +100,7 @@ internal sealed partial class TownGame
         onlineLabels[1]=job.Phase==0?"Not now":"Abandon request";onlineLabels[2]="Back";
     }
     void OpenOnlineMenu()
-    {OnlineList(1,"Online play","Your accepted purchases and earnings stay yours.",4);onlineLabels[0]="Town jobs";onlineLabels[1]="Write a letter";onlineLabels[2]=session.Online!.Owner?"Gate / guests":"Continue playing";onlineLabels[3]="Return home";}
+    {OnlineList(1,"Online play","Your accepted purchases and earnings stay yours.",4);onlineLabels[0]="Town jobs";onlineLabels[1]="Write a letter";onlineLabels[2]=session.Online!.Owner?"People / gate":"People here";onlineLabels[3]="Return home";}
     void OpenOnlinePockets()
     {
         OnlineList(2,"Travel pockets","Choose furniture to place or paper to write a letter.",state.Capacity);
@@ -136,6 +138,7 @@ internal sealed partial class TownGame
         if(visit.Recovering)return;
         if(visit.Reviewing){if(p.A.WasPressed)visit.ReturnRequested=true;return;}
         if(OnlineBusy)return;
+        if(screen=="online-people"){OnlinePeopleInput(p);return;}
         if(screen==ChatEntry.Screen)
         {
             if(p.B.WasPressed){visit.ChatDraft=chatEntry!.Text;ReleaseChatEntry();screen="world";return;}
@@ -173,7 +176,7 @@ internal sealed partial class TownGame
             {
                 if(choice==0){onlinePage=0;OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.Jobs});}
                 else if(choice==1){visit.MailPaper=PocketMenu.WritingPaper(state,-1);if(visit.MailPaper<0)OnlineNotice("You need writing paper. The shop cabinet sells it.");else OpenOnlineRecipients();}
-                else if(choice==2&&visit.Owner){OnlineList(11,"Your gate","The backend and tunnel keep the town running.",4);onlineLabels[0]="Review town";onlineLabels[1]="Remove a guest";onlineLabels[2]="Close gate";onlineLabels[3]="Continue playing";}
+                else if(choice==2)OpenOnlinePeople();
                 else if(choice==3)visit.ReturnRequested=true;else screen="world";return;
             }
             if(onlineMode==2)
@@ -296,6 +299,7 @@ internal sealed partial class TownGame
     bool DrawOnlineUi(Color32 ink)
     {
         var visit=session.Online;if(visit==null)return false;
+        if(screen=="online-people"){DrawOnlinePeople(ink);return true;}
         if(screen==ChatEntry.Screen){DrawChat(ink);return true;}
         if(screen=="online-letter")
         {var entry=letterEntry!;DrawTextEntry(entry,"Letter to "+visit.MailRecipientName,"Residents of this town · no presents",letterPreview,"What would you like to write?",entry.Status.Length==0?"Your draft stays here if sending fails.":entry.Status,entry.Status.Length>0,ink);return true;}

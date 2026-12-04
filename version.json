@@ -833,7 +833,7 @@
         "Keep final proof outside the package and prevent later evidence from changing its bytes.",
         "Preserve manual verification, private card cleanup and pending physical acceptance."
       ]
-    },
+    },
     {
       "id": "resource-pilot-public-startup-20261204",
       "lines": [
@@ -868,6 +868,24 @@
         "Adopt the reviewed external checks for both card slots and original guest evidence.",
         "Include unattended visits, confirmed room poses and bounded fixture cleanup checks.",
         "Keep full resource collection, final publication and physical acceptance tied to actual results."
+      ]
+    },
+    {
+      "id": "received-chat-message-identity-20261204",
+      "lines": [
+        "Keep the original identity of each received town-chat message.",
+        "Preserve its reliable event cursor alongside its sender and text.",
+        "Keep selected messages stable as later events and chat history arrive.",
+        "Only fully validated received messages enter the bounded chat history."
+      ]
+    },
+    {
+      "id": "people-chat-controls-20261204",
+      "lines": [
+        "Manage chat with the people on your current town visit.",
+        "Mute or unmute a copied person identity and show only choices confirmed this visit.",
+        "Select an actually received message and confirm sending that message for review.",
+        "Keep selections and unconfirmed actions intact through reconnects and roster changes."
       ]
     }
   ]
