@@ -15,7 +15,7 @@ patches whose collision tile remains grass. Adjacent ramps meet at corners.
 Only selected terrain pages hold ramp meshes; unchanged pages reuse their
 indexed buffers. The existing depth mask clips the raised cap above each ramp.
 
-The body reflectance is 227/255. A camera-dependent grazing band restores white
+The default body reflectance is 227/255. A camera-dependent grazing band restores white
 at the cylinder horizon, before daylight, shadows and lamps. Its projection
 meets the lower and upper terrace horizons and follows fractional scrolling.
 Only existing snow batches whose 8 m page can intersect the band bind the
@@ -25,10 +25,10 @@ The ramp meshes use the same snow treatment through their own receiver scope.
 
 There are no new geometry, normal streams, draw calls, scene collection passes,
 depth-mask pixels or per-frame allocations. GX derives the grazing coordinate
-from existing indexed positions and their world matrix. Six scalar camera and
+from existing indexed positions and their world matrix. Eight scalar camera, tuning and
 cylinder values publish once per winter outdoor preparation; the basis changes
 only when camera height or cylinder parameters change. Storage is one immutable
-128-byte lookup, a 52-byte view and a four-byte publication flag, plus linker
+128-byte lookup, a 60-byte view and a four-byte publication flag, plus linker
 alignment and code. The lookup is flushed once; walking does not upload it.
 This narrow cylinder approximation does not add view-dependent footprint normals.
 
@@ -239,3 +239,11 @@ under memory pressure. Winter coverage uses two one-byte-per-tile arrays.
 Boundary geometry is bounded by the selected terrain pages and admitted through
 the shared memory policy. None of these snow working buffers or their
 reservations survive winter exit.
+
+Snow tuning is available in Debug / testing: darkness 0-50% (1% steps,
+default 11%) and rim strength 0-500% (25% steps, default 100%). Left/Right
+updates the next frame, A resets the selected value, and B saves and closes.
+The title debug menu exposes the same saved controls. The 44-byte settings
+record is unchanged in size; older records receive the defaults. Zero rim
+strength skips its texture binding and TEV stage. Tuning changes constants,
+without regenerating or uploading the fixed 128-byte mask.

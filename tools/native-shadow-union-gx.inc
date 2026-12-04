@@ -176,7 +176,9 @@ static int town_snow_rim(int stage,const SuSnowRim *view,const float *world,unsi
     GX_SetTexCoordScaleManually(GX_TEXCOORD7,GX_FALSE,1,1);GX_SetTexCoordBias(GX_TEXCOORD7,GX_FALSE,GX_FALSE);
     GX_SetTevDirect((u8)stage);GX_SetTevSwapMode((u8)stage,GX_TEV_SWAP0,GX_TEV_SWAP0);
     GX_SetTevOrder((u8)stage,GX_TEXCOORD7,GX_TEXMAP5,GX_COLOR_NULL);
-    GX_SetTevColorIn((u8)stage,GX_CC_ZERO,GX_CC_ZERO,GX_CC_ZERO,GX_CC_TEXC);
+    GX_SetTevColor(GX_TEVREG0,(GXColor){view->body,view->body,view->body,0});
+    GX_SetTevKColor(GX_KCOLOR0,(GXColor){view->gain,view->gain,view->gain,0});GX_SetTevKColorSel((u8)stage,GX_TEV_KCSEL_K0);
+    GX_SetTevColorIn((u8)stage,GX_CC_ZERO,GX_CC_TEXC,GX_CC_KONST,GX_CC_C0);
     GX_SetTevColorOp((u8)stage,GX_TEV_ADD,GX_TB_ZERO,GX_CS_SCALE_1,GX_TRUE,GX_TEVPREV);town_alpha_pass(stage);
     return stage+1;
 }
@@ -208,7 +210,7 @@ static void town_shadow_apply_stage(float x,float z,const float *world,const Dnd
     GX_SetTevDirect((u8)stage);GX_SetTevSwapMode((u8)stage,GX_TEV_SWAP0,GX_TEV_SWAP1);
     GX_SetTevOrder((u8)stage,GX_TEXCOORD2,GX_TEXMAP2,GX_COLOR0A0);
     GXColor tint=town_environment_tint(),base=tint;
-    if(solid_snow&&!rim){base.r=(base.r*SU_SNOW_BODY+127)/255;base.g=(base.g*SU_SNOW_BODY+127)/255;base.b=(base.b*SU_SNOW_BODY+127)/255;}
+    if(solid_snow&&!rim){int body=rim_view?rim_view->body:SU_SNOW_BODY;base.r=(base.r*body+127)/255;base.g=(base.g*body+127)/255;base.b=(base.b*body+127)/255;}
     GX_SetTevKColor(GX_KCOLOR2,base);GX_SetTevKColorSel((u8)stage,GX_TEV_KCSEL_K2);
     GX_SetTevColorIn((u8)stage,GX_CC_ZERO,solid_snow&&!rim?GX_CC_ONE:GX_CC_CPREV,GX_CC_KONST,GX_CC_ZERO);
     GX_SetTevColorOp((u8)stage,GX_TEV_ADD,GX_TB_ZERO,GX_CS_SCALE_1,GX_TRUE,GX_TEVPREV);
