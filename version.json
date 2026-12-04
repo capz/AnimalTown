@@ -860,6 +860,15 @@
         "Attach settled room and reconnect screenshots without changing their original bytes.",
         "Keep publication behind strict original-evidence verification and existing package limits."
       ]
+    },
+    {
+      "id": "received-chat-message-identity-20261204",
+      "lines": [
+        "Keep the original identity of each received town-chat message.",
+        "Preserve its reliable event cursor alongside its sender and text.",
+        "Keep selected messages stable as later events and chat history arrive.",
+        "Prepare received-message selection without changing chat delivery or online controls."
+      ]
     }
   ]
 }

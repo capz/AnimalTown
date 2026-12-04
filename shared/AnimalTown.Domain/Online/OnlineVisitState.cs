@@ -9,9 +9,10 @@ public sealed class OnlineHuman
 }
 public readonly struct OnlineChatMessage
 {
+    public readonly long Cursor;
     public readonly OnlineId Sender;
     public readonly string Name, Text;
-    public OnlineChatMessage(OnlineId sender, string name, string text) { Sender = sender; Name = name; Text = text; }
+    public OnlineChatMessage(long cursor, OnlineId sender, string name, string text) { Cursor = cursor; Sender = sender; Name = name; Text = text; }
 }
 
 // One recipient's state, separate from the selected home GameState. The same
@@ -86,7 +87,7 @@ public sealed class OnlineVisitState : IOnlineMessageSink, IDisposable
             else if (eventKind == 2) Inventory(r);
             else if (eventKind == 4)
             {
-                var message = new OnlineChatMessage(r.Id(), r.Text(32), r.Text(TownChat.MaximumLength));
+                var message = new OnlineChatMessage(cursor, r.Id(), r.Text(32), r.Text(TownChat.MaximumLength));
                 if (message.Sender.IsEmpty || !TownChat.Supported(message.Text)) return false;
                 int at = (chatStart + chatCount) % chat.Length;
                 if (chatCount == chat.Length) { at = chatStart; chatStart = (chatStart + 1) % chat.Length; } else chatCount++;
