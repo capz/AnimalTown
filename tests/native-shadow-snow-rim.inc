@@ -51,7 +51,8 @@ static void native_snow_rim_checks(void){
             bindings=0;reset_shadow_recording();town_shadow_ground(far,NULL,3,NULL,&material,world,&bindings);
             assert(alpha_command_count==stages+1&&texture_loads==loads+1&&texgens==8);
             assert(tev_orders[0].coord==GX_TEXCOORD7&&tev_orders[0].map==GX_TEXMAP5);
-            assert(color_commands[0].input[1]==GX_CC_TEXC&&color_commands[0].input[3]==GX_CC_C0&&konst_colors[2].r==255);
+            assert(color_commands[0].input[1]==GX_CC_TEXC&&color_commands[0].input[3]==GX_CC_C1&&konst_colors[2].r==255);
+            assert(tev_colors[GX_TEVREG1].r==SU_SNOW_BODY&&konst_colors[0].r==255-SU_SNOW_BODY);
             if(mode!=7){
                 path_test_alpha=0;assert(footer_alpha_for_raster(0,0,0,254)==254);
                 if(depth)assert(footer_alpha_for_raster(0,0,255,254)==0);
