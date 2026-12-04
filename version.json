@@ -734,6 +734,15 @@
         "Pin the reviewed ownership fix without changing game, capture or evidence checks.",
         "Retain the failed pre-collection run and require fresh complete evidence."
       ]
+    },
+    {
+      "id": "online-managed-image-headroom-20261204",
+      "lines": [
+        "Make room for both guests to render in online towns.",
+        "Compile generated managed code for size in online GameCube builds.",
+        "Retain the native renderer settings and the existing MEM1 safety reserve.",
+        "Validate both remote models through the original three-player Dolphin check."
+      ]
     }
   ]
 }
