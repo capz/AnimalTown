@@ -41,7 +41,32 @@ internal static class TerrainRegionChecks
         check(NativeTerrain.CacheBytes==0&&NativeTerrain.AramBytes==0,"regional teardown drains transfers and returns both memory tiers");
         NativeTerrain.PollsPerTransfer=NativeTerrain.WritePolls=2;
         MemoryAdmission(check,state,owner,strips,data);
+        GuardPriority(check,owner,strips,data);
         Console.WriteLine("Regional terrain: partial startup, stationary reuse, bounded archive, delayed construction/DMA running coverage and cold resume passed");
+    }
+    private static void GuardPriority(Action<bool,string> check,TerrainRenderer owner,FloorStrips strips,byte[] data)
+    {
+        var state=new GameState(91){X=31,Z=51};
+        var memory=new VisualMemoryPressure();memory.Observe(4*1024*1024,0,0,Clock.Timestamp);
+        var archive=new TerrainArchive{Regional=true,Memory=memory};archive.Reset();
+        for(int frame=0;frame<10000&&!archive.InitialReady;frame++){
+            memory.Observe(3*1024*1024,0,0,Clock.Timestamp);
+            archive.Prepare(state.X,state.Z,owner.Rows);
+            archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+12000,256);Clock.Timestamp+=16667;
+        }
+        check(archive.InitialReady,"guard priority fixture finishes its initial local window");
+        state.X+=2;archive.Prepare(state.X,state.Z,owner.Rows);
+        memory.Observe(VisualMemoryPressure.SafetyBytes+32*1024,0,0,Clock.Timestamp);
+        check(!memory.TryReserve(1024*1024,Clock.Timestamp,true,out _),"a larger model may wait while a warm movement margin needs only metadata");
+        int built=archive.RegionsBuilt;
+        for(int frame=0;frame<200;frame++){
+            memory.Observe(VisualMemoryPressure.SafetyBytes+32*1024,0,0,Clock.Timestamp);
+            memory.TryReserve(1024*1024,Clock.Timestamp,true,out _);
+            archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+500,64);
+            archive.PrepareAsync(state.X,state.Z,owner.Rows,Clock.Timestamp+500);Clock.Timestamp+=16667;
+        }
+        check(archive.RegionsBuilt>built&&archive.InitialPrepared,"warm guard construction continues under larger waiting demand without reopening the startup budget");
+        while(!archive.TryDispose()){}
     }
     private static void MemoryAdmission(Action<bool,string> check,GameState state,TerrainRenderer owner,FloorStrips strips,byte[] data)
     {
