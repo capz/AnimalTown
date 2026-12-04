@@ -312,8 +312,31 @@ qualification job layout; these limits do not establish that the full fixed
 plan fits. A failed pilot retains only bounded, verified context and actual
 measurements, with unsupported dimensions left unknown. Clean emulator exit and
 independent final card proof remain required. The full fixed recordings and
-post-packaging publication guard are still pending.
+post-packaging publication guard are still pending final integration.
 This phase is not yet complete.
+
+The isolated publication guard separates nonpublishable preparation from public
+package finalization. `build-linux.ps1 -Target build` prepares assets only;
+`publish-release.ps1 -PrepareOnly` cannot call GitHub. Supply the frozen main
+commit and explicit portable full schema-2 resource graph when preparing the
+final capture summary. Public `-PackageOnly`, `-PublishOnly`, and the default
+publisher invocation finalize an existing prepared package on a host with
+Docker and the existing Dolphin verifier image. They run the pinned strict
+verifier; neither a short pilot nor an editable result flag grants publication.
+Both CI and manual finalization require a restored immutable producer artifact,
+its explicit origin binding and a measured total verifier budget. The guard
+checks the actual archive, closed inventory, producer API identity and original
+bytes; an editable locator cannot grant acceptance. Only artifact-provenance
+API reads precede acceptance. Every release read or write remains behind the
+actual strict verifier and the final prepared-asset recheck.
+Use the original prepared assets when verifying an already published release.
+
+The final proof is external to the Depot and prepared asset set. Only a scoped,
+nonqualifying capture summary belongs inside the package. Its digest excludes
+final packaging inputs, receipts and proof. Resource-bound Depot bundles are
+sealed against subsequent evidence appends. Full collection placement, runtime
+and storage limits still require actual pilot measurements; the isolated guard
+does not launch that collection or complete this phase.
 
 ## Phase 2 — Visits, rooms and safe return
 

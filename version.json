@@ -806,6 +806,15 @@
         "Preserve the pending-visit message and the existing fallback for other card failures.",
         "Retain first-link fences, recovery behavior and release qualification requirements."
       ]
+    },
+    {
+      "id": "full-resource-final-publication-guard-20261204",
+      "lines": [
+        "Require complete original resource evidence before publishing a prepared release.",
+        "Bind the strict verifier to the final Depot and exact console, backend and tools assets.",
+        "Keep final proof outside the package and prevent later evidence from changing its bytes.",
+        "Preserve manual verification, private card cleanup and pending physical acceptance."
+      ]
     }
   ]
 }

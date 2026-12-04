@@ -1,6 +1,11 @@
 param(
     [ValidateSet('all','tests','checks','build','game','server','package','publish','release')][string]$Target='all',
-    [switch]$OnlinePlay=$true
+    [switch]$OnlinePlay=$true,
+    [string]$ResourceInputs,
+    [string]$ResourceMainCommit,
+    [string]$ResourceVerifierImage='animaltown-dolphin-test',
+    [int]$ResourceVerifierSeconds=0,
+    [string]$ResourcePublicationBinding
 )
 $ErrorActionPreference='Stop'
 if(!$IsLinux){throw 'Run this entry point inside the Linux build image'}
@@ -18,5 +23,15 @@ if($Target -in @('all','release','tests','checks','game')){
     if($Target -ne 'checks'){& ./tools/build-game.ps1 -NativeInProcess -ValidationPlan $plan -RunNativeTests:$runTests -OnlinePlay:$OnlinePlay}
 }
 if($Target -in @('all','release','build','server')){& ./tools/build-server.ps1}
-if($Target -in @('all','release','build','package')){& ./tools/publish-release.ps1 -PackageOnly}
-if($Target -in @('publish','release')){& ./tools/publish-release.ps1 -PublishOnly}
+if($Target -in @('all','release','build','package','publish')){
+    if(!$ResourceMainCommit){
+        . ./tools/version.ps1
+        $ResourceMainCommit=(Get-BuildVersion -RequireCachedHistory).mainCommit
+    }
+}
+if($Target -in @('all','release','build','package')){
+    & ./tools/publish-release.ps1 -PrepareOnly -ResourceMainCommit $ResourceMainCommit -ResourceInputs $ResourceInputs
+}
+if($Target -in @('publish','release')){
+    & ./tools/publish-release.ps1 -PublishOnly -ResourceMainCommit $ResourceMainCommit -ResourceInputs $ResourceInputs -ResourceVerifierImage $ResourceVerifierImage -ResourceVerifierSeconds $ResourceVerifierSeconds -ResourcePublicationBinding $ResourcePublicationBinding
+}
