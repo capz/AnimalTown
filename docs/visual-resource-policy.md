@@ -88,6 +88,9 @@ window and a six-metre guard in two-metre buckets create construction demand.
 Startup waits for this local window, not all 972 map/envelope regions. Nearby
 work is prioritized at the entering edge; already prepared distant regions are
 cached up to 2 MiB of ARAM and 192 region records, then reclaimed oldest first.
+ARAM owners are acquired lazily in 256 KiB blocks, with independently recycled
+1 KiB region ranges. At most eight owners avoid per-region broker and memory
+sampling costs; empty blocks are returned. The cap includes alignment/slack.
 Current/pending draw aliases and owned DMA transfers veto eviction.
 
 One reusable CPU builder constructs two half-sections. Its arrays feed the same
@@ -100,7 +103,8 @@ Neither writes nor the ordinary cache binds busy-wait during movement.
 The MEM1 draw cache stays at 1 MiB. Reusable native build workspace is about
 272 KiB, created only when construction is needed and released with the cache
 indoors. First allocation reserves 384 KiB including metadata/guards; warm work
-reserves only its 8 KiB metadata allowance. Cancellation retains workspace debt
+reserves only its 8 KiB metadata allowance and continues despite larger waiting
+model demand. Cancellation retains workspace debt
 until physical sampling. Region metadata and CPU arrays remain bounded.
 
 Movement uses the shared residency deadline and at most another 0.5 ms of draw

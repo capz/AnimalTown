@@ -16,6 +16,7 @@ internal sealed partial class TerrainArchive
     internal int RegionsEvicted {get;private set;}
     internal int RegionWorkSteps {get;private set;}
     internal bool InitialReady=>!Regional?Presentable:initialReady&&Presentable;
+    internal bool InitialPrepared=>initialReady;
     private bool RegionGuardReady
     {
         get{if(regionBudgetBlocked)return true;for(int i=0;i<selection.Count;i++)if(!prepared[selection.Sections[i]])return false;return true;}
@@ -56,10 +57,10 @@ internal sealed partial class TerrainArchive
             long now=Clock.Timestamp;if(now<retryAt)return false;
             int peak=NativeTerrain.Stat(16)>0?AllocationGuardBytes:RegionPeakBytes;
             // This small margin is necessary for uninterrupted movement, even
-            // below the low watermark. Yield to a larger foreground request;
-            // every admission still preserves physical headroom and safety.
+            // below the low watermark. Only cold workspace creation yields
+            // to a larger foreground request; warm metadata must keep moving.
             if(Memory!=null){
-                if(!drawable[next]&&Memory.WaitingPeakBytes>peak)return false;
+                if(peak>AllocationGuardBytes&&!drawable[next]&&Memory.WaitingPeakBytes>peak)return false;
                 if(!Memory.TryReserve(peak,now,true,out regionTicket))return false;
             }
             int rc=NativeTerrain.BeginRegion(next);

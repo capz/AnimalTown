@@ -395,7 +395,7 @@ int animaltown_terrain_bind_step(int token,int index){
 int animaltown_terrain_stat(int kind){
     if(tr_mode&&kind>=16&&kind<=18)return tr_stat(kind);
     if(tr_mode&&kind==5)return tr_bytes_stat();
-    if(tr_mode&&kind==15)return tr_bytes_stat();
+    if(tr_mode&&kind==15)return tr_stat(kind);
     if(kind==11){int largest=0,run=0;for(unsigned i=0;i<sizeof(ta_used);i++){if((i&(ta_cache_span/TA_BLOCK-1))==0)run=0;run=ta_used[i]?0:run+TA_BLOCK;if(run>largest)largest=run;}return ta_cache?largest:0;}
     if(kind==15)return ta_store_count*TA_ARAM_BLOCK;
     return kind==0?ta_bytes:kind==1?ta_parts:kind==2?ta_meta_count:kind==3?ta_completed:kind==4?(int)ta_bindings:kind==5?ta_tail:kind==6?(int)ta_reads:kind==7?ta_peak:kind==8?(ta_cache?TA_CACHE:0):kind==9?(ta_pending_view?1:0):kind==10?ta_live:kind==12?(int)ta_sync_reads:kind==13?(int)ta_sync_us:kind==14?(int)ta_sync_bytes:-1;

@@ -249,8 +249,8 @@ internal sealed partial class TerrainRenderer : IDisposable
             archive!.WarmPrefetch=WarmTerrainPrefetch;
             long at=FrameProfile.Start();archive.Prepare(state.X,state.Z,Rows);FrameProfile.DetailEnd(0,at);
             if(archive.Regional){
-                long buildDeadline=archive.InitialReady?Math.Min(deadline,Clock.Timestamp+500):BakeWorkDeadline>0?BakeWorkDeadline:Clock.Timestamp+12000;
-                archive.PumpRegions(state,this,staging,data,buildDeadline,archive.InitialReady?32:256);
+                long buildDeadline=archive.InitialPrepared?Math.Min(deadline,Clock.Timestamp+500):BakeWorkDeadline>0?BakeWorkDeadline:Clock.Timestamp+12000;
+                archive.PumpRegions(state,this,staging,data,buildDeadline,archive.InitialPrepared?32:256);
             }else if(!archive.Ready)BakeArchive(state,staging,data);
             if(drawSnow&&archive.Presentable){
                 if(!PrepareSnowEdges(state)){snowEdgeReady=false;return;}
