@@ -627,5 +627,31 @@ internal static class ModelResidencyChecks
         beforeBudget=Clock.Timestamp;budgeted.Pump(Clock.Timestamp,false,Clock.Timestamp+100);
         check(budgetModels[1].Advances==3&&Clock.Timestamp-beforeBudget==400,"the first bounded grant remains available even when its observed cost exceeds remaining credit");
         budgeted.Stop();
+        // A slow ARAM snapshot must outlive the one-second global waiting
+        // hint. Otherwise lookahead repins it, cancellation consumes the single
+        // startup attempt, and the next package never gets its headroom.
+        var waiting=Setup(out var waitingModels,out var waitingState,out var waitingDoors);
+        waitingState.Space=0;waitingState.X=waitingState.Z=80;
+        Array.Clear(waitingState.Town.Elevation);Array.Fill(waitingState.Town.Tiles,(byte)Terrain.Grass);
+        FindPressureBand(waitingState,waitingDoors,1,true);
+        for(int i=2;i<6;i++)waitingState.Town.Residents[i].Space=17;
+        var pressure=new VisualMemoryPressure();waiting.Memory=pressure;
+        waitingModels[1].PendingDmaPolls=8;
+        const int loadPeak=650*1024,freeBefore=800*1024;
+        int loadTicket=0;
+        for(int frame=0;frame<32&&loadTicket==0;frame++){
+            Clock.Timestamp+=200000;
+            pressure.Observe(freeBefore+(waitingModels[1].IsResident?0:128*1024),0,0,Clock.Timestamp);
+            if(waiting.PrepareStartup(waitingState,waitingDoors,5,Clock.Timestamp,Clock.Timestamp+1000,false,loadPeak))
+                pressure.TryReserve(loadPeak,Clock.Timestamp,true,out loadTicket);
+        }
+        check(loadTicket!=0&&waitingModels[1].Starts==1&&waiting.Cancellations==0&&!waitingModels[1].IsResident&&waiting.Ready(0),
+            "startup finishes slow reclamation and reserves the next package without repinning invisible lookahead");
+        pressure.Cancel(loadTicket);
+        Clock.Timestamp+=4000000;pressure.Observe(10*1024*1024,0,0,Clock.Timestamp);
+        Clock.Timestamp+=4000000;pressure.Observe(10*1024*1024,0,0,Clock.Timestamp);
+        waiting.PrepareStartup(waitingState,waitingDoors,6,Clock.Timestamp,Clock.Timestamp+1000);
+        check(waiting.Required(1)&&waiting.PendingSpecies==1,"the next checkpoint restores normal lookahead after startup admission");
+        waiting.Stop();
     }
 }
