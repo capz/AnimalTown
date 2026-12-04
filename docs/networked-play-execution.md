@@ -127,8 +127,42 @@ wrapper and validation selection. The focused combined checks passed gameplay,
 rendering, card, online, actor/texture, model-memory, Depot, publication, version
 and selector suites, plus native online and maximum-card/sparse-snow cases under
 normal and forced collection. Both installer platforms passed on the exact
-reviewed harness. These are preparation results; the updated source still needs
-its full candidate pipeline and actual Dolphin outcome.
+reviewed harness. Those component results do not replace the target pipeline.
+
+Exact source `0dd0c52`, with main snapshot `c423532` and harness `2198c305`,
+subsequently passed actual Dolphin gameplay, both remote draws, movement, chat,
+fenced reconnect and the final published/acknowledged return without a retry.
+The console reached its Ready journal and returned to the home world. See
+[attempt 2 of the candidate run](https://github.com/capz/AnimalTown/actions/runs/47051110187/attempts/2).
+Dolphin 2609b then aborted during MMIO shutdown, returning -6 without a forced
+kill. The required gate correctly failed before private raw-card export and
+independent final card verification. Neither source PR is merged and no matching
+release was published for this failed run. The retained
+[failure artifact](https://github.com/capz/AnimalTown/actions/runs/47051110187/artifacts/15699029105)
+contains the report, screenshots, runtime output and existing shutdown trace.
+The first attempt had stopped before console gameplay on public-tunnel HTTP 530.
+
+Main later advanced to `c88d45e` through autonomous NPC visits in PR #187.
+Merge `95601fb` retains those offline schedules and checkpoints alongside the
+online home/snow repairs. Review found that the new automatic two-card path
+could rewrite an online-owned card and replace its locked runtime home with a
+freshly decoded unlocked object. Guard `fbf95df` rejects linked, recovery, active
+online and public-projection sessions, cancels stale pending checkpoints, and
+checks both mounted cards for credential/recovery banks before archive access
+and again before NPC reconciliation. Presence or an unreadable directory keeps
+the exact playing object. Offline visitor purchases and gifts also respect the
+hosted lock and public projection. Ordinary explicit two-card travel retains
+its existing behavior.
+
+The production-linked card/session regression fails against `95601fb` after its
+ordinary offline departure/arrival case succeeds; the correction passes all 138
+focused cases. The separate commerce regression also fails against that baseline
+after its offline purchase/gift cases succeed. Both production reviews approved
+the guard. The upstream NPC test port is retained in validation
+[PR #28](https://github.com/capz/AnimalTown.Validation/pull/28) for maintenance and
+[PR #29](https://github.com/capz/AnimalTown.Validation/pull/29) for Phase 1, each
+with green Windows/Linux checks. The final source, compatible regression pin,
+complete target gate and matching publication still require qualification.
 
 ## Phase 1 — Transport and resources
 
