@@ -199,11 +199,26 @@ native results, not physical console execution.
 
 Compatible regressions are merged in validation
 [PR #34](https://github.com/capz/AnimalTown.Validation/pull/34), with green
-Windows/Linux checks and independent review. The dependency lock and reusable
-online workflow now both pin `5678a0b8aa31029fd18d9136d98c5d1a91affc6c`.
+Windows/Linux checks and independent review. Pairing failure privacy checks are
+also retained in validation
+[PR #40](https://github.com/capz/AnimalTown.Validation/pull/40), with green
+Windows/Linux checks. The dependency lock and reusable online workflow now
+both pin `fc659b94ede800dfc51e889b0b15ec8f52733dab`.
 The exact integrated candidate still requires its complete target pipeline,
 clean shutdown, independent final card verification and matching publication
 before merging #181.
+
+Candidate `33617b3` passed the renderer and online prechecks, then reached actual
+console setup but failed the first pairing operation after DNS readiness. The
+existing trace reports `LINK FAILED io` without `LINK HTTP`; it establishes no
+HTTP status, narrower TLS reason, saved link or live world. The required
+pipeline failed before final card proof and publication. SDK 392 buffers a
+default HTTP response before returning it, so this trace alone cannot identify
+whether headers had already arrived. The header-boundary handling and fixed
+failure categories below preserve both limits and retry behavior. Their exact
+source passes 4,920 host online checks and complete SDK 392 online game emission;
+21 focused cases cover privacy, unknown errors and the two body-limit categories.
+These results do not repair or qualify the unidentified target failure.
 
 ## Phase 1 — Transport and resources
 
