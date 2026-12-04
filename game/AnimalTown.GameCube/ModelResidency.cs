@@ -51,7 +51,7 @@ internal sealed class ModelResidency
     private CancellationTokenSource? cancellation;
     private int active=-1;
     private bool restoring,cancelRequested,hadBacking,stopped;
-    private bool outdoors;
+    private bool outdoors,startupWaiting;
     internal bool Enabled=true;
     internal int Demotions,Restores,Cancellations,Failures,BackingReleases;
     internal int WorkSteps,MaxAdvanceUs,MaxAdmissionUs,ReadinessWaits,PortalWaits;
@@ -102,11 +102,11 @@ internal sealed class ModelResidency
         try{WaterInspection.Focus(state,waterInspection);Require(state,doors,now,pinAll,targetSpace);}
         finally{state.X=x;state.Z=z;}
     }
-    internal void Require(GameState state,PortalSystem doors,long now,bool pinAll=false,int targetSpace=-1)
+    internal void Require(GameState state,PortalSystem doors,long now,bool pinAll=false,int targetSpace=-1,bool waitingForStartupHeadroom=false)
     {
         if(stopped)return;
         outdoors=state.Space==0;
-        bool urgent=Memory?.WaitingPeakBytes>0;
+        bool urgent=waitingForStartupHeadroom||Memory?.WaitingPeakBytes>0;
         demand.Prepare(state,doors,pinAll||!Enabled,targetSpace,Memory?.UnderPressure==true,urgent);
         byte otherPriority=3;
         for(int i=0;i<models.Length;i++){
@@ -150,11 +150,15 @@ internal sealed class ModelResidency
     // Loading remains visible, but work still yields between bounded grants.
     // A checkpoint owns no disc load; it must settle its DMA before another
     // large package is admitted. Only startup bypasses the idle/grace timers.
-    internal bool PrepareStartup(GameState state,PortalSystem doors,int checkpoint,long now,long deadline,bool pinAll=false)
+    internal bool PrepareStartup(GameState state,PortalSystem doors,int checkpoint,long now,long deadline,bool pinAll=false,int nextLoadPeak=0)
     {
         if(stopped)return false;
-        if(startupCheckpoint!=checkpoint){Array.Clear(startupAttempted,0,startupAttempted.Length);startupCheckpoint=checkpoint;}
-        Require(state,doors,now,pinAll);
+        if(startupCheckpoint!=checkpoint){Array.Clear(startupAttempted,0,startupAttempted.Length);startupCheckpoint=checkpoint;startupWaiting=false;}
+        // The global waiting hint can expire during a long ARAM snapshot, or
+        // clear as soon as its bytes become available. Keep this checkpoint's
+        // actual load ahead of invisible lookahead until it has been admitted.
+        if(nextLoadPeak>0&&Memory!=null&&(Memory.UnderPressure||!Memory.CanAdmit(nextLoadPeak,now,true)))startupWaiting=true;
+        Require(state,doors,now,pinAll,-1,startupWaiting);
         if(Clock.Timestamp>=deadline||!CompletePending(now,deadline))return false;
         if(RestoreRequired(now)){
             if(pending==null&&Memory?.UnderPressure==true){int release=Candidate(now,true);if(release>=0){startupAttempted[release]=true;TryDemote(release,now);}}

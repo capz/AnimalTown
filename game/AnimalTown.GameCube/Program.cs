@@ -384,8 +384,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
                 int species=ModelStartup.SpeciesAt(state.Species,loadingIndex);
                 if(loadingModel==null){
                     loadingLabel="Preparing villagers";
-                    if(!PrepareStartupResidency())return;
-                    if(!startupAdmission.Begin(species,StartupInstanceCount(species),Clock.Timestamp))return;
+                    int instanceCount=StartupInstanceCount(species);
+                    if(!PrepareStartupResidency(startupAdmission.Peak(species,instanceCount)))return;
+                    if(!startupAdmission.Begin(species,instanceCount,Clock.Timestamp))return;
                     loadingLabel="Loading "+modelNames[species];
                     DebugOverlay.WriteLine("ANIMALTOWN MODEL LOAD BEGIN "+species+" "+modelNames[species]+" progress "+(loadingIndex+1)+" / "+models.Length+" required species "+modelResidency.RequiredSpeciesCount);
                     try{loadingModel=ModelResources.LoadAsync(modelNames[species]);}
@@ -454,11 +455,11 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         }
         return true;
     }
-    private bool PrepareStartupResidency()
+    private bool PrepareStartupResidency(int nextLoadPeak=0)
     {
         long now=Clock.Timestamp;
         return modelResidency.PrepareStartup(state,villagers.Doors,loadingIndex,now,now+1000,
-            uvDebug!=0||requestedUv>=0);
+            uvDebug!=0||requestedUv>=0,nextLoadPeak);
     }
     private bool PrepareStartupTerrain()
     {

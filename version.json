@@ -626,6 +626,15 @@
         "Reuse the fixed lookup and existing draw; zero strength bypasses the rim stage.",
         "Persist tuning in the same 44-byte debug record and preserve older card defaults."
       ]
+    },
+    {
+      "id": "startup-villager-headroom-20261204",
+      "lines": [
+        "Finish loading villagers when startup needs to reclaim memory.",
+        "Keep the next package ahead of invisible lookahead for its complete startup checkpoint.",
+        "Preserve bounded ARAM work, drawable actors, safety margins and normal gameplay lookahead.",
+        "Regress slow reclamation beyond the waiting-hint lifetime and verify startup with the affected card."
+      ]
     }
   ]
 }
