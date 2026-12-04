@@ -10,13 +10,13 @@ enum { SU_SNOW_BODY=227,SU_SNOW_RIM_WIDTH=32,SU_SNOW_RIM_HEIGHT=4,SU_SNOW_RIM_BY
 /* I8's 8x4 GX blocks: each eight-sample segment repeats in all four rows. */
 #define SU_SNOW_RIM_TILE(a,b,c,d,e,f,g,h) a,b,c,d,e,f,g,h,a,b,c,d,e,f,g,h,a,b,c,d,e,f,g,h,a,b,c,d,e,f,g,h
 #define SU_SNOW_RIM_PIXELS \
-    SU_SNOW_RIM_TILE(255,253,252,250,248,247,245,244), \
-    SU_SNOW_RIM_TILE(242,241,240,239,238,237,235,235), \
-    SU_SNOW_RIM_TILE(234,233,232,231,231,230,229,229), \
-    SU_SNOW_RIM_TILE(228,228,228,227,227,227,227,227)
+    SU_SNOW_RIM_TILE(255,237,219,201,184,168,152,138), \
+    SU_SNOW_RIM_TILE(124,111,98,87,76,67,58,50), \
+    SU_SNOW_RIM_TILE(43,36,30,25,20,16,13,10), \
+    SU_SNOW_RIM_TILE(7,5,3,2,1,0,0,0)
 typedef struct {
     float focus,radius,ray_y,ray_z,offset,near_z,band;
-    int eye_mm,radius_mm,back_mm,snow_mm,terrace_mm,active;
+    int eye_mm,radius_mm,back_mm,snow_mm,terrace_mm,active,body,gain;
 } SuSnowRim;
 static inline void su_snow_rim_view(SuSnowRim *v,int focus_mm,int eye_mm,int radius_mm,int back_mm,int snow_mm,int terrace_mm){
     if(radius_mm<=0||eye_mm<=snow_mm+terrace_mm||back_mm<0||snow_mm<0||terrace_mm<=0){v->active=0;return;}
@@ -39,7 +39,7 @@ static inline void su_snow_rim_view(SuSnowRim *v,int focus_mm,int eye_mm,int rad
 static inline int su_snow_rim_page(const SuSnowRim *v,float z,int whole){
     /* Reuse the page already identified for shadows. No vertex/bounds pass.
      * The diagnostic ground ring spans the view, so it cannot use page rejection. */
-    return v&&v->active&&isfinite(z)&&(whole||floorf(z/8)*8<=v->focus+v->near_z);
+    return v&&v->active&&v->gain>0&&isfinite(z)&&(whole||floorf(z/8)*8<=v->focus+v->near_z);
 }
 static inline void su_snow_rim_matrix(const SuSnowRim *v,const float *world,float uv[3][4]){
     float scale=(31.f/32)/v->band;

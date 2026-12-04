@@ -359,13 +359,13 @@ internal sealed partial class TerrainRenderer : IDisposable
         if(!FreezeMotion){waterMaterial.Animate(seconds);waterBump.Animate(seconds);oceanWaves.Update(seconds);}
         FrameProfile.DetailEnd(3,at);
     }
-    internal void PrepareWaterOptics(float focusZ,int sunlight,int environmentRgb,bool outdoors,float playerHeight=0)
+    internal void PrepareWaterOptics(float focusZ,int sunlight,int environmentRgb,bool outdoors,float playerHeight=0,int snowDarkness=11,int snowRimStrength=100)
     {
-        // The camera height is already known; publish six scalars once, without
+        // The camera height is already known; publish scalars once, without
         // another terrain/edge collection pass or a managed staging array.
         if(season==3&&!mipBands.Enabled&&outdoors)
             NativeShadows.SnowView((int)(focusZ*1000),(int)((CylinderWorld.CameraHeight+playerHeight)*1000),
-                (int)(CylinderWorld.Radius*1000),(int)(CylinderWorld.CameraBack*1000),(int)(SnowHeight*1000),(int)(TerrainElevation.Height*1000));
+                (int)(CylinderWorld.Radius*1000),(int)(CylinderWorld.CameraBack*1000),(int)(SnowHeight*1000),(int)(TerrainElevation.Height*1000),snowDarkness,snowRimStrength);
         bool visible=false;
         if(outdoors&&Ready){
             if(!legacy)visible=archive!.First(104)>=0;

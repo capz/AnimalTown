@@ -824,6 +824,15 @@
         "Reuse shadow page selection and a 128-byte lookup without extra geometry or collection passes.",
         "Keep foreground shading, snow cutouts, shadows and lamps on their existing paths."
       ]
+    },
+    {
+      "id": "snow-live-controls-20261204",
+      "lines": [
+        "Tune snow darkness and the white horizon rim from the Testing menu.",
+        "Adjust both controls live with Left/Right and restore defaults with A.",
+        "Reuse the fixed lookup and existing draw; zero strength bypasses the rim stage.",
+        "Persist tuning in the same 44-byte debug record and preserve older card defaults."
+      ]
     }
   ]
 }
