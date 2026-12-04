@@ -26,6 +26,14 @@ static Resource *find(int token,int kind);
 static int create(int kind,int bytes,int alignment);
 static void release(Resource *resource);
 static int capture_report(FILE *stream,const char *format,...);
+/* This reset-only resource double never serializes a mesh. The archive fixture
+ * exercises both helpers through the real SDK resource implementation. */
+static bool array_range(DndArray *array,int index,int count){
+    (void)array;(void)index;(void)count;assert(false);return false;
+}
+static bool vertices(DndArray *array,int first,int count,int format,DndDrawVertex *out){
+    (void)array;(void)first;(void)count;(void)format;(void)out;assert(false);return false;
+}
 #define fprintf capture_report
 #include "../tools/native-terrain-archive.inc"
 #undef fprintf
