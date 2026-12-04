@@ -860,6 +860,15 @@
         "Defer unrelated interiors, outdoor startup for indoor saves, icon art and unseen tree kinds.",
         "Keep shared memory tickets, bounded preparation and conservative occlusion; wait safely on first reveal."
       ]
+    },
+    {
+      "id": "regional-terrain-archive-20261204",
+      "lines": [
+        "Prepare terrain only around the camera and its small movement margin.",
+        "Build reusable CPU staging directly into independently published ARAM regions.",
+        "Bound archive payloads to 2 MiB and 192 regions with the existing 1 MiB visible cache.",
+        "Preserve safe asynchronous transfers, eviction, seasonal resets, door crossings and saving."
+      ]
     }
   ]
 }
