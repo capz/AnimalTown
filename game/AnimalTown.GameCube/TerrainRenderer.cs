@@ -253,7 +253,7 @@ internal sealed partial class TerrainRenderer : IDisposable
                 archive.PumpRegions(state,this,staging,data,buildDeadline,archive.InitialPrepared?32:256);
             }else if(!archive.Ready)BakeArchive(state,staging,data);
             if(drawSnow&&archive.Presentable){
-                if(!PrepareSnowEdges(state)){snowEdgeReady=false;return;}
+                if(!PrepareSnowEdges(state,Math.Min(deadline,Clock.Timestamp+200))){snowEdgeReady=false;return;}
                 snowEdgeReady=true;
                 archive.GroundBounds(snowGroundMask,out int minZ,out int maxZ);
                 snowMaskReady=PrepareSnowMask(state.Town,state.X,state.Z,minZ,maxZ);
@@ -389,7 +389,7 @@ internal sealed partial class TerrainRenderer : IDisposable
     }
     // Called before essential residency pumps, including while Draw is loading.
     internal bool ReclaimWaterOptics()=>waterBump.ReclaimForPressure();
-    private bool PrepareSnowEdges(GameState state)
+    private bool PrepareSnowEdges(GameState state,long deadline=long.MaxValue)
     {
         if(snowEdges==null){
             int ticket=0,bytes=Town.Cells*2+512;
@@ -405,7 +405,10 @@ internal sealed partial class TerrainRenderer : IDisposable
                 int section=archive.Section(i);snowEdgeRenderer.Include(TerrainArchivePlan.X(section),TerrainArchivePlan.Z(section),TerrainArchivePlan.Height);
             }
         }else for(int i=0;i<stream.Count;i++)if(stream.Visible[i])snowEdgeRenderer.Include(stream.X[i],stream.Z[i],TerrainStream.Height);
-        bool ready=snowEdgeRenderer.Prepare(state,snowEdges,Memory,snowCompleted!);snowHasEdges=snowEdgeRenderer.HasGeometry;return ready;
+        if(!legacy&&archive!.Regional)for(int i=0;i<archive.GuardCount;i++){
+            int section=archive.GuardSection(i);snowEdgeRenderer.Include(TerrainArchivePlan.X(section),TerrainArchivePlan.Z(section),TerrainArchivePlan.Height,false,i+1);
+        }
+        bool ready=snowEdgeRenderer.Prepare(state,snowEdges,Memory,snowCompleted!,deadline);snowHasEdges=snowEdgeRenderer.HasGeometry;return ready;
     }
     private void Add(Renderer renderer,Material material,Mesh? mesh,bool snow=false)
     {

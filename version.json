@@ -867,7 +867,7 @@
         "Prepare terrain only around the camera and its small movement margin.",
         "Build reusable CPU staging directly into independently published ARAM regions.",
         "Bound lazy ARAM blocks to 2 MiB and 192 regions with the existing 1 MiB visible cache.",
-        "Preserve safe asynchronous transfers, eviction, seasonal resets, door crossings and saving."
+        "Reuse the same guard for at most 64 KiB of snow edges while preserving asynchronous ownership and saving."
       ]
     }
   ]
