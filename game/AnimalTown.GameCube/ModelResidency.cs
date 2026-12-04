@@ -53,6 +53,7 @@ internal sealed class ModelResidency
     private bool restoring,cancelRequested,hadBacking,stopped;
     private bool outdoors,startupWaiting;
     internal bool Enabled=true;
+    internal int VisibleActors=-1;
     internal int Demotions,Restores,Cancellations,Failures,BackingReleases;
     internal int WorkSteps,MaxAdvanceUs,MaxAdmissionUs,ReadinessWaits,PortalWaits;
     internal long AdvanceUs,AdmissionUs,SnapshotBytes,RestoredBytes;
@@ -61,6 +62,8 @@ internal sealed class ModelResidency
     internal void WaitForScene()=>ReadinessWaits++;
     internal void WaitForPortal()=>PortalWaits++;
     internal bool Required(int species)=>demand.Required[species];
+    internal int RequiredActors=>demand.RequiredActors;
+    internal bool ReadyForDemand {get{for(int i=0;i<models.Length;i++)if(demand.Required[i]&&!Ready(i))return false;return true;}}
     internal int ColdBytes {get{int bytes=0;for(int i=0;i<models.Length;i++)if(models[i]!=null)bytes+=Round(models[i]!.AramBytes);return bytes;}}
     internal bool AllReady {get{for(int i=0;i<models.Length;i++)if(!Ready(i))return false;return true;}}
     internal void Register(int species,Model model,long now)
@@ -107,12 +110,13 @@ internal sealed class ModelResidency
         if(stopped)return;
         outdoors=state.Space==0;
         bool urgent=waitingForStartupHeadroom||Memory?.WaitingPeakBytes>0;
-        demand.Prepare(state,doors,pinAll||!Enabled,targetSpace,Memory?.UnderPressure==true,urgent);
+        demand.Prepare(state,doors,pinAll||!Enabled,targetSpace,Memory?.UnderPressure==true,urgent,VisibleActors);
         byte otherPriority=3;
         for(int i=0;i<models.Length;i++){
             if(demand.Required[i])lastRequired[i]=now;
             priority[i]=3;
             if(demand.Required[i]&&!Ready(i)){
+                if(VisibleActors>=0){priority[i]=0;otherPriority=0;continue;}
                 bool visible=ModelResidencyDemand.DrawableUsesSpace(state,doors,i,state.Space)||
                     demand.DestinationSpace>=0&&ModelResidencyDemand.DrawableUsesSpace(state,doors,i,demand.DestinationSpace);
                 bool imminent=visible||ModelResidencyDemand.ImminentUsesSpace(state,doors,i,state.Space)||

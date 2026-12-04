@@ -6,6 +6,7 @@ public static class TreeDrawBatch
 {
     public const int Capacity=32;
     public static bool IsTree(GroundItem item)=>item.Kind==3||item.Kind==2&&item.Item!=2;
+    public static int Kind(GroundItem item)=>item.Item switch{Catalog.CherrySapling=>LowPolyTree.Cherry,Catalog.PineSapling=>2,2=>1,_=>0};
     public static bool Visible(Town town,GroundItem item,float focusX,float focusZ,float eyeHeight)
     {
         float scale=item.Kind==2?.75f:3;
@@ -29,8 +30,8 @@ public static class TreeDrawBatch
         if(selected.Length==0)throw new ArgumentException("A tree batch needs at least one slot");
         int count=0;
         while(cursor<candidates.GroundCount&&count<selected.Length){
-            int index=candidates.GroundIndices[cursor++];var item=town.Ground[index];
-            if(IsTree(item)&&Visible(town,item,focusX,focusZ,eyeHeight))selected[count++]=index;
+            int index=candidates.GroundIndices[cursor++];
+            if(candidates.TreeVisible(index))selected[count++]=index;
         }
         return count;
     }

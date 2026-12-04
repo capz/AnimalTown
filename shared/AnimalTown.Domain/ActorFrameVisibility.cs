@@ -13,11 +13,15 @@ public sealed class ActorFrameVisibility
     private readonly OpaqueActorOcclusion occlusion=new OpaqueActorOcclusion();
     public int OcclusionBuilds=>occlusion.ProjectionBuilds;
     public int OccludedActors {get;private set;}
+    // Preserve geometric demand even if the renderer temporarily hides an
+    // actor whose asynchronous model/instance is not ready yet.
+    public int NeededMask {get;private set;}
+    public OpaqueActorOcclusion Occlusion=>occlusion;
     public void Prepare(GameState state,PortalSystem doors,InteriorCamera interior,int inspection,float eyeHeight,int opaqueBuildingTypes=0,bool terrainOcclusion=false)
     {
         bool sceneVisible=doors.PlayerFade<1;int room=state.Space;
         float size=room==0?0:BuildingWorld.Size(state,room);
-        OccludedActors=0;bool preparedOcclusion=false;
+        OccludedActors=NeededMask=0;bool preparedOcclusion=false;
         for(int actor=0;actor<Visible.Length;actor++){
             if(actor>0&&!state.NpcPresent(actor-1)){
                 Visible[actor]=false;Locations[actor]=default;GeometryLod[actor]=animationLod[actor]=0;AnimationStride[actor]=1;previousSpecies[actor]=-1;continue;
@@ -45,6 +49,7 @@ public sealed class ActorFrameVisibility
             if(room!=0||actor==0){GeometryLod[actor]=0;animationLod[actor]=0;}
             AnimationStride[actor]=VillagerLod.AnimationStride(animationLod[actor]);
             Visible[actor]=visible;
+            if(visible)NeededMask|=1<<actor;
         }
     }
 }

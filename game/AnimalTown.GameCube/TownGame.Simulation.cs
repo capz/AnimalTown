@@ -83,7 +83,7 @@ internal sealed partial class TownGame
     {
         bool idle=visualOverrides[actor]?visualIdle[actor]:hasIdleClip[species];
         int clip=movementClip<0&&idle?IdleClip:movementClip;
-        animationClock.Step(actor,clip,visualOverrides[actor]?visualAnimated[actor]:models[species].Animations.Count>0);
+        animationClock.Step(actor,clip,visualOverrides[actor]?visualAnimated[actor]:models[species]?.Animations.Count>0);
     }
     private int weatherDay;
     private int EnvironmentMinute=>renderDebug.EffectiveMinute(townClock.MinuteOfDay);

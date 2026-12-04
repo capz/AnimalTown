@@ -94,6 +94,11 @@ public sealed class ModelMemoryCatalog
     }
     public int StartupPeak(int species,bool selected)
         =>StartupPeak(species,selected?2:1);
+    public int InstancePeak(int species)
+    {
+        if(species<0||species>=Count)throw new ArgumentOutOfRangeException("species");
+        return checked(instances[species]+ModelMemoryPlan.LoadGuardBytes);
+    }
     public int StartupPeak(int species,int instanceCount)
     {
         if(species<0||species>=Count)throw new ArgumentOutOfRangeException("species");

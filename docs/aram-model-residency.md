@@ -7,19 +7,18 @@ to ARAM after initial model loading and terrain baking. It uses SDK
 change texture resolution. Building exteriors and room parts have separate
 scene-based residency; see [visual resource policy](visual-resource-policy.md).
 
-Startup completes terrain preparation before loading the compact building kit
-and then the species models. Its scratch-building helper returns before
-collection; the kit begins on the following frame, and species wait for its
-completion. This avoids overlapping terrain scratch or building conversion with
-the fully resident model cohort, including when loading an indoor save. The
-existing loading surface stays visible until scene resources are ready. The
-selected species loads first and reserves its player instance immediately, so
-the player is not a final allocation competing with the complete NPC cohort.
-Between package admissions, startup can retire an already adopted species that
-is outside all demand. These bounded checkpoints skip only the ordinary idle
-and warm-grace timers; they retain the expanded visible envelope, doorway/player
-pins, debug inspection pins and ARAM limits, and drain before another disc load.
-Nearby species load normally; distant species can already be cold at startup.
+Startup prepares only the current outdoor view or saved interior, then the
+selected player and drawable NPCs. Never-demanded species have no native model
+or instance. The final frustum/horizon/interior/opaque visibility mask drives
+both first package reads and later ARAM restoration, without production model
+lookahead. A newly visible same-species NPC reserves only its missing instance.
+The existing loading overlay gates incomplete visible resources; simulation
+retains locations, routes and animation intentions independently of graphics.
+Indoor saves defer outdoor construction until an explicit exit. See the
+[visual resource policy](visual-resource-policy.md) for admission, first-reveal
+latency and the procedural terrain archive boundary. The remainder includes
+historical measurements of the guarded residency policy; its 24 m/12 m
+lookahead helpers now serve comparison fixtures rather than production demand.
 
 The selected player's shared species is permanently pinned for the session.
 It therefore uses the existing resident-model compactor before either its NPC

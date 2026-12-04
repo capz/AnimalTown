@@ -106,5 +106,18 @@ internal static class ModelResidencyDemandChecks
         host.SetTownVisitors(Array.Empty<SavedVisitor>());
         demand.Prepare(host,hostDoors);
         check(!demand.Required[5]&&!ModelResidencyDemand.DrawableUsesSpace(host,hostDoors,5,1),"an unoccupied visitor slot adds no residency demand");
+        host.Town.Residents[1].Space=1;host.Town.Residents[1].PosX=2;host.Town.Residents[1].PosZ=2;
+        demand.Prepare(host,hostDoors,visibleActors:1);
+        check(demand.RequiredActors==1&&demand.Required.Count(x=>x)==1,"a culled room resident cannot trigger package or instance demand");
+        demand.Prepare(host,hostDoors,visibleActors:1|4);
+        check(demand.Required[1]&&demand.RequiredActors==5,"the final visibility bit requests the exact newly visible actor");
+        hostDoors.Actors[0].Phase=DoorPhase.Waiting;hostDoors.Actors[0].Destination=new ActorLocation(1,2,2,0);
+        demand.Prepare(host,hostDoors,visibleActors:1);
+        check(!demand.Required[1],"a destination room does not speculate on residents that have not passed its draw culling");
+        demand.Prepare(host,hostDoors,pinAll:true,visibleActors:1);
+        check(demand.Required.All(x=>x),"explicit complete-model inspection still overrides culling");
+        allocated=GC.GetAllocatedBytesForCurrentThread();
+        for(int i=0;i<10000;i++)demand.Prepare(host,hostDoors,visibleActors:1|4);
+        check(GC.GetAllocatedBytesForCurrentThread()==allocated,"visibility-driven package and instance demand is allocation free");
     }
 }
