@@ -42,7 +42,34 @@ internal static class TerrainRegionChecks
         NativeTerrain.PollsPerTransfer=NativeTerrain.WritePolls=2;
         MemoryAdmission(check,state,owner,strips,data);
         GuardPriority(check,owner,strips,data);
+        PriorityOracle(check,owner.Rows);
         Console.WriteLine("Regional terrain: partial startup, stationary reuse, bounded archive, delayed construction/DMA running coverage and cold resume passed");
+    }
+    private static void PriorityOracle(Action<bool,string> check,CylinderRows rows)
+    {
+        var archive=new TerrainArchive{Regional=true};archive.Reset();
+        var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+        object Read(string name)=>typeof(TerrainArchive).GetField(name,flags)!.GetValue(archive)!;
+        var selection=(TerrainArchiveView)Read("selection");var drawn=(TerrainArchiveView)Read("drawSelection");
+        var priorities=(float[])Read("prefetchPriority");
+        foreach(bool wide in new[]{false,true}){
+            RenderView.SetWidescreen(wide);
+            for(int z=8;z<Town.Height;z+=29)for(int x=8;x<Town.Width;x+=31)foreach(var step in new[]{(-1,-1),(0,-1),(1,-1),(1,0),(1,1),(0,1),(-1,1),(-1,0)}){
+                archive.Prepare(x,z,rows);archive.Prepare(x+step.Item1*.7f,z+step.Item2*.7f,rows);
+                float leadX=(float)Read("leadX"),leadZ=(float)Read("leadZ"),focusX=(float)Read("focusX"),focusZ=(float)Read("focusZ");
+                for(int i=0;i<selection.Count;i++){
+                    int section=selection.Sections[i];float sx=TerrainArchivePlan.X(section),sz=TerrainArchivePlan.Z(section),nearest=float.MaxValue;
+                    for(int j=0;j<drawn.Count;j++){
+                        int current=drawn.Sections[j];float dx=sx-TerrainArchivePlan.X(current),dz=sz-TerrainArchivePlan.Z(current);
+                        nearest=Math.Min(nearest,dx*dx+dz*dz-(dx*leadX+dz*leadZ)*TerrainStream.Width*2);
+                    }
+                    float fx=sx+TerrainStream.Width*.5f-focusX,fz=sz+TerrainArchivePlan.Height*.5f-focusZ;
+                    check(Math.Abs(priorities[i]-(nearest+(fx*fx+fz*fz)*.001f))<.001f,
+                        "row-interval priority matches the exhaustive all-page oracle across aspect, position and eight-way motion");
+                }
+            }
+        }
+        RenderView.SetWidescreen(false);while(!archive.TryDispose()){}
     }
     private static void GuardPriority(Action<bool,string> check,TerrainRenderer owner,FloorStrips strips,byte[] data)
     {
