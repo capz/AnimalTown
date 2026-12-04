@@ -38,7 +38,7 @@ internal sealed partial class SnowEdgeRenderer : IDisposable
         if(empty<0)throw new InvalidOperationException("Snow edges exceeded the visible page budget");
         parts[empty]=new Part{X=x,Z=z,Height=height,Wanted=true,Drawable=drawable,Priority=priority};
     }
-    internal bool Prepare(GameState state,SnowEdges coverage,VisualMemoryPressure? memory,Action<int> completed,long deadline=long.MaxValue)
+    internal bool Prepare(GameState state,SnowEdges coverage,VisualMemoryPressure? memory,Action<int> completed,long deadline=long.MaxValue,int guardBudgetUs=0)
     {
         HasGeometry=false;
         for(int i=0;i<parts.Length;i++)if(parts[i]!=null&&!parts[i]!.Wanted){parts[i]!.Dispose();parts[i]=null;}
@@ -56,7 +56,11 @@ internal sealed partial class SnowEdgeRenderer : IDisposable
         }
         // Required pages run first. The same coverage is inspected only once
         // per page/revision; waiting guards reuse the cached counts/signature.
-        for(int pass=0;pass<2;pass++)for(int i=0;i<parts.Length;i++){
+        for(int pass=0;pass<2;pass++){
+        // Start the tiny lookahead grant after required pages and bookkeeping.
+        // An already exhausted shared deadline must not starve it indefinitely.
+        if(pass==1&&guardBudgetUs>0)deadline=Clock.Timestamp+guardBudgetUs;
+        for(int i=0;i<parts.Length;i++){
             var p=parts[i];if(p==null)continue;
             if(p.Drawable!=(pass==0))continue;
             if(p.Revision==coverage.Revision){if(p.Drawable)HasGeometry|=p.Mesh!=null;continue;}
@@ -107,6 +111,7 @@ internal sealed partial class SnowEdgeRenderer : IDisposable
             }catch(Exception){memory?.AllocationFailed(peak,Clock.Timestamp);return !p.Drawable;}
             finally{if(ticket!=0)memory?.Cancel(ticket);}
             if(!p.Drawable)return true; // At most one guard mesh upload per opportunity.
+        }
         }
         return true;
     }
