@@ -883,7 +883,7 @@
       "id": "people-chat-controls-20261204",
       "lines": [
         "Manage chat with the people on your current town visit.",
-        "Mute or unmute a copied person identity and show only choices confirmed this visit.",
+        "Mute or unmute a copied person identity and show mute state confirmed this visit.",
         "Select an actually received message and confirm sending that message for review.",
         "Keep selections and unconfirmed actions intact through reconnects and roster changes."
       ]

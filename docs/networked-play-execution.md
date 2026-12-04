@@ -466,7 +466,8 @@ unattended acceptance in 286.124 seconds under the existing 480-second limit.
 The final composition also passed 34 producer, 19 guest-evidence and 28
 publication/preview checks. Earlier integration and Windows test-path failures
 remain recorded. These software results do not qualify a console or resource
-bound; the game, shared runtime and server code remain identical to `057a95e`.
+bound. Source adoption `ac6dc42` retained the game, shared runtime and server
+trees from `057a95e`; the separate Phase 3 work below changes the client.
 
 ## Phase 3 — Review and complete agreed gameplay
 
@@ -480,6 +481,40 @@ Completed-job actions still need to distinguish rewards actually owed from
 already delivered or absent rewards before this phase can close.
 The People/chat moderation board was approved on 30 November 2026 and is stored
 at `docs/concepts/online-poc/people-and-chat.svg`.
+
+The software plan was shown before this implementation. Commits `f1be550` and
+`a44cda3` retain each received chat message's 64-bit reliable cursor and validate
+the complete chat payload before changing accepted history. The trailing-payload
+regression fails against the preceding source and passes the correction. The
+external chat suite passes 159 checks, including replay, ring eviction, selected
+message stability and snapshot continuation.
+
+The approved People flow is implemented through `f47fe4d`: live town on the left,
+people and chat choices on the right, explicit mute/unmute, received-message
+selection, Cancel-first report confirmation and confirmed report submission.
+Person and message identities are copied; slot reuse cannot retarget an action.
+Selection, pending commands and the bounded confirmed-mute cache belong to the
+visit and survive reconnect. New visits do not assume an existing mute state.
+Owner gate controls and Return home's original menu index remain available.
+Both independent implementation reviews approved the changes. Both managed game
+variants and exact SDK 392 whole online-game code emission passed. The compiled
+metadata remains the checked-in development identity; this is compilation, not
+PowerPC, Dolphin or physical execution.
+
+Source composition `045284d` preserves that reviewed runtime and the published
+Phase 2 references. Its explicitly labeled external managed test overlay passes
+158 People-model checks, 159 chat-identity checks, 48 private gameplay-return
+checks and 5,417 ordinary host checks. The gameplay-return foundation, validation
+commit `5444e44`, accounts only for confirmed paid purchases and text-mail
+stationery, rejects changed/repeated effects and protects all four private
+profiles. Its Windows and Linux installers pass with all 302 file hashes verified.
+It emits no public card witness and leaves Phase 2's unchanged-home oracle intact.
+These Phase 3 tests are not yet adopted by the source's committed validation pin.
+
+Actual controller capture of the People screens, real-backend gameplay settlement,
+the remaining agreed gameplay cases, final card verification and candidate
+publication remain open. The previously flagged completed-job action work remains
+for the user's handling. No new OpenAI block occurred in these software bundles.
 
 ## Phase 4 — Acceptance and candidate delivery
 
