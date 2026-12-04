@@ -49,6 +49,20 @@ rules in the shared domain so a future online host can use the same decisions,
 capacity, schedule and ownership rules. Online integration will need durable
 hosted visits and a server transaction for departure and return.
 
+Finish both cards' outstanding NPC visits before linking either town online.
+A scheduled return changes who is visible, but its saved wallet and pocket
+receipts stay unsettled until both cards reconcile. First linking, first online
+lineage and first server import reject those receipts even after their clock
+deadline. Existing online credential renewal and accepted return recovery remain
+available.
+
+If the source saved the returned possessions before a power cut prevented the
+destination from clearing its receipt, the ordinary destination can finish that
+one expired receipt against the linked source. It reads verified source grant
+metadata without reconstructing the source mailbox or granting source writes.
+It rechecks both cards and writes only the ordinary destination. It schedules
+no new visit, commerce or allowance and never modifies the linked source.
+
 Verify daily declines, guest capacity, visits that outlast the player trip,
 scheduled returns with one card, and reconciliation after either card is
 removed or swapped. Inject failures around publication and prove that retries

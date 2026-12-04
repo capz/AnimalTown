@@ -99,6 +99,8 @@ sealed partial class GameDatabase
             }
         }
 
+        if(state.Town.Jobs.HasUnsettledNpcVisits)throw new GameError(409,"offline-npc-visit-unsettled");
+
         await using (var command = Cmd(connection, transaction, """
             SELECT EXISTS(SELECT 1 FROM gates WHERE host=$1 AND expires>now())
                 OR EXISTS(SELECT 1 FROM visits WHERE guest=$1 AND NOT ended AND expires>now())
