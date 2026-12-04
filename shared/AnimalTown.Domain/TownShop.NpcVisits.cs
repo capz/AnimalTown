@@ -37,6 +37,7 @@ public sealed partial class TownShop
 
     internal bool BuyVisitorDisplay(GameState town, NpcDayVisit visit, int slot, int expectedItem)
     {
+        if (town.HostedCommerceLocked || town.IsOnlineProjection) return false;
         int item = Item(town, ShopSource.Display, slot), price = Price(town, ShopSource.Display, slot);
         if (visit.Bought || visit.ItemCount >= NpcCapacity || item != expectedItem || !VisitGift(item) ||
             price <= 0 || price > visit.Bells) return false;
@@ -51,6 +52,7 @@ public sealed partial class TownShop
     // flags make each direction a one-time event for this visit.
     internal void ExchangeVisitGifts(GameState town, NpcDayVisit visit, int hostNpc)
     {
+        if (town.HostedCommerceLocked || town.IsOnlineProjection) return;
         if (town.Town.Jobs.VisitBelongingsReserved(hostNpc)) return;
         var hostIdentity = town.Town.Jobs.Npc(hostNpc);
         int offset = hostNpc * NpcCapacity;
