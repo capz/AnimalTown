@@ -44,6 +44,7 @@ if(!$GuardRequest -and !$VerifyOnly -and $MaximumSeconds -gt 0){
         while(!$process.WaitForExit(200)){
             if($elapsed.Elapsed.TotalSeconds -ge $MaximumSeconds){throw 'Total resource verifier deadline elapsed; no release was authorized'}
         }
+        if($elapsed.Elapsed.TotalSeconds -ge $MaximumSeconds){throw 'Total resource verifier deadline elapsed; no release was authorized'}
         $text=$output.GetAwaiter().GetResult();$failure=$errors.GetAwaiter().GetResult();$exit=$process.ExitCode
         if($exit -ne 0){throw 'Actual pinned resource guard refused the operation or is unavailable'}
         $record=Get-Item -LiteralPath $resultFile
@@ -51,6 +52,7 @@ if(!$GuardRequest -and !$VerifyOnly -and $MaximumSeconds -gt 0){
         # Information/diagnostic stdout never becomes a returned path. A fresh
         # private result file carries only this child's operation result.
         $values=@(Get-Content -LiteralPath $resultFile -Raw|ConvertFrom-Json)
+        if($elapsed.Elapsed.TotalSeconds -ge $MaximumSeconds){throw 'Total resource verifier deadline elapsed; no release was authorized'}
         foreach($value in $values){if($value -isnot [string]){throw 'Invalid pinned guard result value'};Write-Output $value}
         $completed=$true
     }finally{
