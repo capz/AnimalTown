@@ -14,10 +14,13 @@ internal sealed class VisualMemoryCoordinator
     private bool tracedPressure;
     internal readonly VisualMemoryPressure Pressure=new VisualMemoryPressure();
     internal int Reclaims {get;private set;}
+    internal int MinimumFreeBytes {get;private set;}=-1;
+    internal int MemorySamples {get;private set;}
     internal void Sample(long now,bool force=false)
     {
         if(!force&&!Pressure.RequiresObservation&&now<nextSample)return;
         if(NativeMemory.Read(snapshot)==1){
+            MinimumFreeBytes=MinimumFreeBytes<0?snapshot[0]:Math.Min(MinimumFreeBytes,snapshot[0]);MemorySamples++;
             Pressure.Observe(snapshot[0],snapshot[3],snapshot[4],now);nextSample=now+100000;
             if(Pressure.UnderPressure!=tracedPressure){
                 tracedPressure=Pressure.UnderPressure;

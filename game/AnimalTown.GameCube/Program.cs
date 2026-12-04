@@ -281,8 +281,17 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private const int SettingsTab=5,TestingTab=6,DaylightSettingsRow=6;
     // Stable IDs keep hidden/retired controls out of both debug menus.
     private const int SeasonPreviewOption=18,TimePreviewOption=39;
-    private const int ProfilingModeOption=41,ExportProfileOption=42,VillagerVisualOption=44;
-    private static readonly int[] testingOptions={0,2,3,11,16,17,35,SeasonPreviewOption,TimePreviewOption,19,21,22,23,34,36,37,38,31,32,ProfilingModeOption,ExportProfileOption,VillagerVisualOption};
+    private const int ProfilingModeOption=41,ExportProfileOption=42,VillagerVisualOption=44,CloudsOption=45;
+    private static readonly int[] testingOptions={0,2,3,11,16,17,35,SeasonPreviewOption,TimePreviewOption,19,21,22,23,34,36,37,38,31,32,ProfilingModeOption,ExportProfileOption,VillagerVisualOption,CloudsOption};
+    private readonly int[] cloudMemory=new int[NativeMemory.SnapshotLength];
+    private void SetClouds(bool enabled)
+    {
+        int before=NativeMemory.Read(cloudMemory)==1?cloudMemory[0]:-1;
+        if(!terrain.SetCloudsEnabled(enabled)){saveStatus="Cloud change unavailable: not enough memory.";return;}
+        int after=NativeMemory.Read(cloudMemory)==1?cloudMemory[0]:-1;
+        visualMemory.Sample(Clock.Timestamp,true);
+        DebugOverlay.WriteLine("ANIMALTOWN CLOUDS enabled "+(terrain.CloudsEnabled?1:0)+" cloud_bytes "+NativeShadows.Stats(18)+" before_free "+before+" after_free "+after+" libc_free "+cloudMemory[1]+" arena_free "+cloudMemory[2]+" failures "+cloudMemory[3]+" winter "+(state.Town.Traffic.Winter?1:0)+" minimum_free "+visualMemory.MinimumFreeBytes+" samples "+visualMemory.MemorySamples+" pressure "+(visualMemory.Pressure.UnderPressure?1:0));
+    }
     private static readonly string[] groundMipLabels={"0","1"};
     private static int TestingOption(int row)=>testingOptions[row];
     private static readonly string[] tabs={"Backpack","Jobs","Catalog","Home","Post office","Settings","Debug / testing"};
@@ -773,6 +782,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(!seasonFocused)renderDebug.CancelSeasonSelection();
         if(!timeFocused)renderDebug.CancelTimeSelection();
         if(!chord){
+            if(TestingFocused(CloudsOption)&&(left||right)){SetClouds(right);return;}
             if(seasonFocused&&(left||right)){renderDebug.AdjustSeason(right?1:-1);return;}
             if(timeFocused){
                 if(left||right){renderDebug.AdjustTime(right?1:-1,townClock.MinuteOfDay);return;}
@@ -970,6 +980,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             case ProfilingModeOption:FrameProfile.SetMode((FrameProfile.Mode+1)%4);debugConfig.SelectProfilingMode(FrameProfile.Mode);if(FrameProfile.Status.StartsWith("Capture refused"))Say("Profiling",FrameProfile.Status);break;
             case ExportProfileOption:FrameProfile.DumpCapture();debugConfig.SelectProfilingMode(FrameProfile.Mode);break;
             case VillagerVisualOption:OpenVillagerVisuals();break;
+            case CloudsOption:SetClouds(!terrain.CloudsEnabled);break;
             case 2:case 3:
                 int next=uvDebug^(TestingOption(selected)==2?1:2);
                 if(modelResidency.AllReady&&modelLod.FullReady)ApplyUv(next);else requestedUv=next;
@@ -1006,6 +1017,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             case ProfilingModeOption:return "Profiling: "+DevConfig.ProfilingLabel(FrameProfile.Mode)+" (session)";
             case ExportProfileOption:return "Export profiling capture to debug log";
             case VillagerVisualOption:return "Villager visuals (session)";
+            case CloudsOption:return "Clouds: "+OnOff(terrain.CloudsEnabled)+" (session)";
             case 2:return "UV island colors: "+OnOff((uvDebug&1)!=0);
             case 3:return "UV island outlines: "+OnOff((uvDebug&2)!=0);
             case 11:return "Frame pacing: "+((RuntimeOptions.Mode&1)!=0?"Uncapped":"Yield");
