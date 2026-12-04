@@ -199,14 +199,42 @@ native results, not physical console execution.
 
 Compatible regressions are merged in validation
 [PR #34](https://github.com/capz/AnimalTown.Validation/pull/34), with green
-Windows/Linux checks and independent review. Candidate `20ae4d7` pins
-`5678a0b8aa31029fd18d9136d98c5d1a91affc6c` in its dependency lock and reusable
-online workflow.
+Windows/Linux checks and independent review. Pairing failure privacy checks are
+also retained in validation
+[PR #40](https://github.com/capz/AnimalTown.Validation/pull/40), with green
+Windows/Linux checks. PR #181 candidate `037d2a1` pins maintenance revision
+`fc659b94ede800dfc51e889b0b15ec8f52733dab`. This Phase 1 preparation instead
+pins main revision `c9e5794207c691792ba2f35e43715c0d6d6e0883`, including the
+equivalent pairing checks and the pilot runner ownership fix.
 The exact integrated candidate still requires its complete target pipeline,
 clean shutdown, independent final card verification and matching publication
 before merging #181.
 
+Candidate `33617b3` passed the renderer and online prechecks, then reached actual
+console setup but failed the first pairing operation after DNS readiness. The
+existing trace reports `LINK FAILED io` without `LINK HTTP`; it establishes no
+HTTP status, narrower TLS reason, saved link or live world. The required
+pipeline failed before final card proof and publication. SDK 392 buffers a
+default HTTP response before returning it, so this trace alone cannot identify
+whether headers had already arrived. The header-boundary handling and fixed
+failure categories below preserve both limits and retry behavior. Their exact
+source passes 4,920 host online checks and complete SDK 392 online game emission;
+21 focused cases cover privacy, unknown errors and the two body-limit categories.
+These results do not repair or qualify the unidentified target failure.
+
 ## Phase 1 — Transport and resources
+
+Pairing requests now return at the SDK's response-header boundary, so an error
+response with a chunked or unknown-length body can report its existing numeric
+HTTP status before buffering that body. Both response and stream limits remain
+1,024 bytes. SDK 392 still checks a declared oversized content length before
+returning headers; that failure does not reveal the HTTP status. The existing
+`LINK FAILED` marker is retained alongside a fixed numeric category: 0 unknown,
+1 TLS configuration, 2 TLS verification, 3 request write, 4 truncated headers,
+5 header limit, 6 buffered-body limit, 7 streamed-body limit and 8 truncated body.
+Only exact known SDK I/O messages select a category. Raw messages, request
+addresses, headers, bodies and credentials are never included. These observations
+do not change retries, card writes or the required target and publication gates.
 
 Cover POC-01–POC-03 and the approved POC-13 connection flow. Qualify the
 persistent backend, public HTTPS/WSS, console pairing, bounded frames, reconnect
@@ -297,7 +325,7 @@ independent audit in validation
 [PR #36](https://github.com/capz/AnimalTown.Validation/pull/36). Its complete
 Windows/Linux checks and independent reviews passed before publication. This
 Phase 1 source pins published revision
-`4392fe8ea1b96edd7bf23d2779b146f6609ffaa8` in both dependency references and
+`c9e5794207c691792ba2f35e43715c0d6d6e0883` in both dependency references and
 ignores its two materialized pilot helpers. Run the complete native
 compatibility gate on this source before requesting the pilot.
 The pilot must build and identify its own matching inputs, preserve the original
@@ -326,6 +354,16 @@ The failed run's bounded evidence remains recorded; its sampled 72.1-MiB pair
 storage and 80.4-GiB free space cover preparation only. They do not establish
 guest timing, decoding cost or a full-case budget. This source pin selects the
 corrected workflow for a fresh measurement run.
+
+The second genuine pilot, source `07a8188` with harness `4392fe8`, passed that
+pre-role permission boundary and observed the baseline role directory. It then
+timed out waiting for the initial home-world readiness marker, before a
+completed baseline proof, the online role or an audited public export. Its
+724.426-second collector exit and sampled 334.45-MiB pair storage are failed
+startup measurements; they establish no guest timing, decoder throughput or
+full-case budget. The underlying startup cause remains unknown. Both failed
+attempts are retained. The next attempt requires bounded public startup
+checkpoints and review, without changing the existing timeout or input cadence.
 This phase is not yet complete.
 
 ## Phase 2 — Visits, rooms and safe return

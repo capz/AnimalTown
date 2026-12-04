@@ -103,6 +103,7 @@ internal sealed class OnlinePairing
                     {
                         string kind=error is OperationCanceledException?"cancelled":error is TimeoutException?(error.Message=="DNS lookup timed out."?"dns-timeout":"timeout"):error is FormatException?"reply":error is OutOfMemoryException?"memory":error is IOException?"io":"runtime";
                         DebugOverlay.WriteLine("ANIMALTOWN ONLINE LINK FAILED "+kind);
+                        DebugOverlay.WriteLine(OnlinePairingFailure.Describe(error));
                         if(!leaving)Complete(cardWriteFailed?"Could not save the online link. Check the memory card and retry.":
                             "Could not link. Check the adapter, network and console clock.");
                     }
@@ -224,7 +225,7 @@ internal sealed class OnlinePairing
         try{
             request.Content=new ConsoleHttp.ByteArrayContent(bytes);
             request.Content.Headers.Add("content-type","application/json");
-            using var response=await client.SendAsync(request,cancellation);
+            using var response=await client.SendAsync(request,ConsoleHttp.HttpCompletionOption.ResponseHeadersRead,cancellation);
             DebugOverlay.WriteLine("ANIMALTOWN ONLINE LINK HTTP "+(int)response.StatusCode);
             if(path==RenewPath&&(int)response.StatusCode==401)return null;
             if(!response.IsSuccessStatusCode)

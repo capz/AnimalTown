@@ -808,12 +808,21 @@
       ]
     },
     {
-      "id": "resource-pilot-runner-ownership-20261204",
+"id": "resource-pilot-runner-ownership-20261204",
       "lines": [
         "Keep networked-play checks running after a build.",
         "Return generated project outputs to the runner before host checks.",
         "Pin the reviewed ownership fix without changing game, capture or evidence checks.",
         "Retain the failed pre-collection run and require fresh complete evidence."
+      ]
+    },
+    {
+      "id": "pairing-bounded-http-status-20261204",
+      "lines": [
+        "Keep online linking failures easier to identify.",
+        "Observe response headers before bounded body reads where the pinned SDK permits.",
+        "Record only fixed numeric failure categories while preserving request and card behavior.",
+        "Keep both response limits and every target verification and publication gate."
       ]
     }
   ]
