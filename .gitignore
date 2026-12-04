@@ -91,3 +91,5 @@ __pycache__/
 /tools/resource_pilot.py
 /tools/resource_pilot_audit.py
 /tools/resource_release.py
+/tools/guest_cases.py
+/tools/verify-online-guests.py

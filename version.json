@@ -842,6 +842,15 @@
         "Reject malformed or replaced observations without exporting private card or log data.",
         "Preserve startup timing, controls, full qualification gates and earlier failed evidence."
       ]
+    },
+    {
+      "id": "console-guest-final-publication-20261204",
+      "lines": [
+        "Require verified guest visits on both memory-card slots before release.",
+        "Bind all six return, room and reconnect cases to the same console and prepared release.",
+        "Retain original public recordings through the closed release handoff and strict verification.",
+        "Keep private cards separate and physical GameCube acceptance pending actual hardware results."
+      ]
     }
   ]
 }

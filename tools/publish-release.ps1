@@ -6,6 +6,7 @@ param(
     [switch]$PublishOnly,
     [switch]$PrepareOnly,
     [string]$ResourceInputs,
+    [string]$GuestInputs,
     [string]$ResourceMainCommit,
     [string]$ResourceVerifierImage='animaltown-dolphin-test',
     [int]$ResourceVerifierSeconds=0,
@@ -409,6 +410,11 @@ if($PrepareOnly){
         $summary=Join-Path $reports 'scenarios/online/resource-capture-summary.json'
         Invoke-ResourceGuard @('summary','--source-root',$Root,'--harness-root',(Join-Path $Root 'out/validation/repository'),'--main-commit',$ResourceMainCommit,'--inputs',$ResourceInputs,'--output',$summary)
     }
+    if($GuestInputs){
+        if(!$ResourceInputs){throw 'Guest preparation requires the same explicit full resource build graph'}
+        $summary=Join-Path $reports 'scenarios/online/guest-capture-summary.json'
+        Invoke-ResourceGuard @('guest-summary','--source-root',$Root,'--harness-root',(Join-Path $Root 'out/validation/repository'),'--main-commit',$ResourceMainCommit,'--inputs',$ResourceInputs,'--guest-inputs',$GuestInputs,'--output',$summary)
+    }
     $toolsDirectory=Join-Path $out 'tools-published-binaries'
     if(Test-Path -LiteralPath $toolsDirectory){Remove-Item -LiteralPath $toolsDirectory -Recurse -Force}
     & dotnet publish (Join-Path $Root 'tools/AnimalTown.Tools') -c Release --no-self-contained -o $toolsDirectory -v quiet
@@ -453,7 +459,8 @@ if($ResourceVerifierSeconds -le 0){throw 'Supply a measured total strict-verifie
 Assert-PinnedResourceRuntime
 Assert-PreparedRelease $identity ($assets+@($notesPath)) $receiptPath
 if(!$ResourcePublicationBinding){throw 'Restore the verified immutable producer artifact and supply its -ResourcePublicationBinding; a live graph cannot authorize publication'}
-try{$proofOutput=Invoke-ResourceGuard @('verify','--source-root',$Root,'--harness-root',(Join-Path $Root 'out/validation/repository'),'--main-commit',$ResourceMainCommit,'--inputs',$ResourceInputs,'--prepared-receipt',$receiptPath,'--verifier-image',$ResourceVerifierImage,'--maximum-verification-seconds',([string]$ResourceVerifierSeconds),'--publication-binding',$ResourcePublicationBinding)}
+if(!$GuestInputs){throw 'Supply the explicit six-case console guest catalog with -GuestInputs; missing, skipped or failed guest cases cannot publish'}
+try{$proofOutput=Invoke-ResourceGuard @('verify','--source-root',$Root,'--harness-root',(Join-Path $Root 'out/validation/repository'),'--main-commit',$ResourceMainCommit,'--inputs',$ResourceInputs,'--guest-inputs',$GuestInputs,'--prepared-receipt',$receiptPath,'--verifier-image',$ResourceVerifierImage,'--maximum-verification-seconds',([string]$ResourceVerifierSeconds),'--publication-binding',$ResourcePublicationBinding)}
 catch{throw 'Actual strict resource verifier failed or is unavailable; use a host with Docker and the existing Dolphin image. '+$_.Exception.Message}
 $resourceProof=([string]($proofOutput -join '')).Trim()
 if(!(Test-Path -LiteralPath $resourceProof -PathType Leaf)){throw 'Actual strict resource verifier did not produce its external final-package proof'}

@@ -2,6 +2,7 @@ param(
     [ValidateSet('all','tests','checks','build','game','server','package','publish','release')][string]$Target='all',
     [switch]$OnlinePlay=$true,
     [string]$ResourceInputs,
+    [string]$GuestInputs,
     [string]$ResourceMainCommit,
     [string]$ResourceVerifierImage='animaltown-dolphin-test',
     [int]$ResourceVerifierSeconds=0,
@@ -30,8 +31,8 @@ if($Target -in @('all','release','build','package','publish')){
     }
 }
 if($Target -in @('all','release','build','package')){
-    & ./tools/publish-release.ps1 -PrepareOnly -ResourceMainCommit $ResourceMainCommit -ResourceInputs $ResourceInputs
+    & ./tools/publish-release.ps1 -PrepareOnly -ResourceMainCommit $ResourceMainCommit -ResourceInputs $ResourceInputs -GuestInputs $GuestInputs
 }
 if($Target -in @('publish','release')){
-    & ./tools/publish-release.ps1 -PublishOnly -ResourceMainCommit $ResourceMainCommit -ResourceInputs $ResourceInputs -ResourceVerifierImage $ResourceVerifierImage -ResourceVerifierSeconds $ResourceVerifierSeconds -ResourcePublicationBinding $ResourcePublicationBinding
+    & ./tools/publish-release.ps1 -PublishOnly -ResourceMainCommit $ResourceMainCommit -ResourceInputs $ResourceInputs -GuestInputs $GuestInputs -ResourceVerifierImage $ResourceVerifierImage -ResourceVerifierSeconds $ResourceVerifierSeconds -ResourcePublicationBinding $ResourcePublicationBinding
 }

@@ -428,6 +428,20 @@ admission/removal/closure, fenced reconnect, and publication/reload of the
 correct home card. Retain recipient privacy, writer fences and exactly-once
 settlement. Fix production failures exposed by these integrated scenarios.
 
+The publication integration requires an explicit six-case guest catalog:
+return, rooms and fenced reconnect on each of Slot A and Slot B. Private
+preparation can attach its original-only, nonqualifying capture summary with
+`-GuestInputs`, alongside the full resource graph. Final publication requires
+both original graphs from the same immutable producer artifact and invokes both
+strict verifiers against the final prepared Depot. Missing guest inputs cannot
+fall back to the owner-only result. The closed transport carries every declared
+public original; private cards and credentials remain excluded.
+
+This integration does not qualify a target by itself. Actual guest execution,
+full resource collection, measured caller budgets, independent reviews and
+matching published assets are still required. The source consumer pin is not
+advanced while these components are being reviewed.
+
 ## Phase 3 — Review and complete agreed gameplay
 
 Cover POC-09–POC-12. Exercise the real console controls for owned placements,
