@@ -16,6 +16,8 @@ internal static class TerrainRegionChecks
         }
         for(int frame=0;frame<10000&&!archive.InitialReady;frame++){Pump(true);Clock.Timestamp+=16667;}
         check(archive.InitialReady&&archive.RegionsBuilt>0&&archive.RegionsBuilt<TerrainArchivePlan.Count/3,"initial play prepares only the view and nearby margin, not the full map");
+        check(NativeTerrain.BoundViews==Math.Min(256,archive.GuardCount*2)&&NativeTerrain.CacheBytes==1024*1024,
+            "the movement margin uses otherwise idle fixed view slots without increasing the one-MiB cache");
         int prepared=archive.RegionsBuilt,steps=archive.RegionWorkSteps;
         long allocated=GC.GetAllocatedBytesForCurrentThread();
         for(int i=0;i<1000;i++)Pump();
