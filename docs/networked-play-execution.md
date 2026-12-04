@@ -203,8 +203,8 @@ Windows/Linux checks and independent review. Pairing failure privacy checks are
 also retained in validation
 [PR #40](https://github.com/capz/AnimalTown.Validation/pull/40), with green
 Windows/Linux checks. PR #181 candidate `037d2a1` pins maintenance revision
-`fc659b94ede800dfc51e889b0b15ec8f52733dab`. This Phase 1 preparation instead
-pins main revision `daa94c9be894e36ed087b72257b0a15d19ff0da7`, including the
+`fc659b94ede800dfc51e889b0b15ec8f52733dab`. The earlier `057a95e` preparation
+pinned main revision `daa94c9be894e36ed087b72257b0a15d19ff0da7`, including the
 equivalent pairing checks, pilot runner ownership and public startup checkpoints,
 and the final-package publication guard.
 The exact integrated candidate still requires its complete target pipeline,
@@ -336,7 +336,7 @@ The next target step is one fresh development pilot using the helper and
 independent audit in validation
 [PR #36](https://github.com/capz/AnimalTown.Validation/pull/36). Its complete
 Windows/Linux checks and independent reviews passed before publication. This
-Phase 1 source pins published revision
+earlier `057a95e` Phase 1 source pinned published revision
 `daa94c9be894e36ed087b72257b0a15d19ff0da7` in both dependency references and
 ignores its materialized pilot and publication helpers. The resource runtime
 passed the complete native gate at `f8a8eab`; its integrated pairing/capture
@@ -413,11 +413,21 @@ merge. Its initial Windows roundtrip fixture failure is retained: the test
 consumer checkout converted line endings. The corrected fixture uses the real
 installer's byte-preserving policy and proves it against inherited conversion
 settings; production integrity checks are unchanged. The final source guard and
-workflow were independently reviewed at `9d832d4`. Both source dependency
-references select published revision
+workflow were independently reviewed at `9d832d4`. At `057a95e`, both dependency
+references selected published revision
 `daa94c9be894e36ed087b72257b0a15d19ff0da7` (290 manifest files). A full original
 resource pair, measured caller budgets and its actual strict publication result
 are still required.
+
+The third development request (`057a95e`, validation `daa94c9`) stopped before
+either resource role in both attempts: first at tunnel provisioning HTTP 429,
+then at the exact-zero host polling-allocation assertion. Its original failure
+did not include a byte delta and its cause remains unknown. The reviewed
+measurement now isolates a fixed synchronous polling window, preserves exact
+zero allocation, and verifies a deliberately allocating positive control.
+Controlled observations did not reproduce a production allocation. A new source
+dependency revision permits one changed-code measurement attempt; it does not
+relabel any earlier failure or establish a full-case budget.
 
 ## Phase 2 — Visits, rooms and safe return
 
@@ -446,8 +456,17 @@ verification completes.
 
 This integration does not qualify a target by itself. Actual guest execution,
 full resource collection, measured caller budgets, independent reviews and
-matching published assets are still required. The source consumer pin is not
-advanced while these components are being reviewed.
+matching published assets are still required. Both source dependency references
+now select published revision
+`6294d742e3738fbf497fa2e4c7956f90b6b86e6d` (299 files), merged through
+validation [PR #47](https://github.com/capz/AnimalTown.Validation/pull/47).
+Its complete pull-request and push checks passed on Windows and Linux. The
+combined default backend path passed 5,469 checks, four actual restarts and
+unattended acceptance in 286.124 seconds under the existing 480-second limit.
+The final composition also passed 34 producer, 19 guest-evidence and 28
+publication/preview checks. Earlier integration and Windows test-path failures
+remain recorded. These software results do not qualify a console or resource
+bound; the game, shared runtime and server code remain identical to `057a95e`.
 
 ## Phase 3 — Review and complete agreed gameplay
 

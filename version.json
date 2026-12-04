@@ -860,6 +860,15 @@
         "Attach settled room and reconnect screenshots without changing their original bytes.",
         "Keep publication behind strict original-evidence verification and existing package limits."
       ]
+    },
+    {
+      "id": "networked-play-guest-validation-adoption-20261204",
+      "lines": [
+        "Validate guest visits, rooms, reconnect and safe home returns before release.",
+        "Adopt the reviewed external checks for both card slots and original guest evidence.",
+        "Include unattended visits, confirmed room poses and bounded fixture cleanup checks.",
+        "Keep full resource collection, final publication and physical acceptance tied to actual results."
+      ]
     }
   ]
 }
