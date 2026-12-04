@@ -15,10 +15,11 @@ internal sealed class TerrainSection
     private long revision;
     private int left,top,row,phase,kind;
     private CylinderRows rows=null!;
+    private readonly bool archiveOnly;
     internal int Triangles {get;private set;}
     internal ulong GroundMask {get;private set;}
     internal bool Publishing=>row>=TerrainStream.Height;
-    internal TerrainSection(TerrainSoil soil,WaterMaterial water){Walls=new TerrainWalls(soil);Water=new WaterRenderer(water);}
+    internal TerrainSection(TerrainSoil soil,WaterMaterial water,bool archiveOnly=false){this.archiveOnly=archiveOnly;Walls=new TerrainWalls(soil,archiveOnly);Water=new WaterRenderer(water,archiveOnly);}
     internal Mesh? GroundMesh(int slot)=>(buffers[slot]?.IndexCount??0)==0?null:meshes[slot]?.Mesh;
     internal void Begin(GameState state,int x,int z,CylinderRows cache)
     {
@@ -44,7 +45,7 @@ internal sealed class TerrainSection
         if(phase==0){
             revision++;GroundMask=0;
             for(int slot=0;slot<buffers.Length;slot++){
-                if((buffers[slot]?.IndexCount??0)>0){var buffer=buffers[slot]!;GroundMask|=1UL<<slot;meshes[slot]!.Commit(buffer.Vertices,buffer.VertexCount,buffer.Indices,buffer.IndexCount,revision,FrameProfile.Counters,owner.RecreateMeshes);}
+                if((buffers[slot]?.IndexCount??0)>0){var buffer=buffers[slot]!;GroundMask|=1UL<<slot;if(!archiveOnly)meshes[slot]!.Commit(buffer.Vertices,buffer.VertexCount,buffer.Indices,buffer.IndexCount,revision,FrameProfile.Counters,owner.RecreateMeshes);}
                 else if(meshes[slot]!=null){meshes[slot]!.Dispose();meshes[slot]=null;}
             }
         }else if(phase==1)Water.Finish();
@@ -57,6 +58,22 @@ internal sealed class TerrainSection
         for(int slot=0;slot<meshes.Length;slot++)ArchivePart(section,slot,GroundMesh(slot),0);
         Water.Archive(section);Walls.Archive(section);
         if(complete&&NativeTerrain.Complete(section)!=1)throw new InvalidOperationException("Terrain archive section did not complete");
+    }
+    internal bool ArchiveStep(int section,ref int cursor)
+    {
+        // Skip empty material slots together, but convert/copy at most one
+        // actual payload per grant. No temporary native mesh or GPU upload.
+        while(cursor<WaterRenderer.PartKinds){
+            int kind=cursor++,result;
+            if(kind<FloorStrips.MaximumMaterials){
+                var b=buffers[kind];if(b==null||b.IndexCount==0)continue;
+                result=NativeTerrain.AppendIndexed(section,kind,b.Vertices,b.VertexCount,b.Indices,b.IndexCount);
+            }else if(kind<104||kind==106){result=Walls.ArchiveRegionPart(section,kind);if(result==0)continue;}
+            else{result=Water.ArchiveRegionPart(section,kind);if(result==0)continue;}
+            if(result!=1)throw new InvalidOperationException("Regional terrain payload: "+result);
+            return false;
+        }
+        return true;
     }
     internal static void ArchivePart(int section,int kind,Mesh? mesh,int used)
     {

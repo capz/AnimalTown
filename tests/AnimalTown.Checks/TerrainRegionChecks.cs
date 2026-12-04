@@ -1,0 +1,65 @@
+using AnimalTown;
+using Dolphin.Timing;
+
+internal static class TerrainRegionChecks
+{
+    internal static void Run(Action<bool,string> check)
+    {
+        var state=new GameState(91){X=31,Z=51};var owner=new TerrainRenderer();
+        var archive=new TerrainArchive{Regional=true};var strips=new FloorStrips(64);var data=Array.Empty<byte>();
+        archive.Reset();
+        check(archive.Ready&&NativeTerrain.AramBytes==0,"regional initialization reserves no whole-town ARAM payload");
+        void Pump(bool startup=false){
+            archive.Prepare(state.X,state.Z,owner.Rows);
+            archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+(startup?12000:500),startup?256:64);
+            archive.PrepareAsync(state.X,state.Z,owner.Rows,Clock.Timestamp+500);
+        }
+        for(int frame=0;frame<10000&&!archive.InitialReady;frame++){Pump(true);Clock.Timestamp+=16667;}
+        check(archive.InitialReady&&archive.RegionsBuilt>0&&archive.RegionsBuilt<TerrainArchivePlan.Count/3,"initial play prepares only the view and nearby margin, not the full map");
+        int prepared=archive.RegionsBuilt,steps=archive.RegionWorkSteps;
+        long allocated=GC.GetAllocatedBytesForCurrentThread();
+        for(int i=0;i<1000;i++)Pump();
+        check(archive.RegionsBuilt==prepared&&archive.RegionWorkSteps==steps&&GC.GetAllocatedBytesForCurrentThread()==allocated,"stationary regional terrain performs no construction or managed allocation");
+        foreach(int delay in new[]{2,8,16}){
+            NativeTerrain.PollsPerTransfer=delay;NativeTerrain.WritePolls=delay;
+            for(int frame=0;frame<1200;frame++){
+                int direction=(frame/120)%4;
+                state.X=Math.Clamp(state.X+(direction==0?PlayerMovement.RunStep:direction==2?-PlayerMovement.RunStep:0),4,Town.Width-4);
+                state.Z=Math.Clamp(state.Z+(direction==1?PlayerMovement.RunStep:direction==3?-PlayerMovement.RunStep:0),4,Town.Height-4);
+                Pump();Pump();Pump();
+                check(archive.Presentable,"regional preparation stays ahead of ordinary running at write/read delay "+delay+" frame "+frame);
+                check(NativeTerrain.ResidentRegions<=192,"long regional travel cannot grow archive ownership past its region cap");
+                Clock.Timestamp+=33333;
+            }
+        }
+        check(archive.RegionsEvicted>0&&archive.RegionsBuilt<TerrainArchivePlan.Count,"long travel recycles cold regions without baking the whole town");
+        check(NativeTerrain.BindCalls==0,"regional travel never calls blocking terrain binding");
+        check(archive.Suspend()&&archive.CacheSuspended,"regional archive can release its MEM1 cache while preserving prepared regions");
+        for(int frame=0;frame<10000&&!archive.InitialReady;frame++){Pump(true);Clock.Timestamp+=16667;}
+        check(archive.InitialReady,"the existing regional window resumes without a whole-town bake");
+        while(!archive.TryDispose()){}
+        check(NativeTerrain.CacheBytes==0&&NativeTerrain.AramBytes==0,"regional teardown drains transfers and returns both memory tiers");
+        NativeTerrain.PollsPerTransfer=NativeTerrain.WritePolls=2;
+        MemoryAdmission(check,state,owner,strips,data);
+        Console.WriteLine("Regional terrain: partial startup, stationary reuse, bounded archive, delayed construction/DMA running coverage and cold resume passed");
+    }
+    private static void MemoryAdmission(Action<bool,string> check,GameState state,TerrainRenderer owner,FloorStrips strips,byte[] data)
+    {
+        var memory=new VisualMemoryPressure();memory.Observe(4*1024*1024,0,0,Clock.Timestamp);
+        var archive=new TerrainArchive{Regional=true,Memory=memory};archive.Reset();
+        memory.Observe(3*1024*1024,0,0,Clock.Timestamp);
+        archive.Prepare(state.X,state.Z,owner.Rows);
+        archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+1000,1);
+        check(memory.ReservedBytes==TerrainArchive.RegionPeakBytes,"first regional construction reserves its entire reusable native workspace before allocation");
+        state.X=state.X<Town.Width*.5f?Town.Width:0;state.Z=state.Z<Town.Height*.5f?Town.Height:0;
+        archive.Prepare(state.X,state.Z,owner.Rows);
+        archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+1000,1);
+        check(memory.ReservedBytes==TerrainArchive.RegionPeakBytes,"canceling a build retains debt for its reusable workspace until physical observation");
+        memory.Observe(VisualMemoryPressure.SafetyBytes+16*1024,0,0,Clock.Timestamp);
+        archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+1000,1);
+        check(memory.ReservedBytes==TerrainArchive.AllocationGuardBytes,"a warm regional builder reserves only metadata headroom, avoiding a false low-memory stall");
+        while(!archive.TryDispose()){}
+        memory.Observe(4*1024*1024,0,0,Clock.Timestamp);
+        check(memory.ReservedBytes==0,"completed regional cancellation and teardown leave no memory reservation");
+    }
+}
