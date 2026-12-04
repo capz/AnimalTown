@@ -437,6 +437,13 @@ strict verifiers against the final prepared Depot. Missing guest inputs cannot
 fall back to the owner-only result. The closed transport carries every declared
 public original; private cards and credentials remain excluded.
 
+Preparation also attaches the six original reports, card witnesses and build
+receipts, plus the 32 required settled screenshots, under fixed flat names in
+`release/scenarios/online/`. It preserves the original bytes and existing Depot
+limits. Distinct original screenshots may contain identical pixels. These
+previews and their capture summary remain nonqualifying until the final strict
+verification completes.
+
 This integration does not qualify a target by itself. Actual guest execution,
 full resource collection, measured caller budgets, independent reviews and
 matching published assets are still required. The source consumer pin is not

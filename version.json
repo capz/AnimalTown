@@ -851,6 +851,15 @@
         "Retain original public recordings through the closed release handoff and strict verification.",
         "Keep private cards separate and physical GameCube acceptance pending actual hardware results."
       ]
+    },
+    {
+      "id": "console-guest-release-previews-20261204",
+      "lines": [
+        "Include guest-visit reports and captures with each verified release.",
+        "Retain the six original case reports, home-card witnesses and build identities.",
+        "Attach settled room and reconnect screenshots without changing their original bytes.",
+        "Keep publication behind strict original-evidence verification and existing package limits."
+      ]
     }
   ]
 }

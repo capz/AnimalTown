@@ -413,7 +413,7 @@ if($PrepareOnly){
     if($GuestInputs){
         if(!$ResourceInputs){throw 'Guest preparation requires the same explicit full resource build graph'}
         $summary=Join-Path $reports 'scenarios/online/guest-capture-summary.json'
-        Invoke-ResourceGuard @('guest-summary','--source-root',$Root,'--harness-root',(Join-Path $Root 'out/validation/repository'),'--main-commit',$ResourceMainCommit,'--inputs',$ResourceInputs,'--guest-inputs',$GuestInputs,'--output',$summary)
+        Invoke-ResourceGuard @('guest-summary','--source-root',$Root,'--harness-root',(Join-Path $Root 'out/validation/repository'),'--main-commit',$ResourceMainCommit,'--inputs',$ResourceInputs,'--guest-inputs',$GuestInputs,'--output',$summary,'--public-preview-directory',(Join-Path $reports 'scenarios/online'))
     }
     $toolsDirectory=Join-Path $out 'tools-published-binaries'
     if(Test-Path -LiteralPath $toolsDirectory){Remove-Item -LiteralPath $toolsDirectory -Recurse -Force}
