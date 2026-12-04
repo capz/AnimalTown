@@ -207,6 +207,18 @@ before merging #181.
 
 ## Phase 1 — Transport and resources
 
+Pairing requests now return at the SDK's response-header boundary, so an error
+response with a chunked or unknown-length body can report its existing numeric
+HTTP status before buffering that body. Both response and stream limits remain
+1,024 bytes. SDK 392 still checks a declared oversized content length before
+returning headers; that failure does not reveal the HTTP status. The existing
+`LINK FAILED` marker is retained alongside a fixed numeric category: 0 unknown,
+1 TLS configuration, 2 TLS verification, 3 request write, 4 truncated headers,
+5 header limit, 6 buffered-body limit, 7 streamed-body limit and 8 truncated body.
+Only exact known SDK I/O messages select a category. Raw messages, request
+addresses, headers, bodies and credentials are never included. These observations
+do not change retries, card writes or the required target and publication gates.
+
 Cover POC-01–POC-03 and the approved POC-13 connection flow. Qualify the
 persistent backend, public HTTPS/WSS, console pairing, bounded frames, reconnect
 and maximum checkpoint transfer. Extend existing measurements into matched

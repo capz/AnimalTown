@@ -761,6 +761,15 @@
         "Preserve the pending-visit message and the existing fallback for other card failures.",
         "Retain first-link fences, recovery behavior and release qualification requirements."
       ]
+    },
+    {
+      "id": "pairing-bounded-http-status-20261204",
+      "lines": [
+        "Keep online linking failures easier to identify.",
+        "Observe response headers before bounded body reads where the pinned SDK permits.",
+        "Record only fixed numeric failure categories while preserving request and card behavior.",
+        "Keep both response limits and every target verification and publication gate."
+      ]
     }
   ]
 }
