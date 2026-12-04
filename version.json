@@ -851,6 +851,15 @@
         "Preserve bounded ARAM work, drawable actors, safety margins and normal gameplay lookahead.",
         "Regress slow reclamation beyond the waiting-hint lifetime and verify startup with the affected card."
       ]
+    },
+    {
+      "id": "visible-asset-demand-20261204",
+      "lines": [
+        "Load town graphics only when the view or an explicit action needs them.",
+        "Reuse final actor, building and tree culling for package, part and instance admission.",
+        "Defer unrelated interiors, outdoor startup for indoor saves, icon art and unseen tree kinds.",
+        "Keep shared memory tickets, bounded preparation and conservative occlusion; wait safely on first reveal."
+      ]
     }
   ]
 }

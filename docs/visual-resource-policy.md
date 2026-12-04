@@ -91,13 +91,13 @@ from 30 to 15 Hz. The selected player's shared species and indoor scenes retain
 full geometry. Variants below 12.5% triangle reduction avoid replacement I/O. Shared NPC
 cohorts restore and replace atomically, with all instances included in admission.
 
-Terrain prefetch uses a six-metre guard in two-metre buckets. A four-metre guard
-failed the injected slow-DMA route, so it was increased. Tests cover 3,600
-full-speed movement/reversal frames at 2, 8 and 16 polls per transfer, plus
-teleports, cancellation and indoor restoration, with no missing terrain.
-Prefetch is bounded inside the existing view/cache pools and is never drawn.
-It is automatic; the obsolete warm-prefetch debug row and saved setting no
-longer control ordinary travel.
+Production terrain transfers only the draw selection, with no six-metre
+speculative guard. It retains the bounded asynchronous DMA owner, including
+completion/drainage after camera reversals. The guarded policy remains in host
+comparison fixtures. Draw-only checks require no offscreen retained pages and
+no synchronous transfers or steady-state managed allocation. First-reveal
+latency is a deliberate cost of deferring work; emulator measurements do not
+establish physical-console frame times.
 
 Host geometry and native allocation tests establish policy bounds, ownership
 and failure behavior. They do not establish physical GameCube frame-rate gains.

@@ -206,8 +206,13 @@ internal static class TerrainResidencyChecks
         for(int i=0;i<1000;i++){archive.Prepare(px,pz,owner.Rows);archive.PrepareAsync(px,pz,owner.Rows,Clock.Timestamp+500);}
         check(GC.GetAllocatedBytesForCurrentThread()==warmAllocated,"stable prefetch pumping is allocation-free");
         archive.PrepareAsync(30,30,owner.Rows,Clock.Timestamp+500);archive.WarmPrefetch=false;
-        check(archive.WarmPrefetch&&archive.WarmActive&&Finish(archive,px,pz,owner.Rows)&&archive.Presentable,
-            "retired prefetch debug values cannot disable the always-asynchronous terrain path");
+        check(!archive.WarmPrefetch&&archive.WarmActive&&Finish(archive,px,pz,owner.Rows)&&archive.Presentable,
+            "draw-only demand retains the asynchronous terrain owner and safely drains an in-flight guarded transfer");
+        for(int i=0;i<256;i++)check(archive.Section(i)<0||Contains(expected,archive.Section(i)),"draw-only terrain holds no offscreen page after a camera reversal drains");
+        int binds=NativeTerrain.BindCalls;
+        warmAllocated=GC.GetAllocatedBytesForCurrentThread();
+        for(int i=0;i<1000;i++)archive.PrepareAsync(px,pz,owner.Rows,Clock.Timestamp+500);
+        check(GC.GetAllocatedBytesForCurrentThread()==warmAllocated&&NativeTerrain.BindCalls==binds,"draw-only steady state adds no managed allocation or synchronous transfer");
         int drain=0;while(!archive.TryDispose())check(++drain<=2,"speculative terrain DMA drains before fixture disposal");
         NativeTerrain.Empty=true;archive.Reset();while(!archive.Ready)archive.Bake(state,owner,strips,data);
         Finish(archive,30,50,owner.Rows);
@@ -221,6 +226,7 @@ internal static class TerrainResidencyChecks
         var archive=new TerrainArchive();var town=state.Town;
         var expected=new TerrainArchiveView();
         const float x=64,z=70;
+        archive.WarmPrefetch=true; // Comparison fixture exercises guarded pages.
         RenderView.SetWidescreen(false);town.Paths.Clear();
         archive.Reset();while(!archive.Ready)archive.Bake(state,owner,strips,data);
         archive.Prepare(x,z,owner.Rows);expected.Prepare(x,z,owner.Rows);
@@ -322,8 +328,8 @@ internal static class TerrainResidencyChecks
         owner.PumpBake(archive,state,strips,data);
         check(owner.BuiltThisFrame==0&&NativeTerrain.ResetCalls==resets,
             "production bake loop stops on denied admission without counting 256 nonexistent build stages");
-        check(owner.WarmTerrainPrefetch==archive.WarmPrefetch&&owner.WarmTerrainPrefetch,
-            "renderer diagnostics match the archive's always-asynchronous prefetch policy");
+        check(!owner.WarmTerrainPrefetch,
+            "production terrain demand does not admit offscreen prefetch pages");
         memory.Cancel(other);owner.PumpBake(archive,state,strips,data);
         check(owner.BuiltThisFrame==256&&!archive.Ready&&NativeTerrain.ResetCalls==resets+1,
             "reclaimed headroom resumes useful baking under the existing 256-stage frame limit");

@@ -15,6 +15,7 @@ internal sealed class LowPolyTrees : IDisposable
     private Texture2D? detail;
     private int preparedSeason=-1;
     private bool preparedBloom;
+    private readonly int[] kindSeason={-1,-1,-1,-1};
     private long lastOutdoorUse;
     private const long IndoorGraceUs=3000000;
     internal const int ColdPeakBytes=LowPolyTree.KindCount*(LowPolyTree.TriangleBudget*3*36+512)+LowPolyTree.DetailBytes+512+8192;
@@ -33,7 +34,7 @@ internal sealed class LowPolyTrees : IDisposable
         Array.Clear(batchMeshes,0,batchMeshes.Length);
         for(int i=0;i<geometry.Length;i++){geometry[i]?.Dispose();geometry[i]=null!;streams[i]=null!;}
         material.Texture=null;detail?.Dispose();detail=null;
-        preparedSeason=-1;
+        preparedSeason=-1;Array.Fill(kindSeason,-1);
     }
     internal bool ReleaseUnused(bool outdoorDemand,long now,bool pressure)
     {
@@ -41,14 +42,19 @@ internal sealed class LowPolyTrees : IDisposable
         if(detail==null||(!pressure&&now-lastOutdoorUse<IndoorGraceUs))return false;
         Dispose();return true;
     }
-    internal bool Prepare(int season,bool bloom)
+    internal bool Prepare(int season,bool bloom,int requiredKinds=15)
     {
+        if(requiredKinds==0)return true;
         long now=Clock.Timestamp;bool cold=detail==null;
-        if(now<retryAt)return !cold;
+        if(now<retryAt)return false;
         bloom=bloom&&season==0;
-        if(preparedSeason==season&&preparedBloom==bloom)return true;
+        int changed=0;
+        for(int kind=0;kind<geometry.Length;kind++)if((requiredKinds&(1<<kind))!=0&&(kindSeason[kind]!=season||kind==LowPolyTree.Cherry&&preparedBloom!=bloom))changed|=1<<kind;
+        if(changed==0)return true;
+        int peak=cold?LowPolyTree.DetailBytes+512+8192:0;
+        for(int kind=0;kind<geometry.Length;kind++)if((changed&(1<<kind))!=0&&geometry[kind]==null)peak+=LowPolyTree.TriangleBudget*3*36+512;
         int ticket=0;
-        if(Memory!=null&&!Memory.TryReserve(cold?ColdPeakBytes:0,now,true,out ticket))return false;
+        if(Memory!=null&&!Memory.TryReserve(peak,now,true,out ticket))return false;
         try{
             if(cold){
                 Texture2D? loaded=null;
@@ -59,17 +65,18 @@ internal sealed class LowPolyTrees : IDisposable
                 }finally{loaded?.Dispose();}
             }
             for(int kind=0;kind<geometry.Length;kind++){
-                if(preparedSeason==season&&kind!=LowPolyTree.Cherry)continue;
+                if((changed&(1<<kind))==0)continue;
                 var tree=LowPolyTree.Build(kind);
                 var vertices=streams[kind];if(vertices==null){vertices=new VertexPositionColorTexture[tree.Triangles*3];streams[kind]=vertices;}
                 WriteVertices(tree,kind,season,1,vertices,bloom);
                 if(geometry[kind]==null)geometry[kind]=DynamicMesh.Create(vertices);else geometry[kind].SetVertices(vertices);
+                kindSeason[kind]=season;
             }
-            preparedSeason=season;preparedBloom=bloom;Memory?.Complete(ticket);return true;
+            preparedSeason=season;if((changed&(1<<LowPolyTree.Cherry))!=0)preparedBloom=bloom;Memory?.Complete(ticket);return true;
         }catch(Exception error){
             if(cold)Dispose();Memory?.Cancel(ticket);Memory?.AllocationFailed(ColdPeakBytes,now);
             retryAt=now+VisualMemoryPressure.FailureBackoffUs;
-            DebugOverlay.WriteLine("ANIMALTOWN TREE VISUAL RETRY "+error.Message);return !cold;
+            DebugOverlay.WriteLine("ANIMALTOWN TREE VISUAL RETRY "+error.Message);return false;
         }
     }
     internal static void WriteVertices(LowPolyTree tree,int kind,int season,float uvScale,VertexPositionColorTexture[] vertices,bool bloom=false)
@@ -111,6 +118,7 @@ internal sealed class LowPolyTrees : IDisposable
         int count=0;
         for(int n=0;n<selectedCount;n++){var g=town.Ground[selected[n]];float scale=g.Kind==2?.75f:3;var p=CylinderWorld.Surface(g.Z,focusZ,TerrainElevation.At(town,g.X,g.Z));float angle=p.Pitch*.5f;var pose=poses[count];pose.LocalPosition=new Vector3(g.X,p.Y,p.Z);pose.LocalScale=new Vector3(scale,scale,scale);pose.LocalRotation=new Quaternion((float)Math.Sin(angle),0,0,(float)Math.Cos(angle));kinds[count++]=g.Item switch{Catalog.CherrySapling=>LowPolyTree.Cherry,Catalog.PineSapling=>2,2=>1,_=>0};}
         for(int kind=0;kind<geometry.Length;kind++){
+            if(geometry[kind]==null)continue;
             int used=WriteBatch(geometry[kind],kind,kinds,poses,count,batchMeshes,batchTransforms);
             if(used>0)renderer.DrawMeshes(batchMeshes,batchTransforms,material,0,used);
         }

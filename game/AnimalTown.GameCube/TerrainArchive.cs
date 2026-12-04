@@ -214,8 +214,9 @@ internal sealed partial class TerrainArchive
         focusX=x;focusZ=z;
         float bucketX=(float)Math.Floor(x/PrefetchBucket)*PrefetchBucket+PrefetchBucket*.5f;
         float bucketZ=(float)Math.Floor(z/PrefetchBucket)*PrefetchBucket+PrefetchBucket*.5f;
-        selection.Prepare(bucketX,bucketZ,rows,PrefetchGuard);
-        bool changed=revision!=selection.Revision||drawRevision!=drawSelection.Revision;
+        if(WarmPrefetch)selection.Prepare(bucketX,bucketZ,rows,PrefetchGuard);
+        int nextRevision=WarmPrefetch?selection.Revision:drawSelection.Revision;
+        bool changed=revision!=nextRevision||drawRevision!=drawSelection.Revision;
         if(changed){
             Array.Clear(visible,0,visible.Length);
             Array.Clear(drawable,0,drawable.Length);
@@ -223,9 +224,9 @@ internal sealed partial class TerrainArchive
             for(int i=0;i<drawSelection.Count;i++){
                 int section=drawSelection.Sections[i];visible[section]=drawable[section]=true;requiredParts+=count[section];
             }
-            PrioritizePrefetch();
+            if(WarmPrefetch)PrioritizePrefetch();
             int allowance=Math.Min(PrefetchViewBudget,Math.Max(0,Capacity-requiredParts));
-            for(int i=0;i<selection.Count;i++){
+            for(int i=0;WarmPrefetch&&i<selection.Count;i++){
                 int section=selection.Sections[i];if(drawable[section]||count[section]>allowance)continue;
                 visible[section]=true;allowance-=count[section];
             }
@@ -235,7 +236,7 @@ internal sealed partial class TerrainArchive
                 if(NativeTerrain.Unbind(view.Handle)!=1)throw new InvalidOperationException("Terrain view unbind failed");
                 bound[view.Section]=false;view.Section=view.Entry=view.Kind=-1;WarmEvictions++;
             }
-            revision=selection.Revision;drawRevision=drawSelection.Revision;selecting=true;prefetchBlocked=false;
+            revision=nextRevision;drawRevision=drawSelection.Revision;selecting=true;prefetchBlocked=false;
             if(pendingView>=0)pendingRequired=drawable[pendingSection];
         }
         if(!changed&&!selecting&&pendingView<0)return presentable;
@@ -243,7 +244,7 @@ internal sealed partial class TerrainArchive
         for(int steps=0;steps<8&&Clock.Timestamp<deadline;steps++){
             if(pendingView<0){
                 pendingRequired=NextMissing(drawSelection,false,out pendingSection,out pendingEntry);
-                if(!pendingRequired&&(prefetchBlocked||!NextMissing(selection,true,out pendingSection,out pendingEntry))){selecting=false;break;}
+                if(!pendingRequired&&(!WarmPrefetch||prefetchBlocked||!NextMissing(selection,true,out pendingSection,out pendingEntry))){selecting=false;break;}
                 for(int i=0;i<views.Length;i++)if(views[i]!.Section<0){pendingView=i;break;}
                 if(pendingView<0){
                     if(pendingRequired&&EvictPrefetched()){steps--;continue;}
