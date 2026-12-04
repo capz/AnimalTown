@@ -17,7 +17,7 @@ assert text[start:end].count('rebuild_free_list(heap);')==1
 source.write_text(text[:start]+'#include "native-managed-allocator.inc"\n\n'+text[end:])
 
 here=Path(__file__).resolve().parent
-for name in ('native-managed-allocator.inc','native-qualification-memory.inc','native-frame-counters.h','native-terrain-mesh.inc','native-terrain-archive.inc','native-mesh-diagnostics.inc'):
+for name in ('native-managed-allocator.inc','native-qualification-memory.inc','native-frame-counters.h','native-terrain-mesh.inc','native-terrain-archive.inc','native-terrain-regions.inc','native-mesh-diagnostics.inc'):
     shutil.copyfile(here/name,root/'include'/name)
 shutil.copyfile(here/'native-frame-counters.c',root/'source/animaltown_frame_counters.c')
 # Read the SDK's existing presentation serial; do not add another per-frame
@@ -201,6 +201,12 @@ extern int animaltown_mesh_recycle(int,DndArray*,int,DndArray*,int);
         assert 'dnd_value_AnimalTown_GameCube_NativeTerrain_'+retired+'_' not in text, 'Retired synchronous terrain facade emitted: '+retired
     archive={
         'Reset':(1,'return animaltown_terrain_reset((int){0});'),
+        'Regions':(1,'return animaltown_terrain_regions((int){0});'),
+        'BeginRegion':(1,'return animaltown_terrain_begin_region((int){0});'),
+        'CancelRegion':(0,'return animaltown_terrain_cancel_region();'),
+        'DropRegion':(1,'return animaltown_terrain_drop_region((int){0});'),
+        'AppendIndexed':(6,'return animaltown_terrain_append_region((int){0},(int){1},(DndArray*){2},(int){3},(DndArray*){4},(int){5},2);'),
+        'AppendColor':(4,'return animaltown_terrain_append_region((int){0},(int){1},(DndArray*){2},(int){3},NULL,0,1);'),
         'Append':(4,'int32_t token=0;if(!{2})return -1;memcpy(&token,(uint8_t*){2}+sizeof(DndObject),4);return animaltown_terrain_append((int){0},(int){1},token,(int){3});'),
         'Complete':(1,'return animaltown_terrain_complete((int){0});'),
         'Info':(2,'return animaltown_terrain_info((int){0},(int){1});'),
@@ -219,6 +225,11 @@ extern int animaltown_mesh_recycle(int,DndArray*,int,DndArray*,int);
         text=text[:m.start()]+'intptr_t '+m[1]+'('+m[2]+') { '+body.format(*args)+' }'+text[m.end():]
     text='''extern int animaltown_terrain_reset(int);
 extern int animaltown_terrain_append(int,int,int,int);
+extern int animaltown_terrain_regions(int);
+extern int animaltown_terrain_begin_region(int);
+extern int animaltown_terrain_cancel_region(void);
+extern int animaltown_terrain_drop_region(int);
+extern int animaltown_terrain_append_region(int,int,DndArray*,int,DndArray*,int,int);
 extern int animaltown_terrain_complete(int);
 extern int animaltown_terrain_info(int,int);
 extern int animaltown_terrain_kind(int);

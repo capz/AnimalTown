@@ -7,8 +7,8 @@ using AnimalTown;
 using Dolphin.Graphics;
 using Hypercube.GameCube;
 
-// Ordinary play draws immutable sections baked once at town/season load.
-// The old rolling builder remains available only for explicit profiler controls.
+// Ordinary play streams immutable, independently prepared regions. The CPU
+// builder has no temporary GPU meshes; visible draws retain a fixed view pool.
 internal sealed partial class TerrainRenderer : IDisposable
 {
     private readonly PathTextureResidency paths=new PathTextureResidency();
@@ -29,6 +29,9 @@ internal sealed partial class TerrainRenderer : IDisposable
     internal bool SuspendForSave(){waterBump.Suspend();return !legacy&&archive!=null&&archive.SuspendForSave();}
     internal void ResumeAfterSave(){archive?.ResumeAfterSave();}
     internal TerrainSection CreateSection()=>new TerrainSection(soil,waterMaterial);
+    internal TerrainSection CreateArchiveSection()=>new TerrainSection(soil,waterMaterial,true);
+    private GameState? archiveState;
+    internal void RecordRegionStage(){BuiltThisFrame++;}
     private readonly TerrainStream stream=new TerrainStream();
     private readonly TerrainSection?[] sections=new TerrainSection?[TerrainStream.Capacity];
     private readonly FloorStrips staging=new FloorStrips(TerrainStream.Width*TerrainStream.Height);
@@ -56,7 +59,7 @@ internal sealed partial class TerrainRenderer : IDisposable
     private ulong visibleGroundMask,snowGroundMask;
     private long geometryRevision;
     internal long GeometryRevision=>geometryRevision;
-    internal bool Ready=>!resetting&&!floorTexturesSuspended&&snowMaskReady&&snowEdgeReady&&(legacy?stream.Presentable:archive?.Presentable??false);
+    internal bool Ready=>!resetting&&!floorTexturesSuspended&&snowMaskReady&&snowEdgeReady&&(legacy?stream.Presentable:archive?.InitialReady??false);
     internal bool ArchiveReady=>archive?.Ready??false;
     internal bool CacheSuspended=>archive?.CacheSuspended??false;
     internal int CacheResidencyError=>archive?.ResidencyError??0;
@@ -78,7 +81,9 @@ internal sealed partial class TerrainRenderer : IDisposable
         if(!RestoreFloorTextures(deadline))return false;
         if(legacy||archive==null||!archive.Ready)return true;
         archive.WarmPrefetch=WarmTerrainPrefetch;
-        return (!WarmTerrainPrefetch&&!archive.WarmActive&&!refreshSelection&&archive.Presentable)||archive.PrepareAsync(x,z,Rows,deadline);
+        bool ready=archive.PrepareAsync(x,z,Rows,deadline);
+        if(archive.Regional&&archiveState!=null){archive.PumpRegions(archiveState,this,staging,data,deadline);return archive.InitialReady;}
+        return ready;
     }
     internal int LoadingRemaining=>legacy?stream.MissingWanted:archive?.Remaining??TerrainArchivePlan.Count;
     internal int LoadingTotal=>legacy?stream.WantedCount:TerrainArchivePlan.Count;
@@ -146,6 +151,7 @@ internal sealed partial class TerrainRenderer : IDisposable
     }
     internal void Prepare(GameState state,int room,int month,VillagerShadows movingShadows,long deadline,bool cliffPreview=false)
     {
+        archiveState=state;
         if(archive!=null)archive.Memory=Memory;
         BuiltThisFrame=UrgentStages=0;
         waterMaterial.PrepareRoughOcean();
@@ -227,7 +233,7 @@ internal sealed partial class TerrainRenderer : IDisposable
             }
             for(int i=0;i<sections.Length;i++){sections[i]?.Dispose();sections[i]=null;}
             stream.Reset();legacy=nextLegacy;
-            if(!legacy&&archive==null){archive=new TerrainArchive{Memory=Memory};archive.Reset();}
+            if(!legacy&&archive==null){archive=new TerrainArchive{Memory=Memory,Regional=true};archive.Reset();}
             if(cachedTown!=state.Town)ReleasePaths();
             cachedTown=state.Town;cachedTerrainVersion=state.Town.TerrainVersion;
             floorGeometrySeason=season;
@@ -238,11 +244,14 @@ internal sealed partial class TerrainRenderer : IDisposable
         ScrollTransform.LocalPosition=new Vector3(0,scroll.Y,scroll.Z);
         ScrollTransform.LocalRotation=new Quaternion(scroll.HalfSin,0,0,scroll.HalfCos);
         if(!legacy){
-            // Initial loading can spend 12ms/256 small stages per frame. Walking
-            // never runs a build stage, mutates geometry or uploads a mesh.
-            if(!archive!.Ready)BakeArchive(state,staging,data);
-            archive.WarmPrefetch=WarmTerrainPrefetch;
+            // Initial preparation may spend 12ms. Movement builds only nearby
+            // regions under bounded grants, without uploading scratch meshes.
+            archive!.WarmPrefetch=WarmTerrainPrefetch;
             long at=FrameProfile.Start();archive.Prepare(state.X,state.Z,Rows);FrameProfile.DetailEnd(0,at);
+            if(archive.Regional){
+                long buildDeadline=archive.InitialReady?Math.Min(deadline,Clock.Timestamp+500):BakeWorkDeadline>0?BakeWorkDeadline:Clock.Timestamp+12000;
+                archive.PumpRegions(state,this,staging,data,buildDeadline,archive.InitialReady?32:256);
+            }else if(!archive.Ready)BakeArchive(state,staging,data);
             if(drawSnow&&archive.Presentable){
                 if(!PrepareSnowEdges(state)){snowEdgeReady=false;return;}
                 snowEdgeReady=true;

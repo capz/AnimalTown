@@ -26,7 +26,7 @@ if(Wants("ui")){UiShapePlanChecks.Run(Check);}
 if(Wants("menu")){MenuNavigationChecks.Run(Check);PocketMenuChecks.Run(Check);TownGame.CheckMailControls(Check);VillagerVisualSwapChecks.Run(Check);}
 if(Wants("trim"))TownTrimChecks.Run(Check);
 if(Wants("text")){WrappedTextChecks.Run(Check);TownChatChecks.Layout(Check);}
-if(Wants("terrain")){TerrainEdgeChecks.Run(Check);TerrainResidencyChecks.Run(Check);WorldObjectCandidateChecks.Run(Check);}
+if(Wants("terrain")){TerrainEdgeChecks.Run(Check);TerrainResidencyChecks.Run(Check);TerrainRegionChecks.Run(Check);WorldObjectCandidateChecks.Run(Check);}
 if(Wants("movement")){PlayerMovementChecks.Run(Check);OnlineWireChecks.Run(Check);OnlinePosePumpChecks.Run(Check);}
 if(Wants("dialogue")){DialogueVoiceChecks.Run(Check);TownChatChecks.Run(Check);}
 if(Wants("generation")){TownGenerationChecks.Run(Check);PathChecks.Run(Check);}

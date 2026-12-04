@@ -4,7 +4,7 @@ using Dolphin.Timing;
 internal sealed partial class TerrainRenderer
 {
     // Profiling reports the same fixed policy as the archive's sole DMA owner.
-    internal bool WarmTerrainPrefetch=>false;
+    internal bool WarmTerrainPrefetch=>true;
     internal long BakeWorkDeadline;
 
     private void BakeArchive(GameState state,FloorStrips staging,byte[] data)
