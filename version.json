@@ -716,6 +716,15 @@
         "Bind setup and live route evidence to one capture while preserving the existing memory ceiling.",
         "Present controls before connection work and freeze setup recordings before entering play."
       ]
+    },
+    {
+      "id": "content-smoke-frame-service-20261204",
+      "lines": [
+        "Restore release checks for both disc and SD app startup.",
+        "Build the startup smoke fixture with the native frame service it already links.",
+        "Attach the frame profiler once at game startup to keep service timing in captures.",
+        "Keep frame pacing and the legacy runtime profile behavior intact."
+      ]
     }
   ]
 }

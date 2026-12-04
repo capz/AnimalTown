@@ -15,6 +15,7 @@ internal static class Program
 {
     private static int Main()
     {
+        RuntimeOptions.Service=FrameProfile.Service;
         AnimalTown.Jobs.JobMemory.ReclaimTemporaryText=ReclaimJobText;
         DebugOverlay.PerformanceVisible=false;
         DebugOverlay.WriteLine("AnimalTown "+BuildInfo.Version);
