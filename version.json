@@ -707,6 +707,15 @@
         "Residents return on schedule even when the matching card is unavailable.",
         "Card checkpoints reconcile belongings and keep arrivals within the existing two-visitor limit."
       ]
+    },
+    {
+      "id": "npc-visit-online-card-authority-20261204",
+      "lines": [
+        "Keep online-owned town cards safe during offline NPC visits.",
+        "Skip automatic two-card NPC checkpoints while either card retains online ownership or recovery records.",
+        "Preserve the exact private home state when card ownership cannot be verified.",
+        "Keep visitor purchases and gifts within the existing offline commerce authority."
+      ]
     }
   ]
 }
