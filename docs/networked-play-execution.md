@@ -429,6 +429,19 @@ Controlled observations did not reproduce a production allocation. A new source
 dependency revision permits one changed-code measurement attempt; it does not
 relabel any earlier failure or establish a full-case budget.
 
+The fourth development pilot used exact source `ac6dc42`, main `638273c` and
+published harness `6294d74`. Its [run](https://github.com/capz/AnimalTown.Validation/actions/runs/47367412105)
+failed at baseline home-world readiness; the online role and independent audit
+did not run. The bounded public startup observation reached construction,
+terrain and all seven model completions, then admission wait. Buildings-ready
+and world-ready remained absent, while both controller actions completed.
+The underlying cause remains unknown. Total collection time was 941.708 seconds;
+sampled failed-run storage was 349,348,118 bytes with 85,367,320,576 bytes minimum
+free space. These incomplete startup observations establish no completed pair
+or full collection budget. The trigger [PR #52](https://github.com/capz/AnimalTown.Validation/pull/52)
+was closed without merging after ZIP digest/inventory verification and inspection
+of only four approved public JSON files. No unchanged retry occurred.
+
 ## Phase 2 — Visits, rooms and safe return
 
 Cover POC-04–POC-08. Extend the current owner-only emulator fixture so the actual
@@ -511,9 +524,20 @@ profiles. Its Windows and Linux installers pass with all 302 file hashes verifie
 It emits no public card witness and leaves Phase 2's unchanged-home oracle intact.
 These Phase 3 tests are not yet adopted by the source's committed validation pin.
 
-Actual controller capture of the People screens, real-backend gameplay settlement,
-the remaining agreed gameplay cases, final card verification and candidate
-publication remain open. The previously flagged completed-job action work remains
+The dedicated external settlement fixture `6e23ce0` passed 52 real-backend checks
+in 30.676 seconds on source `a44cda3`, including one acknowledged process restart.
+It observes the original paid offer and successful command receipts, checks
+mute/hidden-cursor/unmute delivery and the exact selected received-message report,
+then retains purchase, mail and report IDs across the new writer epoch. The
+actual staged settlement is independently decoded, published to the private
+fixture card, reloaded and acknowledged exactly once. All four protected home
+profiles remain correct. The two earlier fixture failures remain recorded; the
+restart readiness wait reads the database clock and changes no production lease.
+This is managed backend/card evidence, with no console or public card witness.
+
+Actual controller capture of the People screens, the remaining agreed gameplay
+cases, final console card verification and candidate publication remain open.
+The previously flagged completed-job action work remains
 for the user's handling. No new OpenAI block occurred in these software bundles.
 
 ## Phase 4 — Acceptance and candidate delivery
