@@ -365,7 +365,15 @@ internal sealed partial class TerrainArchive
             }
             if(!presentable)break;bound[section]=true;
         }
-        if(!presentable){if(previouslyPresentable)WarmLateSelections++;return;}
+        if(!presentable){
+            if(previouslyPresentable){
+                WarmLateSelections++;
+                if(Regional)Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN TERRAIN LATE live "+NativeTerrain.Stat(17)+
+                    " building "+region+" phase "+regionPhase+" pending "+pendingSection+
+                    " steps "+RegionWorkSteps+" evicted "+RegionsEvicted+" waiting "+(Memory?.WaitingPeakBytes??0));
+            }
+            return;
+        }
         Triangles=ViewCount=0;GroundMask=0;
         for(int i=0;i<drawSelection.Count;i++){
             int section=drawSelection.Sections[i];Triangles+=triangles[section];
