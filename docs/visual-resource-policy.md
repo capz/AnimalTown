@@ -115,6 +115,13 @@ loading screen. Ordinary movement/reversal checks inject slow construction and
 2/8/16-poll read/write DMA; native fixtures cover exact payloads, hard limits,
 protected eviction, cancellation, suspension and repeated region reuse.
 
+Derived snow edges reuse that nearby selection and its entering-edge priority.
+Only current pages draw; offscreen edge payloads are capped at 64 KiB, with at
+most one guard mesh upload under a 0.2 ms remaining-deadline grant. Coverage
+counts/signatures are cached per revision, including deferred pages, so admission
+retries do not recollect terrain. Unadmitted guards do not block the current
+view; becoming visible reuses an already prepared mesh.
+
 Host geometry and native allocation tests establish policy bounds, ownership
 and failure behavior. They do not establish physical GameCube frame-rate gains.
 Native cooked-asset memory/error reports and emulator acceptance supplement
