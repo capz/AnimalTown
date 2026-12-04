@@ -118,7 +118,7 @@ internal sealed class TerrainWalls
         if(total+3>Capacity)throw new InvalidOperationException("Cliff geometry exceeds batch budget");total+=3;
         if(archiveOnly){
             if(slot<0){soil=GeometryStaging.ReserveArchive(soil,soilUsed,soilUsed+3);soil[soilUsed++]=a;soil[soilUsed++]=b;soil[soilUsed++]=c;}
-            else{int written=used[slot];var data=ground[slot]=GeometryStaging.ReserveArchive(ground[slot]??Array.Empty<VertexPositionColorTexture>(),written,written+3);data[written++]=a;data[written++]=b;data[written++]=c;used[slot]=written;}
+            else{int written=used[slot];var data=ground[slot]=GeometryStaging.ReserveArchive(ground[slot],written,written+3);data[written++]=a;data[written++]=b;data[written++]=c;used[slot]=written;}
             return;
         }
         if(slot<0){if(soilMesh==null)soilMesh=new DynamicMeshBuffer(3072);soil=GeometryStaging.Reserve(soilMesh,soil,soilUsed,soilUsed+3,FrameProfile.Counters);soil[soilUsed++]=a;soil[soilUsed++]=b;soil[soilUsed++]=c;return;}
