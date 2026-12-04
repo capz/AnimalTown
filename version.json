@@ -662,6 +662,15 @@
         "Preserve the exact private home state when card ownership cannot be verified.",
         "Keep visitor purchases and gifts within the existing offline commerce authority."
       ]
+    },
+    {
+      "id": "npc-first-online-ownership-fence-20261204",
+      "lines": [
+        "Finish offline NPC visits before linking a town online.",
+        "Keep pending and expired NPC receipts outside new online credentials, lineage and first imports.",
+        "Preserve existing credential renewal and accepted online return recovery.",
+        "Complete torn NPC returns on the ordinary peer without writing its linked source card."
+      ]
     }
   ]
 }

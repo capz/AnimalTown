@@ -18,6 +18,7 @@ internal static class OnlineTravelCard
     internal static OnlineTravelStore.Snapshot? ReadMounted(MemoryCard card)=>new OnlineTravelStore(new Files(card)).Load();
     internal static OnlineTravelStore.Snapshot Save(GameState home,OnlineTravelStore.Snapshot? expected,OnlineTravelRecord record)
     {
+        if(expected==null&&home.Town.Jobs.HasUnsettledNpcVisits)throw new IOException(OnlineCredentialCard.PendingNpcVisits);
         using var card=SaveCards.Mount();Verify(card,home);
         return new OnlineTravelStore(new Files(card)).Save(expected,record);
     }

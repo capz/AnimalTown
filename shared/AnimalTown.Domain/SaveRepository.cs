@@ -42,7 +42,7 @@ public readonly struct SavedVisitor
 // Reference manifests publish exact component revisions after readback.
 // Changed records use the other copy; existing references remain intact until
 // publication. Mirror repair follows publication, never overwriting its primary.
-public sealed class SaveRepository
+public sealed partial class SaveRepository
 {
     private readonly ISaveStorage storage;
     public OnlinePublicationStage PublicationStage {get;private set;}
