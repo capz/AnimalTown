@@ -105,7 +105,7 @@ online code emission. This does not substitute for Phase 2 guest-console scenari
 Both repairs passed independent review. Compatible regressions are merged in
 validation [PR #20](https://github.com/capz/AnimalTown.Validation/pull/20) and
 [PR #21](https://github.com/capz/AnimalTown.Validation/pull/21), each with green
-Windows/Linux checks. PR #181 pins the retained maintenance revision
+Windows/Linux checks. Candidate `0dd0c52` pinned the retained maintenance revision
 `2198c305ca08d9f0f80c36a922c4731494432c7e` in both its dependency lock and online
 workflow. Later Phase 1 APIs remain on the validation main branch. The new source
 candidate still needs its own full pipeline, clean emulator exit, independent
@@ -163,6 +163,47 @@ the guard. The upstream NPC test port is retained in validation
 [PR #29](https://github.com/capz/AnimalTown.Validation/pull/29) for Phase 1, each
 with green Windows/Linux checks. The final source, compatible regression pin,
 complete target gate and matching publication still require qualification.
+
+The linked-card guard regressions are retained in validation
+[PR #30](https://github.com/capz/AnimalTown.Validation/pull/30) for maintenance and
+[PR #31](https://github.com/capz/AnimalTown.Validation/pull/31) for Phase 1.
+Source merge `5f4da39` also incorporates main `638273c`, preserving cloud storage
+release/recreation, the winter-memory evidence checks and focused cloud
+selection. Their external payloads are retained in validation
+[PR #32](https://github.com/capz/AnimalTown.Validation/pull/32) and
+[PR #33](https://github.com/capz/AnimalTown.Validation/pull/33), each with green
+Windows/Linux checks. The focused source checks passed 23 release-bundle,
+73 publisher and 288 compiled Depot cases, plus the native cloud/shadow lifecycle,
+parser and selector checks. These component results do not replace the required
+online target and publication gates.
+
+Commit `d50028f` closes the other side of the NPC ownership boundary: a first
+online link or new import rejects unsettled offline visit receipts, including
+expired receipts, before acquiring online ownership. Existing credentials,
+readable same-town recovery journals and already accepted initial-root retries
+retain their recovery paths. If a two-card return accepted its home settlement
+before the destination receipt was cleared, the ordinary destination can remove
+only that expired orphan receipt. Its linked peer is read-only, using bounded
+verified records without reconstructing a second town or its mailbox. The
+linked card's records, revision, accepted items and Bells remain unchanged.
+
+The actual old source reproduces both the console first-link admission and
+database import defects. The corrected source passes 1,333 card and 143,501
+life/save checks, both managed game variants and 50 real-database first-import
+checks. The database cases cover active/expired inbound/outbound receipts,
+unchanged player/root rows, ordinary admission and exact retries of previously
+accepted roots. SDK 392-emitted native reader cases also pass with a maximum
+mailbox and a full-width outbound grant under normal and forced collection,
+within the unchanged six-MiB heap and 60-second runner limits. These are host
+native results, not physical console execution.
+
+Compatible regressions are merged in validation
+[PR #34](https://github.com/capz/AnimalTown.Validation/pull/34), with green
+Windows/Linux checks and independent review. The dependency lock and reusable
+online workflow now both pin `5678a0b8aa31029fd18d9136d98c5d1a91affc6c`.
+The exact integrated candidate still requires its complete target pipeline,
+clean shutdown, independent final card verification and matching publication
+before merging #181.
 
 ## Phase 1 — Transport and resources
 
