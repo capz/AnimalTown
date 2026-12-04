@@ -34,13 +34,16 @@ if(!$GuardRequest -and !$VerifyOnly -and $MaximumSeconds -gt 0){
     $start.UseShellExecute=$false;$start.RedirectStandardOutput=$true;$start.RedirectStandardError=$true
     foreach($argument in @('-NoLogo','-NoProfile','-File',$PSCommandPath,'-Root',$Root,'-GuardRequest',$request,'-GuardResult',$resultFile)){[void]$start.ArgumentList.Add($argument)}
     $process=[Diagnostics.Process]::new();$process.StartInfo=$start
+    $elapsed=[Diagnostics.Stopwatch]::StartNew()
     [void]$process.Start()
     $output=$process.StandardOutput.ReadToEndAsync();$errors=$process.StandardError.ReadToEndAsync()
-    # WaitForExit(TimeSpan) avoids the Int32 millisecond overflow for explicit
-    # long scan budgets. The parent bounds binding, hashes, Git and decoder work.
+    # Short waits return to the PowerShell engine so pipeline cancellation can
+    # enter finally promptly even for a long measured scan budget.
     $completed=$false
     try{
-        if(!$process.WaitForExit([TimeSpan]::FromSeconds($MaximumSeconds))){throw 'Total resource verifier deadline elapsed; no release was authorized'}
+        while(!$process.WaitForExit(200)){
+            if($elapsed.Elapsed.TotalSeconds -ge $MaximumSeconds){throw 'Total resource verifier deadline elapsed; no release was authorized'}
+        }
         $text=$output.GetAwaiter().GetResult();$failure=$errors.GetAwaiter().GetResult();$exit=$process.ExitCode
         if($exit -ne 0){throw 'Actual pinned resource guard refused the operation or is unavailable'}
         $record=Get-Item -LiteralPath $resultFile
