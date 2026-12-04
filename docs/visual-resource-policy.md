@@ -22,12 +22,9 @@ Ordinary pressure keeps an optional species warm for at least one second after
 it leaves required demand and preserves the three-second grace after a restore.
 An actual waiting essential request can bypass those timers for an optional
 species outside demand; current scene, doorway and player pins remain intact.
-While an essential allocation is waiting, model lookahead narrows to complete
-drawable bounds and transition endpoints. Optional imminent models can retire,
-and their pending restores cancel and drain before releasing admission tickets.
-This prevents smaller prefetch requests from starving a required terrain cache
-or room restore. Ordinary low-watermark pressure retains the 12 m imminent
-lookahead and admits its restores before actors become visible.
+Model package demand follows the final draw mask, including conservative opaque
+occlusion. Only demanded actor instances are created; the selected player stays
+pinned. An obsolete read cancels and drains before its reservation is returned.
 
 The coordinator retires one unused owner per grant. Candidates include released
 texture leases, unused dropped-item buffers, outdoor tree resources and unused
@@ -42,10 +39,10 @@ before optional reclamation scans. Before/after-draw opportunities spend only
 the same unused CPU credit; drawing does not replenish it. Preparation telemetry
 still counts the entire demand, sampling and work cost.
 
-Building startup loads exterior/door parts and only the saved current
-interior. Other interiors restore near an entrance or during a doorway crossing.
-Closed composites remain comparison assets rather than runtime resident parts.
-Unseen NPC interiors do not create graphical demand.
+Building shells/doors follow their draw mask. Current-room drawn parts and
+explicit player crossings request interiors; proximity and offscreen NPC
+journeys do not. Closed composites remain comparison assets. Indoor saves defer
+outdoor region/cache preparation until an explicit exit.
 
 Villager startup keeps the selected player first, then prepares species outside
 the initial view before the required cohort. Each unused package reaches ARAM
@@ -91,13 +88,33 @@ from 30 to 15 Hz. The selected player's shared species and indoor scenes retain
 full geometry. Variants below 12.5% triangle reduction avoid replacement I/O. Shared NPC
 cohorts restore and replace atomically, with all instances included in admission.
 
-Production terrain transfers only the draw selection, with no six-metre
-speculative guard. It retains the bounded asynchronous DMA owner, including
-completion/drainage after camera reversals. The guarded policy remains in host
-comparison fixtures. Draw-only checks require no offscreen retained pages and
-no synchronous transfers or steady-state managed allocation. First-reveal
-latency is a deliberate cost of deferring work; emulator measurements do not
-establish physical-console frame times.
+Terrain uses independently published 8x8 m regions. Only the current camera
+window and a six-metre guard in two-metre buckets create construction demand.
+Startup waits for this local window, not all 972 map/envelope regions. Nearby
+work is prioritized at the entering edge; already prepared distant regions are
+cached up to 2 MiB of ARAM and 192 region records, then reclaimed oldest first.
+Current/pending draw aliases and owned DMA transfers veto eviction.
+
+One reusable CPU builder constructs two half-sections. Its arrays feed the same
+SDK vertex conversion directly into private native staging, without temporary
+GPU meshes or scratch uploads. Identical part classes are coalesced within their
+original shadow page, preserving vertices, UVs, colors/receiver alpha and index
+rebasing. Asynchronous writes publish the region only after every byte lands.
+Neither writes nor the ordinary cache binds busy-wait during movement.
+
+The MEM1 draw cache stays at 1 MiB. Reusable native build workspace is about
+272 KiB, created only when construction is needed and released with the cache
+indoors. First allocation reserves 384 KiB including metadata/guards; warm work
+reserves only its 8 KiB metadata allowance. Cancellation retains workspace debt
+until physical sampling. Region metadata and CPU arrays remain bounded.
+
+Movement uses the shared residency deadline and at most another 0.5 ms of draw
+preparation for construction. Individual stages may exceed a remaining grant;
+no additional stage is knowingly started after its deadline. Initial loads,
+explicit distant view changes, edits and season resets may use the existing
+loading screen. Ordinary movement/reversal checks inject slow construction and
+2/8/16-poll read/write DMA; native fixtures cover exact payloads, hard limits,
+protected eviction, cancellation, suspension and repeated region reuse.
 
 Host geometry and native allocation tests establish policy bounds, ownership
 and failure behavior. They do not establish physical GameCube frame-rate gains.
