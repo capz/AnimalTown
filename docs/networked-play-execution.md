@@ -297,7 +297,7 @@ independent audit in validation
 [PR #36](https://github.com/capz/AnimalTown.Validation/pull/36). Its complete
 Windows/Linux checks and independent reviews passed before publication. This
 Phase 1 source pins published revision
-`f67b4848f258969cb50f951b9770e5ed76904abf` in both dependency references and
+`4392fe8ea1b96edd7bf23d2779b146f6609ffaa8` in both dependency references and
 ignores its two materialized pilot helpers. Run the complete native
 compatibility gate on this source before requesting the pilot.
 The pilot must build and identify its own matching inputs, preserve the original
@@ -313,6 +313,19 @@ plan fits. A failed pilot retains only bounded, verified context and actual
 measurements, with unsupported dimensions left unknown. Clean emulator exit and
 independent final card proof remain required. The full fixed recordings and
 post-packaging publication guard are still pending.
+
+The first genuine pilot, source `f8a8eab` with harness `f67b484`, failed before
+either role began. Its 11.531-second collector exit followed a host restore
+permission error in the shared domain project's `obj` directory. The root build
+had handed back the cache and `out/`, leaving other project outputs inaccessible
+to the runner. Validation
+[PR #38](https://github.com/capz/AnimalTown.Validation/pull/38) returns the fixed
+source checkout and cache to the runner, with path guards, and passed complete
+Windows/Linux checks. The payload, game, collector and auditor are unchanged.
+The failed run's bounded evidence remains recorded; its sampled 72.1-MiB pair
+storage and 80.4-GiB free space cover preparation only. They do not establish
+guest timing, decoding cost or a full-case budget. This source pin selects the
+corrected workflow for a fresh measurement run.
 This phase is not yet complete.
 
 ## Phase 2 — Visits, rooms and safe return

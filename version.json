@@ -806,6 +806,15 @@
         "Preserve the pending-visit message and the existing fallback for other card failures.",
         "Retain first-link fences, recovery behavior and release qualification requirements."
       ]
+    },
+    {
+      "id": "resource-pilot-runner-ownership-20261204",
+      "lines": [
+        "Keep networked-play checks running after a build.",
+        "Return generated project outputs to the runner before host checks.",
+        "Pin the reviewed ownership fix without changing game, capture or evidence checks.",
+        "Retain the failed pre-collection run and require fresh complete evidence."
+      ]
     }
   ]
 }
