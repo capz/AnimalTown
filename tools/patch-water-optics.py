@@ -38,13 +38,13 @@ def patch(root):
     graphics = path.read_text()
     marker = 'typedef struct { Mtx modelview,normal,inverse_view; uint32_t bindings; } DndVertexState;'
     graphics = replace_once(graphics, marker, marker + '\n#include "animaltown_water_optics.inc"', 'GX include boundary')
-    direct = '    town_shadow_ground(v,NULL,count,texture,material,&state.bindings);'
+    direct = '    town_shadow_ground(v,NULL,count,texture,material,world,&state.bindings);'
     graphics = replace_once(graphics, direct, direct + '\n    town_water_optics_apply(material,world,&state.bindings);', 'direct post-footer')
     clear = 'uint32_t clear=rgba(r,g,b,a);GX_SetCopyClear(color(clear),0x00ffffff);'
     graphics = replace_once(graphics, clear, 'uint32_t clear=rgba(r,g,b,a);town_water_optics_clear(clear);GX_SetCopyClear(color(clear),0x00ffffff);', 'frame clear color')
     mesh_path = root / 'include/dnd_indexed_mesh.inc'
     mesh = mesh_path.read_text()
-    indexed = '    town_shadow_ground(vertices,indices,count,texture,material,&state.bindings);'
+    indexed = '    town_shadow_ground(vertices,indices,count,texture,material,world,&state.bindings);'
     mesh = replace_once(mesh, indexed, indexed + '\n    town_water_optics_apply(material,world,&state.bindings);', 'indexed post-footer')
     # Every generated bridge remains linkable by non-console AOT fixtures.
     stubs = ['#ifndef DND_GAMECUBE_STORAGE']
