@@ -95,7 +95,8 @@ function Get-BuildVersion {
         [string]$MainRef='',
         [ValidateSet('','main','branch')][string]$BuildKind='',
         [object[]]$MergedPullRequests,
-        [switch]$Refresh
+        [switch]$Refresh,
+        [switch]$RequireCachedHistory
     )
     $PSNativeCommandUseErrorActionPreference=$false
     $Root=(Resolve-Path -LiteralPath $Root).Path
@@ -133,6 +134,7 @@ function Get-BuildVersion {
         $cache=if(!$Refresh -and (Test-Path -LiteralPath $contextPath)){Get-Content -LiteralPath $contextPath -Raw|ConvertFrom-Json}else{$null}
         if($cache -and $cache.schema -eq 1 -and $cache.mainCommit -ceq $mainCommit -and $cache.configHash -ceq $hash){$merges=@($cache.merges)}
         else{
+            if($RequireCachedHistory){throw 'Freeze version history for this main snapshot before resource qualification; publication does not fetch new history'}
             $merges=@()
             if($history.Count){$merges=@(Get-VersionPullRequests $Root|Where-Object {$_.mergeCommit -cin $history})}
             $context=[pscustomobject]@{schema=1;mainCommit=$mainCommit;configHash=$hash;merges=@($merges)}

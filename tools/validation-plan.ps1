@@ -140,7 +140,7 @@ function Get-ValidationPlan {
             continue
         }
         if($p -eq '.github/actions/release-tests/action.yml'){$policy=$true;continue}
-        if($p -eq 'tools/publish-release.ps1'){$policy=$true;[void]$tooling.Add('depot');continue}
+        if($p -in @('tools/publish-release.ps1','tools/invoke-resource-guard.ps1')){$policy=$true;[void]$tooling.Add('depot');continue}
         if($p -eq 'tools/patch-native.ps1'){[void]$native.Add('patched');continue}
         if($p -match '^(build/|\.github/|Directory\.|global\.json$|NuGet\.Config$|\.config/|.*\.sln$|.*\.csproj$|\.gitmodules$|vendor/|tools/(build-|publish-release|patch-native|.*validation|test-changes))'){$broad=$true;$broadEmulator=$broadEmulator -or $p -notmatch '^tests/';continue}
         if($p -match '^server/'){$backend=$true;continue}

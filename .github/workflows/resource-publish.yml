@@ -1,0 +1,268 @@
+name: Publish a verified full-resource candidate
+on:
+  workflow_call:
+    inputs:
+      source-sha:
+        required: true
+        type: string
+      main-sha:
+        required: true
+        type: string
+      tag:
+        required: true
+        type: string
+      artifact-id:
+        description: Immutable producer artifact ID from this same workflow run
+        required: true
+        type: string
+      artifact-sha256:
+        description: SHA-256 of the original producer artifact ZIP
+        required: true
+        type: string
+      verifier-image-id:
+        description: Immutable sha256 image ID from the trusted producer
+        required: true
+        type: string
+      transport-byte-budget:
+        description: Required maximum for the raw ZIP and its extracted inventory
+        required: true
+        type: number
+      job-timeout-minutes:
+        description: Required overall publication job budget, including setup
+        required: true
+        type: number
+      strict-step-timeout-minutes:
+        description: Required strict verification, cleanup and publication budget
+        required: true
+        type: number
+      verifier-timeout-seconds:
+        description: Required strict verifier deadline, leaving cleanup and publish headroom
+        required: true
+        type: number
+    outputs:
+      published:
+        value: ${{ jobs.publish.outputs.published }}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.job-timeout-minutes }}
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: depot-evidence-${{ inputs.tag }}
+      cancel-in-progress: false
+    outputs:
+      published: ${{ steps.publication.outputs.published }}
+    env:
+      SOURCE_ROOT: ${{ github.workspace }}/source
+      ANIMALTOWN_VERSION_BUILD_KIND: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'main' || 'branch' }}
+      ANIMALTOWN_VERSION_MAIN_REF: ${{ inputs.main-sha }}
+    steps:
+      - name: Validate the explicit producer and caller budgets
+        id: request
+        uses: actions/github-script@v7
+        env:
+          SOURCE_SHA: ${{ inputs.source-sha }}
+          MAIN_SHA: ${{ inputs.main-sha }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          ARTIFACT_ID: ${{ inputs.artifact-id }}
+          ARTIFACT_SHA256: ${{ inputs.artifact-sha256 }}
+          VERIFIER_IMAGE_ID: ${{ inputs.verifier-image-id }}
+          TRANSPORT_BYTES_JSON: ${{ toJSON(inputs.transport-byte-budget) }}
+          JOB_MINUTES_JSON: ${{ toJSON(inputs.job-timeout-minutes) }}
+          STEP_MINUTES_JSON: ${{ toJSON(inputs.strict-step-timeout-minutes) }}
+          VERIFIER_SECONDS_JSON: ${{ toJSON(inputs.verifier-timeout-seconds) }}
+        with:
+          script: |
+            const ensure = (value, message) => { if (!value) throw new Error(message); };
+            ensure(context.repo.owner + '/' + context.repo.repo === 'capz/AnimalTown',
+              'Publication must run in its owning source repository');
+            const pr = context.payload.pull_request;
+            ensure(!pr || pr.head.repo.full_name === 'capz/AnimalTown', 'Fork publication is not supported');
+            const env = process.env;
+            ensure(/^[0-9a-f]{40}$/.test(env.SOURCE_SHA) && /^[0-9a-f]{40}$/.test(env.MAIN_SHA),
+              'Provide immutable source and frozen main SHAs');
+            ensure(/^v[0-9]+\.[0-9]+\.[0-9]+(?:\+[0-9a-f]{12})?$/.test(env.RELEASE_TAG),
+              'Provide the exact prepared release tag');
+            ensure(/^[1-9][0-9]*$/.test(env.ARTIFACT_ID), 'Provide one exact producer artifact ID');
+            const artifactId = Number(env.ARTIFACT_ID);
+            ensure(Number.isSafeInteger(artifactId), 'Producer artifact ID is outside its integer range');
+            ensure(/^[0-9a-f]{64}$/.test(env.ARTIFACT_SHA256), 'Provide the original artifact ZIP SHA-256');
+            ensure(/^sha256:[0-9a-f]{64}$/.test(env.VERIFIER_IMAGE_ID), 'Provide one immutable verifier image ID');
+            function positive(name) {
+              const value = JSON.parse(env[name]);
+              ensure(typeof value === 'number' && Number.isSafeInteger(value) && value > 0,
+                'Caller budgets must be positive integers');
+              return value;
+            }
+            const bytes = positive('TRANSPORT_BYTES_JSON');
+            const job = positive('JOB_MINUTES_JSON');
+            const step = positive('STEP_MINUTES_JSON');
+            const verifier = positive('VERIFIER_SECONDS_JSON');
+            ensure(verifier <= 2147483647, 'Verifier deadline exceeds the source parameter integer range');
+            ensure(step < job && Number.isSafeInteger(step * 60) && verifier + 20 < step * 60,
+              'Leave explicit setup, verifier cleanup and publication headroom');
+            const { data: artifact } = await github.rest.actions.getArtifact({
+              ...context.repo, artifact_id: artifactId
+            });
+            ensure(artifact.id === artifactId && artifact.expired === false &&
+              artifact.workflow_run && artifact.workflow_run.id === context.runId,
+              'Producer artifact must belong to this exact workflow run');
+            if (Object.hasOwn(artifact.workflow_run, 'head_sha')) {
+              ensure(artifact.workflow_run.head_sha === env.SOURCE_SHA,
+                'Producer artifact belongs to another source head');
+            }
+            ensure(artifact.digest === 'sha256:' + env.ARTIFACT_SHA256,
+              'Producer artifact metadata digest changed');
+            ensure(Number.isSafeInteger(artifact.size_in_bytes) && artifact.size_in_bytes > 0 &&
+              artifact.size_in_bytes <= bytes, 'Producer archive exceeds the caller transport budget');
+            for (const [name, value] of Object.entries({
+              artifact_id: artifactId, artifact_bytes: artifact.size_in_bytes,
+              artifact_sha256: env.ARTIFACT_SHA256, transport_bytes: bytes,
+              verifier_image_id: env.VERIFIER_IMAGE_ID, verifier_seconds: verifier
+            })) core.setOutput(name, String(value));
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Download and hash the exact original artifact ZIP
+        id: archive
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.request.outputs.artifact_id }}
+          ARTIFACT_BYTES: ${{ steps.request.outputs.artifact_bytes }}
+          ARTIFACT_SHA256: ${{ steps.request.outputs.artifact_sha256 }}
+          TRANSPORT_BYTES: ${{ steps.request.outputs.transport_bytes }}
+        run: |
+          set -euo pipefail
+          handoff="$GITHUB_WORKSPACE/.resource-publication"
+          test ! -e "$handoff"
+          mkdir -- "$handoff"
+          archive="$handoff/producer.zip"
+          # curl 8.4+ also bounds transfers whose length is not known in advance.
+          python3 -c 'import re,subprocess,sys; v=re.match(r"curl ([0-9]+)\.([0-9]+)\.([0-9]+)",subprocess.check_output(["curl","--version"],text=True)); sys.exit(0 if v and tuple(map(int,v.groups())) >= (8,4,0) else "curl 8.4+ is required for bounded transport")'
+          # The authenticated API request never follows a redirect.
+          status=$(curl --disable --fail --silent --show-error --proto '=https' \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header 'Accept: application/vnd.github+json' \
+            --header 'X-GitHub-Api-Version: 2022-11-28' \
+            --dump-header "$handoff/redirect.headers" --output /dev/null --write-out '%{http_code}' \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip")
+          test "$status" = 302
+          export HANDOFF="$handoff"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          root = Path(os.environ['HANDOFF'])
+          headers = (root / 'redirect.headers').read_text()
+          locations = [line.partition(':')[2].strip() for line in headers.splitlines()
+                       if line.lower().startswith('location:')]
+          if len(locations) != 1:
+              raise ValueError('Expected one artifact redirect')
+          value = locations[0]
+          parsed = urlsplit(value)
+          if not (parsed.scheme == 'https' and parsed.hostname and not parsed.username and not parsed.password):
+              raise ValueError('Invalid artifact redirect origin')
+          if any(char in value for char in '\r\n'):
+              raise ValueError('Invalid artifact redirect')
+          (root / 'redirect.url').write_text(value + '\n')
+          PY
+          IFS= read -r archive_url < "$handoff/redirect.url"
+          # No API token, other authorization header or curlrc reaches this host.
+          curl --disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --max-filesize "$TRANSPORT_BYTES" --output "$archive" "$archive_url"
+          test "$(wc -c < "$archive")" = "$ARTIFACT_BYTES"
+          printf '%s  %s\n' "$ARTIFACT_SHA256" "$archive" | sha256sum --check --strict
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+      - name: Check out the exact owning source
+        uses: actions/checkout@v4
+        with:
+          repository: capz/AnimalTown
+          ref: ${{ inputs.source-sha }}
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: source/global.json
+      - name: Restore only the source-committed validation harness
+        working-directory: source
+        shell: pwsh
+        run: ./tools/restore-validation.ps1
+      - name: Unpack and restore the closed publication handoff
+        id: restore
+        working-directory: source
+        shell: pwsh
+        env:
+          ARTIFACT_ARCHIVE: ${{ steps.archive.outputs.archive }}
+          ARTIFACT_ID: ${{ steps.request.outputs.artifact_id }}
+          ARTIFACT_SHA256: ${{ steps.request.outputs.artifact_sha256 }}
+          TRANSPORT_BYTES: ${{ steps.request.outputs.transport_bytes }}
+          FROZEN_SOURCE: ${{ inputs.source-sha }}
+          FROZEN_MAIN: ${{ inputs.main-sha }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          VERIFIER_IMAGE_ID: ${{ steps.request.outputs.verifier_image_id }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $quarantine=Join-Path $env:GITHUB_WORKSPACE '.resource-publication/quarantine'
+          $harness=Join-Path $env:SOURCE_ROOT 'out/validation/repository'
+          & ./tools/invoke-resource-guard.ps1 -Root $env:SOURCE_ROOT -GuardArguments @(
+            'unpack','--archive',$env:ARTIFACT_ARCHIVE,
+            '--expected-archive-sha256',$env:ARTIFACT_SHA256,'--bundle-root',$quarantine,
+            '--maximum-extracted-bytes',$env:TRANSPORT_BYTES)
+          & ./tools/invoke-resource-guard.ps1 -Root $env:SOURCE_ROOT -GuardArguments @(
+            'restore','--source-root',$env:SOURCE_ROOT,'--harness-root',$harness,
+            '--main-commit',$env:FROZEN_MAIN,'--bundle-root',$quarantine,
+            '--expected-source',$env:FROZEN_SOURCE,'--expected-tag',$env:RELEASE_TAG,
+            '--expected-verifier-image-id',$env:VERIFIER_IMAGE_ID,
+            '--artifact-archive',$env:ARTIFACT_ARCHIVE,'--artifact-id',$env:ARTIFACT_ID,
+            '--artifact-sha256',$env:ARTIFACT_SHA256,'--producer-run-id',$env:GITHUB_RUN_ID,
+            '--github-output',$env:GITHUB_OUTPUT)
+      - name: Load only the checked immutable verifier image
+        shell: bash
+        env:
+          VERIFIER_IMAGE_ARCHIVE: ${{ steps.restore.outputs.verifier_image_archive }}
+          VERIFIER_IMAGE_ID: ${{ steps.restore.outputs.verifier_image_id }}
+          EXPECTED_IMAGE_ID: ${{ steps.request.outputs.verifier_image_id }}
+        run: |
+          set -euo pipefail
+          test "$VERIFIER_IMAGE_ID" = "$EXPECTED_IMAGE_ID"
+          docker load --input "$VERIFIER_IMAGE_ARCHIVE"
+          test "$(docker image inspect --format '{{.Id}}' "$VERIFIER_IMAGE_ID")" = "$VERIFIER_IMAGE_ID"
+      - name: Strictly verify and publish the prepared candidate
+        id: publication
+        timeout-minutes: ${{ inputs.strict-step-timeout-minutes }}
+        working-directory: source
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESOURCE_INPUTS: ${{ steps.restore.outputs.resource_inputs }}
+          RESOURCE_PUBLICATION_BINDING: ${{ steps.restore.outputs.publication_binding }}
+          FROZEN_MAIN: ${{ inputs.main-sha }}
+          VERIFIER_IMAGE_ID: ${{ steps.restore.outputs.verifier_image_id }}
+          VERIFIER_SECONDS: ${{ steps.request.outputs.verifier_seconds }}
+        run: |
+          $ErrorActionPreference='Stop'
+          ./tools/publish-release.ps1 -Root $env:SOURCE_ROOT -Repository $env:GITHUB_REPOSITORY -PublishOnly -ResourceInputs $env:RESOURCE_INPUTS -ResourceMainCommit $env:FROZEN_MAIN -ResourceVerifierImage $env:VERIFIER_IMAGE_ID -ResourceVerifierSeconds ([int]$env:VERIFIER_SECONDS) -ResourcePublicationBinding $env:RESOURCE_PUBLICATION_BINDING
+          if($LASTEXITCODE){throw 'Strict resource publication failed'}
+          Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value 'published=true'
+  result:
+    if: always()
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.job-timeout-minutes }}
+    permissions: {}
+    steps:
+      - name: Require actual publication success
+        shell: bash
+        env:
+          RESULT: ${{ needs.publish.result }}
+          PUBLISHED: ${{ needs.publish.outputs.published }}
+        run: |
+          test "$RESULT" = success
+          test "$PUBLISHED" = true

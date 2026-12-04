@@ -204,8 +204,9 @@ also retained in validation
 [PR #40](https://github.com/capz/AnimalTown.Validation/pull/40), with green
 Windows/Linux checks. PR #181 candidate `037d2a1` pins maintenance revision
 `fc659b94ede800dfc51e889b0b15ec8f52733dab`. This Phase 1 preparation instead
-pins main revision `c9e5794207c691792ba2f35e43715c0d6d6e0883`, including the
-equivalent pairing checks and the pilot runner ownership fix.
+pins main revision `daa94c9be894e36ed087b72257b0a15d19ff0da7`, including the
+equivalent pairing checks, pilot runner ownership and public startup checkpoints,
+and the final-package publication guard.
 The exact integrated candidate still requires its complete target pipeline,
 clean shutdown, independent final card verification and matching publication
 before merging #181.
@@ -221,6 +222,17 @@ failure categories below preserve both limits and retry behavior. Their exact
 source passes 4,920 host online checks and complete SDK 392 online game emission;
 21 focused cases cover privacy, unknown errors and the two body-limit categories.
 These results do not repair or qualify the unidentified target failure.
+
+Candidate `037d2a1` subsequently passed actual console gameplay, including
+HTTPS/WSS, three humans, both remote draws, movement, chat, fenced reconnect,
+acknowledged card publication, the Ready journal and the original home world.
+It needed zero return retries and reported card sequence 1 to 4. Dolphin then
+exited with signal 11 and no forced kill. Clean shutdown and independent final
+card verification failed, so overall qualification and matching publication
+remain incomplete. The cause of this exit is unknown; it is not attributed to
+the older signal-6 failure. No new shutdown-stack or private-card inspection was
+performed. Neither PR #181 nor #176 is merged. The previously flagged shutdown
+repair remains for the user's handling, with no new OpenAI block in this run.
 
 ## Phase 1 — Transport and resources
 
@@ -325,9 +337,11 @@ independent audit in validation
 [PR #36](https://github.com/capz/AnimalTown.Validation/pull/36). Its complete
 Windows/Linux checks and independent reviews passed before publication. This
 Phase 1 source pins published revision
-`c9e5794207c691792ba2f35e43715c0d6d6e0883` in both dependency references and
-ignores its two materialized pilot helpers. Run the complete native
-compatibility gate on this source before requesting the pilot.
+`daa94c9be894e36ed087b72257b0a15d19ff0da7` in both dependency references and
+ignores its materialized pilot and publication helpers. The resource runtime
+passed the complete native gate at `f8a8eab`; its integrated pairing/capture
+source passed managed compilation and whole SDK 392 emission at `fcdf7ee`.
+These are compilation and host checks, without a successful target pilot.
 The pilot must build and identify its own matching inputs, preserve the original
 offline/online recordings and verified card results, export only the explicit
 public evidence graph, and independently rehash and audit that export. Private
@@ -340,7 +354,7 @@ qualification job layout; these limits do not establish that the full fixed
 plan fits. A failed pilot retains only bounded, verified context and actual
 measurements, with unsupported dimensions left unknown. Clean emulator exit and
 independent final card proof remain required. The full fixed recordings and
-post-packaging publication guard are still pending.
+actual gated publication remain pending.
 
 The first genuine pilot, source `f8a8eab` with harness `f67b484`, failed before
 either role began. Its 11.531-second collector exit followed a host restore
@@ -364,7 +378,46 @@ startup measurements; they establish no guest timing, decoder throughput or
 full-case budget. The underlying startup cause remains unknown. Both failed
 attempts are retained. The next attempt requires bounded public startup
 checkpoints and review, without changing the existing timeout or input cadence.
+Validation [PR #43](https://github.com/capz/AnimalTown.Validation/pull/43)
+adds those bounded, typed public startup observations, with independent review
+and complete Windows/Linux CI. Sampling stops before measured gameplay. Missing,
+raced or changed reports cannot reuse an older public observation. This source
+adopts the published checks; it does not rerun or relabel either failed attempt.
 This phase is not yet complete.
+
+This preparation includes a publication guard separating nonpublishable preparation from public
+package finalization. `build-linux.ps1 -Target build` prepares assets only;
+`publish-release.ps1 -PrepareOnly` cannot call GitHub. Supply the frozen main
+commit and explicit portable full schema-2 resource graph when preparing the
+final capture summary. Public `-PackageOnly`, `-PublishOnly`, and the default
+publisher invocation finalize an existing prepared package on a host with
+Docker and the existing Dolphin verifier image. They run the pinned strict
+verifier; neither a short pilot nor an editable result flag grants publication.
+Both CI and manual finalization require a restored immutable producer artifact,
+its explicit origin binding and a measured total verifier budget. The guard
+checks the actual archive, closed inventory, producer API identity and original
+bytes; an editable locator cannot grant acceptance. Only artifact-provenance
+API reads precede acceptance. Every release read or write remains behind the
+actual strict verifier and the final prepared-asset recheck.
+Use the original prepared assets when verifying an already published release.
+
+The final proof is external to the Depot and prepared asset set. Only a scoped,
+nonqualifying capture summary belongs inside the package. Its digest excludes
+final packaging inputs, receipts and proof. Resource-bound Depot bundles are
+sealed against subsequent evidence appends. Full collection placement, runtime
+and storage limits still require actual pilot measurements; the isolated guard
+does not launch that collection or complete this phase.
+Validation [PR #42](https://github.com/capz/AnimalTown.Validation/pull/42)
+passed independent reviews and complete Windows/Linux CI at `98a99fc` before
+merge. Its initial Windows roundtrip fixture failure is retained: the test
+consumer checkout converted line endings. The corrected fixture uses the real
+installer's byte-preserving policy and proves it against inherited conversion
+settings; production integrity checks are unchanged. The final source guard and
+workflow were independently reviewed at `9d832d4`. Both source dependency
+references select published revision
+`daa94c9be894e36ed087b72257b0a15d19ff0da7` (290 manifest files). A full original
+resource pair, measured caller budgets and its actual strict publication result
+are still required.
 
 ## Phase 2 — Visits, rooms and safe return
 

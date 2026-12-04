@@ -808,7 +808,7 @@
       ]
     },
     {
-"id": "resource-pilot-runner-ownership-20261204",
+      "id": "resource-pilot-runner-ownership-20261204",
       "lines": [
         "Keep networked-play checks running after a build.",
         "Return generated project outputs to the runner before host checks.",
@@ -823,6 +823,24 @@
         "Observe response headers before bounded body reads where the pinned SDK permits.",
         "Record only fixed numeric failure categories while preserving request and card behavior.",
         "Keep both response limits and every target verification and publication gate."
+      ]
+    },
+    {
+      "id": "full-resource-final-publication-guard-20261204",
+      "lines": [
+        "Require complete original resource evidence before publishing a prepared release.",
+        "Bind the strict verifier to the final Depot and exact console, backend and tools assets.",
+        "Keep final proof outside the package and prevent later evidence from changing its bytes.",
+        "Preserve manual verification, private card cleanup and pending physical acceptance."
+      ]
+    },
+    {
+      "id": "resource-pilot-public-startup-20261204",
+      "lines": [
+        "Keep networked-play startup checks reliable.",
+        "Retain fixed startup stages and limited input progress when a development run stops.",
+        "Reject malformed or replaced observations without exporting private card or log data.",
+        "Preserve startup timing, controls, full qualification gates and earlier failed evidence."
       ]
     }
   ]
