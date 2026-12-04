@@ -70,6 +70,7 @@ public static class BuildingWorld
     public static int Space(int building)=>building==0?1:building<=6?15+building:building<=8?17+building:building==KobanSite.Building?KobanSite.Room:PlayerRoom(building-8);
     public static int Building(int space)=>space>=1&&space<=4?0:space>=16&&space<=21?space-15:space==24?7:space==25?8:space==KobanSite.Room?KobanSite.Building:space>=32&&space<=43?PlayerBuilding(RoomProfile(space)):-1;
     public static bool ValidSpace(int space)=>space==0||Building(space)>=0;
+    public static bool CanVisitPublicSpace(int space)=>space==0||Building(space) is 7 or 8;
     public static bool Exists(GameState s,int building)=>building>=0&&building<Count&&(building!=KobanSite.Building||s.Town.Koban.Enabled)&&(BuildingProfile(building)<0||s.HomePlaced(BuildingProfile(building)));
     public static bool Available(GameState s,int space)=>space==0||Exists(s,Building(space))&&BuildingCatalog.Available(s.BuildingTypes[Building(space)]);
     public static BuildingDefinition Definition(GameState s,int building)=>BuildingCatalog.Get(s.BuildingTypes[building]);

@@ -1,5 +1,7 @@
 # Title menu and dev config
 
+> The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
+
 Startup mounts the disc, reads its runtime defaults, discovers the first usable
 memory card (A, then B), and reads that card's independent `dev_config` and
 `options` records. It applies saved video preferences, then runs the SDK/engine splash screens. `TitleScreen` owns

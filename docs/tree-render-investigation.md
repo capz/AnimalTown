@@ -1,5 +1,7 @@
 # Why the original trees were slow
 
+> The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
+
 The dominant issue is high geometry volume through the imported-model CPU
 submission path. Texture size is already bounded; tree selection is cheap.
 This conclusion combines measured frame phases with an audit of the exact

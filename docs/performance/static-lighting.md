@@ -1,5 +1,7 @@
 # Static lighting and shadow performance
 
+> The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
+
 The matched reference build is `8aa130eb4248` and the matched implementation
 build is `ac4ba55bc5c0`. Both use main `d9bc5ab10529`, DolphinDotNet SDK
 `0.1.0-preview.374.1` and the same pinned Linux GameCube build image. The

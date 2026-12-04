@@ -8,6 +8,7 @@ public sealed class VillagerJourney
     public readonly InteriorNavigation Indoors=new InteriorNavigation();
     public readonly PortalSystem Doors=new PortalSystem();
     public readonly bool[] Moving=new bool[Town.NpcActorCount];
+    public readonly bool[] ExternallyPaused=new bool[Town.NpcActorCount];
     private readonly Villager?[] actors=new Villager?[Town.NpcActorCount];
     private readonly int[] visitorShopTarget=new int[Town.NpcActorCount],visitorShopItem=new int[Town.NpcActorCount];
     private GameState? current;private int tick;
@@ -23,13 +24,13 @@ public sealed class VillagerJourney
                 if(Doors.Busy(actor))Doors.Cancel(actor);
                 if(v!=null&&v.JourneyPhase==0&&v.Dwell==0)v.Dwell=90+i*45;
             }
-            Outdoors.Paused[i]=v==null||Doors.Busy(actor)||v.Space!=0||i==talking;
+            Outdoors.Paused[i]=v==null||Doors.Busy(actor)||v.Space!=0||i==talking||ExternallyPaused[i];
         }
         Outdoors.Tick(s,Doors);Indoors.BeginTick();Doors.Tick(s);tick++;
         for(int i=0;i<actors.Length;i++){
             int actor=i+1;Moving[i]=false;var v=actors[i];
             if(v==null)continue;
-            if(i==talking){Outdoors.Stop(i);continue;}
+            if(i==talking||ExternallyPaused[i]){Outdoors.Stop(i);continue;}
             if(Doors.Busy(actor)){Outdoors.Stop(i);Moving[i]=Doors.Moving(actor);continue;}
             var visit=s.ScheduledVisit(i);
             if(visit!=null&&tick%30==i)TryVisitGifts(s,v,visit,talking);
@@ -119,12 +120,13 @@ public sealed class VillagerJourney
         var villager=s.Town.NpcAt(npc);
         int cycle=tick/900;
         int homes=s.ResidentPresent(Town.LocalResidentCount)?Town.SavedVillagerCount:Town.LocalResidentCount;
-        int preferred=s.NpcVisitor(npc).HasValue?7+(npc+cycle)%2
+        bool visiting=s.NpcVisitor(npc).HasValue;
+        int preferred=visiting?7+(npc+cycle)%2
             :cycle==0?npc+1
             :(cycle+npc)%3==0?7:1+(npc+cycle)%homes;
         bool resident=s.ResidentPresent(npc);
         int best=-1;float bestScore=float.MaxValue;
-        for(int building=1;building<=8;building++){
+        for(int building=visiting?7:1;building<=8;building++){
             if(building>homes&&building<7)continue;
             if(!BuildingWorld.Exists(s,building))continue;
             BuildingWorld.Entrance(s,building,out float x,out float z);

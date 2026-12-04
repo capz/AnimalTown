@@ -1,5 +1,7 @@
 # Water bump lighting and refraction: implementation handoff
 
+> The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
+
 This document is the complete implementation plan and source contract for
 AnimalTown's inland-water bump lighting and underwater refraction. It records
 the exact data layout, native bridge, GX resources, draw order, lifetimes,

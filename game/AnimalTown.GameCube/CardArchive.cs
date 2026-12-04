@@ -238,7 +238,19 @@ internal sealed class CardArchive
         if(!SameBytes(a,b))throw new IOException("Card save readback differs");
     }
     internal bool Matches(string name,byte[]? expected,int sequence,int length,uint checksum,bool ignoreSequence)
-    {if(Published)return store!.Matches(name,expected,sequence,length,checksum,ignoreSequence);var actual=Read(name);if(actual.Length!=length)return false;if(sequence>=0&&(Number(actual,16)!=sequence||SaveCodec.Crc(actual,0,actual.Length-4)!=checksum))return false;for(int i=0;i<actual.Length&&expected!=null;i++)if(!(ignoreSequence&&(i>=16&&i<20||i>=actual.Length-4))&&actual[i]!=expected[i])return false;return true;}
+    {
+        // As in Read, an archived bank stays authoritative until its verified
+        // external copy replaces it. Shared records retain streaming readback.
+        if(Published&&(VillagerCardFiles.SlotForBank(name)<0||Archived(name)))
+            return store!.Matches(name,expected,sequence,length,checksum,ignoreSequence);
+        var actual=Read(name);
+        if(actual.Length!=length||expected!=null&&expected.Length!=length)return false;
+        if(sequence>=0&&(length<20||Number(actual,16)!=sequence||
+            (uint)Number(actual,length-4)!=checksum||SaveCodec.Crc(actual,0,length-4)!=checksum))return false;
+        for(int i=0;i<actual.Length&&expected!=null;i++)
+            if(!(ignoreSequence&&(i>=16&&i<20||i>=actual.Length-4))&&actual[i]!=expected[i])return false;
+        return true;
+    }
     private int RecordLength(string name)=>store!.Length(name);
     private int GrowthSize(int incoming)
     {

@@ -1,5 +1,7 @@
 # Shallow river water on GameCube
 
+> The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
+
 Rivers and ponds use a stationary opaque riverbed, sparse faceted rocks, a
 translucent turquoise surface, and a separate narrow shoreline accent. The
 surface has smaller broken ripples; moving caustic light belongs to the bed.

@@ -1,5 +1,7 @@
 # Viewport retention and imported-model rendering
 
+> The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
+
 The viewport bug has a game-side visibility cause: a fixed 22-unit rectangle
 was applied before the camera/horizon sphere test for buildings and villagers.
 That rectangle is not a conservative projection test, especially for tall or

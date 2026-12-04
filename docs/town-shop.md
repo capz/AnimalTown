@@ -1,5 +1,7 @@
 # Town shop prototype
 
+> The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
+
 The town's existing shop entrance now opens a dedicated 8 × 8 metre interior.
 The original low-poly kit has a striped canopy, shop windows, an acorn sign,
 a central stock island, wall sale stands, an essentials cabinet and a service counter. C-stick

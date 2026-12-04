@@ -1,5 +1,7 @@
 # Villager rim and merged cast shadows
 
+> The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
+
 All cloud, cliff, house, tree and character cast shadows share RGB (35,49,66) and opacity
 66/255. Coverage combines with `max`, then the existing ground draw mixes its
 shaded colour with that tint once. Overlapping cores retain the same darkness;

@@ -635,6 +635,24 @@
         "Run unrelated emulator scenarios only when their features change or full validation is requested.",
         "Keep the native bridge and release package checks for the same build."
       ]
+    },
+    {
+      "id": "hosted-online-play-npc-and-audit-20261203",
+      "lines": [
+        "Prepare online town visits, autonomous resident travel and before-and-after audits.",
+        "Test candidates support mutual-friend visits, shopping, jobs, chat and resident letters with verified card returns.",
+        "Resident visitors share guest places, use public spaces and never receive a house in the visited town.",
+        "Audits outline the previous placement or home beside the resulting town in full color."
+      ]
+    },
+    {
+      "id": "remove-dolphin-test-harness-20261204",
+      "lines": [
+        "Update the automated checks for AnimalTown releases.",
+        "Remove the Dolphin emulator smoke tests and capture workflows.",
+        "Retain host, backend, and console package validation.",
+        "Physical GameCube online qualification remains pending."
+      ]
     }
   ]
 }

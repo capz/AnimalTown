@@ -28,8 +28,10 @@ internal static class Program
         var options=UserOptionsStorage.Load();VideoOptions.Load(options);
         StartupSplash.Run();
         while(true){
-            if(!TitleScreen.Run(config,options))return 0;
-            RunTown(config);
+            bool start=TitleScreen.Run(config,options);
+            if(TitleScreen.OnlineEraseRequested)TownDataStorage.DeleteOnline(config);
+            else if(start)RunTown(config);
+            else return 0;
             // The entire prior town frame must unwind, including its session,
             // before title resources or a second full mailbox are loaded.
             LoadingScreen.Finish();TextureCache.TrimUnused();
@@ -38,11 +40,25 @@ internal static class Program
     }
     private static void RunTown(DevConfig config)
     {
+        DebugOverlay.WriteLine("ANIMALTOWN TOWN LOAD BEGIN");
         FrameProfile.Checkpoint(1);
         var session=TownSession.Load();LoadingScreen.Finish();
+        DebugOverlay.WriteLine("ANIMALTOWN TOWN LOAD READY");
         FrameProfile.Checkpoint(2);
         try{
-            if(!ProfilePicker.Run(session))return;
+#if ANIMALTOWN_ONLINE_PLAY
+            DebugOverlay.WriteLine("ANIMALTOWN ONLINE RECOVERY BEGIN");
+            if(!OnlinePlay.Recover(config,session))return;
+            DebugOverlay.WriteLine("ANIMALTOWN ONLINE RECOVERY READY");
+#else
+            if(session.OnlineRecoveryRequired){
+                var recoveryFont=UiFont.LoadSystem();
+                try{while(true){LoadingScreen.Draw("Keep this home card.\nFinish the online return using an online-enabled build.\nA / B: return to title",recoveryFont);RuntimeOptions.Wait();Controller.Update();var recoveryPad=Controller.GetState(0);if(recoveryPad.A.WasPressed||recoveryPad.B.WasPressed)return;}}
+                finally{LoadingScreen.Finish();recoveryFont.Release();}
+            }
+#endif
+            DebugOverlay.WriteLine("ANIMALTOWN PROFILE PICKER BEGIN");
+            if(!ProfilePicker.Run(session,config))return;
             session.State.Town.Traffic.ResetSnowForTownEntry();
             if(session.Draft!=null&&!OnboardingFlow.Run(config,session))return;
             while(true){
@@ -50,7 +66,14 @@ internal static class Program
                 if(session.NpcVisitCheckpointPending)session.CommitNpcVisitCheckpoint();
                 if(action==TownGame.NpcVisitCheckpointRestart)continue;
 #if ANIMALTOWN_ONLINE_PAIRING
-                if(action==TownGame.OnlinePairingRestart){OnlinePairing.Run(session);continue;}
+                if(action==TownGame.OnlinePairingRestart){
+#if ANIMALTOWN_ONLINE_PLAY
+                    if(!OnlinePlay.Run(config,session))break;
+#else
+                    OnlinePairing.Run(session);
+#endif
+                    continue;
+                }
 #endif
                 if(action!=TownGame.TravelRestart)break;
                 if(session.Flight.Phase==FlightPhase.Cruise)LoadingScreen.BeginFlight(session.Flight.Direction);
@@ -79,10 +102,20 @@ internal static class Program
         try{
             while(true)
             {
+#if ANIMALTOWN_ONLINE_PLAY
+                if(session.Online!=null)NativeFrame.OnlineProbe(1);
+#endif
                 FrameProfile.Begin();long loading=FrameProfile.Start();game.AdvanceLoading();FrameProfile.End(2,loading);
                 game.AdvanceResidency();long simulation=FrameProfile.Start();
                 long now=Clock.Timestamp;accumulator+=(now-previous)/1000000.0;previous=now;if(accumulator>.1334)accumulator=.1334;
+#if ANIMALTOWN_ONLINE_PLAY
+                if(session.Online!=null)NativeFrame.OnlineProbe(2);
+#endif
                 Controller.Update();var pad=Controller.GetState(0);game.Input(pad);
+#if ANIMALTOWN_ONLINE_PLAY
+                if(session.Online!=null)NativeFrame.OnlineProbe(3);game.OnlineFrame(pad);if(session.Online!=null)NativeFrame.OnlineProbe(4);
+                if(session.Online!=null&&(!session.Online.Connected||session.Online.ReturnRequested||session.Online.ControlRequested!=0))return TownGame.OnlinePairingRestart;
+#endif
 #if ANIMALTOWN_ONLINE_PAIRING
                 if(game.OnlinePairingRequested)return TownGame.OnlinePairingRestart;
 #endif
@@ -98,8 +131,21 @@ internal static class Program
                     if(game.TravelRestartRequested)return TownGame.TravelRestart;
                     accumulator-=1.0/30;
                 }
-                FrameProfile.End(0,simulation);game.Draw();game.AdvanceResidency(afterDraw:true);
+#if ANIMALTOWN_ONLINE_PLAY
+                if(session.Online!=null)NativeFrame.OnlineProbe(5);
+#endif
+                FrameProfile.End(0,simulation);game.Draw();
+#if ANIMALTOWN_ONLINE_PLAY
+                if(session.Online!=null)NativeFrame.OnlineProbe(6);
+#endif
+                game.AdvanceResidency(afterDraw:true);
+#if ANIMALTOWN_ONLINE_PLAY
+                if(session.Online!=null)NativeFrame.OnlineProbe(7);
+#endif
                 long delay=FrameProfile.Start();RuntimeOptions.Wait();FrameProfile.End(13,delay);game.RecordFrame();
+#if ANIMALTOWN_ONLINE_PLAY
+                if(session.Online!=null)NativeFrame.OnlineProbe(8);
+#endif
             }
         }catch(Exception error){DebugOverlay.WriteLine("ANIMALTOWN SESSION FAILED "+error.Message);throw;}
     }
@@ -174,7 +220,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private readonly RenderQueue actorQueue=new RenderQueue(BuildingWorld.Actors,BuildingWorld.Actors);
     private readonly Transform[] modelPoses=new Transform[16];
     private readonly BoxBatch boxes;
-    private int modelUsed,loadingIndex;
+    private int modelUsed,loadingIndex,startupRequiredMask=-1,startupWaitingSpecies=-1;
     private Task<Model>? loadingModel;
     private bool resourcesReady,loadingFailed,loadingBuildingsStarted,loadingBuildingsReady,loadingTerrainStarted,loadingTerrainReady;
     private string loadingLabel="Preparing town assets";
@@ -274,11 +320,11 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         }
         facingYaw=state.Facing;
         InitializeJobs();
-        if(session.Draft==null)state.Rollover(day,month);
+        if(session.Draft==null&&!state.IsOnlineProjection)state.Rollover(day,month);
         if(room==0&&state.HousePlaced&&!state.CanWalk(state.X,state.Z,0))state.MoveToHouseEntrance();
         DebugOverlay.WriteLine("ANIMALTOWN WORLD RENDERERS BEGIN");
         buildings=new BuildingRenderer(worldRoot);
-        trees=new LowPolyTrees(worldRoot);terrain=new TerrainRenderer();villagerShadows=new VillagerShadows();
+        trees=new LowPolyTrees(worldRoot);terrain=new TerrainRenderer();villagerShadows=new VillagerShadows(state.IsOnlineProjection?2:0);
         buildings.Memory=visualMemory.Pressure;modelResidency.Memory=visualMemory.Pressure;
         trees.Memory=visualMemory.Pressure;droppedItems.Memory=visualMemory.Pressure;
         terrain.Memory=visualMemory.Pressure;
@@ -341,11 +387,25 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     {
         if(disposed)return;
         if(device.IsFrameActive)throw new InvalidOperationException("Dispose the town after EndFrame");
-        disposed=true;LoadingScreen.Finish();ReleaseChatEntry();ReleaseLetterEntry();ClearChatPresentation();
+        disposed=true;
+#if ANIMALTOWN_ONLINE_PLAY
+        if(session.Online!=null)NativeFrame.OnlineProbe(50);
+#endif
+        LoadingScreen.Finish();ReleaseChatEntry();ReleaseLetterEntry();ClearChatPresentation();
         dialogueVoice.Stop();syllable.Dispose();
         Model? unadopted=null;
         if(loadingModel!=null){try{unadopted=loadingModel.GetAwaiter().GetResult();}catch(Exception){if(!loadingModel.IsCompleted)throw;}loadingModel=null;}
-        modelLod.Dispose();modelResidency.Stop();
+        modelLod.Dispose();
+#if ANIMALTOWN_ONLINE_PLAY
+        if(session.Online!=null)NativeFrame.OnlineProbe(51);
+#endif
+        modelResidency.Stop();
+#if ANIMALTOWN_ONLINE_PLAY
+        if(session.Online!=null)NativeFrame.OnlineProbe(52);
+#endif
+#if ANIMALTOWN_ONLINE_PLAY
+        DisposeOnlineActors();NativeFrame.OnlineProbe(53);
+#endif
         for(int i=0;i<actors.Length;i++){actors[i]?.Dispose();actors[i]=null;}
         visualSwap?.Dispose();visualSwap=null;
         if(unadopted!=null&&Array.IndexOf(models,unadopted)<0)unadopted.Dispose();
@@ -358,6 +418,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         NativeWorldDiagnostics.PrepareEdges(0);
         if(NativeShadows.Shutdown()!=1)throw new InvalidOperationException("Shadow shutdown failed");
         TextureCache.TrimUnused();
+#if ANIMALTOWN_ONLINE_PLAY
+        if(session.Online!=null)NativeFrame.OnlineProbe(54);
+#endif
     }
     internal void AdvanceLoading()
     {
@@ -392,11 +455,23 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
                 return;
             }
             if(loadingIndex<models.Length){
-                int species=ModelStartup.SpeciesAt(state.Species,loadingIndex);
+                if(startupRequiredMask<0){
+                    if(!PrepareStartupResidency())return;
+                    startupRequiredMask=0;
+                    for(int i=0;i<models.Length;i++)if(modelResidency.Required(i))startupRequiredMask|=1<<i;
+                }
+                int species=ModelStartup.SpeciesAt(state.Species,loadingIndex,startupRequiredMask);
                 if(loadingModel==null){
                     loadingLabel="Preparing villagers";
                     if(!PrepareStartupResidency())return;
-                    if(!startupAdmission.Begin(species,StartupInstanceCount(species),Clock.Timestamp))return;
+                    if(!startupAdmission.Begin(species,StartupInstanceCount(species),Clock.Timestamp)){
+                        if(startupWaitingSpecies!=species){
+                            startupWaitingSpecies=species;
+                            DebugOverlay.WriteLine("ANIMALTOWN STARTUP ADMISSION WAIT "+species+" free "+visualMemory.Pressure.FreeBytes+" reserved "+visualMemory.Pressure.ReservedBytes+" requested "+visualMemory.Pressure.WaitingPeakBytes);
+                        }
+                        return;
+                    }
+                    startupWaitingSpecies=-1;
                     loadingLabel="Loading "+modelNames[species];
                     DebugOverlay.WriteLine("ANIMALTOWN MODEL LOAD BEGIN "+species+" "+modelNames[species]+" progress "+(loadingIndex+1)+" / "+models.Length+" required species "+modelResidency.RequiredSpeciesCount);
                     try{loadingModel=ModelResources.LoadAsync(modelNames[species]);}
@@ -484,6 +559,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     }
     private void DrawLoading(bool landscape=false)
     {
+#if ANIMALTOWN_ONLINE_PLAY
+        if(reviewUi!=null){reviewUi.DrawReviewLoading();return;}
+#endif
         if(loadingFailed)LoadingScreen.Draw("Could not load town assets.\n"+(session.Draft!=null||session.Flight.Active?"B: return to the title.":"Restart with a valid disc."),font);
         else LoadingScreen.Draw();
     }
@@ -494,6 +572,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     {
         if(!resourcesReady)return;
         long at=Clock.Timestamp;
+#if ANIMALTOWN_ONLINE_PLAY
+        if(!afterDraw)PrepareOnlineActors(at,false);
+#endif
         if(!afterDraw)RefreshResidencyDemand(at);
         visualMemory.RefreshDemand(state,villagers.Doors,buildings,at);
         if(terrain.ReclaimWaterOptics())visualMemory.Sample(Clock.Timestamp,true);
@@ -528,6 +609,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         modelLod.Pump(Clock.Timestamp,deadline);
         PumpVillagerVisuals();
         int changedActors=modelLod.ConsumeChangedActors();
+#if ANIMALTOWN_ONLINE_PLAY
+        PrepareOnlineActors(Clock.Timestamp,true);
+#endif
         for(int actor=1;actor<actors.Length;actor++)if((changedActors&(1<<actor))!=0){restartClips[actor]=true;appliedClips[actor]=-2;if(actors[actor]!=null)attention.Register(actor-1,actors[actor]!);}
         long optionalAt=Clock.Timestamp;
         visualMemory.PrepareOptionalBuildings(state,villagers.Doors,buildings,optionalAt,deadline,
@@ -642,6 +726,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private bool Press(ControllerState p)=>p.A.WasPressed;
     internal void Input(ControllerState p)
     {
+#if ANIMALTOWN_ONLINE_PLAY
+        if(session.Online!=null){OnlineInput(p);return;}
+#endif
         if(session.Flight.Active){if(loadingFailed&&p.B.WasPressed){session.Flight.Cancel();ExitToTitle=true;}return;}
         if(!resourcesReady||!modelSceneReady||room==0&&!terrain.Ready){if(loadingFailed&&session.Draft!=null&&p.B.WasPressed)ExitToTitle=true;return;}
         if(DebugMenuSettings.Read(p)){
@@ -1037,6 +1124,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     {var center=SurfacePoint(x,z,scale*.5f);float radius=scale*1.5f;return room!=0?indoorCamera.Sphere(x,scale*.5f,z,radius,BuildingWorld.Size(state,room)):RenderView.Sphere(center.X,center.Y,center.Z,radius,state.X,state.Z,cachedPlayerHeight)&&RenderView.AboveHorizon(center.Y,center.Z,radius,state.Z,cachedPlayerHeight);}
     private void ModelAt(int actor)
     {
+#if ANIMALTOWN_ONLINE_PLAY
+        if(reviewUi!=null&&actor==0)return;
+#endif
         if(actor==0&&session.Flight.PlayerOnboard)return;
         if(!actorVisibility.Visible[actor]){FrameProfile.CulledObjects++;return;}
         var location=actorVisibility.Locations[actor];float x=location.X,z=location.Z,scale=1.8f,facing=actor==0?facingYaw:location.Yaw,height=0;
@@ -1053,6 +1143,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         int size=room==0?0:BuildingWorld.Size(state,room);
         bool mat=room!=0&&BuildingWorld.Definition(state,BuildingWorld.Building(room)).Floor==BuildingCatalog.Cottage.Floor;
         for(int actor=0;actor<BuildingWorld.Actors;actor++){
+#if ANIMALTOWN_ONLINE_PLAY
+            if(reviewUi!=null&&actor==0)continue;
+#endif
             if(actor>0&&(!state.NpcPresent(actor-1)||!modelResidency.Ready(state.NpcSpecies(actor-1))))continue;
             if(BuildingWorld.Location(state,actor).Space.Value!=room||actor==0&&(waterInspection!=0||session.Flight.PlayerOnboard))continue;
             var p=villagers.Doors.VisualLocation(state,actor);
@@ -1060,6 +1153,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             if(actor==0&&session.Flight.PlayerWalking)session.Flight.PlayerPose(state.X,state.Z,out x,out z,out _,out _);
             if(Visible(x,z,1.8f))villagerShadows.Set(actor,room,x,z,size,mat);
         }
+#if ANIMALTOWN_ONLINE_PLAY
+        if(session.Online!=null)PrepareOnlineActorShadows(size,mat);
+#endif
     }
     internal void Draw()
     {
@@ -1139,7 +1235,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if((batchedDrawing&&screen=="map")||(runningMinimap.Opacity>0&&screen=="world"&&room==0))
             mapBackground.Prepare(state.Town);
         modelUsed=0;FrameProfile.End(8,phase);
-        if(JobsLive)jobScene.Prepare();
+        if(JobsLive||state.IsOnlineProjection)jobScene.Prepare();
         UiNoise.Prepare();preparedSubmitMicroseconds=0;preparedEnvironmentTint=environmentTint;preparedLampStrength=lampStrength;preparedShadowStrength=sunlight;
         phase=FrameProfile.Start();Hypercube.GameCube.FrameRenderer.Draw(device,room==0?TownLights.Tint(weather.Raining(room)?new Color32(112,143,151):new Color32(149,198,186),environmentTint):new Color32(32,40,39),this);FrameProfile.End(9,phase+preparedSubmitMicroseconds);
     }
@@ -1156,7 +1252,18 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         float eyeHeight=PlayerHeight();
         if(room==0)camera.LookAt(new Vector3(state.X,CylinderWorld.CameraHeight+eyeHeight,state.Z+CylinderWorld.CameraBack),new Vector3(state.X,eyeHeight,state.Z-CylinderWorld.CameraAimAhead),new Vector3(0,1,0));
         else{float size=BuildingWorld.Size(state,room);indoorView.LookAt(new Vector3(indoorCamera.EyeX(size),indoorCamera.EyeY(size),indoorCamera.EyeZ(size)),new Vector3(size*.5f,.7f,size*.5f),new Vector3(0,1,0));}
-        renderer.Begin3D(room==0?camera:indoorView);buildings.Begin(villagers.Doors);FrameProfile.End(4,phase);
+#if ANIMALTOWN_ONLINE_PLAY
+        if(reviewUi!=null)
+        {
+            BeginReviewViewport();
+            if(room==0)reviewCamera!.LookAt(new Vector3(state.X,CylinderWorld.CameraHeight+eyeHeight,state.Z+CylinderWorld.CameraBack),new Vector3(state.X,eyeHeight,state.Z-CylinderWorld.CameraAimAhead),new Vector3(0,1,0));
+            else{float size=BuildingWorld.Size(state,room);reviewCamera!.LookAt(new Vector3(indoorCamera.EyeX(size),indoorCamera.EyeY(size),indoorCamera.EyeZ(size)),new Vector3(size*.5f,.7f,size*.5f),new Vector3(0,1,0));}
+        }
+        renderer.Begin3D(reviewUi!=null?reviewCamera!:(room==0?camera:indoorView));
+#else
+        renderer.Begin3D(room==0?camera:indoorView);
+#endif
+        buildings.Begin(villagers.Doors);FrameProfile.End(4,phase);
         phase=FrameProfile.Start();int submissionAt=FrameProfile.SubmissionStart();if(room==0){terrain.Draw(renderer,terrain.ScrollTransform,room);}else buildings.Interior(renderer,state,worldRoot,indoorCamera,villagers.Doors);
         FrameProfile.SubmissionEnd(0,submissionAt);FrameProfile.End(4,phase);phase=FrameProfile.Start();
         if(renderDebug.ShowObstructedEdges)NativeWorldDiagnostics.EdgePass(1);
@@ -1202,11 +1309,24 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             }
             if(room==TownShop.Room)DrawShopStock();
         }
-        for(int n=0;n<objectCandidates.PlacementCount;n++){var q=state.Town.Placed[objectCandidates.PlacementIndices[n]];if(q.Room==room)Box(q.X,0,q.Z,.7f,.7f,.7f,new Color32(176,119,81));}
+        for(int n=0;n<objectCandidates.PlacementCount;n++)
+        {
+            int index=objectCandidates.PlacementIndices[n];
+#if ANIMALTOWN_ONLINE_PLAY
+            if(reviewUi!=null&&!ShowReviewPlacement(index))continue;
+#endif
+            var q=state.Town.Placed[index];if(q.Room==room)Box(q.X,0,q.Z,.7f,.7f,.7f,new Color32(176,119,81));
+        }
         if(batchedDrawing)boxes.Flush();
+#if ANIMALTOWN_ONLINE_PLAY
+        if(reviewUi!=null)DrawReviewOutlines();
+#endif
         FrameProfile.End(7,phase);phase=FrameProfile.Start();
         ModelAt(0);
         if(batchedDrawing)DrawActors();
+#if ANIMALTOWN_ONLINE_PLAY
+        DrawOnlineActors();
+#endif
         if(!session.Flight.Active)DrawJobOutfit(0);if(room!=0)for(int i=1;i<BuildingWorld.Actors;i++)DrawJobOutfit(i);
         FrameProfile.End(5,phase);phase=FrameProfile.Start();
         if(screen=="plot")
@@ -1231,7 +1351,11 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         foliage.Draw(renderer);
         if((weather.Raining(room)||weather.Snowing(room))&&villagers.Doors.PlayerFade<1)rain.Draw(renderer);
         FrameProfile.SubmissionEnd(4,submissionAt);
-        renderer.End3D();NativeShadows.Environment(0xffffff,preparedShadowStrength);ui.Begin();
+        renderer.End3D();NativeShadows.Environment(0xffffff,preparedShadowStrength);
+#if ANIMALTOWN_ONLINE_PLAY
+        if(reviewUi!=null){SubmitReviewUi();return;}
+#endif
+        ui.Begin();
         submissionAt=FrameProfile.SubmissionStart();
         if(!session.Flight.Active)DrawHud();
         if(FrameProfile.OverlayVisible)ui.Flush();
@@ -1401,6 +1525,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             }else if(KobanSite.InReach(state))DoorPopover("Browse lost property",true);
         }
         if(clockFade.Opacity>0)clockHud.Draw(ui,clockFade.Opacity);
+#if ANIMALTOWN_ONLINE_PLAY
+        if(DrawOnlineUi(ink))return;
+#endif
         if(room==TownShop.Room&&screen=="world")DrawShopHint(ink);
         if(DrawShopPanel(ink))return;
         if(DrawTravelUi(ink)||DrawMailUi(ink)||DrawJobUi(ink))return;

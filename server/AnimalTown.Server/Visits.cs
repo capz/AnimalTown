@@ -53,6 +53,8 @@ sealed partial class GameDatabase
         await using var transaction = await connection.BeginTransactionAsync();
         await LockTown(connection, transaction, host);
         if (device is not null) await RequireManagedGateOwner(connection, transaction, device);
+        await using(var closed=Cmd(connection,transaction,"SELECT EXISTS(SELECT 1 FROM online_town_closures WHERE player=$1)",host))
+            if(await closed.ExecuteScalarAsync() is true)throw new GameError(409,"online-town-closed");
         await using var command = Cmd(connection, transaction, """
             INSERT INTO gates(host,expires) VALUES($1,'infinity')
             ON CONFLICT(host) DO UPDATE SET expires=excluded.expires,
@@ -74,8 +76,11 @@ sealed partial class GameDatabase
             closedGate = (Guid?)await command.ExecuteScalarAsync();
         await using (var command = Cmd(connection, transaction, "UPDATE visits SET ended=true WHERE host=$1 AND NOT ended", host))
             await command.ExecuteNonQueryAsync();
+        await using (var command = Cmd(connection, transaction, "DELETE FROM hosted_actors WHERE host=$1", host))
+            await command.ExecuteNonQueryAsync();
         await using (var command = Cmd(connection, transaction, "DELETE FROM tents WHERE host=$1", host))
             await command.ExecuteNonQueryAsync();
+        await RecallHostedNpcVisitsForGate(connection, transaction, host);
         await transaction.CommitAsync();
         if (closedGate is Guid gateId) LiveTransport?.CloseTown(host, gateId);
         return new { ok = true, open = false };
@@ -110,10 +115,14 @@ sealed partial class GameDatabase
                 return new { id = reader.GetGuid(0), host, guest, connectWithinSeconds = reader.GetInt32(2), status = "reserved" };
             }
         }
-        await using (var command = Cmd(connection, transaction,
-            "SELECT count(*) FROM visits WHERE host=$1 AND NOT ended AND expires>now()", host))
-            if ((long)(await command.ExecuteScalarAsync())! >= GuestLimit)
-                throw new GameError(409, "town-full");
+        int capacity = GuestLimit;
+        if (device != null)
+        {
+            var town = (await Load(connection, transaction, host, false)).State;
+            capacity = town.NpcVisitSeatLimit(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        }
+        if (await HostedGuestCount(connection, transaction, host) >= capacity)
+            throw new GameError(409, "town-full");
 
         Guid id = Guid.NewGuid();
         await using (var command = Cmd(connection, transaction, """
@@ -177,6 +186,7 @@ sealed partial class GameDatabase
             await using var cleanup = Cmd(connection, transaction, "DELETE FROM tents WHERE host=$1 AND guest=$2", host, guest);
             await cleanup.ExecuteNonQueryAsync();
         }
+        await PruneHostedActors(connection, transaction, host);
         await transaction.CommitAsync();
         return new { ok = true };
     }

@@ -1,5 +1,7 @@
 # Debug rain and ocean preview
 
+> The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
+
 Ocean, coast-water halves, inland rivers/ponds and water under bridges share
 `WaterTerrain.RiverHeight` (-0.50 m relative to the local terrain support).
 The former ocean offset (-0.06 m) and artificial 0.44 m river-mouth wall are

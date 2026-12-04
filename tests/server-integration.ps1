@@ -1,10 +1,14 @@
-param([string]$DatabaseConnection='')
+param([string]$DatabaseConnection='',[switch]$PublicTunnel,[switch]$OnlineOnly)
 $ErrorActionPreference='Stop'
+& (Join-Path $PSScriptRoot 'AnimalTown.OnlineChecks/TunnelBootstrapChecks.ps1')
 Set-Location (Split-Path $PSScriptRoot -Parent)
+dotnet run --project tests/AnimalTown.ServerChecks -c Release -- transport
+if($LASTEXITCODE){throw 'Real transport movement checks failed'}
 $serverRoot=(Get-Location).Path
 $container='animaltown-integration-'+[Guid]::NewGuid().ToString('N').Substring(0,8)
 $api='http://127.0.0.1:5189'
 $process=$null
+$tunnelContainer=''
 $oldTestConnection=$env:ANIMALTOWN_TEST_CONNECTION
 $ownsDatabase=!$DatabaseConnection
 function Request([string]$Method,[string]$Path,$Body,$Token) {
@@ -19,6 +23,60 @@ function UploadSave([string]$Path,[byte[]]$Bytes,[string]$Token,[string]$Method=
     return @{Status=[int]$response.StatusCode;Body=if($response.Content){$response.Content|ConvertFrom-Json}else{$null}}
 }
 function Assert($Condition,[string]$Message){if(!$Condition){throw $Message}}
+function RestartBackend([string]$Failure){
+    Stop-Process -Id $script:process.Id;$script:process.WaitForExit()
+    $savedConnection=$env:ConnectionStrings__Game
+    try{$env:ConnectionStrings__Game=$DatabaseConnection;$script:process=Start-Process @launch}
+    finally{$env:ConnectionStrings__Game=$savedConnection}
+    $ready=$false
+    for($attempt=0;$attempt -lt 60;$attempt++){
+        try{if((Request GET '/health' $null $null).Status -eq 200){$ready=$true;break}}catch{}
+        Start-Sleep -Milliseconds 250
+    }
+    Assert $ready $Failure
+}
+function RunHostedNpcChecks{
+    $now=[DateTime]::UtcNow
+    $offset=720-($now.Hour*60+$now.Minute)
+    $normalArguments=$launch.ArgumentList
+    try{
+        $launch.ArgumentList=@($normalArguments)+@('--OnlineGameplay:EnableNpcVisits=true',"--OnlineGameplay:NpcVisitUtcOffsetMinutes=$offset")
+        RestartBackend 'Hosted NPC fixture server did not become ready'
+        dotnet tests/AnimalTown.ServerChecks/bin/Release/net10.0/AnimalTown.ServerChecks.dll verify-hosted-npc $api $offset
+        if($LASTEXITCODE){throw 'Hosted NPC authority and scheduling checks failed'}
+    }finally{$launch.ArgumentList=$normalArguments}
+    RestartBackend 'Online fixture server did not become ready'
+}
+function RunOnlineChecks([string]$Origin){
+    $requestFile=Join-Path $serverRoot ('out/restart-'+[Guid]::NewGuid().ToString('N'))
+    $ackFile=$requestFile+'.ack'
+    $priorRequest=$env:ANIMALTOWN_TEST_RESTART_REQUEST;$priorAck=$env:ANIMALTOWN_TEST_RESTART_ACK
+    $client=$null;$stdout=Join-Path $serverRoot 'out/online-client-test.log';$stderr=Join-Path $serverRoot 'out/online-client-test-error.log'
+    try{
+        $env:ANIMALTOWN_TEST_RESTART_REQUEST=$requestFile;$env:ANIMALTOWN_TEST_RESTART_ACK=$ackFile
+        $client=Start-Process dotnet -ArgumentList @('run','--project','tests/AnimalTown.OnlineChecks','-c','Release','--',$Origin) -WorkingDirectory $serverRoot -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+        $deadline=[DateTime]::UtcNow.AddMinutes(8)
+        while(!$client.HasExited){
+            if([DateTime]::UtcNow -gt $deadline){throw 'Online integration client exceeded its bounded deadline'}
+            if(Test-Path -LiteralPath $requestFile){
+                $nonce=[IO.File]::ReadAllText($requestFile)
+                if($nonce -notmatch '^[a-f0-9]{32}$'){throw 'Invalid test restart request'}
+                Remove-Item -LiteralPath $requestFile
+                RestartBackend 'Backend failed to restart with its existing durable database'
+                [IO.File]::WriteAllText($ackFile+'.tmp',$nonce);[IO.File]::Move($ackFile+'.tmp',$ackFile,$true)
+            }
+            Start-Sleep -Milliseconds 100
+        }
+        $client.WaitForExit()
+        if($client.ExitCode){throw 'Online integration client failed'}
+    }finally{
+        if($client -and !$client.HasExited){Stop-Process -Id $client.Id}
+        if(Test-Path -LiteralPath $stdout){Get-Content -LiteralPath $stdout -Tail 80|Write-Host}
+        if(Test-Path -LiteralPath $stderr){Get-Content -LiteralPath $stderr -Tail 80|Write-Host}
+        Remove-Item -LiteralPath $requestFile,$ackFile,($requestFile+'.tmp'),($ackFile+'.tmp') -Force -ErrorAction SilentlyContinue
+        $env:ANIMALTOWN_TEST_RESTART_REQUEST=$priorRequest;$env:ANIMALTOWN_TEST_RESTART_ACK=$priorAck
+    }
+}
 try {
     if($ownsDatabase){
     docker run --rm -d --name $container -e POSTGRES_PASSWORD=animaltown-test-only -p 127.0.0.1:55439:5432 postgres:16-alpine | Out-Null
@@ -36,17 +94,26 @@ try {
     if($LASTEXITCODE){throw 'Legacy server fixture failed'}
     $oldConnection=$env:ConnectionStrings__Game
     $env:ConnectionStrings__Game=$DatabaseConnection
-    $launch=@{FilePath='dotnet';ArgumentList=@('out/server/AnimalTown.Server.dll','--urls',$api);WorkingDirectory=$serverRoot;PassThru=$true;RedirectStandardOutput="$serverRoot/out/server-test.log";RedirectStandardError="$serverRoot/out/server-test-error.log"}
+    $launch=@{FilePath='dotnet';ArgumentList=@('out/server/AnimalTown.Server.dll','--urls',$api,'--OnlineGameplay:WebSockets=true','--OnlineGameplay:EnablePlay=true');WorkingDirectory=$serverRoot;PassThru=$true;RedirectStandardOutput="$serverRoot/out/server-test.log";RedirectStandardError="$serverRoot/out/server-test-error.log"}
     if($IsWindows){$launch.WindowStyle='Hidden'}
     $process=Start-Process @launch
     $env:ConnectionStrings__Game=$oldConnection
     $ready=$false
     for($i=0;$i -lt 40;$i++){try{if((Request GET '/health' $null $null).Status -eq 200){$ready=$true;break}}catch{};Start-Sleep -Milliseconds 250}
     Assert $ready 'Server did not become ready'
+    if($OnlineOnly){
+        if($PublicTunnel){throw 'Use the complete fixture for public-route qualification'}
+        RunHostedNpcChecks
+        RunOnlineChecks $api
+        Write-Host 'Focused online integration checks passed.'
+        return
+    }
     Assert ((Request GET '/v1/me' $null $null).Status -eq 401) 'Unauthenticated request accepted'
     $a=(Request POST '/v1/auth/register' @{name='RowanTest';password='test-password-long'} $null).Body
     $b=(Request POST '/v1/auth/register' @{name='MossTest';password='test-password-long'} $null).Body
     Assert ($a.token -and $b.token) 'Registration failed'
+    dotnet tests/AnimalTown.ServerChecks/bin/Release/net10.0/AnimalTown.ServerChecks.dll verify-calendar $a.id
+    if($LASTEXITCODE){throw 'Backend/card calendar checks failed'}
     Assert ((Request POST '/v1/auth/token' @{name='RowanTest';password='incorrect-password'} $null).Status -eq 401) 'Bad password accepted'
     Assert ((Request GET "/v1/towns/$($a.id)" $null $b.token).Status -eq 403) 'Foreign save exposed'
     $op=@{id=[Guid]::NewGuid().ToString();kind='sell';slot=0}
@@ -317,8 +384,8 @@ try {
         $staged=Request POST $uploads $offlineOffer $linked.token
         Assert ($staged.Status -eq 200 -and $staged.Body.offset -eq 0) 'Could not stage progress after the first checkpoint'
         Request POST '/v1/gate' @{} $card.token | Out-Null
-        $blocked=UploadSave "$uploads/$($staged.Body.id)?offset=0" $offline $linked.token PUT
-        Assert ($blocked.Status -eq 409 -and $blocked.Body.error -eq 'reconciliation-required') 'Offline checkpoint overwrote an open hosted town'
+        $merged=UploadSave "$uploads/$($staged.Body.id)?offset=0" $offline $linked.token PUT
+        Assert ($merged.Status -eq 200 -and $merged.Body.revision -eq 2) 'Unattended hosting prevented compatible offline progress'
         Request DELETE '/v1/gate' $null $card.token | Out-Null
         $staged=Request POST $uploads $offlineOffer $linked.token
         $synced=UploadSave "$uploads/$($staged.Body.id)?offset=0" $offline $linked.token PUT
@@ -389,10 +456,73 @@ try {
     Assert ((Request POST '/v1/auth/token' @{name='LegacySplit';password='test-password-long'} $null).Status -eq 200) 'Migrated login failed'
     dotnet tests/AnimalTown.ServerChecks/bin/Release/net10.0/AnimalTown.ServerChecks.dll verify
     if($LASTEXITCODE){throw 'Backend split storage or migration failed'}
-    Write-Host 'Server integration checks passed: authentication, device linking, initial card import, gate admission and reconnect, idempotency, permanent purchases, visitor custody, and hosted placement review.'
+    # Keep the public per-address abuse limits enabled. A fresh service process
+    # gives the independent three-player fixture its own request budget.
+    RunHostedNpcChecks
+    RunOnlineChecks $api
+    dotnet run --project tests/AnimalTown.OnlineChecks -c Release -- --http-rate-limit $api
+    if($LASTEXITCODE){throw 'Production HTTP request-limit checks failed'}
+    if($PublicTunnel){
+        RestartBackend 'Public-route fixture server did not become ready'
+        $ready=$false
+        for($tunnelAttempt=1;$tunnelAttempt -le 3 -and !$ready;$tunnelAttempt++){
+            $tunnelContainer='animaltown-public-'+[Guid]::NewGuid().ToString('N').Substring(0,8)
+            # Keep exited containers until their registration logs have been read.
+            docker run -d --name $tunnelContainer --network host cloudflare/cloudflared@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6 tunnel --no-autoupdate --protocol http2 --url $api|Out-Null
+            if($LASTEXITCODE){throw 'Public test tunnel did not start'}
+            $origin=$null;$registered=$false
+            $registrationDeadline=[DateTime]::UtcNow.AddSeconds(60)
+            while([DateTime]::UtcNow -lt $registrationDeadline){
+                $logs=(& docker logs $tunnelContainer 2>&1)-join "`n"
+                $found=[regex]::Match($logs,'https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com')
+                if($found.Success){$origin=$found.Value}
+                $registered=$logs.Contains('Registered tunnel connection')
+                if($origin -and $registered){break}
+                if((& docker inspect --format '{{.State.Running}}' $tunnelContainer 2>$null) -ne 'true'){break}
+                Start-Sleep -Milliseconds 500
+            }
+            # Retry an unreachable new Quick Tunnel before any device/card is
+            # bound to it. The URL is printed before registration; querying DNS
+            # then can cache NXDOMAIN before Cloudflare publishes its route.
+            # Never change an endpoint after public clients start.
+            $lastStatus=0;$lastFailure='The tunnel did not register a connection.'
+            if($origin -and $registered){
+                Start-Sleep -Seconds 2
+                $lastFailure='';$publicDeadline=[DateTime]::UtcNow.AddSeconds(90)
+                while([DateTime]::UtcNow -lt $publicDeadline){
+                    try{$response=Invoke-WebRequest "$origin/health" -TimeoutSec 3 -SkipHttpErrorCheck;$lastStatus=[int]$response.StatusCode;$lastFailure='';if($lastStatus -eq 200){$ready=$true;break}}
+                    catch{$lastFailure=$_.Exception.GetType().Name+': '+$_.Exception.Message}
+                    if((& docker inspect --format '{{.State.Running}}' $tunnelContainer 2>$null) -ne 'true'){break}
+                    Start-Sleep -Seconds 1
+                }
+            }
+            if(!$ready){
+                Write-Host "Public origin attempt ${tunnelAttempt}: registered=$registered HTTP $lastStatus; $lastFailure"
+                $logs=(& docker logs $tunnelContainer 2>&1)-join "`n"
+                [IO.File]::AppendAllText((Join-Path $serverRoot 'out/online-tunnel-test.log'),$logs+"`n")
+                Write-Host (($logs -split "`n"|Select-Object -Last 40)-join "`n")
+                docker rm -f $tunnelContainer 2>&1|Out-Null;$tunnelContainer=''
+                if($tunnelAttempt -lt 3){Start-Sleep -Seconds (5*$tunnelAttempt)}
+            }
+        }
+        Assert $ready 'Public test origin did not become ready'
+        $emptyCaDirectory=Join-Path ([IO.Path]::GetTempPath()) ('animaltown-roots-'+[Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $emptyCaDirectory|Out-Null
+        try{
+            & curl --silent --show-error --fail --max-time 15 --proto '=https' --cacert assets/network/online-roots.pem --capath $emptyCaDirectory "$origin/health"|Out-Null
+            if($LASTEXITCODE){throw 'The public edge certificate did not validate against the shipped console root bundle'}
+        }finally{Remove-Item -LiteralPath $emptyCaDirectory}
+        RunOnlineChecks $origin
+        Write-Host 'Public Cloudflare HTTPS/WSS backend qualification passed; this is not GameCube or DOL-015 qualification.'
+    }
+    Write-Host 'Server integration checks passed: authentication, device linking, initial card import, gate admission and reconnect, idempotency, permanent purchases, visitor custody, hosted placement review, and three-client WebSockets.'
 }
 finally {
     $env:ANIMALTOWN_TEST_CONNECTION=$oldTestConnection
     if($process -and !$process.HasExited){Stop-Process -Id $process.Id}
+    if($tunnelContainer){
+        [IO.File]::AppendAllText((Join-Path $serverRoot 'out/online-tunnel-test.log'),((& docker logs $tunnelContainer 2>&1)-join "`n"))
+        docker rm -f $tunnelContainer 2>&1|Out-Null
+    }
     if($ownsDatabase){docker stop $container 2>&1 | Out-Null}
 }

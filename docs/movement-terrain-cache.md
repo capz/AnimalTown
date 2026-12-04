@@ -1,5 +1,7 @@
 # Moving without rebuilding the landscape
 
+> The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
+
 The previous renderer keyed its floor, water and cliff caches on exact player
 coordinates. A fractional move rebuilt the visible geometry and uploaded it.
 A published-build Dolphin capture measured median terrain preparation at 74.5 ms

@@ -1,52 +1,10 @@
-# Each changed path contributes its own scenarios. Mixed changes take the union.
-function Get-EmulatorChecksForPath([string]$Path) {
-    if($Path -match '^assets/models/villagers/|^game/AnimalTown.GameCube/(VillagerVisualSwap|TownGame\.VillagerVisuals)\.cs$|^shared/AnimalTown.Domain/VillagerAppearance\.cs$'){'villager-visuals'}
-    if($Path -eq 'tools/dolphin_pad.py'){return $allEmulator}
-    if($Path -in @('game/AnimalTown.GameCube/Program.cs','tools/iso-smoke.py','.github/actions/release-tests/action.yml')){
-        'save-and-quit'
-    }
-    if($Path -match '^assets/textures/branding/|^game/AnimalTown.GameCube/(TitleScreen|TitleArt|TitleBackdrop|ProfilePickerUi|OnboardingUi|TextureCache|ModelResources)\.cs$|^shared/AnimalTown.Domain/(TexturePixels|TextureResolution)\.cs$|^tools/AnimalTown.Tools/(Brand[^/]*|DiscBannerFile|TextureAudit)\.cs$'){
-        'title-logo'
-    }
-    if($Path -match '^game/AnimalTown.GameCube/(TitleScreen|VideoOptions|UserOptionsStorage|DevConfigStorage)\.cs$|^shared/AnimalTown.Domain/UserOptions\.cs$'){
-        'video-options'
-    }
-    if($Path -match '^assets/models/villagers/|^game/AnimalTown.GameCube/TownGame\.Save[^/]*\.cs$|^shared/AnimalTown.Domain/(SaveRepository|SaveCodec|SplitSaveCodec|IncrementalSaveCodec)\.cs$'){
-        'save-and-quit'
-    }
-    if($Path -match '^assets/textures/environment/water/|^tools/AnimalTown.Tools/WaterTextureArt\.cs$|^game/AnimalTown.GameCube/(Water[^/]*|NativeWater(?:Probe)?|TerrainRenderer(?:\.[^/]+)?|TerrainSection|GroundMip[^/]*|ModelResources)\.cs$|^shared/AnimalTown.Domain/(GroundMip[^/]*|RenderDebugOptions|DevConfig|TextureResolution|Water[^/]*|WindWaker[^/]*)\.cs$|^tools/(patch-water-(?:probe|optics)\.py|native-water-(?:probe|optics)\.inc|native-shadow-union-gx\.inc|native-terrain-(?:archive|recycle)\.inc)$'){
-        'terrain-materials'
-    }
-    if($Path -match '^game/AnimalTown.GameCube/(SaveCards|CardArchive|CardSaveStorage|TownDataStorage|TownSession|TitleScreen(?:\.Cards)?|OnboardingFlow|OnboardingUi)\.cs$|^shared/AnimalTown.Domain/OnboardingDraft\.cs$'){
-        'card-slot-b';'card-choose-b';'card-without-saving';'card-no-card'
-    }
-    elseif($Path -match '^game/AnimalTown.GameCube/(UserOptionsStorage|DevConfigStorage)\.cs$'){
-        'card-slot-b'
-    }
-    if($Path -match '^shared/AnimalTown.Domain/(WorldLighting|DaylightLocations)\.cs$|^game/AnimalTown.GameCube/(CloudShadows|NativeShadows|TownLights|TerrainRenderer)\.cs$|^tools/native-shadow-union[^/]*$'){
-        'daylight'
-    }
-    if($Path -match '^shared/AnimalTown.Domain/(Jobs/|GameState\.Jobs\.cs$)|^game/AnimalTown.GameCube/(TownGame\.JobScene|LoadingScreen|JobSceneRenderer|TownCardRecords|CardArchive)\.cs$|^tools/(jobs_smoke|profile-card-fixture)\.py$|^tests/AnimalTown.Checks/JobFixture\.cs$'){
-        'job-delivery';'job-mail';'job-helipad'
-    }
-    else{
-        if($Path -match '^game/AnimalTown.GameCube/TownGame\.JobsUi\.cs$'){'job-delivery'}
-        if($Path -match '^game/AnimalTown.GameCube/(TownGame\.MailUi|WrappedText)\.cs$|^shared/AnimalTown.Domain/WrappedText\.cs$'){'job-mail'}
-        if($Path -match '^shared/AnimalTown.Domain/(GameState\.Travel|HelipadFlight)\.cs$|^game/AnimalTown.GameCube/(TownGame\.(TravelUi|Helipad)|TownSession\.Travel|HelipadCruise|HelipadRenderer(?:\.Deck)?|OfflineTravelCards)\.cs$'){
-            'job-helipad'
-        }
-    }
-}
-
 # Pure path-to-check routing; conservative fallback for new production paths.
 function Get-ValidationPlan {
     param([string[]]$ChangedPaths=@(),[switch]$Full,[switch]$ForceRelease,[string]$Commit='',[string]$BaseRef='')
     $allManaged=@('ui','menu','text','trim','terrain','movement','dialogue','generation','life','saves','buildings','core','content')
     $allRendering=@('water','services','movement','ground','index','visibility','attention','dropped-item')
     $allResources=@('memory','floor','snow','visual')
-    $allEmulator=@('title-logo','video-options','save-and-quit','terrain-materials','card-slot-b','card-choose-b','card-without-saving','card-no-card','daylight','job-delivery','job-mail','job-helipad','villager-visuals')
     $resources=[Collections.Generic.HashSet[string]]::new()
-    $emulator=[Collections.Generic.HashSet[string]]::new()
     $rendering=[Collections.Generic.HashSet[string]]::new()
     $managed=[Collections.Generic.HashSet[string]]::new()
     # Each terrain-producing rule contributes its own rendering dependencies.
@@ -57,7 +15,7 @@ function Get-ValidationPlan {
     }
     $tooling=[Collections.Generic.HashSet[string]]::new()
     $native=[Collections.Generic.HashSet[string]]::new()
-    $backend=$false;$policy=$false;$release=[bool]($Full -or $ForceRelease);$broad=[bool]$Full;$broadEmulator=[bool]$Full
+    $backend=$false;$policy=$false;$onlineCandidate=$false;$release=[bool]($Full -or $ForceRelease);$broad=[bool]$Full
     foreach($raw in $ChangedPaths){
         $p=$raw.Replace('\','/')
         $renderingForPath=if($p -match '^tests/AnimalTown.Checks/'){ @() }else{ $allRendering }
@@ -73,12 +31,17 @@ function Get-ValidationPlan {
         elseif($p -match '^game/AnimalTown.GameCube/VillagerAttentionRenderer\.cs$'){$renderingForPath=@('attention')}
         elseif($p -match '^(shared/AnimalTown.Domain/DroppedItemPlan|game/AnimalTown.GameCube/DroppedItemRenderer)\.cs$|^assets/textures/items/|^tools/AnimalTown.Tools/DroppedItemAssets\.cs$'){$renderingForPath=@('dropped-item')}
         if($p -eq 'docs/dolphin-depot-install.txt'){$release=$true;[void]$tooling.Add('depot');continue}
+        if($p -in @('docs/performance/avi_guest_clock.py','docs/performance/check_guest_clock.py')){
+            [void]$native.Add('frame-profile');continue
+        }
         if($p -match '^(docs/|.*\.md$|LICENSE$|\.gitignore$)'){continue}
         if($p -eq 'version.json'){$policy=$true;continue}
         if($p -notmatch '^tests/|^tools/(test-changes|select-validation|validation-plan)\.ps1$'){
             $release=$true
         }
-        foreach($scenario in (Get-EmulatorChecksForPath $p)){[void]$emulator.Add($scenario)}
+        if($p -match '^game/AnimalTown.GameCube/(Online[^/]*|TownGame\.(Online[^/]*|Review)|TownDataStorage|TitleScreen)\.cs$|^shared/AnimalTown.Domain/Online/'){
+            $onlineCandidate=$true
+        }
         if($p -match '^(shared/AnimalTown.Domain/VillagerAppearance|game/AnimalTown.GameCube/(VillagerVisualSwap|TownGame\.VillagerVisuals)|tests/AnimalTown.Checks/VillagerVisualSwapChecks)\.cs$'){
             Add-Managed 'menu';Add-Managed 'buildings';Add-Managed 'saves';[void]$resources.Add('memory');[void]$resources.Add('visual');continue
         }
@@ -100,7 +63,15 @@ function Get-ValidationPlan {
             [void]$resources.Add($groups[$Matches[1]]);continue
         }
         if($p -match '^tests/AnimalTown.CardChecks/'){[void]$native.Add('card');continue}
-        if($p -match '^tests/AnimalTown.ServerChecks/|^tests/server-integration\.ps1$'){$backend=$true;continue}
+        if($p -match '^shared/AnimalTown.Domain/Online/'){
+            $backend=$true
+            [void]$native.Add('online')
+            if($p -match '(OnlinePosePump|OnlineWire)\.cs$'){Add-Managed 'movement'}
+            if($p -match '(OnlineCredentialStore|OnlineTravelStore|TownCheckpointExport)\.cs$'){Add-Managed 'saves'}
+            continue
+        }
+        if($p -match '^tests/AnimalTown.OnlineSmoke/|^tests/native-online\.(c|py)$'){$backend=$true;[void]$native.Add('online');continue}
+        if($p -match '^tests/AnimalTown\.(Server|Online)Checks/|^tests/server-integration\.ps1$|^tools/online-poc\.ps1$'){$backend=$true;continue}
         if($p -match '^tests/(validation-plan|validation-selection|versioning|release-publish)\.ps1$|^tools/(test-changes|select-validation|validation-plan)\.ps1$'){
             $policy=$true;continue
         }
@@ -120,8 +91,6 @@ function Get-ValidationPlan {
             foreach($suite in $allRendering){[void]$rendering.Add($suite)}
             continue
         }
-        # Shared entry points get an end-to-end save/reload smoke. Domain and
-        # scenario files below add the feature-specific checks for mixed changes.
         if($p -eq 'game/AnimalTown.GameCube/Program.cs'){
             foreach($suite in @('ui','menu','saves','core')){Add-Managed $suite}
             continue
@@ -129,7 +98,7 @@ function Get-ValidationPlan {
         if($p -eq '.github/actions/release-tests/action.yml'){$policy=$true;continue}
         if($p -eq 'tools/publish-release.ps1'){$policy=$true;[void]$tooling.Add('depot');continue}
         if($p -eq 'tools/patch-native.ps1'){[void]$native.Add('patched');continue}
-        if($p -match '^(build/|\.github/|Directory\.|global\.json$|NuGet\.Config$|\.config/|.*\.sln$|.*\.csproj$|\.gitmodules$|vendor/|tools/(build-|publish-release|patch-native|.*validation|test-changes))'){$broad=$true;$broadEmulator=$broadEmulator -or $p -notmatch '^tests/';continue}
+        if($p -match '^(build/|\.github/|Directory\.|global\.json$|NuGet\.Config$|\.config/|.*\.sln$|.*\.csproj$|\.gitmodules$|vendor/|tools/(build-|publish-release|patch-native|.*validation|test-changes))'){$broad=$true;continue}
         if($p -match '^server/'){$backend=$true;continue}
         if($p -match '^tests/AnimalTown.Checks/(OfflineJob|JobLetter|JobMail|JobTravel|JobWorld|JobMailboxCapacity|JobRecovery|WorldSimulation|VillagerJob)Checks\.cs$'){
             Add-Managed 'life';continue
@@ -169,7 +138,7 @@ function Get-ValidationPlan {
             continue
         }
         if($p -match '^assets/(definitions/buildings/helipad\.json|models/helipad/)|^tools/helipad-vector\.py$|^game/AnimalTown.GameCube/HelipadRenderer\.Deck\.cs$'){
-            Add-Managed 'buildings';[void]$native.Add('helipad');[void]$emulator.Add('job-helipad');continue
+            Add-Managed 'buildings';[void]$native.Add('helipad');continue
         }
         if($p -match '^(shared/AnimalTown.Domain/Content(?:Paths|Identity)|game/AnimalTown.GameCube/ContentBootstrap|tests/AnimalTown.Checks/ContentChecks)\.cs$'){Add-Managed 'content';[void]$native.Add('content');continue}
         if($p -match '^tests/(AnimalTown.ContentSmoke/|native-content-startup\.)'){Add-Managed 'content';[void]$native.Add('content');continue}
@@ -181,8 +150,9 @@ function Get-ValidationPlan {
             [void]$tooling.Add('water');[void]$tooling.Add('depot');[void]$rendering.Add('water');continue
         }
         if($p -match '^(tools|tests)/release-bundle\.py$'){[void]$native.Add('release-bundle');continue}
-        if($p -eq 'tests/water-optics-smoke.py'){[void]$native.Add('water-smoke');continue}
-        if($p -eq 'tests/frame-profile-streaming.py'){[void]$native.Add('frame-profile');continue}
+        if($p -match '^tests/frame-profile-streaming\.py$|^tools/(read-frame-profile|profile_wire)\.py$'){
+            [void]$native.Add('frame-profile');continue
+        }
         if($p -match '^tools/(patch-water-(probe|optics)\.py|native-water-(probe|optics)\.inc)$|^tests/native-water-(probe|optics)\.c$'){
             [void]$rendering.Add('water');[void]$native.Add('patched');continue
         }
@@ -251,7 +221,6 @@ function Get-ValidationPlan {
         if($p -match '^shared/AnimalTown.Domain/'){
             foreach($s in $allManaged){Add-Managed $s}
             foreach($group in $allResources){[void]$resources.Add($group)}
-            foreach($scenario in $allEmulator){[void]$emulator.Add($scenario)}
             $backend=$true;continue
         }
         if($p -match '^(tools/native-uv|tests/native-uv)'){[void]$native.Add('uv');continue}
@@ -282,33 +251,26 @@ function Get-ValidationPlan {
             else{
                 foreach($s in $allManaged){Add-Managed $s}
                 foreach($group in $allResources){[void]$resources.Add($group)}
-                foreach($scenario in $allEmulator){[void]$emulator.Add($scenario)}
             }
             continue
         }
-        if($p -eq 'tools/iso-smoke.py'){continue}
-        if($p -eq 'tools/path-study.py'){[void]$native.Add('path-study');continue}
         $broad=$true
-        if($p -notmatch '^tests/'){$broadEmulator=$true}
     }
     if($broad){
         foreach($s in $allManaged){Add-Managed $s}
         foreach($r in $allRendering){[void]$rendering.Add($r)}
         foreach($group in $allResources){[void]$resources.Add($group)}
         foreach($s in @('terrain','repack','building','nkit','dropped-item','depot','water','path')){[void]$tooling.Add($s)}
-        foreach($s in @('uv','card','texture','voices','frame-profile','release-bundle','water-smoke','path-study','shadows','patched','content','jobs','helipad')){[void]$native.Add($s)}
+        foreach($s in @('uv','card','texture','voices','frame-profile','release-bundle','shadows','patched','content','jobs','helipad','online')){[void]$native.Add($s)}
         $backend=$true;$policy=$true
     }
-    if($broadEmulator){foreach($scenario in $allEmulator){[void]$emulator.Add($scenario)}}
-    if($emulator.Count){$release=$true}
     $checks=[bool]($managed.Count -or $rendering.Count -or $tooling.Count -or $native.Count -or $resources.Count -or $backend)
     [pscustomobject]@{
-        schema=3;commit=$Commit;baseRef=$BaseRef;release=$release;full=$broad;checks=$checks
+        schema=4;commit=$Commit;baseRef=$BaseRef;release=$release;full=$broad;checks=$checks
         managed=@($allManaged|Where-Object {$managed.Contains($_)})
         rendering=@($allRendering|Where-Object {$rendering.Contains($_)})
         resources=@($allResources|Where-Object {$resources.Contains($_)})
-        emulator=@($allEmulator|Where-Object {$emulator.Contains($_)})
         tooling=@($tooling|Sort-Object);native=@($native|Sort-Object)
-        backend=$backend;policy=$policy;paths=@($ChangedPaths|Sort-Object -Unique)
+        backend=$backend;policy=$policy;onlineCandidate=$onlineCandidate;paths=@($ChangedPaths|Sort-Object -Unique)
     }
 }

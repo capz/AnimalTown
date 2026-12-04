@@ -1,0 +1,185 @@
+#if ANIMALTOWN_ONLINE_PLAY
+using System;
+using AnimalTown;
+using AnimalTown.Online;
+using Dolphin.Graphics;
+using Dolphin.Input;
+using Dolphin.Timing;
+
+internal readonly struct ReviewOutline
+{
+    internal readonly int Room, X, Z, Width, Depth, Item, Rotation;
+    internal readonly bool PreviousMove;
+
+    internal ReviewOutline(int room, int x, int z, int width, int depth, int item, int rotation, bool previousMove)
+    {
+        Room = room; X = x; Z = z; Width = width; Depth = depth;
+        Item = item; Rotation = rotation; PreviousMove = previousMove;
+    }
+}
+
+internal sealed partial class TownGame
+{
+    internal const int MaximumReviewOutlines = 9;
+    private const int PineChairItem = 10;
+    private static readonly Color32 OutlineLight = new Color32(255, 247, 222);
+    private static readonly Color32 OutlineShade = new Color32(22, 60, 50);
+    private static readonly Vector3[] BoxOutline = {
+        new(.08f,0,.08f), new(.92f,0,.08f), new(.92f,0,.92f), new(.08f,0,.92f),
+        new(.08f,.7f,.08f), new(.92f,.7f,.08f), new(.92f,.7f,.92f), new(.08f,.7f,.92f)
+    };
+    private static readonly byte[] BoxEdges = { 0,1,1,2,2,3,3,0, 4,5,5,6,6,7,7,4, 0,4,1,5,2,6,3,7 };
+    private static readonly Vector3[] ChairOutline = {
+        new(.16f,0,.14f), new(.82f,0,.14f), new(.82f,0,.82f), new(.16f,0,.82f),
+        new(.16f,.43f,.14f), new(.82f,.43f,.14f), new(.82f,.43f,.82f), new(.16f,.43f,.82f),
+        new(.16f,1.02f,.14f), new(.82f,1.02f,.14f), new(.16f,.82f,.14f), new(.82f,.82f,.14f),
+        new(.16f,.64f,.14f), new(.82f,.64f,.14f)
+    };
+    private static readonly byte[] ChairEdges = { 0,4,1,5,2,6,3,7, 4,5,5,6,6,7,7,4, 4,8,5,9,8,9,10,11,12,13 };
+    private static readonly Vector3[] CottageOutline = {
+        new(0,0,0), new(1,0,0), new(1,0,1), new(0,0,1),
+        new(0,2.1f,0), new(1,2.1f,0), new(1,2.1f,1), new(0,2.1f,1),
+        new(.5f,3.2f,0), new(.5f,3.2f,1),
+        new(.34f,0,1), new(.34f,1.58f,1), new(.66f,1.58f,1), new(.66f,0,1),
+        new(.09f,.89f,1), new(.25f,.89f,1), new(.25f,1.46f,1), new(.09f,1.46f,1),
+        new(.75f,.89f,1), new(.91f,.89f,1), new(.91f,1.46f,1), new(.75f,1.46f,1)
+    };
+    private static readonly byte[] CottageEdges = {
+        0,1,1,2,2,3,3,0, 4,5,5,6,6,7,7,4, 0,4,1,5,2,6,3,7,
+        4,8,5,8,8,9,6,9,7,9, 10,11,11,12,12,13,
+        14,15,15,16,16,17,17,14, 18,19,19,20,20,21,21,18
+    };
+    OnlineMenuUi? reviewUi;
+    Camera? reviewCamera;
+    float reviewX,reviewZ;
+    long reviewInputAt;
+    ReviewOutline[]? reviewOutlines;
+    Vector3[]? reviewOutlinePoints;
+    VertexPositionColor[]? reviewOutlineVertices;
+    int reviewOutlineCount,reviewOutlineVertexCount;
+    internal void BeginReview(OnlineMenuUi ui)
+    {
+        if(!state.IsOnlineProjection||session.Online!=null)throw new InvalidOperationException("Review requires a read-only public scene.");
+        reviewUi=ui;reviewCamera=new Camera(CylinderWorld.CameraFieldOfView,device.Display.AspectRatio*.5f,CylinderWorld.Near,CylinderWorld.Far);
+        screen="review";clockFade=default;
+    }
+    internal void UpdateReview(GameState scene)
+    {OnlineTownProjection.Update(state,scene);}
+
+    internal void SetReviewOutlines(ReviewOutline[] outlines)
+    {
+        reviewOutlineCount = reviewOutlineVertexCount = 0;
+        for (int i = 0; i < Math.Min(outlines.Length, MaximumReviewOutlines); i++)
+        {
+            var outline = outlines[i];
+            if (!ValidReviewOutline(outline)) continue;
+            reviewOutlines ??= new ReviewOutline[MaximumReviewOutlines];
+            reviewOutlines[reviewOutlineCount++] = outline;
+        }
+        if (reviewOutlineCount == 0) return;
+        reviewOutlinePoints ??= new Vector3[CottageOutline.Length];
+        reviewOutlineVertices ??= new VertexPositionColor[512];
+    }
+
+    private bool ValidReviewOutline(ReviewOutline outline)
+    {
+        if (!BuildingWorld.ValidSpace(outline.Room) || outline.X < 0 || outline.Z < 0 ||
+            outline.Width <= 0 || outline.Depth <= 0 || (uint)outline.Rotation > 3) return false;
+        int width = outline.Room == 0 ? Town.Width : BuildingWorld.Size(state, outline.Room);
+        int depth = outline.Room == 0 ? Town.Height : width;
+        if (outline.X > width - outline.Width || outline.Z > depth - outline.Depth) return false;
+        if (outline.Item == 0) return outline.Room == 0 && outline.Width == 3 && outline.Depth == 3;
+        if (!Catalog.Has(outline.Item, ItemFlags.Place)) return false;
+        var item = Catalog.Items[outline.Item];
+        bool turned = (outline.Rotation & 1) != 0;
+        return outline.Width == (turned ? item.Height : item.Width) && outline.Depth == (turned ? item.Width : item.Height);
+    }
+
+    private void DrawReviewOutlines()
+    {
+        for (int i = 0; i < reviewOutlineCount; i++)
+        {
+            var outline = reviewOutlines![i];
+            if (outline.Room != room || !Visible(outline.X + outline.Width * .5f,
+                outline.Z + outline.Depth * .5f, Math.Max(outline.Width, outline.Depth))) continue;
+            if (outline.Item == 0) DrawReviewOutline(outline, CottageOutline, CottageEdges, .31f);
+            else if (outline.Item == PineChairItem) DrawReviewOutline(outline, ChairOutline, ChairEdges, .16f);
+            else DrawReviewOutline(outline, BoxOutline, BoxEdges, .16f);
+        }
+        FlushReviewOutlines();
+    }
+
+    private void DrawReviewOutline(ReviewOutline outline, Vector3[] shape, byte[] edges, float dashPitch)
+    {
+        var points = reviewOutlinePoints!;
+        for (int i = 0; i < shape.Length; i++)
+        {
+            var p = shape[i];
+            float x = p.X, z = p.Z;
+            switch (outline.Rotation)
+            {
+                case 1: x = 1 - p.Z; z = p.X; break;
+                case 2: x = 1 - p.X; z = 1 - p.Z; break;
+                case 3: x = p.Z; z = 1 - p.X; break;
+            }
+            points[i] = SurfacePoint(outline.X + x * outline.Width, outline.Z + z * outline.Depth, p.Y + .06f);
+        }
+        for (int edge = 0; edge < edges.Length; edge += 2)
+        {
+            var from = points[edges[edge]];
+            var delta = points[edges[edge + 1]] - from;
+            float distance = (float)Math.Sqrt(delta.X * delta.X + delta.Y * delta.Y + delta.Z * delta.Z);
+            int steps = Math.Clamp((int)Math.Ceiling(distance / dashPitch), 1, 32);
+            for (int step = 0; step < steps; step++)
+                AddReviewDash(from + delta * (step / (float)steps), from + delta * ((step + .64f) / steps));
+        }
+    }
+
+    private void AddReviewDash(Vector3 from, Vector3 to)
+    {
+        var vertices = reviewOutlineVertices!;
+        if (reviewOutlineVertexCount == vertices.Length) FlushReviewOutlines();
+        var shade = new Vector3(.024f, -.024f, 0);
+        vertices[reviewOutlineVertexCount++] = new VertexPositionColor(from + shade, OutlineShade);
+        vertices[reviewOutlineVertexCount++] = new VertexPositionColor(to + shade, OutlineShade);
+        vertices[reviewOutlineVertexCount++] = new VertexPositionColor(from, OutlineLight);
+        vertices[reviewOutlineVertexCount++] = new VertexPositionColor(to, OutlineLight);
+    }
+
+    private void FlushReviewOutlines()
+    {
+        if (reviewOutlineVertexCount == 0) return;
+        renderer.DrawPrimitives(reviewOutlineVertices!, 0, reviewOutlineVertexCount, PrimitiveType.Lines, worldRoot);
+        reviewOutlineVertexCount = 0;
+    }
+
+    internal void FocusReview(int space,float x,float z)
+    {
+        if(!BuildingWorld.ValidSpace(space))throw new ArgumentOutOfRangeException(nameof(space));
+        room=space;reviewX=x;reviewZ=z;state.X=x;state.Z=z;reviewInputAt=Clock.Timestamp;
+        state.Town.NotifyObjectsChanged();
+    }
+    internal void InspectReview(ControllerState pad)
+    {
+        long now=Clock.Timestamp;float seconds=Math.Min(.1f,(now-reviewInputAt)/1000000f);reviewInputAt=now;
+        float x=Math.Abs(pad.Stick.X)>.18f?pad.Stick.X:0,z=Math.Abs(pad.Stick.Y)>.18f?-pad.Stick.Y:0;
+        if(room==0)
+        {
+            state.X=Math.Clamp(state.X+x*seconds*3,Math.Max(.5f,reviewX-4),Math.Min(Town.Width-.5f,reviewX+4));
+            state.Z=Math.Clamp(state.Z+z*seconds*3,Math.Max(.5f,reviewZ-4),Math.Min(Town.Height-.5f,reviewZ+4));
+        }
+        else indoorCamera.Tick(pad.Stick.X,false);
+    }
+    void BeginReviewViewport()
+    {
+        device.SetViewport(0,0,device.Width/2,device.Height);
+        device.SetScissor(0,0,device.Width/2,device.Height);
+    }
+    void SubmitReviewUi()
+    {
+        device.SetViewport(0,0,device.Width,device.Height);
+        device.SetScissor(0,0,device.Width,device.Height);
+        reviewUi!.SubmitFramePart();
+    }
+}
+#endif

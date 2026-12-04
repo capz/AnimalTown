@@ -43,6 +43,7 @@ public sealed partial class VillagerJobService
     public void InvalidateConversation(){conversation=default;supplySelection=default;openingConversation=false;}
     private bool InReach(int npc)
     {
+        if(!state.NpcPresent(npc))return false;
         var v=state.Town.Residents[npc];if(v.Space!=state.Space)return false;
         float dx=v.PosX-state.X,dz=v.PosZ-state.Z;return dx*dx+dz*dz<=6.25f;
     }

@@ -10,20 +10,35 @@ function Run([string]$Command,[string[]]$Arguments){
     & $Command @Arguments
     if($LASTEXITCODE -ne 0){throw "$Command failed"}
 }
-function Assert-BinaryArchive([string]$Path){
+function Assert-BinaryArchive([string]$Path,[string]$BackendLauncherDirectory=''){
+    $launchers=@{}
+    if($BackendLauncherDirectory){
+        foreach($name in @('online-poc.ps1','online-account.ps1')){
+            $launchers[$name]=(Get-FileHash -LiteralPath (Join-Path $BackendLauncherDirectory $name) -Algorithm SHA256).Hash
+        }
+    }
     $archive=[IO.Compression.ZipFile]::OpenRead($Path)
     try{
         foreach($entry in $archive.Entries){
+            if($entry.FullName -cin $launchers.Keys){
+                $stream=$entry.Open()
+                try{$hash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream))}
+                finally{$stream.Dispose()}
+                if($hash -cne $launchers[$entry.FullName]){throw "Backend launcher differs from release source: $($entry.FullName)"}
+                $launchers.Remove($entry.FullName)
+                continue
+            }
             if($entry.FullName -match '(?i)\.(cs|csproj|sln|py|ps1|sh|c|cpp|h|glb|gltf|blend|fbx|zip|tar|gz)$'){
                 throw "Source/authoring file in release archive: $($entry.FullName)"
             }
         }
+        if($launchers.Count){throw 'Missing backend runtime launchers'}
     }finally{$archive.Dispose()}
 }
-function Assert-ReleaseAsset([string]$Path){
+function Assert-ReleaseAsset([string]$Path,[string]$BackendLauncherDirectory=''){
     if([IO.Path]::GetFileName($Path) -ceq 'update.json'){return}
     if([IO.Path]::GetExtension($Path) -cnotin @('.zip','.iso')){throw "Forbidden release asset: $Path"}
-    if($Path.EndsWith('.zip')){Assert-BinaryArchive $Path}
+    if($Path.EndsWith('.zip')){Assert-BinaryArchive $Path $BackendLauncherDirectory}
 }
 function Assert-ReleaseAssetSet($Release,[string[]]$Names,[switch]$AllowMissingUpdateFeed){
     $actual=@($Release.assets | ForEach-Object name)
@@ -181,15 +196,30 @@ function Copy-WinterMemoryEvidence([string]$Source,[string]$Destination,[string]
     }
     Copy-Item -LiteralPath $build,$reportPath -Destination $target
 }
-function Copy-JobEvidence([string]$Source,[string]$Destination,[string]$Commit,[string]$Version,[string]$Tag,[string]$IsoName,[string]$IsoSha256){
+function Copy-JobEvidence([string]$Source,[string]$Destination,[string]$Commit,[string]$Version,[string]$Tag,[string]$IsoName,[string]$IsoSha256,[string[]]$Modes=@('delivery','mail')){
     $build=Join-Path $Source 'jobs-build.json'
     if(!(Test-Path -LiteralPath $build -PathType Leaf)){return}
     $evidence=Get-Content -LiteralPath $build -Raw|ConvertFrom-Json
     if($evidence.schema -ne 1 -or $evidence.commit -cne $Commit -or $evidence.version -cne $Version -or
        $evidence.tag -cne $Tag -or $evidence.isoName -cne $IsoName -or $evidence.isoSha256 -cne $IsoSha256){throw 'Job captures must match the release source, version and verified NKit image'}
     $target=Join-Path $Destination 'scenarios/jobs';New-Item -ItemType Directory -Force -Path $target|Out-Null
-    foreach($mode in @('delivery','mail')){
+    foreach($mode in $Modes){
+        if($mode -eq 'helipad'){continue}
+        if($mode -notin @('delivery','mail','online-review')){throw "Unsupported job evidence mode: $mode"}
         $folder=Join-Path $Source $mode
+        if($mode -eq 'online-review'){
+            $report=Get-Content -LiteralPath (Join-Path $folder 'online-review-report.json') -Raw|ConvertFrom-Json
+            if($report.scenario -cne 'online-review' -or $report.passed -ne $true -or $report.committed_records_unchanged -ne $true -or
+               $report.current_world_left -ne $true -or $report.review_ui_right -ne $true -or $report.cancelled_before_networking -ne $true -or
+               $report.online_or_physical_transport_qualification -ne $false -or $report.card_sequence_before -le 0 -or
+               $report.card_sequence_before -ne $report.card_sequence_after){throw 'Split review must pass with the committed card unchanged and no transport qualification claim'}
+            foreach($name in @('online-review-current-town.png','online-review-camera-inspection.png','online-review-cancelled.png','online-review-report.json')){
+                $file=Get-Item -LiteralPath (Join-Path $folder $name)
+                if($file.PSIsContainer -or $file.Length -le 0){throw "Missing split-review capture: $name"}
+                Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $target $name) -Force
+            }
+            continue
+        }
         $report=Get-Content -LiteralPath (Join-Path $folder 'jobs-report.json') -Raw|ConvertFrom-Json
         $state=Get-Content -LiteralPath (Join-Path $folder 'jobs-state.json') -Raw|ConvertFrom-Json
         if($report.scenario -cne 'offline-jobs' -or $report.mode -cne $mode -or $report.controls_completed -ne $true -or $state.mode -cne $mode -or $state.passed -ne $true){throw "Job controller/save verification did not pass: $mode"}
@@ -203,6 +233,27 @@ function Copy-JobEvidence([string]$Source,[string]$Destination,[string]$Commit,[
         Copy-Item -LiteralPath (Join-Path $folder 'jobs-state.json') -Destination (Join-Path $target "jobs-$mode-state.json") -Force
     }
     Copy-Item -LiteralPath $build -Destination (Join-Path $target 'jobs-build.json') -Force
+}
+function Copy-OnlineEvidence([string]$Source,[string]$Destination,[string]$Commit,[string]$Version,[string]$Tag,[string]$IsoName,[string]$IsoSha256){
+    $build=Join-Path $Source 'online-play-build.json'
+    $evidence=Get-Content -LiteralPath $build -Raw|ConvertFrom-Json
+    if($evidence.schema -ne 1 -or $evidence.commit -cne $Commit -or $evidence.version -cne $Version -or
+       $evidence.tag -cne $Tag -or $evidence.isoName -cne $IsoName -or $evidence.isoSha256 -cne $IsoSha256){throw 'Online target evidence must match the exact release image'}
+    $report=Get-Content -LiteralPath (Join-Path $Source 'emulator/online-play-report.json') -Raw|ConvertFrom-Json
+    foreach($name in @('passed','sdk_https','sdk_wss','three_humans','remote_actors_drawn','sdk_movement','chat_both_guests','same_endpoint_reconnect','published_and_acknowledged')){
+        if($report.$name -ne $true){throw "Online target did not pass: $name"}
+    }
+    if($report.scenario -cne 'online-play' -or $report.physical_hardware -ne $false){throw 'Dolphin evidence cannot claim physical qualification'}
+    $card=Get-Content -LiteralPath (Join-Path $Source 'card-verification.json') -Raw|ConvertFrom-Json
+    foreach($name in @('passed','home_identity','private_wallet','ready_journal','acknowledged_fingerprint')){if($card.$name -ne $true){throw "Returned online card did not verify: $name"}}
+    $target=Join-Path $Destination 'scenarios/online';New-Item -ItemType Directory -Force -Path $target|Out-Null
+    foreach($name in $report.screenshots){
+        if($name -cnotmatch '\Aonline-play-[a-z0-9-]+\.png\z'){throw 'Invalid online target screenshot name'}
+        $file=Get-Item -LiteralPath (Join-Path $Source "emulator/$name")
+        if($file.PSIsContainer -or $file.Length -le 0){throw 'Missing online target capture'}
+        Copy-Item -LiteralPath $file.FullName -Destination $target -Force
+    }
+    Copy-Item -LiteralPath $build,(Join-Path $Source 'emulator/online-play-report.json'),(Join-Path $Source 'card-verification.json') -Destination $target -Force
 }
 function Get-PreparedReleaseReceipt($Identity,[string[]]$Paths){
     $hashes=[ordered]@{}
@@ -235,7 +286,7 @@ Assert-ReleaseVersionMetadata $identity (Join-Path $Root 'out/version.json')
 $version=$identity.version
 $versionPattern=[regex]::Escape($version)
 $validation=Get-Content (Join-Path $Root 'out/validation-plan.json') -Raw|ConvertFrom-Json
-if($validation.schema -ne 3 -or $validation.commit -ne $commit){throw 'Release validation plan must match source commit'}
+if($validation.schema -ne 4 -or $validation.commit -ne $commit){throw 'Release validation plan must match source commit'}
 $tag=$identity.tag
 $out=Join-Path $Root 'out'
 $revisions=[IO.File]::ReadAllText((Join-Path $out 'build-revisions.txt'))
@@ -327,7 +378,15 @@ if(!$PublishOnly){
         }
     }
     Copy-DaylightEvidence (Join-Path $out 'daylight') $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256
-    Copy-JobEvidence (Join-Path $out 'jobs') $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256
+    $jobEvidence=Join-Path $out 'jobs'
+    if(Test-Path -LiteralPath (Join-Path $jobEvidence 'jobs-build.json') -PathType Leaf){
+        $jobModes=@('delivery','mail','online-review'|Where-Object {Test-Path -LiteralPath (Join-Path $jobEvidence $_) -PathType Container})
+        if($jobModes.Count){Copy-JobEvidence $jobEvidence $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256 $jobModes}
+    }
+    $onlineEvidence=Join-Path $out 'online-dolphin'
+    if(Test-Path -LiteralPath (Join-Path $onlineEvidence 'online-play-build.json') -PathType Leaf){
+        Copy-OnlineEvidence $onlineEvidence $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256
+    }
     $toolsDirectory=Join-Path $out 'tools-published-binaries'
     if(Test-Path -LiteralPath $toolsDirectory){Remove-Item -LiteralPath $toolsDirectory -Recurse -Force}
     & dotnet publish (Join-Path $Root 'tools/AnimalTown.Tools') -c Release --no-self-contained -o $toolsDirectory -v quiet
@@ -359,7 +418,10 @@ if(!$PublishOnly){
     [IO.File]::WriteAllText((Join-Path $reports 'SHA256SUMS.txt'),($checksums -join "`n")+"`n")
     Run python3 @($bundle,'attach',$depot,$reports)
     Run dotnet @('run','--project',(Join-Path $Root 'tools/AnimalTown.Tools'),'-c','Release','--no-build','--','verify-depot',$Root,$depot)
-    foreach($asset in $assets){Assert-ReleaseAsset $asset}
+    foreach($asset in $assets){
+        $launchers=if($asset -ceq $serverZip){Join-Path $Root 'tools'}else{''}
+        Assert-ReleaseAsset $asset $launchers
+    }
     $receipt=Get-PreparedReleaseReceipt $identity ($assets+@($notesPath))
     [IO.File]::WriteAllText($receiptPath,(ConvertTo-Json -InputObject $receipt -Depth 4)+"`n")
 }

@@ -1,5 +1,7 @@
 # Viewport animation gating and global backface culling
 
+> The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
+
 The previous instrumented capture contains twenty 33.3 ms frames. Their animation
 phase takes 5.7–11.5 ms; its usual active-frame median is 3.2 ms. Each contains one
 explicit pose-update call, but clip changes and Stop/Play controls were outside

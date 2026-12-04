@@ -1,5 +1,7 @@
 # Compact town bounds
 
+> The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
+
 New towns contain **128×120 one-metre ground cells**: 15,360 cells, exactly 60%
 of the previous 160×160 town's 25,600 cells. Buildings, individual cells,
 20×20-cell acre templates, movement speed and cylinder curvature retain their
