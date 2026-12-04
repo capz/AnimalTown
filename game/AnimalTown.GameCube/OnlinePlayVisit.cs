@@ -10,6 +10,7 @@ internal sealed class OnlinePlayVisit:IDisposable
 {
     internal readonly OnlineVisitState State=new OnlineVisitState();
     internal readonly OnlineId Self;
+    internal readonly OnlineModerationState People;
     internal readonly string Host,Visit;
     internal readonly bool Owner;
     internal readonly int Profile;
@@ -27,6 +28,7 @@ internal sealed class OnlinePlayVisit:IDisposable
     internal long Revision;
     internal string Error="";
     internal OnlineCommandKind RepliedKind;
+    internal OnlineId RepliedId;
     internal readonly byte[] Extra=new byte[512];internal int ExtraCount;
     readonly byte[] commandBytes=new byte[4096],replyBytes=new byte[512];
     bool snapshotPending,queued,replayNeeded;uint lastAck;long poseAt,replayWatermark=-1;
@@ -35,7 +37,7 @@ internal sealed class OnlinePlayVisit:IDisposable
     internal byte Slot=>Connection.LocalSlot;
     internal GameState? World=>State.World;
     internal OnlinePlayVisit(string self,string host,string visit,int profile)
-    {Self=OnlineIdentifiers.Parse(self);Host=host;Visit=visit;Owner=self==host;Profile=profile;}
+    {Self=OnlineIdentifiers.Parse(self);People=new OnlineModerationState(Self);Host=host;Visit=visit;Owner=self==host;Profile=profile;}
     internal bool Send(OnlineCommand command)
     {
         if(!Connected||Pending!=null||Connection.Epoch==0||State.NeedsSnapshot&&command.Kind!=OnlineCommandKind.Snapshot&&command.Kind!=OnlineCommandKind.Replay)return false;
@@ -60,7 +62,8 @@ internal sealed class OnlinePlayVisit:IDisposable
             var id=read.Id();int status=read.Int();long revision=read.Long();string error=read.Text(128);
             if(Pending!=null&&Pending.Id.Same(id))
             {
-                RepliedKind=Pending.Kind;Status=status;Revision=revision;Error=error;ExtraCount=read.Remaining;
+                RepliedId=id;RepliedKind=Pending.Kind;Status=status;Revision=revision;Error=error;ExtraCount=read.Remaining;
+                People.ApplyReply(id,RepliedKind,status,error);
                 read.Bytes(Extra,0,ExtraCount);Pending=null;queued=false;ReplySerial++;
                 if(RepliedKind==OnlineCommandKind.Replay&&Recovering)
                 {replayWatermark=status==200?revision:State.Cursor;if(status!=200)State.ExpectSnapshot();}

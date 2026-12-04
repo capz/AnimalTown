@@ -1275,12 +1275,14 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(room==0)camera.LookAt(new Vector3(eyeX,eyeY,eyeZ),new Vector3(targetX,targetY,targetZ),new Vector3(0,1,0));
         else indoorView.LookAt(new Vector3(eyeX,eyeY,eyeZ),new Vector3(targetX,targetY,targetZ),new Vector3(0,1,0));
 #if ANIMALTOWN_ONLINE_PLAY
-        if(reviewUi!=null)
+        bool peopleViewport=OnlinePeopleActive;
+        if(reviewUi!=null||peopleViewport)
         {
             BeginReviewViewport();
-            reviewCamera!.LookAt(new Vector3(eyeX,eyeY,eyeZ),new Vector3(targetX,targetY,targetZ),new Vector3(0,1,0));
+            var splitCamera=reviewUi!=null?reviewCamera!:onlinePeopleCamera!;
+            splitCamera.LookAt(new Vector3(eyeX,eyeY,eyeZ),new Vector3(targetX,targetY,targetZ),new Vector3(0,1,0));
         }
-        renderer.Begin3D(reviewUi!=null?reviewCamera!:(room==0?camera:indoorView));
+        renderer.Begin3D(reviewUi!=null?reviewCamera!:peopleViewport?onlinePeopleCamera!:(room==0?camera:indoorView));
 #else
         renderer.Begin3D(room==0?camera:indoorView);
 #endif
@@ -1366,6 +1368,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         renderer.End3D();NativeShadows.Environment(0xffffff,preparedShadowStrength);
 #if ANIMALTOWN_ONLINE_PLAY
         if(reviewUi!=null){SubmitReviewUi();return;}
+        if(peopleViewport)RestoreOnlinePeopleViewport();
 #endif
         ui.Begin();
         submissionAt=FrameProfile.SubmissionStart();
