@@ -725,6 +725,15 @@
         "Attach the frame profiler once at game startup to keep service timing in captures.",
         "Keep frame pacing and the legacy runtime profile behavior intact."
       ]
+    },
+    {
+      "id": "resource-pilot-runner-ownership-20261204",
+      "lines": [
+        "Keep networked-play checks running after a build.",
+        "Return generated project outputs to the runner before host checks.",
+        "Pin the reviewed ownership fix without changing game, capture or evidence checks.",
+        "Retain the failed pre-collection run and require fresh complete evidence."
+      ]
     }
   ]
 }
