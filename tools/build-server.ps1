@@ -19,9 +19,13 @@ AnimalTown online PoC backend
 Extract this complete backend ZIP. In PowerShell 7 run:
   ./online-poc.ps1 -EnablePlay
 
-Docker runs persistent PostgreSQL, this exact compiled backend and the free
-Cloudflare tunnel. No domain or router forwarding is needed. Keep the computer
-and tunnel running for unattended guests. Enter the printed hostname using
+Docker runs persistent PostgreSQL, this exact compiled backend and a Cloudflare
+Tunnel. To use a stable hostname, publish it on a named Cloudflare Tunnel with
+HTTP origin backend:8080, save the connector token as cloudflare-tunnel.token
+in AnimalTown-online-data, and start with -TunnelHostname YOUR-HOSTNAME.
+ONLINE_POC_TUNNEL_TOKEN can supply the token from a secret store.
+Without named tunnel settings, the launcher uses a temporary Quick Tunnel.
+Keep the computer and tunnel running for unattended guests. Enter the printed hostname using
 Online > Link account / service on the console and approve its /link page.
 Create an account and establish mutual friends using the included
 online-account.ps1; it prompts for a password and never saves account tokens:
@@ -33,6 +37,8 @@ status. The same tool supports Block/Unblock and Devices/RevokeDevice.
 Where the container runtime image cannot be downloaded, install the .NET 10
 runtime and cloudflared, then run:
   ./online-poc.ps1 -HostRuntime -Cloudflared cloudflared -EnablePlay
+For a named tunnel in this mode, set the Cloudflare HTTP origin to
+127.0.0.1:5190 or the backend port recorded in private.env.
 Keep that terminal open. Ctrl+C stops its backend and child tunnel.
 
 Private settings and backups live in AnimalTown-online-data beside this
