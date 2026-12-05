@@ -195,6 +195,13 @@ if((Test-Path -LiteralPath (Join-Path $nativeOutput 'build')) -and
     RunNative $Directory 'sh' @('-c','if [ -d .exi-source-cache/.git ]; then mkdir -p build; mv .exi-source-cache build/exi-upstream; fi')
 }
 [IO.File]::WriteAllText($nativeKeyFile,$nativeKey)
+if($OnlinePlay){
+    # Leave room for remote villager models in MEM1 while retaining the
+    # native SDK and renderer's optimization flags.
+    $generatedProgram=Join-Path $nativeOutput 'source/generated_program.c'
+    $managedSource=[IO.File]::ReadAllText($generatedProgram)
+    [IO.File]::WriteAllText($generatedProgram, '#pragma GCC optimize ("Os")'+"`n"+$managedSource)
+}
 RunNative $Directory 'make' @('-j2',$Target)
 }
 CompileNative 'out/native' 'apploader'
