@@ -246,7 +246,7 @@ sealed partial class GameDatabase(NpgsqlDataSource source)
         }
         await using var cmd=Cmd(c,t,add?"INSERT INTO friends VALUES($1,$2) ON CONFLICT DO NOTHING":"DELETE FROM friends WHERE sender=$1 AND recipient=$2",me,other);
         await cmd.ExecuteNonQueryAsync();
-        if(!add)await RecallHostedNpcVisitsBetween(c,t,me,other);
+        if(!add)await RecallVisitsBetween(c,t,me,other);
         await t.CommitAsync();
         return new{ok=true};
     }
@@ -256,7 +256,8 @@ sealed partial class GameDatabase(NpgsqlDataSource source)
         await LockVisitParticipants(c,t,me,other);
         if(device is not null)await RequireActiveDevice(c,t,device);
         await using(var cmd=Cmd(c,t,add?"INSERT INTO blocks VALUES($1,$2) ON CONFLICT DO NOTHING":"DELETE FROM blocks WHERE blocker=$1 AND blocked=$2",me,other))await cmd.ExecuteNonQueryAsync();
-        if(add){await using(var cmd=Cmd(c,t,"UPDATE visits SET ended=true WHERE (host=$1 AND guest=$2) OR (host=$2 AND guest=$1)",me,other))await cmd.ExecuteNonQueryAsync();await using(var cmd=Cmd(c,t,"DELETE FROM tents WHERE (host=$1 AND guest=$2) OR (host=$2 AND guest=$1)",me,other))await cmd.ExecuteNonQueryAsync();await PruneHostedActors(c,t,me);await PruneHostedActors(c,t,other);await RecallHostedNpcVisitsBetween(c,t,me,other);}await t.CommitAsync();return new{ok=true};
+        if(add)await RecallVisitsBetween(c,t,me,other);
+        await t.CommitAsync();return new{ok=true};
     }
     public async Task<object> List(Guid seller,ListingRequest l)
     {

@@ -80,7 +80,13 @@ static class VisitChecks
         var openTown=friends.GetProperty("friends").EnumerateArray().SingleOrDefault(f=>f.GetProperty("id").GetString()==owner.Id);
         check(openTown.ValueKind!=JsonValueKind.Undefined&&openTown.GetProperty("capacity").GetInt32()==2&&
             openTown.GetProperty("guests").GetInt32()==0,"Open-towns UI discovers the mutual friend with its authoritative empty guest capacity");
+        var revoked=await Request(HttpMethod.Post,"/v1/online/visits",new{host=owner.Id},first.Device);
+        await Request(HttpMethod.Delete,$"{social}/friends/{first.Id}",token:owner.Device);
+        var open=(await Request(HttpMethod.Get,"/v1/online/gate",token:owner.Device)).GetProperty("guests");
+        check(open.GetArrayLength()==0,"Removing a friendship immediately frees the former friend's reserved seat");
+        await Request(HttpMethod.Put,$"{social}/friends/{first.Id}",token:owner.Device);
         var visitA=await Request(HttpMethod.Post,"/v1/online/visits",new{host=owner.Id},first.Device);
+        check(visitA.GetProperty("id").GetGuid()!=revoked.GetProperty("id").GetGuid(),"Restoring a friendship requires a fresh visit");
         var visitB=await Request(HttpMethod.Post,"/v1/online/visits",new{host=owner.Id},second.Device);
         string reservationA=Guid.NewGuid().ToString();
         foreach(var entry in new[]{(owner,Guid.Empty.ToString(),Guid.NewGuid().ToString()),(first,visitA.GetProperty("id").GetString()!,reservationA),(second,visitB.GetProperty("id").GetString()!,Guid.NewGuid().ToString())})
