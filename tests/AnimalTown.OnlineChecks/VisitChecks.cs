@@ -66,11 +66,15 @@ static class VisitChecks
             return new Player(id,browser,device,Convert.ToHexString(SHA256.HashData(checkpoint)));
         }
         Player owner=await Create("Owner",1838),first=await Create("GuestA",1860),second=await Create("GuestB",1861);
-        foreach(var guest in new[]{first,second})
-        {
-            await Request(HttpMethod.Post,$"/v1/friends/{guest.Id}",new{},owner.Account);
-            await Request(HttpMethod.Post,$"/v1/friends/{owner.Id}",new{},guest.Account);
-        }
+        const string social="/v1/online/social";
+        await Request(HttpMethod.Put,$"{social}/friends/{first.Id}",token:owner.Device);
+        var invitations=(await Request(HttpMethod.Get,$"{social}/friends",token:first.Device)).GetProperty("friends");
+        check(invitations.GetArrayLength()==1&&invitations[0].GetProperty("id").GetString()==owner.Id&&
+            !invitations[0].GetProperty("sent").GetBoolean()&&invitations[0].GetProperty("received").GetBoolean(),
+            "A linked console can see an invitation without treating it as mutual");
+        await Request(HttpMethod.Put,$"{social}/friends/{owner.Id}",token:first.Device);
+        await Request(HttpMethod.Post,$"/v1/friends/{second.Id}",new{},owner.Account);
+        await Request(HttpMethod.Post,$"/v1/friends/{owner.Id}",new{},second.Account);
         await Request(HttpMethod.Post,"/v1/online/gate/open",new{},owner.Device);
         var friends=await Request(HttpMethod.Get,"/v1/online/friends?page=0",token:first.Device);
         var openTown=friends.GetProperty("friends").EnumerateArray().SingleOrDefault(f=>f.GetProperty("id").GetString()==owner.Id);
@@ -211,6 +215,15 @@ static class VisitChecks
         }
         var afterOffline=await Request(HttpMethod.Get,"/v1/me",token:first.Device);
         check(afterOffline.GetProperty("wallet").GetInt32()==expectedWallet+17,"Online purchases and independent offline earnings survive the next synchronization");
+        await Request(HttpMethod.Put,$"{social}/blocks/{owner.Id}",token:first.Device);
+        var blocks=(await Request(HttpMethod.Get,$"{social}/blocks",token:first.Device)).GetProperty("blocks");
+        check(blocks.GetArrayLength()==1&&blocks[0].GetProperty("id").GetString()==owner.Id,"A linked console can block and list a player");
+        var ownerFriends=(await Request(HttpMethod.Get,$"{social}/friends",token:owner.Device)).GetProperty("friends");
+        check(ownerFriends.GetArrayLength()==1&&ownerFriends[0].GetProperty("id").GetString()==second.Id,
+            "The blocked player cannot see the previous friendship");
+        await Request(HttpMethod.Delete,$"{social}/blocks/{owner.Id}",token:first.Device);
+        var unblocked=(await Request(HttpMethod.Get,$"{social}/blocks",token:first.Device)).GetProperty("blocks");
+        check(unblocked.GetArrayLength()==0,"A linked console can remove a block");
     }
     static async Task<(OnlineFrameHeader Header,byte[] Frame)> Read(ClientWebSocket socket)
     {

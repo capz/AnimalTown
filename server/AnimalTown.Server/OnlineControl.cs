@@ -7,6 +7,13 @@ static class OnlineControlRoutes
         DevicePrincipal Device(HttpContext c)=>(DevicePrincipal)c.Items["device"]!;
         app.MapGet("/v1/online/card",(Delegate)((HttpContext c)=>database.OnlineCardHead(Device(c)))).WithMetadata(ApiAccess.DeviceOnly);
         app.MapGet("/v1/online/friends",(HttpContext c,int? page)=>database.OpenOnlineFriends(Device(c),page??0)).WithMetadata(ApiAccess.DeviceOnly);
+        var social=app.MapGroup("/v1/online/social").WithMetadata(ApiAccess.DeviceOnly);
+        social.MapGet("/friends",(HttpContext c,int? page)=>database.OnlineFriendships(Device(c),page??0));
+        social.MapGet("/blocks",(HttpContext c,int? page)=>database.OnlineBlocks(Device(c),page??0));
+        social.MapPut("/friends/{id:guid}",(HttpContext c,Guid id)=>database.Friend(Device(c).Player,id,true,Device(c)));
+        social.MapDelete("/friends/{id:guid}",(HttpContext c,Guid id)=>database.Friend(Device(c).Player,id,false,Device(c)));
+        social.MapPut("/blocks/{id:guid}",(HttpContext c,Guid id)=>database.Block(Device(c).Player,id,true,Device(c)));
+        social.MapDelete("/blocks/{id:guid}",(HttpContext c,Guid id)=>database.Block(Device(c).Player,id,false,Device(c)));
         app.MapGet("/v1/online/gate",(Delegate)((HttpContext c)=>database.OnlineGateStatus(Device(c)))).WithMetadata(ApiAccess.DeviceOnly);
         app.MapPost("/v1/online/closure",(HttpContext c,OnlineClosureRequest request)=>database.CloseOnlineTown(Device(c),request)).WithMetadata(ApiAccess.DeviceOnly);
         app.MapPost("/v1/online/retire",(HttpContext c,OnlineRetirementRequest request)=>database.RetireOnlineTown(Device(c),request)).WithMetadata(ApiAccess.DeviceOnly);
