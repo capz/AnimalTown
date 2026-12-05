@@ -2,7 +2,9 @@ param(
     [string]$Root=(Split-Path $PSScriptRoot -Parent),
     [switch]$VerifyOnly,
     [string[]]$GuardArguments=@(),
-    [string]$GuardRequest
+    [string]$GuardRequest,
+    [string]$GuardResult,
+    [int]$MaximumSeconds=0
 )
 $ErrorActionPreference='Stop'
 $Root=(Resolve-Path -LiteralPath $Root).Path
@@ -10,32 +12,55 @@ if($GuardRequest){
     # This child still performs every code and evidence check. The encoded
     # arguments carry no acceptance result or caller-provided capability.
     $GuardArguments=@([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($GuardRequest))|ConvertFrom-Json)
-}elseif(!$VerifyOnly -and $GuardArguments.Count -and $GuardArguments[0] -ceq 'verify'){
+}
+if(!$GuardRequest -and !$VerifyOnly -and $GuardArguments.Count -and $GuardArguments[0] -ceq 'verify'){
     $budgetIndex=[array]::IndexOf($GuardArguments,'--maximum-verification-seconds')
     $seconds=0
     if($budgetIndex -lt 0 -or $budgetIndex+1 -ge $GuardArguments.Count -or
        ![int]::TryParse($GuardArguments[$budgetIndex+1],[ref]$seconds) -or $seconds -le 0){throw 'Supply a positive total resource verifier deadline'}
-    $container='animaltown-resource-verify-'+[guid]::NewGuid().ToString('N')
+    $MaximumSeconds=$seconds
+}
+if(!$GuardRequest -and !$VerifyOnly -and $MaximumSeconds -gt 0){
+    $container=$null
+    if($GuardArguments[0] -ceq 'verify'){$container='animaltown-resource-verify-'+[guid]::NewGuid().ToString('N')}
     if('--owned-container-name' -cin $GuardArguments){throw 'The source wrapper owns its verifier container name'}
-    $request=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject @($GuardArguments+@('--owned-container-name',$container)) -Compress)))
+    $childArguments=$GuardArguments
+    if($container){$childArguments+=@('--owned-container-name',$container)}
+    $request=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject @($childArguments) -Compress)))
+    $resultRoot=Join-Path $Root ('out/resource-python/'+[guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $resultRoot|Out-Null
+    $resultFile=Join-Path $resultRoot 'result.json'
     $start=[Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path)
     $start.UseShellExecute=$false;$start.RedirectStandardOutput=$true;$start.RedirectStandardError=$true
-    foreach($argument in @('-NoLogo','-NoProfile','-File',$PSCommandPath,'-Root',$Root,'-GuardRequest',$request)){[void]$start.ArgumentList.Add($argument)}
+    foreach($argument in @('-NoLogo','-NoProfile','-File',$PSCommandPath,'-Root',$Root,'-GuardRequest',$request,'-GuardResult',$resultFile)){[void]$start.ArgumentList.Add($argument)}
     $process=[Diagnostics.Process]::new();$process.StartInfo=$start
+    $elapsed=[Diagnostics.Stopwatch]::StartNew()
     [void]$process.Start()
     $output=$process.StandardOutput.ReadToEndAsync();$errors=$process.StandardError.ReadToEndAsync()
-    # WaitForExit(TimeSpan) avoids the Int32 millisecond overflow for explicit
-    # long scan budgets. The parent bounds binding, hashes, Git and decoder work.
+    # Short waits return to the PowerShell engine so pipeline cancellation can
+    # enter finally promptly even for a long measured scan budget.
+    $completed=$false
     try{
-        if(!$process.WaitForExit([TimeSpan]::FromSeconds($seconds))){throw 'Total resource verifier deadline elapsed; no release was authorized'}
+        while(!$process.WaitForExit(200)){
+            if($elapsed.Elapsed.TotalSeconds -ge $MaximumSeconds){throw 'Total resource verifier deadline elapsed; no release was authorized'}
+        }
+        if($elapsed.Elapsed.TotalSeconds -ge $MaximumSeconds){throw 'Total resource verifier deadline elapsed; no release was authorized'}
         $text=$output.GetAwaiter().GetResult();$failure=$errors.GetAwaiter().GetResult();$exit=$process.ExitCode
         if($exit -ne 0){throw 'Actual pinned resource guard refused the operation or is unavailable'}
-        if($text){Write-Output $text.TrimEnd("`r","`n")}
-    }catch{
+        $record=Get-Item -LiteralPath $resultFile
+        if($record.Length -le 0 -or $record.Length -gt 1048576 -or $record.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Invalid pinned guard result protocol'}
+        # Information/diagnostic stdout never becomes a returned path. A fresh
+        # private result file carries only this child's operation result.
+        $values=@(Get-Content -LiteralPath $resultFile -Raw|ConvertFrom-Json)
+        if($elapsed.Elapsed.TotalSeconds -ge $MaximumSeconds){throw 'Total resource verifier deadline elapsed; no release was authorized'}
+        foreach($value in $values){if($value -isnot [string]){throw 'Invalid pinned guard result value'};Write-Output $value}
+        $completed=$true
+    }finally{
+        if(!$completed){
         try{$process.Kill($true)}catch{}
         # Docker's daemon outlives a killed client. Clean only our unique name;
         # each cleanup process has its own bound and cannot authorize a release.
-        foreach($arguments in @(@('stop','--time','5',$container),@('rm','--force',$container))){
+        if($container){foreach($arguments in @(@('stop','--time','5',$container),@('rm','--force',$container))){
             $cleanup=[Diagnostics.ProcessStartInfo]::new('docker')
             $cleanup.UseShellExecute=$false;$cleanup.RedirectStandardOutput=$true;$cleanup.RedirectStandardError=$true
             foreach($argument in $arguments){[void]$cleanup.ArgumentList.Add($argument)}
@@ -44,9 +69,10 @@ if($GuardRequest){
                 [void]$owned.Start();$null=$owned.StandardOutput.ReadToEndAsync();$null=$owned.StandardError.ReadToEndAsync()
                 if(!$owned.WaitForExit([TimeSpan]::FromSeconds(6))){try{$owned.Kill($true)}catch{}}
             }catch{}finally{$owned.Dispose()}
+        }}
         }
-        throw
-    }finally{$process.Dispose()}
+        $process.Dispose()
+    }
     return
 }
 $source=(& git -C $Root rev-parse HEAD).Trim()
@@ -86,4 +112,11 @@ $bootstrap='import runpy,sys;sys.path.insert(0,sys.argv.pop(1));runpy.run_path(s
 $guard=Join-Path $checkout 'payload/tools/resource_release.py'
 $result=& python3 -I -B -X "pycache_prefix=$pythonCache" -c $bootstrap (Join-Path $checkout 'payload/tools') $guard @GuardArguments
 if($LASTEXITCODE){throw 'Actual pinned resource guard refused the operation or is unavailable'}
+if($GuardResult){
+    $resultPath=[IO.Path]::GetFullPath($GuardResult)
+    $resultBase=[IO.Path]::GetFullPath((Join-Path $Root 'out/resource-python'))+[IO.Path]::DirectorySeparatorChar
+    if(!$GuardRequest -or !$resultPath.StartsWith($resultBase,[StringComparison]::Ordinal) -or (Test-Path -LiteralPath $resultPath)){throw 'Invalid owned guard result path'}
+    [IO.File]::WriteAllText($resultPath,(ConvertTo-Json -InputObject @($result) -Compress))
+    return
+}
 return $result
