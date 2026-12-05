@@ -7,7 +7,9 @@ public sealed partial class OfflineJobLedger
     internal static void ReadNpcVisitGrant(VisitorRosterReader reader,int end,
         out ulong townId,out JobIdentity outboundId,out ulong outboundDestination)
     {
-        if(reader.Int()!=Magic||reader.Range(14,Schema)!=14||reader.Range(0,1)!=1)
+        if(reader.Int()!=Magic)throw new InvalidOperationException("Unsupported NPC visit ledger projection");
+        int schema=reader.Range(14,15);
+        if(reader.Range(0,1)!=1)
             throw new InvalidOperationException("Unsupported NPC visit ledger projection");
         townId=reader.ULong();ulong nextSerial=reader.ULong();
         if(townId==0||nextSerial<7)throw new InvalidOperationException("Invalid NPC visit town identity");
@@ -68,7 +70,26 @@ public sealed partial class OfflineJobLedger
             if(!incoming.IsEmpty&&Array.IndexOf(incomingHomes,incoming.Town)>=0)throw new InvalidOperationException("Duplicate NPC visit source");
             incomingHomes[slot]=incoming.Town;
         }
+        if(schema>=15&&ReadNpcPreviewHostedAuthority(reader)&&
+            (!outboundId.IsEmpty||(moving>0&&moving<4)))
+            throw new InvalidOperationException("Invalid hosted NPC authority");
         if(reader.Position!=end)throw new InvalidOperationException("Trailing NPC visit ledger data");
+    }
+
+    private static bool ReadNpcPreviewHostedAuthority(VisitorRosterReader reader)
+    {
+        int length=reader.Range(0,36);
+        if(length==0)return false;
+        if(length!=36)throw new InvalidOperationException("Invalid hosted NPC authority");
+        var identifier=new char[36];
+        for(int word=0;word<9;word++)
+        {
+            uint packed=unchecked((uint)reader.Int());
+            for(int offset=0;offset<4;offset++)identifier[word*4+offset]=(char)((packed>>(offset*8))&255);
+        }
+        if(!OnlineCardCredential.Identifier(new string(identifier)))
+            throw new InvalidOperationException("Invalid hosted NPC authority");
+        return true;
     }
 
     private static JobIdentity SkipNpcPreviewMoving(VisitorRosterReader reader)
