@@ -4,6 +4,28 @@ using Dolphin.Storage;
 
 internal static class OnlineCredentialCard
 {
+    internal const string PendingNpcVisits = "Finish offline NPC visits with both town cards before linking online.";
+    internal static void RequireFirstLink(GameState town,OnlineCredentialStore.Snapshot? existing)
+    {
+        if(existing!=null||!town.Town.Jobs.HasUnsettledNpcVisits)return;
+        using var card=SaveCards.Mount();VerifyTown(card,town);RequireFirstLink(card,town);
+    }
+    private static void RequireFirstLink(MemoryCard card,GameState town)
+    {
+        if(!town.Town.Jobs.HasUnsettledNpcVisits)return;
+        // A readable existing lineage already owns accepted return recovery.
+        // It must remain possible to recover its missing/expired credentials.
+        var saved=OnlineTravelCard.ReadMounted(card);
+        if(saved!=null&&MatchesTown(saved.Record.Town,town.Town.Jobs.TownId))return;
+        throw new IOException(PendingNpcVisits);
+    }
+    private static bool MatchesTown(string text,ulong identity)
+    {
+        const string digits="0123456789abcdef";
+        if(text.Length!=16)return false;
+        for(int i=15;i>=0;i--){char value=text[i];if(value>='A'&&value<='F')value=(char)(value+32);if(value!=digits[(int)(identity&15)])return false;identity>>=4;}
+        return identity==0;
+    }
     internal static OnlineCredentialStore.Snapshot? Load(GameState town)
     {
         using var card=SaveCards.Mount();
@@ -15,6 +37,7 @@ internal static class OnlineCredentialCard
     {
         using var card=SaveCards.Mount();
         VerifyTown(card,town);
+        if(expected==null)RequireFirstLink(card,town);
         return new OnlineCredentialStore(new Files(card)).Save(expected,credential);
     }
 

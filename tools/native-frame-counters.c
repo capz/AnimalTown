@@ -9,6 +9,7 @@
 #include <ogc/system.h>
 #include <malloc.h>
 #include <ogc/lwp_watchdog.h>
+#include <ogc/video.h>
 #endif
 TownFrameCounters town_frame_counters;
 /* Fixed diagnostic words only: no managed pointers, payloads or retained buffers. */
@@ -32,6 +33,24 @@ void animaltown_online_probe(int stage){
     animaltown_online_probe_state[4]++;
 }
 static size_t last_collections;
+static uint64_t allocation_window_start;
+static uint32_t allocation_window_count;
+static unsigned allocation_window_active,allocation_window_started,allocation_window_valid;
+void animaltown_frame_allocation_window(int enabled){
+    if(enabled){
+        allocation_window_start=town_frame_counters.managed_allocations;allocation_window_count=0;
+        allocation_window_started=allocation_window_active=1;
+        allocation_window_valid=!town_frame_counters.managed_allocation_overflow;
+    }else if(allocation_window_active){
+        uint64_t end=town_frame_counters.managed_allocations;
+        uint64_t delta=end>=allocation_window_start?end-allocation_window_start:UINT64_MAX;
+        allocation_window_valid=allocation_window_valid&&!town_frame_counters.managed_allocation_overflow&&delta<=UINT32_MAX;
+        allocation_window_count=delta>UINT32_MAX?UINT32_MAX:(uint32_t)delta;
+        allocation_window_active=0;
+    }
+}
+uint32_t animaltown_frame_allocation_count(void){return allocation_window_count;}
+int animaltown_frame_allocation_valid(void){return allocation_window_started&&!allocation_window_active&&allocation_window_valid;}
 void animaltown_frame_reset(int enabled,DndManagedHeap *heap){
 #ifdef GEKKO
     if(enabled&&!town_frame_counters.enabled)SYS_Report("ANIMALTOWN MEMORY managed_used %u managed_peak %u managed_capacity %u collections %u\n",(unsigned)heap->used,town_frame_counters.heap_peak,(unsigned)heap->capacity,(unsigned)heap->collections);
@@ -83,6 +102,72 @@ void animaltown_frame_memory(DndArray *data,DndManagedHeap *heap){
     uint64_t known=(uint64_t)out[9]+out[11]+out[13];out[30]=out[5]>known?out[5]-(uint32_t)known:0;
     out[31]=1; // model requests are tracked from boot; physical/draw peaks sampled
 }
+int animaltown_frame_qualification_memory(DndArray *data,DndManagedHeap *heap){
+    if(!data||data->elements_are_references||data->element_size!=4||data->length<16)return 0;
+    uint32_t at=animaltown_profile_clock(),*out=(uint32_t*)data->data;
+    if(dnd_device_active()){
+        memset(out,0,16*sizeof(*out));out[0]=2;out[1]=TOWN_QUAL_UNSAFE_CONTEXT;
+    }else{
+        animaltown_managed_qualification(heap,out);
+#ifdef GEKKO
+        struct mallinfo info=mallinfo();
+        uint32_t total=SYS_GetPhysicalMem1Size();
+        uint64_t free_bytes=(uint64_t)SYS_GetArena1Size()+(uint32_t)info.fordblks;
+        if(total&&free_bytes<=total){
+            out[1]|=TOWN_QUAL_MEM1_VALID;out[9]=(uint32_t)free_bytes;out[10]=total-(uint32_t)free_bytes;
+        }
+#endif
+    }
+    out[12]=at;out[13]=animaltown_profile_clock()-at;return (int)out[1];
+}
+uint32_t animaltown_frame_retraces(void){
+#ifdef GEKKO
+    return VIDEO_GetRetraceCount();
+#else
+    return 0;
+#endif
+}
+uint32_t animaltown_frame_presentations(void){
+#ifdef GEKKO
+    extern uint32_t animaltown_graphics_presentations(void);
+    return animaltown_graphics_presentations();
+#else
+    return 0;
+#endif
+}
+void animaltown_frame_dump_qualification_packet(DndArray *data){
+    if(!data||data->elements_are_references||data->element_size!=4||data->length<16)return;
+    const uint32_t *words=(const uint32_t*)data->data;
+    for(int i=0;i<16;i++)if(words[i]>65535u)return;
+    char line[128];int at=snprintf(line,sizeof(line),"ANIMALTOWN QUALIFICATION PACKET");
+    for(int i=0;i<16;i++)at+=snprintf(line+at,sizeof(line)-(size_t)at," %04x",(unsigned)words[i]);
+    (void)snprintf(line+at,sizeof(line)-(size_t)at,"\n");
+#ifdef GEKKO
+    SYS_Report("%s",line);
+#else
+    printf("%s",line);
+#endif
+}
+void animaltown_frame_capture_start(uint32_t session,uint32_t sequence,uint32_t clock_low,uint32_t clock_high){
+    /* One bounded native call before either measurement window. No managed
+     * formatting, payload text or recording allocation is involved. */
+    char line[112];
+    (void)snprintf(line,sizeof(line),"ANIMALTOWN QUALIFICATION START %08x %08x %08x %08x\n",(unsigned)session,(unsigned)sequence,(unsigned)clock_low,(unsigned)clock_high);
+#ifdef GEKKO
+    SYS_Report("%s",line);
+#else
+    printf("%s",line);
+#endif
+}
+void animaltown_frame_qualification_event(uint32_t kind,uint32_t session,uint32_t first,uint32_t second,uint32_t clock_low,uint32_t clock_high){
+    char line[144];
+    (void)snprintf(line,sizeof(line),"ANIMALTOWN QUALIFICATION EVENT %08x %08x %08x %08x %08x %08x\n",(unsigned)kind,(unsigned)session,(unsigned)first,(unsigned)second,(unsigned)clock_low,(unsigned)clock_high);
+#ifdef GEKKO
+    SYS_Report("%s",line);
+#else
+    printf("%s",line);
+#endif
+}
 static unsigned profile_crc(unsigned crc,uint32_t word){
     for(int octet=0;octet<4;octet++){crc^=((word>>(octet*8))&255u)<<8;for(int bit=0;bit<8;bit++)crc=crc&32768u?((crc<<1)^0x1021u)&65535u:(crc<<1)&65535u;}return crc;
 }
@@ -99,8 +184,8 @@ static void profile_line(const char *kind,uint32_t session,const uint32_t *words
     printf("%s",line);
 #endif
 }
-void animaltown_frame_dump(DndArray *words,int count,DndArray *memory,uint32_t session,uint32_t total){
-    if(!words||words->elements_are_references||words->element_size!=4||words->length<4096||count<0||count>256||!memory||memory->elements_are_references||memory->element_size!=4||memory->length<32)return;
+void animaltown_frame_dump(DndArray *words,int count,int capacity,DndArray *memory,uint32_t session,uint32_t total){
+    if(!words||words->elements_are_references||words->element_size!=4||capacity<1||capacity>256||words->length<(uint32_t)capacity*16u||count<0||count>capacity||(uint32_t)count>total||!memory||memory->elements_are_references||memory->element_size!=4||memory->length<32)return;
 #ifdef GEKKO
 #define PROFILE_PRINT SYS_Report
 #else
@@ -109,7 +194,7 @@ void animaltown_frame_dump(DndArray *words,int count,DndArray *memory,uint32_t s
     PROFILE_PRINT("ANIMALTOWN PROFILE BEGIN 1 %08x %u %u\n",session,total,total>(uint32_t)count?total-(uint32_t)count:0);
     uint32_t *data=(uint32_t*)words->data,*snapshot=(uint32_t*)memory->data;
     for(int i=0;i<count;i++){
-        unsigned offset=((total-(uint32_t)count+(uint32_t)i)%256u)*16u;
+        unsigned offset=((total-(uint32_t)count+(uint32_t)i)%(uint32_t)capacity)*16u;
         profile_line("FRAME",session,data+offset,16);
     }
     profile_line("MEMORY",session,snapshot,32);

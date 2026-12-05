@@ -85,8 +85,8 @@ internal sealed partial class OnlinePlay:IDisposable
         Ui.Set(title,"Keep your home card in "+SaveCards.Slot,detail,null,"B: cancel safely");
         while(!request.IsCompleted)
         {
-            serviceTick?.Invoke();Ui.Draw();RuntimeOptions.Wait();Controller.Update();
-            if(Controller.GetState(0).B.WasPressed&&!cancellation.IsCancellationRequested)
+            var pad=Ui.Present(serviceTick);
+            if(pad.B.WasPressed&&!cancellation.IsCancellationRequested)
             {cancellation.Cancel();Ui.Set("Returning safely","Your accepted progress is safe.","Finishing the interrupted step…",null,"");}
         }
         if(cancellation.IsCancellationRequested){stopping=new CancellationTokenSource();cancellation.Dispose();}
@@ -468,7 +468,7 @@ internal sealed partial class OnlinePlay:IDisposable
                 if(!already)
                 {
                     using var download=Await(api.Download(journal.Record.Reservation,publication,stopping.Token),"Heading home","Downloading and checking your home checkpoint…");
-                    Ui.Set("Heading home","Keep your home card in "+SaveCards.Slot,"Saving and reading back your home…",null,"");Ui.Draw();RuntimeOptions.Wait();
+                    Ui.Set("Heading home","Keep your home card in "+SaveCards.Slot,"Saving and reading back your home…",null,"");Ui.Present();
                     Publish(download);
                 }
                 Remember(OnlineTravelPhase.Published,journal.Record.Revision,journal.Record.Fingerprint,journal.Record.Reservation);
@@ -494,7 +494,12 @@ internal sealed partial class OnlinePlay:IDisposable
     {
         using var card=SaveCards.Mount();var storage=new CardSaveStorage(card,new byte[0],new byte[0],SaveCards.Device,initializeArchive:false);
         using var export=new SaveRepository(storage).OpenCheckpointExport(home);using var hash=new OnlineCheckpointHash();var buffer=new byte[16384];int count;
-        while((count=export.Read(buffer,0,buffer.Length))!=0){hash.Append(buffer,0,count);serviceTick?.Invoke();Ui.Draw();RuntimeOptions.Wait();}
+        while(true)
+        {
+            FrameProfile.BeginSetupFrame();count=export.Read(buffer,0,buffer.Length);
+            if(count==0){FrameProfile.CancelOpenFrame();break;}
+            hash.Append(buffer,0,count);Ui.Present(serviceTick);
+        }
         Array.Clear(buffer,0,buffer.Length);return hash.Complete();
     }
     void Publish(OnlineCheckpointDownload download)
@@ -506,6 +511,7 @@ internal sealed partial class OnlinePlay:IDisposable
             var storage=new CardSaveStorage(card,File.ReadAllBytes(ContentPaths.Asset("savebanner.rgb5a3")),File.ReadAllBytes(ContentPaths.Asset("saveicon.rgb5a3")),SaveCards.Device,home);
             repository=new SaveRepository(storage);
             home=download.Publish(repository,home);home.HostedCommerceLocked=true;session.RestoreOnlineHome(home);
+            FrameProfile.QualificationEvent(4,unchecked((uint)download.Position),(uint)repository.PublicationStage);
         }
         catch(Exception error)
         {
@@ -527,6 +533,13 @@ internal sealed partial class OnlinePlay:IDisposable
     }
     void Connect(OnlinePlayVisit visit,bool reconnect=false)
     {
+        // Let ordinary input (including capture controls) run after world
+        // disposal and before even the first synchronous connection work.
+        Ui.Set("Travelling","Keep your home card in "+SaveCards.Slot,reconnect?"Reconnecting… Your accepted actions will be recovered.":"Connecting to the town…",null,"B: cancel safely");
+        ControllerState initialPad;
+        do{initialPad=Ui.Present(serviceTick);}while(FrameProfile.InputConsumed);
+        if(initialPad.B.WasPressed)throw new OperationCanceledException();
+        FrameProfile.BeginSetupOperation();
         DebugOverlay.WriteLine(reconnect?"ANIMALTOWN ONLINE RECONNECT BEGIN":"ANIMALTOWN ONLINE CONNECT BEGIN");
         if(session.OnlineCredentials!.AccessExpiresAt<Clock.Timestamp+30000000)
         {
@@ -546,9 +559,16 @@ internal sealed partial class OnlinePlay:IDisposable
         long deadline=Clock.Timestamp+30000000;
         while(visit.World==null||visit.State.NeedsSnapshot||visit.Recovering||connection.Epoch==0||!connection.TryGetActor(connection.LocalSlot,out _))
         {
-            visit.Tick(default);if(!visit.Connected||Clock.Timestamp>=deadline)throw new IOException("online-connection-interrupted");Ui.Draw();RuntimeOptions.Wait();Controller.Update();
+            FrameProfile.BeginSetupFrame();Tick(visit);
+            if(!visit.Connected||Clock.Timestamp>=deadline)throw new IOException("online-connection-interrupted");Ui.Present();
         }
         DebugOverlay.WriteLine("ANIMALTOWN ONLINE WORLD SYNC READY");
+        if(FrameProfile.RecordingSetup)
+        {
+            // Finish the final synchronous setup interval, then preserve this
+            // capture before gameplay can contribute another presentation.
+            Ui.Present();FrameProfile.FreezeSetupCapture();
+        }
     }
     void Play(string host,string membership)
     {
@@ -564,7 +584,7 @@ internal sealed partial class OnlinePlay:IDisposable
                 session.RestoreOnlineHome(home);
                 if(visit.ControlRequested!=0)
                 {
-                    int control=visit.ControlRequested;visit.ControlRequested=0;serviceTick=()=>visit.Tick(default);
+                    int control=visit.ControlRequested;visit.ControlRequested=0;serviceTick=()=>Tick(visit);
                     try
                     {
                         if(control==1)Review();
@@ -603,9 +623,15 @@ internal sealed partial class OnlinePlay:IDisposable
             if(membership!=Empty)try{Request("POST","/v1/online/visits/"+membership+"/end","{}","Heading home","Leaving the visited town…");}catch(IOException){}
         }
     }
+    static void Tick(OnlinePlayVisit visit)
+    {
+        long at=FrameProfile.BeginOnline();
+        try{visit.Tick(default);}finally{FrameProfile.EndOnline(at);}
+    }
     static string Describe(Exception error)
     {
         string code=error.Message??"";
+        if(code==OnlineCredentialCard.PendingNpcVisits||code=="offline-npc-visit-unsettled")return OnlineCredentialCard.PendingNpcVisits;
         if(code=="town-full")return "That town is full. Choose another open town.";
         if(code=="town-in-review")return "The owner is reviewing the town. Your visit will resume shortly.";
         if(code=="card-lineage-changed"||code=="offline-reconciliation-required")return "This card needs reconciliation. Keep the original card and return to title.";

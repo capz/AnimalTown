@@ -114,6 +114,7 @@ if(args[0]=="seed-legacy"){
         if(restored.Profiles.Any(p=>p.Created)||!SaveCodec.Encode(empty).SequenceEqual(SaveCodec.Encode(restored)))throw new Exception("Backend resurrected a resident or changed the empty town");
     }
     Console.WriteLine("Backend split storage, exact legacy migration and last-resident deletion checks passed");
+    await NpcFirstImportChecks.Run(connection);
 }
 
 async Task<GameState> FixtureState(Guid player)
