@@ -10,6 +10,9 @@ param(
 )
 $ErrorActionPreference='Stop'
 if(!$IsLinux){throw 'Run this entry point inside the Linux build image'}
+if($PrepareResources -and $Target -in @('publish','release')){
+    throw 'Prepare the resource package first; publish only from its verified handoff'
+}
 Set-Location (Split-Path $PSScriptRoot -Parent)
 $plan='out/validation-plan.json'
 if($Target -in @('all','release','tests','checks','game')){

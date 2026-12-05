@@ -60,6 +60,21 @@ class BundleChecks(unittest.TestCase):
         self.assertEqual(before,self.archive.read_bytes())
         _,reports=self.verify();self.assertEqual(len(reports['files']),8)
 
+    def test_resource_bound_depot_rejects_later_evidence_changes(self):
+        self.attached()
+        evidence=self.root/'resource';evidence.mkdir()
+        (evidence/'resource-capture-summary.json').write_text('{}')
+        bundle.attach(self.archive,evidence,'online')
+        before=self.archive.read_bytes()
+        bundle.attach(self.archive,evidence,'online')
+        self.assertEqual(self.archive.read_bytes(),before)
+        with self.assertRaisesRegex(ValueError,'immutable'):
+            bundle.assert_appendable(self.archive)
+        (evidence/'resource-capture-summary.json').write_text('{"different":true}')
+        with self.assertRaisesRegex(ValueError,'immutable'):
+            bundle.attach(self.archive,evidence,'online')
+        self.assertEqual(self.archive.read_bytes(),before)
+
     def test_terrain_capture_roundtrip_preserves_all_37_frames_and_runtime(self):
         self.attached()
         with zipfile.ZipFile(self.archive) as archive:app_manifest=archive.read(bundle.APP+'depot-package.json')
