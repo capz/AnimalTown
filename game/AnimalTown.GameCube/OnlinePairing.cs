@@ -52,7 +52,7 @@ internal sealed class OnlinePairing
         using var cancel=new CancellationTokenSource();
         using var client=new ConsoleHttp.HttpClient{MaximumResponseBytes=ResponseLimit,MaximumStreamBytes=ResponseLimit,MaximumRedirects=0};
         Task<string?>? request=null;
-        bool leaving=false,networkUsed=false;
+        bool leaving=false,networkUsed=false,initialRequestPending=false;
         try
         {
             byte[]? roots=null;
@@ -65,7 +65,8 @@ internal sealed class OnlinePairing
             catch(FormatException){Complete("The online service address is invalid.");}
             if(roots!=null)
             {
-                try{remembered=OnlineCredentialCard.Load(session.State);}
+                try{remembered=OnlineCredentialCard.Load(session.State);OnlineCredentialCard.RequireFirstLink(session.State,remembered);}
+                catch(IOException error){Complete(error.Message==OnlineCredentialCard.PendingNpcVisits?OnlineCredentialCard.PendingNpcVisits:"The selected town card could not be checked. Reload your town and retry.");}
                 catch(Exception){Complete("The selected town card could not be checked. Reload your town and retry.");}
                 var active=session.OnlineCredentials;
                 if(!finished&&active!=null&&remembered!=null&&remembered.Credential.RotationId.Length==0&&
@@ -78,14 +79,14 @@ internal sealed class OnlinePairing
                 else if(!finished)
                 {
                     session.OnlineCredentials=null;
-                    networkUsed=true;
-                    request=Begin(client,roots,cancel.Token);
+                    initialRequestPending=true;
                 }
             }
             if(finished&&(roots==null||remembered==null))session.OnlineCredentials=null;
 
             while(true)
             {
+                FrameProfile.BeginSetupFrame();
                 long now=Clock.Timestamp;
                 if(request!=null&&request.IsCompleted)
                 {
@@ -102,6 +103,7 @@ internal sealed class OnlinePairing
                     {
                         string kind=error is OperationCanceledException?"cancelled":error is TimeoutException?(error.Message=="DNS lookup timed out."?"dns-timeout":"timeout"):error is FormatException?"reply":error is OutOfMemoryException?"memory":error is IOException?"io":"runtime";
                         DebugOverlay.WriteLine("ANIMALTOWN ONLINE LINK FAILED "+kind);
+                        DebugOverlay.WriteLine(OnlinePairingFailure.Describe(error));
                         if(!leaving)Complete(cardWriteFailed?"Could not save the online link. Check the memory card and retry.":
                             "Could not link. Check the adapter, network and console clock.");
                     }
@@ -119,8 +121,10 @@ internal sealed class OnlinePairing
                 }
                 LoadingScreen.Draw(display,font);
                 RuntimeOptions.Wait();
+                FrameProfile.CompleteSetupFrame();
                 Controller.Update();
                 var pad=Controller.GetState(0);
+                if(FrameProfile.Controls(pad))continue;
                 if(finished&&(pad.A.WasPressed||pad.B.WasPressed))return;
                 if(relinkOffered&&pad.A.WasPressed)
                 {
@@ -134,10 +138,23 @@ internal sealed class OnlinePairing
                     status="Leaving online setup...";
                     cancel.Cancel();
                 }
+                // Present and poll once before any adapter/TLS work so the
+                // existing capture chord and cancellation can take effect.
+                if(initialRequestPending)
+                {
+                    initialRequestPending=false;
+                    if(!leaving&&!finished&&roots!=null)
+                    {
+                        FrameProfile.BeginSetupOperation();
+                        networkUsed=true;
+                        request=Begin(client,roots,cancel.Token);
+                    }
+                }
             }
         }
         finally
         {
+            FrameProfile.CancelOpenFrame();
             client.Dispose();
             if(networkUsed){
                 TlsConfiguration.Reset();
@@ -150,7 +167,7 @@ internal sealed class OnlinePairing
 
     private async Task<string?> Begin(ConsoleHttp.HttpClient client,byte[] roots,CancellationToken cancellation)
     {
-        DebugOverlay.WriteLine("ANIMALTOWN ONLINE ADAPTER BEGIN");
+        FrameProfile.AdapterBegin();DebugOverlay.WriteLine("ANIMALTOWN ONLINE ADAPTER BEGIN");
         if(!NetworkRuntime.IsReady)await NetworkRuntime.StartAsync(new NetworkOptions{OperationTimeoutMilliseconds=20000},cancellation);
         DebugOverlay.WriteLine("ANIMALTOWN ONLINE ADAPTER READY");
         cancellation.ThrowIfCancellationRequested();
@@ -208,7 +225,7 @@ internal sealed class OnlinePairing
         try{
             request.Content=new ConsoleHttp.ByteArrayContent(bytes);
             request.Content.Headers.Add("content-type","application/json");
-            using var response=await client.SendAsync(request,cancellation);
+            using var response=await client.SendAsync(request,ConsoleHttp.HttpCompletionOption.ResponseHeadersRead,cancellation);
             DebugOverlay.WriteLine("ANIMALTOWN ONLINE LINK HTTP "+(int)response.StatusCode);
             if(path==RenewPath&&(int)response.StatusCode==401)return null;
             if(!response.IsSuccessStatusCode)
@@ -247,6 +264,8 @@ internal sealed class OnlinePairing
         }
         session.OnlineCredentials=new OnlineDeviceLink(origin,town,reply.AccountId,reply.DeviceId,
             reply.Token,now+reply.ExpiresIn*MicrosecondsPerSecond,reply.Generation);
+        long deadline=session.OnlineCredentials.AccessExpiresAt;
+        FrameProfile.QualificationEvent(1,unchecked((uint)deadline),unchecked((uint)((ulong)deadline>>32)));
         DebugOverlay.WriteLine("ANIMALTOWN ONLINE LINK SAVED");
         Complete("Online link saved.");
     }

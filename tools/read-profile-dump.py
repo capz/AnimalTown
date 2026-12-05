@@ -1,6 +1,6 @@
 """Read an explicitly exported counter-only capture from Dolphin/USB Gecko logs.
 
-The last 256 frames have exact interval samples. The all-frame log2 histogram
+The bounded ring has exact interval samples. The legacy all-frame log2 histogram
 retains hitch counts after ring overwrite, with explicit quantization bounds.
 """
 import argparse
@@ -8,7 +8,7 @@ import json
 import math
 from pathlib import Path
 import re
-from profile_wire import crc, memory_report
+from profile_wire import crc, memory_report, QualificationAssembler, QualificationError, qualification_report, qualification_log_packet
 
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('log')
@@ -16,9 +16,18 @@ parser.add_argument('--platform',choices=('dolphin','hardware','unknown'),defaul
 parser.add_argument('--storage',default='unspecified')
 parser.add_argument('--video-mode',default='unspecified')
 parser.add_argument('--metadata',help='JSON provenance including artifact/fixture hashes and debug configuration')
+parser.add_argument('--require-qualification',action='store_true')
 args=parser.parse_args()
-sessions=[];active={};invalid=0
+sessions=[];active={};invalid=0;qualification=QualificationAssembler();qualification_seen=False;qualification_error=None
 for line in Path(args.log).read_text(errors='replace').splitlines():
+    try:packet=qualification_log_packet(line)
+    except QualificationError as error:
+        qualification_seen=True;qualification.invalid=True;qualification_error=str(error);continue
+    if packet is not None:
+        qualification_seen=True
+        try:qualification.add(packet)
+        except QualificationError as error:qualification_error=str(error)
+        continue
     match=re.search(r'ANIMALTOWN PROFILE (BEGIN|FRAME|MEMORY|HISTOGRAM|PEAKS|EVENTS|EVENT|DROPPED_EVENTS|END) (.*)',line)
     if not match:continue
     kind,body=match.groups();fields=body.split()
@@ -63,16 +72,24 @@ def stats(values):
 
 for current in sessions:
     frames=current.pop('frames');current['retained_frames']=len(frames)
-    current['missing_retained_frames']=max(0,min(256,current['total_frames'])-len(frames))
+    expected=current['total_frames']-current['overwritten_frames']
+    if not 0<=expected<=256:raise RuntimeError('Invalid retained-ring receipt')
+    current['missing_retained_frames']=max(0,expected-len(frames))
     if frames:
         current['first_sequence']=frames[0][0];current['last_sequence']=frames[-1][0]
         current['retained_frame_interval_ms']=stats([frame[1]/1000 for frame in frames])
         current['retained_missing_terrain_frames']=sum(bool(frame[13]>>16&16384) for frame in frames)
         current['retained_loading_frames']=sum(bool(frame[13]>>16&32768) for frame in frames)
-if not sessions:raise RuntimeError('No profiling exports found')
+qualified=None
+if qualification_seen:
+    try:qualified=qualification_report(qualification)
+    except QualificationError as error:qualification_error=str(error)
+if args.require_qualification and (qualified is None or not qualified['valid'] or qualification_error):
+    raise RuntimeError(qualification_error or 'No valid frozen qualification export')
+if not sessions and qualified is None:raise RuntimeError('No profiling exports found')
 provenance=json.loads(Path(args.metadata).read_text()) if args.metadata else {}
 print(json.dumps({'schema':1,'platform':args.platform,'storage':args.storage,'video_mode':args.video_mode,
                   'provenance':provenance,'hardware_qualification_missing':[name for name in ('commit','sdk','engine','artifact_sha256','fixture_sha256','debug_settings') if name not in provenance],
-                  'invalid_records':invalid,'sessions':sessions,
+                  'invalid_records':invalid,'sessions':sessions,'qualification':qualified,'qualification_error':qualification_error,
                   'units':'milliseconds; CPU timebase and blocking waits, not GPU execution duration',
                   'histogram_quantization':'log2 microseconds; exact percentile samples cover retained ring only'},indent=2))

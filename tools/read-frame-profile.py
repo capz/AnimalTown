@@ -12,7 +12,7 @@ import argparse
 from pathlib import Path
 from collections import defaultdict
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from profile_wire import crc, u32, valid_identity, memory_report
+from profile_wire import crc, u32, valid_identity, memory_report, QualificationAssembler, QualificationError, qualification_report
 
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('paths',nargs='+')
@@ -20,6 +20,7 @@ parser.add_argument('--platform',choices=('dolphin','hardware','unknown'),defaul
 parser.add_argument('--storage',default='unspecified')
 parser.add_argument('--video-mode',default='unspecified')
 parser.add_argument('--metadata',help='JSON provenance: commit, SDK, engine, artifact/fixture hashes and debug configuration')
+parser.add_argument('--require-qualification',action='store_true')
 for flag in ('interaction-panels','check-movement','check-streaming'):parser.add_argument('--'+flag,action='store_true')
 args=parser.parse_args()
 
@@ -33,6 +34,7 @@ details={}
 submissions={}
 frame_keys={};intervals={};memory_parts={};sessions=set();last_sequences={};configurations=defaultdict(int);queued=[]
 repeated=missing=invalid_v6=0
+qualification=QualificationAssembler();qualification_seen=False;qualification_error=None
 paths=args.paths
 def band(frame,y,count):
     words=[0]*count
@@ -49,6 +51,11 @@ for path_index,path in enumerate(paths):
         frame=process.stdout.read(640*480*3)
         if not frame:break
         if len(frame)!=640*480*3:raise RuntimeError('Truncated raw frame')
+        frozen=band(frame,368,16)
+        if frozen[0]==0x4151:
+            qualification_seen=True
+            try:qualification.add(frozen)
+            except QualificationError as error:qualification_error=str(error)
         values=band(frame,448,32)
         checksum=0
         for value in values[:31]:checksum^=value
@@ -168,7 +175,14 @@ if details:
         **{name:stats([r[i] for r in rows]) for i,name in {7:'managed_allocations',10:'mesh_creates',11:'mesh_updates',12:'mesh_releases',13:'staging_growths',14:'recycled_sections'}.items()},
         'gc_collections':sum(r[8]>>12 for r in rows),'free_block_searches':sum(r[8]&4095 for r in rows),
         'texture_operations':sum(r[9]&255 for r in rows),'shadow_page_updates':sum(r[9]>>8 for r in rows)}
-if not report['scenarios']:raise RuntimeError('No valid AnimalTown telemetry found')
+qualified=None
+if qualification_seen:
+    try:qualified=qualification_report(qualification)
+    except QualificationError as error:qualification_error=str(error)
+report['qualification']=qualified;report['qualification_error']=qualification_error
+if args.require_qualification and (qualified is None or not qualified['valid'] or qualification_error):
+    raise RuntimeError(qualification_error or 'No valid frozen qualification export')
+if not report['scenarios'] and qualified is None:raise RuntimeError('No valid AnimalTown telemetry found')
 print(json.dumps(report,indent=2))
 
 if '--check-streaming' in sys.argv:

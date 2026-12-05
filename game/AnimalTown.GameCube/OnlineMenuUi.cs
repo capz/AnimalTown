@@ -50,11 +50,19 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
     internal void EndReview(){reviewWorld?.Dispose();reviewWorld=null;selectionChanged=null;}
     internal void PreviewItem(int item)
     {if(!Catalog.Valid(item))throw new ArgumentOutOfRangeException(nameof(item));icons??=TextureCache.Load(ContentPaths.Asset("item-icons.dndtex"),true);preview=item;}
-    internal void Draw()
+    private void Draw()
     {
         UiNoise.Prepare();
         if(reviewWorld!=null){reviewWorld.AdvanceLoading();reviewWorld.AdvanceResidency();reviewWorld.Draw();reviewWorld.AdvanceResidency(true);return;}
         Hypercube.GameCube.FrameRenderer.Draw(GraphicsDevice.Default,new Color32(149,198,186),this);
+    }
+    internal ControllerState Present(Action? tick=null)
+    {
+        FrameProfile.BeginSetupFrame();
+        try{tick?.Invoke();Draw();RuntimeOptions.Wait();FrameProfile.CompleteSetupFrame();}
+        finally{FrameProfile.CancelOpenFrame();}
+        Controller.Update();var pad=Controller.GetState(0);
+        return FrameProfile.Controls(pad)?default:pad;
     }
     internal void DrawReviewLoading()
     {
@@ -67,10 +75,10 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
     public void SubmitFramePart()
     {
         ui.Begin();
-        if(reviewWorld!=null){DrawReviewPanel();ui.End();return;}
+        if(reviewWorld!=null){DrawReviewPanel();FrameProfile.Draw(ui);ui.End();return;}
         for(int y=8;y<480;y+=48)for(int x=8;x<640;x+=48)TitleArt.Ellipse(ui,x,y,2,2,new Color32(177,216,205));
         TitleArt.Panel(ui,44,24,552,432);
-        if(entry!=null){DrawServiceEntry();ui.End();return;}
+        if(entry!=null){DrawServiceEntry();FrameProfile.Draw(ui);ui.End();return;}
         float scale=Math.Min(.95f,500/heading.Measure(title));heading.Draw(ui,title,74,45,TitleArt.Ink,scale);
         Text(subtitle,76,94,.72f,488,TitleArt.Leaf);
         int count=Math.Min(rows.Length,4);float start=count==4?136:count==3?235:count>0?292:0;
@@ -89,7 +97,7 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
             TitleArt.Rounded(ui,64,start+i*53,512,43,16,i==selected?new Color32(221,231,188):new Color32(236,226,197));
             Text(rows[i],84,start+10+i*53,.9f,472,TitleArt.Ink);
         }
-        Text(hint,74,429,.68f,500,TitleArt.Ink);ui.End();
+        Text(hint,74,429,.68f,500,TitleArt.Ink);FrameProfile.Draw(ui);ui.End();
     }
     void DrawReviewPanel()
     {
@@ -118,7 +126,7 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
         while(true)
         {
             if(Clock.Timestamp>=until)return -2;
-            tick?.Invoke();Draw();RuntimeOptions.Wait();Controller.Update();var pad=Controller.GetState(0);
+            var pad=Present(tick);
             if(canBack&&pad.B.WasPressed)return -1;
             if(reviewWorld!=null)reviewWorld.InspectReview(pad);
             int direction=navigation.Read("online",0,reviewWorld==null?pad.Stick.X:0,reviewWorld==null?pad.Stick.Y:0,(int)pad.PressedButtons,Clock.Timestamp,true);
@@ -139,7 +147,7 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
         {
             while(true)
             {
-                Draw();RuntimeOptions.Wait();Controller.Update();var pad=Controller.GetState(0);
+                var pad=Present();
                 if(pad.B.WasPressed)return null;
                 if(pad.Start.WasPressed)
                 {

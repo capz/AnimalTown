@@ -653,6 +653,114 @@
         "Retain host, backend, and console package validation.",
         "Physical GameCube online qualification remains pending."
       ]
+    },
+    {
+      "id": "npc-visit-online-card-authority-20261204",
+      "lines": [
+        "Keep online-owned town cards safe during offline NPC visits.",
+        "Skip automatic two-card NPC checkpoints while either card retains online ownership or recovery records.",
+        "Preserve the exact private home state when card ownership cannot be verified.",
+        "Keep visitor purchases and gifts within the existing offline commerce authority."
+      ]
+    },
+    {
+      "id": "npc-first-online-ownership-fence-20261204",
+      "lines": [
+        "Finish offline NPC visits before linking a town online.",
+        "Keep pending and expired NPC receipts outside new online credentials, lineage and first imports.",
+        "Preserve existing credential renewal and accepted online return recovery.",
+        "Complete torn NPC returns on the ordinary peer without writing its linked source card."
+      ]
+    },
+    {
+      "id": "native-pairing-npc-error-handling-20261204",
+      "lines": [
+        "Keep offline NPC visit guidance available when linking online.",
+        "Handle card-check errors without a conditional catch unsupported by the pinned native compiler.",
+        "Preserve the pending-visit message and the existing fallback for other card failures.",
+        "Retain first-link fences, recovery behavior and release qualification requirements."
+      ]
+    },
+    {
+      "id": "rebase-online-phase1-main-validation-20261205",
+      "lines": [
+        "Keep online NPC card recovery compatible with current town saves.",
+        "Retain the host, native and packaging validation used by main.",
+        "Keep automated Dolphin testing paused on rebased candidates.",
+        "Keep physical GameCube qualification separate from host checks."
+      ]
+    },
+    {
+      "id": "online-resource-capture-20261201",
+      "lines": [
+        "Online play gains bounded, verifiable performance and memory captures.",
+        "Measure occupied heap space, usable blocks, TLS requests and synchronous network work.",
+        "Freeze complete counter records with full source identity and reject missing presentation coverage.",
+        "Preserve the six-MiB heap, save reserve and twenty-KiB recording allowance."
+      ]
+    },
+    {
+      "id": "online-setup-capture-boundary-20261201",
+      "lines": [
+        "Online setup accepts performance recording before the first connection starts.",
+        "Present and poll the existing loading screen before adapter and TLS work.",
+        "Honor early cancellation and retain one initial request without changing relink behavior.",
+        "Prime setup timing and presentation counters together while preserving frozen recordings."
+      ]
+    },
+    {
+      "id": "scene-bound-network-qualification-20261201",
+      "lines": [
+        "Performance recordings retain the actual scenes and connection stages they measure.",
+        "Record bounded camera, room, weather, actor and public protocol observations without per-frame allocations.",
+        "Bind setup and live route evidence to one capture while preserving the existing memory ceiling.",
+        "Present controls before connection work and freeze setup recordings before entering play."
+      ]
+    },
+    {
+      "id": "content-smoke-frame-service-20261204",
+      "lines": [
+        "Restore release checks for both disc and SD app startup.",
+        "Build the startup smoke fixture with the native frame service it already links.",
+        "Attach the frame profiler once at game startup to keep service timing in captures.",
+        "Keep frame pacing and the legacy runtime profile behavior intact."
+      ]
+    },
+    {
+      "id": "resource-pilot-runner-ownership-20261204",
+      "lines": [
+        "Keep networked-play checks running after a build.",
+        "Return generated project outputs to the runner before host checks.",
+        "Pin the reviewed ownership fix without changing game, capture or evidence checks.",
+        "Retain the failed pre-collection run and require fresh complete evidence."
+      ]
+    },
+    {
+      "id": "full-resource-final-publication-guard-20261204",
+      "lines": [
+        "Require complete original resource evidence before publishing a prepared release.",
+        "Bind the strict verifier to the final Depot and exact console, backend and tools assets.",
+        "Keep final proof outside the package and prevent later evidence from changing its bytes.",
+        "Preserve manual verification, private card cleanup and pending physical acceptance."
+      ]
+    },
+    {
+      "id": "pairing-bounded-http-status-20261204",
+      "lines": [
+        "Keep online linking failures easier to identify.",
+        "Observe response headers before bounded body reads where the pinned SDK permits.",
+        "Record only fixed numeric failure categories while preserving request and card behavior.",
+        "Keep both response limits and every target verification and publication gate."
+      ]
+    },
+    {
+      "id": "phase1-native-ci-fixtures-20261205",
+      "lines": [
+        "Keep native job and profiling checks working for online build candidates.",
+        "Compile the job fixture with the same managed heap accounting layout as the game.",
+        "Exercise the allocator counters and profiling output in the host native checks.",
+        "Retain the existing console build checks and public-route requirements."
+      ]
     }
   ]
 }

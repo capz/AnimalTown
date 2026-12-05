@@ -118,7 +118,7 @@ internal sealed class CardArchive
     }
     internal byte[] ReadVerifiedPrefix(string name,int count,int sequence,int length,uint checksum)
     {
-        if(Published)return store!.ReadVerifiedPrefix(name,count,sequence,length,checksum);
+        if(Published&&(VillagerCardFiles.SlotForBank(name)<0||Archived(name)))return store!.ReadVerifiedPrefix(name,count,sequence,length,checksum);
         var bytes=Read(name);if(count<0||count>8192||count>length||length<32||bytes.Length!=length||Number(bytes,16)!=sequence||(uint)Number(bytes,length-4)!=checksum||SaveCodec.Crc(bytes,0,length-4)!=checksum)throw new IOException("Legacy prefix reference differs");
         var prefix=new byte[count];Array.Copy(bytes,prefix,count);return prefix;
     }

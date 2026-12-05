@@ -9,6 +9,12 @@ public sealed class OnlineWebSocketUpgrade
     public const string Subprotocol = "animaltown.v1";
     readonly string expected;
     public readonly byte[] Request;
+    public int RequestProtocolLength {get;private set;}
+    public uint RequestProtocolHash {get;private set;}
+    public int ResponseStatus {get;private set;}
+    public int ResponseProtocolLength {get;private set;}
+    public uint ResponseProtocolHash {get;private set;}
+    public bool ResponseValidated {get;private set;}
 
     public OnlineWebSocketUpgrade(string origin, IOnlineMaskSource random)
     {
@@ -25,10 +31,25 @@ public sealed class OnlineWebSocketUpgrade
             "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: " + key +
             "\r\nSec-WebSocket-Protocol: " + Subprotocol + "\r\n\r\n");
     }
+    public void ObserveRequestSent()
+    {
+        RequestProtocolLength=0;RequestProtocolHash=0;
+        // Inspect only the public protocol field in the actual transmitted
+        // request. Hostnames, nonce/accept material and tickets are not kept.
+        const string field="Sec-WebSocket-Protocol: ";
+        for(int at=0;at+field.Length<Request.Length;at++)
+        {
+            bool same=true;for(int i=0;i<field.Length;i++)if(Request[at+i]!=field[i]){same=false;break;}
+            if(!same)continue;int start=at+field.Length,end=start;while(end<Request.Length&&Request[end]!=13)end++;
+            uint hash=2166136261;unchecked{for(int i=start;i<end;i++)hash=(hash^Request[i])*16777619;}
+            RequestProtocolLength=end-start;RequestProtocolHash=hash;break;
+        }
+    }
 
     public OnlineFrameRead ReadResponse(byte[] bytes, int count, out int consumed)
     {
         consumed = 0;
+        ResponseValidated=false;ResponseStatus=ResponseProtocolLength=0;ResponseProtocolHash=0;
         if (bytes is null || count < 0 || count > bytes.Length) return OnlineFrameRead.Invalid;
         int end = -1;
         for (int i = 0; i + 3 < count && i + 3 < HeaderLimit; i++)
@@ -39,6 +60,7 @@ public sealed class OnlineWebSocketUpgrade
         int first = headers.IndexOf("\r\n", StringComparison.Ordinal);
         if (first < 12 || !headers.StartsWith("HTTP/1.1 101 ", StringComparison.Ordinal)) return OnlineFrameRead.Invalid;
         bool upgrade = false, connection = false, accept = false, protocol = false;
+        int protocolLength=0;uint protocolHash=0;
         int fields = 0, at = first + 2;
         while (at < end - 2)
         {
@@ -54,12 +76,18 @@ public sealed class OnlineWebSocketUpgrade
             if (name == "upgrade") { if (upgrade || Lower(value) != "websocket") return OnlineFrameRead.Invalid; upgrade = true; }
             else if (name == "connection") { if (connection || !HasToken(value, "upgrade")) return OnlineFrameRead.Invalid; connection = true; }
             else if (name == "sec-websocket-accept") { if (accept || value != expected) return OnlineFrameRead.Invalid; accept = true; }
-            else if (name == "sec-websocket-protocol") { if (protocol || value != Subprotocol) return OnlineFrameRead.Invalid; protocol = true; }
+            else if (name == "sec-websocket-protocol") {
+                if (protocol || value != Subprotocol) return OnlineFrameRead.Invalid; protocol = true;
+                protocolLength=value.Length;protocolHash=2166136261;
+                unchecked{for(int i=0;i<value.Length;i++)protocolHash=(protocolHash^(uint)value[i])*16777619;}
+            }
             else if (name == "sec-websocket-extensions" || name == "transfer-encoding" || name == "content-length" && value != "0") return OnlineFrameRead.Invalid;
             at = lineEnd + 2;
         }
         if (!upgrade || !connection || !accept || !protocol) return OnlineFrameRead.Invalid;
         consumed = end;
+        ResponseStatus=(headers[9]-'0')*100+(headers[10]-'0')*10+headers[11]-'0';
+        ResponseProtocolLength=protocolLength;ResponseProtocolHash=protocolHash;ResponseValidated=true;
         return OnlineFrameRead.Complete;
     }
 

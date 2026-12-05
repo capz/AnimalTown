@@ -106,7 +106,7 @@ internal sealed class OnlineApi:IDisposable
         }
         string path="/v1/towns/"+Account+"/checkpoint-uploads";
         var offered=await Json("POST",path,"{\"length\":"+length+",\"sha256\":"+Quote(hash)+(parent.HasValue?",\"parentRevision\":"+parent.Value:"")+"}",cancellation);
-        if(offered.Field("completed").Flag)return offered;
+        if(offered.Field("completed").Flag){FrameProfile.QualificationEvent(2,(uint)length,0);return offered;}
         string id=offered.Field("id").Text;int offset=offered.Field("offset").Int32;
         if(offset<0||offset>length)throw new FormatException("Invalid checkpoint resume offset.");
         DebugOverlay.WriteLine("ANIMALTOWN ONLINE UPLOAD offset "+offset+" length "+length);
@@ -130,6 +130,7 @@ internal sealed class OnlineApi:IDisposable
             Array.Clear(buffer,0,buffer.Length);
         }
         if(!offered.Field("completed").Flag)throw new IOException("Checkpoint publication is incomplete.");
+        FrameProfile.QualificationEvent(2,(uint)length,0);
         return offered;
     }
     internal async Task<GameState> ReviewScene(string lease,CancellationToken cancellation)
@@ -168,7 +169,7 @@ internal sealed class OnlineApi:IDisposable
                 finally{Array.Clear(page,0,page.Length);}
                 await Task.Delay(1,cancellation);
             }
-            download.Verify();return download;
+            download.Verify();FrameProfile.QualificationEvent(3,(uint)download.Position,(uint)download.Stage);return download;
         }
         catch(Exception error)
         {

@@ -1,9 +1,18 @@
 param(
     [ValidateSet('all','tests','checks','build','game','server','package','publish','release')][string]$Target='all',
-    [switch]$OnlinePlay
+    [switch]$OnlinePlay,
+    [switch]$PrepareResources,
+    [string]$ResourceInputs,
+    [string]$ResourceMainCommit,
+    [string]$ResourceVerifierImage,
+    [int]$ResourceVerifierSeconds=0,
+    [string]$ResourcePublicationBinding
 )
 $ErrorActionPreference='Stop'
 if(!$IsLinux){throw 'Run this entry point inside the Linux build image'}
+if($PrepareResources -and $Target -in @('publish','release')){
+    throw 'Prepare the resource package first; publish only from its verified handoff'
+}
 Set-Location (Split-Path $PSScriptRoot -Parent)
 $plan='out/validation-plan.json'
 if($Target -in @('all','release','tests','checks','game')){
@@ -18,5 +27,21 @@ if($Target -in @('all','release','tests','checks','game')){
     if($Target -ne 'checks'){& ./tools/build-game.ps1 -NativeInProcess -ValidationPlan $plan -RunNativeTests:$runTests -OnlinePlay:$OnlinePlay}
 }
 if($Target -in @('all','release','build','server')){& ./tools/build-server.ps1}
-if($Target -in @('all','release','build','package')){& ./tools/publish-release.ps1 -PackageOnly}
-if($Target -in @('publish','release')){& ./tools/publish-release.ps1 -PublishOnly}
+if($Target -in @('all','release','build','package')){
+    if($PrepareResources){
+        & ./tools/publish-release.ps1 -PrepareOnly -ResourceMainCommit $ResourceMainCommit -ResourceInputs $ResourceInputs
+    }else{
+        & ./tools/publish-release.ps1 -PackageOnly
+    }
+}
+if($Target -in @('publish','release')){
+    $resource=@{}
+    if($ResourceInputs -or $ResourceMainCommit -or $ResourceVerifierImage -or $ResourceVerifierSeconds -or $ResourcePublicationBinding){
+        $resource=@{
+            ResourceInputs=$ResourceInputs;ResourceMainCommit=$ResourceMainCommit
+            ResourceVerifierImage=$ResourceVerifierImage;ResourceVerifierSeconds=$ResourceVerifierSeconds
+            ResourcePublicationBinding=$ResourcePublicationBinding
+        }
+    }
+    & ./tools/publish-release.ps1 -PublishOnly @resource
+}
