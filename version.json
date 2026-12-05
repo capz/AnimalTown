@@ -743,6 +743,15 @@
         "Retain the native renderer settings and the existing MEM1 safety reserve.",
         "Validate both remote models through the original three-player Dolphin check."
       ]
+    },
+    {
+      "id": "phase1-native-ci-fixtures-20261205",
+      "lines": [
+        "Keep native job and profiling checks working for online build candidates.",
+        "Compile the job fixture with the same managed heap accounting layout as the game.",
+        "Exercise the allocator counters and profiling output in the host native checks.",
+        "Retain the existing console build checks and public-route requirements."
+      ]
     }
   ]
 }
