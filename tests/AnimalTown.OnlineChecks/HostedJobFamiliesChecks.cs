@@ -111,7 +111,11 @@ static partial class HostedVisitChecks
         JobView favor=JobView.Read(outcomes[0].Status==200?outcomes[0]:outcomes[1]);
         await winner.Snapshot();int pocket=Array.IndexOf(winner.State.Pockets,fruit);
         var finish=new OnlineCommand{Kind=OnlineCommandKind.CompleteJob,Entity=favor.Id,Revision=favor.Version,A=1,B=pocket};
-        check((await winner.Command(finish)).Status==200&&(await winner.Command(finish)).Status==200,"A shared fruit favor consumes supply and awards earnings once");
+        JobView done=JobView.Read(await winner.Command(finish));
+        JobView retried=JobView.Read(await winner.Command(finish));
+        check(done.Id.Same(favor.Id)&&retried.Id.Same(done.Id)&&retried.Version==done.Version,
+            "A shared fruit favor consumes supply and awards earnings once");
+        check(done.Phase==6&&retried.Phase==6,"A delivered favor offers no second reward claim");
         var unaccepted=ReferenceEquals(loser,guest)?one:two;
         check((await loser.Command(new(){Kind=OnlineCommandKind.AbandonJob,Entity=unaccepted.Entity,Revision=unaccepted.Revision})).Status==200,"An unclaimed competing offer can be dismissed");
         var unsupported=await Seed(loser,JobTemplate.FavorBall,target:-1);

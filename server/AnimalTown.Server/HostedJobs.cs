@@ -37,10 +37,18 @@ sealed partial class GameDatabase
             (object?)job.RequesterIdentity ?? DBNull.Value, (object?)job.TargetIdentity ?? DBNull.Value);
         await update.ExecuteNonQueryAsync();
     }
-    static void WriteHostedJobView(OnlinePacketWriter w, HostedJob job)
+    static void WriteHostedJobView(OnlinePacketWriter w, HostedJob job, GameState player)
     {
+        // A retained favor still occupies its shared slot after completion.
+        // The console's claim action depends on the private reward ledger.
+        int phase = job.Phase;
+        if (phase is 4 or 5)
+        {
+            bool owed = job.Reward != null && player.Town.Jobs.FindReward(ParseJobKey(job.Reward)) >= 0;
+            phase = owed ? 5 : 6;
+        }
         w.Id(WireId(job.Id)); w.Int(job.Requester); w.Int(job.Target); w.Int((int)job.Template); w.Int(job.Item);
-        w.Int(job.Phase); w.Int(job.Version); w.Long(job.Due); w.Int(job.ParcelPocket);
+        w.Int(phase); w.Int(job.Version); w.Long(job.Due); w.Int(job.ParcelPocket);
     }
     static void RequireNpcReach(GameState town, HostedSeat seat, int npc)
     {
@@ -89,7 +97,7 @@ sealed partial class GameDatabase
         {
             if (command.A < 0 || command.A > 127) throw new GameError(400, "invalid-job-page");
             var page = jobs.Where(j => OnlineJobPolicy.Supported(j.Template) && (j.Phase == 5 || j.Due > now)).Skip(command.A).Take(5).ToList();
-            return (CommandResult(command, 200, extra: w => { w.Int(page.Count); foreach (var row in page) WriteHostedJobView(w, row); }), false, false);
+            return (CommandResult(command, 200, extra: w => { w.Int(page.Count); foreach (var row in page) WriteHostedJobView(w, row, player); }), false, false);
         }
         await RequireOnlineInventory(c, t, authority.Device, authority.Host, authority.Visit);
         if (command.Kind == OnlineCommandKind.AskJob)
@@ -115,7 +123,7 @@ sealed partial class GameDatabase
                     restored = true;
                 }
                 if (bound != existing) await WriteHostedJob(c, t, bound);
-                return (CommandResult(command, 200, bound.Version, extra: w => WriteHostedJobView(w, bound)), false, restored);
+                return (CommandResult(command, 200, bound.Version, extra: w => WriteHostedJobView(w, bound, player)), false, restored);
             }
             var staleOffer = jobs.FirstOrDefault(j => j.Requester == npc && j.Phase == 0 &&
                 (j.Due <= now || !HostedJobResidentsMatch(town, j)));
@@ -154,7 +162,7 @@ sealed partial class GameDatabase
                 """, offer.Id, authority.Host, authority.Player, identity, offer.Profile, npc, target, (int)template,
                 item, now, offer.Due, offer.Borrowers, offer.RequesterIdentity!, (object?)offer.TargetIdentity ?? DBNull.Value))
                 await insert.ExecuteNonQueryAsync();
-            return (CommandResult(command, 200, 1, extra: w => WriteHostedJobView(w, offer)), true, false);
+            return (CommandResult(command, 200, 1, extra: w => WriteHostedJobView(w, offer, player)), true, false);
         }
         var job = jobs.FirstOrDefault(j => j.Id == HostId(command.Entity)) ?? throw new GameError(404, "participant-job-not-found");
         if (!OnlineJobPolicy.Supported(job.Template)) throw new GameError(403, "unsupported-online-job");
@@ -193,7 +201,7 @@ sealed partial class GameDatabase
             job = job with { Phase = 1, ParcelPocket = pocket, Version = checked(job.Version + 1), Accepted = now,
                 Due = now + (long)JobRulesV1.Definition(job.Template).DeadlineDays * 86400 };
             await WriteHostedJob(c, t, job);
-            return (CommandResult(command, 200, job.Version, extra: w => WriteHostedJobView(w, job)), false, pocket >= 0);
+            return (CommandResult(command, 200, job.Version, extra: w => WriteHostedJobView(w, job, player)), false, pocket >= 0);
         }
         // Completion/abandonment share the same transaction and reward ledger;
         // their mutations are handled below rather than accepting client payoffs.
@@ -254,7 +262,7 @@ sealed partial class GameDatabase
                 job = job with { Phase = 2, ParcelPocket = pocket, Version = checked(job.Version + 1), Due = now + JobRulesV1.RetrievalStageDays * 86400L };
             }
             await WriteHostedJob(c, t, job);
-            return (CommandResult(command, 200, job.Version, extra: w => WriteHostedJobView(w, job)), true, inventory);
+            return (CommandResult(command, 200, job.Version, extra: w => WriteHostedJobView(w, job, player)), true, inventory);
         }
         int recipient = job.Template is JobTemplate.DeliveryClothing or JobTemplate.DeliveryProperty ? job.Target : job.Requester;
         if (npc != recipient) throw new GameError(409, "wrong-job-resident");
@@ -277,7 +285,7 @@ sealed partial class GameDatabase
             town.ResidentJobs.ApplyOnlineOutfit(npc, job.Item);
         }
         job = await AwardHostedJob(c, t, authority.Host, authority.Player, town, player, job, npc, oldOutfit, now);
-        return (CommandResult(command, 200, job.Version, extra: w => WriteHostedJobView(w, job)), true, true);
+        return (CommandResult(command, 200, job.Version, extra: w => WriteHostedJobView(w, job, player)), true, true);
     }
 
     static JobIdentity ParseJobKey(string text)
