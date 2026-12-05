@@ -40,6 +40,7 @@ jobs:
           bundles=(out/published/AnimalTown-*-depot.zip)
           test "${#bundles[@]}" = 1
           python3 tools/release-bundle.py extract "${bundles[0]}" out/original-reports --repository "$GITHUB_REPOSITORY" --tag "$TAG"
+          python3 tools/release-bundle.py assert-appendable "${bundles[0]}"
           python3 tools/release-bundle.py attach "${bundles[0]}" out/evidence --namespace "$NAMESPACE"
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "${bundles[0]}" --clobber
           python3 tools/release-bundle.py extract "${bundles[0]}" out/verified-reports --repository "$GITHUB_REPOSITORY" --tag "$TAG"

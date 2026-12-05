@@ -18,6 +18,7 @@ import zipfile
 APP='apps/animaltown/'
 REPORT='release/'
 MANIFEST=REPORT+'manifest.json'
+RESOURCE_SUMMARY=REPORT+'scenarios/online/resource-capture-summary.json'
 FIXED={'BUILD.txt','version.json','texture-audit.json','validation-plan.json','nkit-validation.json',
        'opening.bnr','opening-pal.bnr','SHA256SUMS.txt','update.json',
        'updater-THIRD-PARTY-NOTICES.txt','release-notes.md','updater-setup.md'}
@@ -101,6 +102,8 @@ def attach(archive_path, folder, namespace=''):
             for name,p in additions.items():
                 with p.open('rb') as source:added_hashes[name[len(REPORT):]]=sha(source)
             if reports and all(hashes.get(n)==h for n,h in added_hashes.items()):return
+            if RESOURCE_SUMMARY in old.namelist():
+                raise ValueError('Resource-bound Depot is immutable; retain evidence separately or prepare and requalify a new release')
             for item in old.infolist():
                 if item.filename==MANIFEST or item.filename in additions:continue
                 with old.open(item) as source,new.open(item,'w') as destination:shutil.copyfileobj(source,destination,65536)
@@ -135,18 +138,26 @@ def verify_remote(archive_path,repository,tag):
     with Path(archive_path).open('rb') as source:digest=sha(source)
     if asset['size']!=Path(archive_path).stat().st_size or asset.get('digest')!='sha256:'+digest:raise ValueError('Published Depot asset digest mismatch')
 
+def assert_appendable(archive_path):
+    with zipfile.ZipFile(archive_path) as archive:
+        inspect(archive)
+        if RESOURCE_SUMMARY in archive.namelist():
+            raise ValueError('Resource-bound Depot is immutable; evidence append requires a new qualified release')
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__);sub=parser.add_subparsers(dest='command',required=True)
     add=sub.add_parser('attach');add.add_argument('archive',type=Path);add.add_argument('folder',type=Path);add.add_argument('--namespace',default='')
     get=sub.add_parser('extract');get.add_argument('archive',type=Path);get.add_argument('destination',type=Path)
     get.add_argument('--repository');get.add_argument('--tag')
     check=sub.add_parser('verify');check.add_argument('archive',type=Path)
+    appendable=sub.add_parser('assert-appendable');appendable.add_argument('archive',type=Path)
     args=parser.parse_args()
     if args.command=='attach':attach(args.archive,args.folder,args.namespace)
     elif args.command=='extract':
         if bool(args.repository)!=bool(args.tag):parser.error('--repository and --tag must be supplied together')
         if args.repository:verify_remote(args.archive,args.repository,args.tag)
         extract(args.archive,args.destination)
+    elif args.command=='assert-appendable':assert_appendable(args.archive)
     else:
         with zipfile.ZipFile(args.archive) as archive:inspect(archive)
     print('Release bundle '+args.command+' passed')
