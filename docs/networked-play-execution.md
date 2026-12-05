@@ -204,14 +204,54 @@ native results, not physical console execution.
 
 Compatible regressions are merged in validation
 [PR #34](https://github.com/capz/AnimalTown.Validation/pull/34), with green
-Windows/Linux checks and independent review. Candidate `20ae4d7` pins
-`5678a0b8aa31029fd18d9136d98c5d1a91affc6c` in its dependency lock and reusable
-online workflow.
+Windows/Linux checks and independent review. Pairing failure privacy checks are
+also retained in validation
+[PR #40](https://github.com/capz/AnimalTown.Validation/pull/40), with green
+Windows/Linux checks. PR #181 candidate `037d2a1` pins maintenance revision
+`fc659b94ede800dfc51e889b0b15ec8f52733dab`. This Phase 1 preparation instead
+pins main revision `daa94c9be894e36ed087b72257b0a15d19ff0da7`, including the
+equivalent pairing checks, pilot runner ownership and public startup checkpoints,
+and the final-package publication guard.
 The exact integrated candidate still requires its complete target pipeline,
 clean shutdown, independent final card verification and matching publication
 before merging #181.
 
+Candidate `33617b3` passed the renderer and online prechecks, then reached actual
+console setup but failed the first pairing operation after DNS readiness. The
+existing trace reports `LINK FAILED io` without `LINK HTTP`; it establishes no
+HTTP status, narrower TLS reason, saved link or live world. The required
+pipeline failed before final card proof and publication. SDK 392 buffers a
+default HTTP response before returning it, so this trace alone cannot identify
+whether headers had already arrived. The header-boundary handling and fixed
+failure categories below preserve both limits and retry behavior. Their exact
+source passes 4,920 host online checks and complete SDK 392 online game emission;
+21 focused cases cover privacy, unknown errors and the two body-limit categories.
+These results do not repair or qualify the unidentified target failure.
+
+Candidate `037d2a1` subsequently passed actual console gameplay, including
+HTTPS/WSS, three humans, both remote draws, movement, chat, fenced reconnect,
+acknowledged card publication, the Ready journal and the original home world.
+It needed zero return retries and reported card sequence 1 to 4. Dolphin then
+exited with signal 11 and no forced kill. Clean shutdown and independent final
+card verification failed, so overall qualification and matching publication
+remain incomplete. The cause of this exit is unknown; it is not attributed to
+the older signal-6 failure. No new shutdown-stack or private-card inspection was
+performed. Neither PR #181 nor #176 is merged. The previously flagged shutdown
+repair remains for the user's handling, with no new OpenAI block in this run.
+
 ## Phase 1 — Transport and resources
+
+Pairing requests now return at the SDK's response-header boundary, so an error
+response with a chunked or unknown-length body can report its existing numeric
+HTTP status before buffering that body. Both response and stream limits remain
+1,024 bytes. SDK 392 still checks a declared oversized content length before
+returning headers; that failure does not reveal the HTTP status. The existing
+`LINK FAILED` marker is retained alongside a fixed numeric category: 0 unknown,
+1 TLS configuration, 2 TLS verification, 3 request write, 4 truncated headers,
+5 header limit, 6 buffered-body limit, 7 streamed-body limit and 8 truncated body.
+Only exact known SDK I/O messages select a category. Raw messages, request
+addresses, headers, bodies and credentials are never included. These observations
+do not change retries, card writes or the required target and publication gates.
 
 Cover POC-01–POC-03 and the approved POC-13 connection flow. Qualify the
 persistent backend, public HTTPS/WSS, console pairing, bounded frames, reconnect
@@ -302,9 +342,11 @@ independent audit in validation
 [PR #36](https://github.com/capz/AnimalTown.Validation/pull/36). Its complete
 Windows/Linux checks and independent reviews passed before publication. This
 Phase 1 source pins published revision
-`4392fe8ea1b96edd7bf23d2779b146f6609ffaa8` in both dependency references and
-ignores its two materialized pilot helpers. Run the complete native
-compatibility gate on this source before requesting the pilot.
+`daa94c9be894e36ed087b72257b0a15d19ff0da7` in both dependency references and
+ignores its materialized pilot and publication helpers. The resource runtime
+passed the complete native gate at `f8a8eab`; its integrated pairing/capture
+source passed managed compilation and whole SDK 392 emission at `fcdf7ee`.
+These are compilation and host checks, without a successful target pilot.
 The pilot must build and identify its own matching inputs, preserve the original
 offline/online recordings and verified card results, export only the explicit
 public evidence graph, and independently rehash and audit that export. Private
@@ -317,7 +359,7 @@ qualification job layout; these limits do not establish that the full fixed
 plan fits. A failed pilot retains only bounded, verified context and actual
 measurements, with unsupported dimensions left unknown. Clean emulator exit and
 independent final card proof remain required. The full fixed recordings and
-post-packaging publication guard are still pending.
+actual gated publication remain pending.
 
 The first genuine pilot, source `f8a8eab` with harness `f67b484`, failed before
 either role began. Its 11.531-second collector exit followed a host restore
@@ -331,7 +373,58 @@ The failed run's bounded evidence remains recorded; its sampled 72.1-MiB pair
 storage and 80.4-GiB free space cover preparation only. They do not establish
 guest timing, decoding cost or a full-case budget. This source pin selects the
 corrected workflow for a fresh measurement run.
+
+The second genuine pilot, source `07a8188` with harness `4392fe8`, passed that
+pre-role permission boundary and observed the baseline role directory. It then
+timed out waiting for the initial home-world readiness marker, before a
+completed baseline proof, the online role or an audited public export. Its
+724.426-second collector exit and sampled 334.45-MiB pair storage are failed
+startup measurements; they establish no guest timing, decoder throughput or
+full-case budget. The underlying startup cause remains unknown. Both failed
+attempts are retained. The next attempt requires bounded public startup
+checkpoints and review, without changing the existing timeout or input cadence.
+Validation [PR #43](https://github.com/capz/AnimalTown.Validation/pull/43)
+adds those bounded, typed public startup observations, with independent review
+and complete Windows/Linux CI. Sampling stops before measured gameplay. Missing,
+raced or changed reports cannot reuse an older public observation. This source
+adopts the published checks; it does not rerun or relabel either failed attempt.
 This phase is not yet complete.
+
+Standard builds and releases use the same validation and packaging as main.
+Resource publication is explicit. From a clean source checkout, run
+`tools/restore-validation.ps1` to fetch the pinned verifier. Use
+`tools/build-linux.ps1 -Target build -PrepareResources` or
+`tools/publish-release.ps1 -PrepareOnly` with the frozen main commit and the
+portable schema-2 resource graph to prepare the capture summary and assets.
+Preparation cannot publish. Finalize the prepared handoff with the reusable
+resource publication workflow or `publish-release.ps1 -PublishOnly` and the
+resource arguments. The pinned verifier checks existing capture files without
+launching an emulator. A short pilot or a result flag cannot authorize publication.
+Both CI and manual finalization require a restored immutable producer artifact,
+its explicit origin binding and a measured total verifier budget. The guard
+checks the actual archive, closed inventory, producer API identity and original
+bytes; an editable locator cannot grant acceptance. Only artifact-provenance
+API reads precede acceptance. Every release read or write remains behind the
+actual strict verifier and the final prepared-asset recheck.
+Use the original prepared assets when verifying an already published release.
+
+The final proof is external to the Depot and prepared asset set. Only a scoped,
+nonqualifying capture summary belongs inside the package. Its digest excludes
+final packaging inputs, receipts and proof. Resource-bound Depot bundles are
+sealed against subsequent evidence appends. Full collection placement, runtime
+and storage limits still require actual pilot measurements; the isolated guard
+does not launch that collection or complete this phase.
+Validation [PR #42](https://github.com/capz/AnimalTown.Validation/pull/42)
+passed independent reviews and complete Windows/Linux CI at `98a99fc` before
+merge. Its initial Windows roundtrip fixture failure is retained: the test
+consumer checkout converted line endings. The corrected fixture uses the real
+installer's byte-preserving policy and proves it against inherited conversion
+settings; production integrity checks are unchanged. The final source guard and
+workflow were independently reviewed at `9d832d4`. Both source dependency
+references select published revision
+`daa94c9be894e36ed087b72257b0a15d19ff0da7` (290 manifest files). A full original
+resource pair, measured caller budgets and its actual strict publication result
+are still required.
 
 ## Phase 2 — Visits, rooms and safe return
 
