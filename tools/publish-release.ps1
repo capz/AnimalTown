@@ -3,7 +3,13 @@ param(
     [string]$Repository='capz/AnimalTown',
     [string]$Gh='gh',
     [switch]$PackageOnly,
-    [switch]$PublishOnly
+    [switch]$PublishOnly,
+    [switch]$PrepareOnly,
+    [string]$ResourceInputs,
+    [string]$ResourceMainCommit,
+    [string]$ResourceVerifierImage,
+    [int]$ResourceVerifierSeconds=0,
+    [string]$ResourcePublicationBinding
 )
 $ErrorActionPreference='Stop'
 function Run([string]$Command,[string[]]$Arguments){
@@ -274,13 +280,25 @@ function Assert-PreparedRelease($Identity,[string[]]$Paths,[string]$ReceiptPath)
         if($record.sha256[$name] -cne $actual.sha256[$name]){throw "Prepared release asset changed: $name"}
     }
 }
-if($PackageOnly -and $PublishOnly){throw 'Select either package or publish'}
+function Invoke-ResourceGuard([string[]]$Arguments){
+    & (Join-Path $PSScriptRoot 'invoke-resource-guard.ps1') -Root $Root -GuardArguments $Arguments
+}
+function Assert-ResourceReleaseBytes {
+    if(!$resourceMode){return}
+    if(!$resourceProof -or !$resourceProofHash){throw 'Strict resource verification is required before release operations'}
+    Assert-ReleaseVersionMetadata (Get-BuildVersion $Root -MainRef $ResourceMainCommit -RequireCachedHistory) (Join-Path $Root 'out/version.json')
+    Invoke-ResourceGuard @('assert','--source-root',$Root,'--prepared-receipt',$receiptPath,'--proof',$resourceProof,'--expected-proof-sha256',$resourceProofHash) | Out-Null
+}
+if(@(@($PackageOnly,$PublishOnly,$PrepareOnly) | Where-Object {$_}).Count -gt 1){throw 'Select one preparation, package or publication mode'}
+$resourceMode=[bool]($PrepareOnly -or $ResourceInputs -or $ResourceMainCommit -or $ResourceVerifierImage -or $ResourceVerifierSeconds -or $ResourcePublicationBinding)
+if($resourceMode -and $ResourceMainCommit -cnotmatch '^[0-9a-f]{40}$'){throw 'Supply the frozen main commit with -ResourceMainCommit'}
+
 $Root=(Resolve-Path -LiteralPath $Root).Path
 $commit=(& git -C $Root rev-parse HEAD).Trim()
 if($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}$'){throw 'Cannot determine source commit'}
 if(& git -C $Root status --porcelain --untracked-files=normal){throw 'Release packaging requires a clean source checkout'}
 . (Join-Path $PSScriptRoot 'version.ps1')
-$identity=Get-BuildVersion $Root
+$identity=if($resourceMode){Get-BuildVersion $Root -MainRef $ResourceMainCommit -RequireCachedHistory}else{Get-BuildVersion $Root}
 if(!$identity.canPublish){throw 'Main releases must end at a merged PR boundary; direct main commits do not advance the patch'}
 Assert-ReleaseVersionMetadata $identity (Join-Path $Root 'out/version.json')
 $version=$identity.version
@@ -308,7 +326,7 @@ $notesPath=Join-Path $reports 'release-notes.md'
 $bundle=Join-Path $PSScriptRoot 'release-bundle.py'
 $assets=@($nkit,$depot,$serverZip,$toolsZip,$updateFeed)
 $receiptPath=Join-Path $package 'prepared-release.json'
-if(!$PublishOnly){
+if($PrepareOnly -or (!$resourceMode -and !$PublishOnly)){
     if(Test-Path -LiteralPath $receiptPath){Remove-Item -LiteralPath $receiptPath}
     $nkitValidation=Join-Path $out 'nkit-validation.json'
     & dotnet run --project (Join-Path $Root 'tools/AnimalTown.Tools') -c Release --no-build -- verify-nkit-output $Root $nkit $nkitValidation
@@ -387,6 +405,11 @@ if(!$PublishOnly){
     if(Test-Path -LiteralPath (Join-Path $onlineEvidence 'online-play-build.json') -PathType Leaf){
         Copy-OnlineEvidence $onlineEvidence $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256
     }
+    if($ResourceInputs){
+        & (Join-Path $PSScriptRoot 'restore-validation.ps1') -Root $Root -VerifyOnly
+        $summary=Join-Path $reports 'scenarios/online/resource-capture-summary.json'
+        Invoke-ResourceGuard @('summary','--source-root',$Root,'--harness-root',(Join-Path $Root 'out/validation/repository'),'--main-commit',$ResourceMainCommit,'--inputs',$ResourceInputs,'--output',$summary)
+    }
     $toolsDirectory=Join-Path $out 'tools-published-binaries'
     if(Test-Path -LiteralPath $toolsDirectory){Remove-Item -LiteralPath $toolsDirectory -Recurse -Force}
     & dotnet publish (Join-Path $Root 'tools/AnimalTown.Tools') -c Release --no-self-contained -o $toolsDirectory -v quiet
@@ -425,9 +448,30 @@ if(!$PublishOnly){
     $receipt=Get-PreparedReleaseReceipt $identity ($assets+@($notesPath))
     [IO.File]::WriteAllText($receiptPath,(ConvertTo-Json -InputObject $receipt -Depth 4)+"`n")
 }
-if($PackageOnly){Write-Host "Release package: $package";Write-Host "Disc image: $nkit";return}
+if($PrepareOnly){Write-Host "Resource preparation only: $package";return}
+if(!$resourceMode){
+    $archive=[IO.Compression.ZipFile]::OpenRead($depot)
+    try{
+        if($archive.GetEntry('release/scenarios/online/resource-capture-summary.json')){
+            throw 'Supply the immutable resource handoff and strict verifier inputs for this resource-bound Depot'
+        }
+    }finally{$archive.Dispose()}
+}
+if($PackageOnly -and !$resourceMode){Write-Host "Release package: $package";Write-Host "Disc image: $nkit";return}
 Assert-PreparedRelease $identity ($assets+@($notesPath)) $receiptPath
+if($resourceMode){
+    if(!$ResourceInputs -or !$ResourcePublicationBinding -or !$ResourceVerifierImage -or $ResourceVerifierSeconds -le 0){
+        throw 'Supply immutable resource evidence, publication binding, verifier image and a measured verification deadline'
+    }
+    $proofOutput=Invoke-ResourceGuard @('verify','--source-root',$Root,'--harness-root',(Join-Path $Root 'out/validation/repository'),'--main-commit',$ResourceMainCommit,'--inputs',$ResourceInputs,'--prepared-receipt',$receiptPath,'--verifier-image',$ResourceVerifierImage,'--maximum-verification-seconds',([string]$ResourceVerifierSeconds),'--publication-binding',$ResourcePublicationBinding)
+    $resourceProof=([string]($proofOutput -join '')).Trim()
+    if(!(Test-Path -LiteralPath $resourceProof -PathType Leaf)){throw 'Strict verifier did not produce its final-package proof'}
+    $resourceProofHash=(Get-FileHash -LiteralPath $resourceProof -Algorithm SHA256).Hash.ToLowerInvariant()
+    Assert-ResourceReleaseBytes
+    if($PackageOnly){Write-Host "Verified release package: $package";Write-Host "External resource proof: $resourceProof";return}
+}
 function InvokeGh([string[]]$Arguments){
+    Assert-ResourceReleaseBytes
     $result=& $Gh @Arguments
     if($LASTEXITCODE -ne 0){throw "GitHub CLI failed: $($Arguments[0]) $($Arguments[1])"}
     return $result
@@ -441,6 +485,7 @@ function Read-ReleaseMetadata([string]$Tag){
     if([Text.Encoding]::UTF8.GetByteCount($metadata) -gt 32768){throw 'Release metadata exceeds updater 32 KiB budget'}
     return $metadata
 }
+Assert-ResourceReleaseBytes
 $existing=& $Gh release view $tag --repo $Repository --json isDraft,targetCommitish,assets 2>$null
 if($LASTEXITCODE -eq 0){
     $release=$existing | ConvertFrom-Json
@@ -462,7 +507,14 @@ if($LASTEXITCODE -eq 0){
         # primary build. Verify it and all original reports without discarding it.
         $remoteDepot=Join-Path $package 'published-depot.zip'
         InvokeGh @('release','download',$tag,'--repo',$Repository,'--pattern',([IO.Path]::GetFileName($depot)),'--output',$remoteDepot,'--clobber') | Out-Null
-        Run dotnet @('run','--project',(Join-Path $Root 'tools/AnimalTown.Tools'),'-c','Release','--no-build','--','verify-depot',$Root,$remoteDepot)
+        if($resourceMode){
+            if((Get-FileHash -LiteralPath $remoteDepot -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath $depot -Algorithm SHA256).Hash){
+                throw 'Published Depot differs from the resource-qualified prepared set'
+            }
+            Run dotnet @((Join-Path $Root 'out/tools-published-binaries/AnimalTown.Tools.dll'),'verify-depot',$Root,$remoteDepot)
+        }else{
+            Run dotnet @('run','--project',(Join-Path $Root 'tools/AnimalTown.Tools'),'-c','Release','--no-build','--','verify-depot',$Root,$remoteDepot)
+        }
         $remoteReports=Join-Path $package 'published-reports'
         Run python3 @($bundle,'extract',$remoteDepot,$remoteReports)
         $publishedSums=Get-Content -LiteralPath (Join-Path $remoteReports 'SHA256SUMS.txt') -Raw
@@ -478,6 +530,9 @@ if($LASTEXITCODE -eq 0){
                 if(!$entry.Success){throw "Published checksum is missing: $name"}
                 $digest=$entry.Groups[1].Value
             }
+            if($resourceMode -and $digest -cne (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLowerInvariant()){
+                throw "Published asset differs from the resource-qualified prepared set: $name"
+            }
             $uploaded=@($release.assets | Where-Object name -CEQ $name)
             if($asset -eq $updateFeed -and !$uploaded.Count){continue}
             if($uploaded.Count -ne 1 -or $uploaded[0].size -le 0 -or $uploaded[0].digest -cne 'sha256:'+$digest){throw "Published checksum mismatch: $name"}
@@ -491,6 +546,7 @@ if($LASTEXITCODE -eq 0){
             $digest='sha256:'+(Get-FileHash -LiteralPath $publishedFeed).Hash.ToLowerInvariant()
             if($uploaded.Count -ne 1 -or $uploaded[0].size -ne $file.Length -or $uploaded[0].digest -cne $digest){throw 'Restored update feed verification failed'}
         }
+        Assert-ResourceReleaseBytes
         Write-Host "Release already published: https://github.com/$Repository/releases/tag/$tag"
         return
     }

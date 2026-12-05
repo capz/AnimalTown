@@ -734,6 +734,15 @@
         "Pin the reviewed ownership fix without changing game, capture or evidence checks.",
         "Retain the failed pre-collection run and require fresh complete evidence."
       ]
+    },
+    {
+      "id": "full-resource-final-publication-guard-20261204",
+      "lines": [
+        "Require complete original resource evidence before publishing a prepared release.",
+        "Bind the strict verifier to the final Depot and exact console, backend and tools assets.",
+        "Keep final proof outside the package and prevent later evidence from changing its bytes.",
+        "Preserve manual verification, private card cleanup and pending physical acceptance."
+      ]
     }
   ]
 }
