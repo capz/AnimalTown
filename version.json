@@ -680,6 +680,15 @@
         "Preserve the pending-visit message and the existing fallback for other card failures.",
         "Retain first-link fences, recovery behavior and release qualification requirements."
       ]
+    },
+    {
+      "id": "rebase-online-phase1-main-validation-20261205",
+      "lines": [
+        "Keep online NPC card recovery compatible with current town saves.",
+        "Retain the host, native and packaging validation used by main.",
+        "Keep automated Dolphin testing paused on rebased candidates.",
+        "Keep physical GameCube qualification separate from host checks."
+      ]
     }
   ]
 }
