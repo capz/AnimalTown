@@ -32,6 +32,10 @@ internal static class TownItemPermissionChecks
             "The published offline card cannot collect the same shared find as a live guest.");
         check(card.Town.AddGeneratedGround(16,33,40,1)&&TownItemActions.Dig(card,1)&&card.Find(16)>=0,
             "New offline finds stay collectible on the card until publication.");
+        card.HostedCommerceLocked=false;
+        var visitor=Empty(7412);visitor.Tool=Catalog.Shovel;
+        check(!TownItemActions.Dig(card,visitor,TownItemActor.Visitor(card,visitor),0)&&card.Town.Ground[0].IsHostedFind,
+            "Two-card visitors cannot transfer a hosted find into local custody.");
     }
     private static void Permissions(Action<bool,string> check)
     {

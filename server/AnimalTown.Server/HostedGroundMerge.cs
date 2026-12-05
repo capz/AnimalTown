@@ -35,8 +35,11 @@ sealed partial class GameDatabase
             var before=GroundAt(baseline.Town,x,z);var after=GroundAt(online.Town,x,z);var saved=GroundAt(local.Town,x,z);
             if(SameGround(before,after)||saved==null&&after==null&&before?.IsHole==true||saved?.IsHole==true&&after?.IsHole==true)continue;
             int index=local.Town.FindGround(x,z);
-            bool fits=after==null||!local.AnyGardenContains(x,z)&&TownItemActions.GroundEditFits(local,after.Kind,x,z,index);
-            differences.Add(new(cell,saved,after,fits,!fits||!SameGround(saved,before)));
+            bool independent=!SameGround(saved,before);
+            bool needsSlot=index<0||independent&&saved?.IsHole!=true;
+            bool fits=after==null||(!needsSlot||local.Town.GroundCount<local.Town.Ground.Length)&&
+                !local.AnyGardenContains(x,z)&&TownItemActions.GroundEditFits(local,after.Kind,x,z,index);
+            differences.Add(new(cell,saved,after,fits,!fits||independent));
         }
         return differences;
     }

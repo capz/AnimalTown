@@ -1076,7 +1076,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             }
             if(g.Kind==1&&state.Tool==Catalog.Shovel)
             {
-                if(state.HostedCommerceLocked&&g.IsHostedFind){Say("Digging","Collect this shared find while playing in your online town.");return;}
+                if((state.HostedCommerceLocked||state.Visiting)&&g.IsHostedFind)
+                {Say("Digging","Collect this shared find while playing in the online town.");return;}
                 bool hole=g.IsHole;
                 if(TownItemActions.Dig(state,ground))
                 {Say("Digging",hole?"You filled the hole.":state.Visiting?"The find is kept at this town's koban.":"You found something!");return;}

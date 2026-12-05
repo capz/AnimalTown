@@ -136,7 +136,7 @@ public static class TownItemActions
     public static bool Dig(GameState host,GameState player,TownItemActor actor,int index)
     {
         if(!actor.CanModify(host,player)||player.Tool!=Catalog.Shovel||(uint)index>=host.Town.GroundCount||host.Town.Ground[index].Kind!=1)return false;
-        if(host.HostedCommerceLocked&&host.Town.Ground[index].IsHostedFind)return false;
+        if((host.HostedCommerceLocked||actor.Role==TownItemRole.Visitor)&&host.Town.Ground[index].IsHostedFind)return false;
         if(host.Town.Ground[index].IsHole){host.Town.RemoveGround(index);return true;}
         if(actor.Role==TownItemRole.Visitor)return RemoveGround(host,player,actor,index);
         if(!player.Receive(host.Town.Ground[index].Item))return false;host.Town.RemoveGround(index);return true;
