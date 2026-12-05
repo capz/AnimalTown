@@ -42,6 +42,8 @@ public static class TownItemActions
         }
         return true;
     }
+    public static bool GroundEditFits(GameState host,int kind,int x,int z,int ignored)
+        =>GroundPosition(host,kind,x,z,ignored);
     public static bool AddGround(GameState host,GameState player,TownItemActor actor,int pocket,int x,int z,int kind=0,bool wrapped=false)
     {
         if(!actor.CanModify(host,player)||!Pocket(player,pocket)||(uint)kind>2||wrapped&&kind!=0||!GroundPosition(host,kind,x,z))return false;
@@ -85,11 +87,12 @@ public static class TownItemActions
         if(p.X==x&&p.Z==z&&p.Rotation==rotation&&p.Room==room||!host.CanPlaceOwned(p.Item,x,z,rotation,room,p.Owner,false,index)||!PlacementGroundClear(host,p.Item,x,z,rotation,room))return false;
         p.X=x;p.Z=z;p.Rotation=rotation;p.Room=room;host.Town.NotifyCastersChanged();return true;
     }
-    public static bool RemoveGround(GameState host,GameState player,TownItemActor actor,int index)
+    public static bool RemoveGround(GameState host,GameState player,TownItemActor actor,int index,bool keepRecovery=false)
     {
         if(!actor.CanModify(host,player)||(uint)index>=host.Town.GroundCount)return false;
-        var g=host.Town.Ground[index];if(g.Kind==4||actor.Role==TownItemRole.Visitor&&!host.Town.LostAndFound.CanRecord)return false;
-        if(actor.Role==TownItemRole.Visitor)host.Town.LostAndFound.RecordGround(index);
+        bool recoverable=keepRecovery||actor.Role==TownItemRole.Visitor;
+        var g=host.Town.Ground[index];if(g.Kind==4||recoverable&&!host.Town.LostAndFound.CanRecord)return false;
+        if(recoverable)host.Town.LostAndFound.RecordGround(index);
         g.Kind=4;host.Town.NotifyCastersChanged();return true;
     }
     public static bool RemovePlacement(GameState host,GameState player,TownItemActor actor,int index)
@@ -125,9 +128,16 @@ public static class TownItemActions
         host.Town.RemoveGround(index);return true;
     }
     public static bool Dig(GameState state,int index)=>Dig(state,state,TownItemActor.ForActivePlayer(state),index);
+    public static bool DigHole(GameState host,GameState player,TownItemActor actor,int x,int z)
+    {
+        return actor.CanModify(host,player)&&player.Tool==Catalog.Shovel&&GroundPosition(host,1,x,z)&&
+            host.Town.AddGround(16,x,z,1,GroundItem.HoleDay);
+    }
     public static bool Dig(GameState host,GameState player,TownItemActor actor,int index)
     {
         if(!actor.CanModify(host,player)||player.Tool!=Catalog.Shovel||(uint)index>=host.Town.GroundCount||host.Town.Ground[index].Kind!=1)return false;
+        if((host.HostedCommerceLocked||actor.Role==TownItemRole.Visitor)&&host.Town.Ground[index].IsHostedFind)return false;
+        if(host.Town.Ground[index].IsHole){host.Town.RemoveGround(index);return true;}
         if(actor.Role==TownItemRole.Visitor)return RemoveGround(host,player,actor,index);
         if(!player.Receive(host.Town.Ground[index].Item))return false;host.Town.RemoveGround(index);return true;
     }
@@ -136,9 +146,11 @@ public static class TownItemActions
     {
         if(!actor.CanModify(host,player)||(uint)index>=host.Town.GroundCount)return false;
         var g=host.Town.Ground[index];if(g.Kind!=3)return false;
-        int fruit=Catalog.Has(g.Item,ItemFlags.Fruit)?g.Item:host.Town.Jobs.Initialized?host.Town.Jobs.NativeFruit:1;
+        int fruit=TreeFruit(host,g);
         return Resource(host,player,actor,fruit,g.X,g.Z);
     }
+    public static int TreeFruit(GameState host,GroundItem tree)
+        =>Catalog.Has(tree.Item,ItemFlags.Fruit)?tree.Item:host.Town.Jobs.Initialized?host.Town.Jobs.NativeFruit:1;
     public static bool Chop(GameState state,int index)=>Chop(state,state,TownItemActor.ForActivePlayer(state),index);
     public static bool Chop(GameState host,GameState player,TownItemActor actor,int index)
     {

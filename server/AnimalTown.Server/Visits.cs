@@ -37,6 +37,20 @@ sealed partial class GameDatabase
             throw new GameError(403, "gate-or-friendship-required");
     }
 
+    // Both account rows are locked by the social operation. End membership
+    // without changing the guest's pending card return or its earned items.
+    static async Task RecallVisitsBetween(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid first, Guid second)
+    {
+        const string between = "(host=$1 AND guest=$2) OR (host=$2 AND guest=$1)";
+        await using (var visits = Cmd(connection, transaction, "UPDATE visits SET ended=true WHERE NOT ended AND (" + between + ")", first, second))
+            await visits.ExecuteNonQueryAsync();
+        await using (var tents = Cmd(connection, transaction, "DELETE FROM tents WHERE " + between, first, second))
+            await tents.ExecuteNonQueryAsync();
+        await PruneHostedActors(connection, transaction, first);
+        await PruneHostedActors(connection, transaction, second);
+        await RecallHostedNpcVisitsBetween(connection, transaction, first, second);
+    }
+
     async Task RequireManagedGateOwner(NpgsqlConnection connection, NpgsqlTransaction transaction, DevicePrincipal device)
     {
         await RequireActiveDevice(connection, transaction, device);

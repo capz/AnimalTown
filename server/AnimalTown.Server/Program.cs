@@ -26,6 +26,7 @@ builder.Services.AddRateLimiter(o=>
     o.AddPolicy("device-link-start",c=>RateLimitPartition.GetFixedWindowLimiter(ConnectionAddress(c),_=>MinuteLimit(12)));
     o.AddPolicy("device-link-approve",c=>RateLimitPartition.GetFixedWindowLimiter(ConnectionAddress(c),_=>MinuteLimit(20)));
     o.AddPolicy("device-renew",c=>RateLimitPartition.GetFixedWindowLimiter(ConnectionAddress(c),_=>MinuteLimit(20)));
+    o.AddPolicy("friend-code-lookup",c=>RateLimitPartition.GetFixedWindowLimiter(ConnectionAddress(c),_=>MinuteLimit(12)));
 });
 await using var data=NpgsqlDataSource.Create(builder.Configuration.GetConnectionString("Game")??throw new InvalidOperationException("Set ConnectionStrings__Game"));
 var onlinePlay = builder.Configuration.GetValue<bool>("OnlineGameplay:EnablePlay");
@@ -229,24 +230,35 @@ sealed partial class GameDatabase(NpgsqlDataSource source)
     }
     public async Task<object> FriendList(Guid id)
     {await using var c=await source.OpenConnectionAsync();await using var cmd=Cmd(c,null,"SELECT f.recipient,p.name,EXISTS(SELECT 1 FROM friends r WHERE r.sender=f.recipient AND r.recipient=$1) FROM friends f JOIN players p ON p.id=f.recipient WHERE f.sender=$1",id);await using var r=await cmd.ExecuteReaderAsync();var result=new List<object>();while(await r.ReadAsync())result.Add(new{id=r.GetGuid(0),name=r.GetString(1),mutual=r.GetBoolean(2)});return result;}
-    public async Task<object> Friend(Guid me,Guid other,bool add)
+    public async Task<object> Friend(Guid me,Guid other,bool add,DevicePrincipal? device=null)
     {
         if(me==other)throw new GameError(400,"self-friend");
         await using var c=await source.OpenConnectionAsync();
         await using var t=await c.BeginTransactionAsync();
         await LockVisitParticipants(c,t,me,other);
+        if(device is not null)
+        {
+            await RequireActiveDevice(c,t,device);
+            if(add)
+            {
+                await using var blocked=Cmd(c,t,"SELECT EXISTS(SELECT 1 FROM blocks WHERE (blocker=$1 AND blocked=$2) OR (blocker=$2 AND blocked=$1))",me,other);
+                if(await blocked.ExecuteScalarAsync() is true)throw new GameError(404,"friend-unavailable");
+            }
+        }
         await using var cmd=Cmd(c,t,add?"INSERT INTO friends VALUES($1,$2) ON CONFLICT DO NOTHING":"DELETE FROM friends WHERE sender=$1 AND recipient=$2",me,other);
         await cmd.ExecuteNonQueryAsync();
-        if(!add)await RecallHostedNpcVisitsBetween(c,t,me,other);
+        if(!add)await RecallVisitsBetween(c,t,me,other);
         await t.CommitAsync();
         return new{ok=true};
     }
-    public async Task<object> Block(Guid me,Guid other,bool add)
+    public async Task<object> Block(Guid me,Guid other,bool add,DevicePrincipal? device=null)
     {
         if(me==other)throw new GameError(400,"self-block");await using var c=await source.OpenConnectionAsync();await using var t=await c.BeginTransactionAsync();
         await LockVisitParticipants(c,t,me,other);
+        if(device is not null)await RequireActiveDevice(c,t,device);
         await using(var cmd=Cmd(c,t,add?"INSERT INTO blocks VALUES($1,$2) ON CONFLICT DO NOTHING":"DELETE FROM blocks WHERE blocker=$1 AND blocked=$2",me,other))await cmd.ExecuteNonQueryAsync();
-        if(add){await using(var cmd=Cmd(c,t,"UPDATE visits SET ended=true WHERE (host=$1 AND guest=$2) OR (host=$2 AND guest=$1)",me,other))await cmd.ExecuteNonQueryAsync();await using(var cmd=Cmd(c,t,"DELETE FROM tents WHERE (host=$1 AND guest=$2) OR (host=$2 AND guest=$1)",me,other))await cmd.ExecuteNonQueryAsync();await PruneHostedActors(c,t,me);await PruneHostedActors(c,t,other);await RecallHostedNpcVisitsBetween(c,t,me,other);}await t.CommitAsync();return new{ok=true};
+        if(add)await RecallVisitsBetween(c,t,me,other);
+        await t.CommitAsync();return new{ok=true};
     }
     public async Task<object> List(Guid seller,ListingRequest l)
     {

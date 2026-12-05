@@ -30,6 +30,14 @@ static class PlacementReviewRoutes
             db.ListPlacementReview(Device(c), lease, after, preview == true)).WithMetadata(ApiAccess.DeviceOnly);
         app.MapPost("/v1/review/{lease:guid}/placements/ops", (HttpContext c, Guid lease, PlacementReviewOperation op) =>
             db.DecidePlacementReview(Device(c), lease, op)).WithMetadata(ApiAccess.DeviceOnly);
+        app.MapGet("/v1/review/{lease:guid}/ground", (HttpContext c, Guid lease) =>
+            db.ListGroundReview(Device(c), lease)).WithMetadata(ApiAccess.DeviceOnly);
+        app.MapPost("/v1/review/{lease:guid}/ground/ops", (HttpContext c, Guid lease, GroundReviewOperation op) =>
+            db.DecideGroundReview(Device(c), lease, op)).WithMetadata(ApiAccess.DeviceOnly);
+        app.MapGet("/v1/review/{lease:guid}/ground-conflicts", (HttpContext c, Guid lease) =>
+            db.ListGroundConflict(Device(c), lease)).WithMetadata(ApiAccess.DeviceOnly);
+        app.MapPost("/v1/review/{lease:guid}/ground-conflicts/ops", (HttpContext c, Guid lease, GroundConflictOperation op) =>
+            db.DecideGroundConflict(Device(c), lease, op)).WithMetadata(ApiAccess.DeviceOnly);
         app.MapGet("/v1/review/{lease:guid}/residents", (HttpContext c, Guid lease) =>
             db.ListResidentReview(Device(c),lease)).WithMetadata(ApiAccess.DeviceOnly);
         app.MapPost("/v1/review/{lease:guid}/residents/ops", (HttpContext c, Guid lease, ResidentReviewOperation op) =>
@@ -342,7 +350,11 @@ sealed partial class GameDatabase
         await RequireImportedPlacementTown(c, t, host);
         var state = (await Load(c, t, host, false)).State;
         string villager = ReviewDeviceVillager(state, device);
-        await using (var pending = Cmd(c, t, "SELECT EXISTS (SELECT 1 FROM guest_placements WHERE host=$1) OR EXISTS(SELECT 1 FROM offline_resident_reviews WHERE player=$1)", host))
+        await using (var pending = Cmd(c, t, """
+            SELECT EXISTS (SELECT 1 FROM guest_placements WHERE host=$1)
+                OR EXISTS (SELECT 1 FROM offline_resident_reviews WHERE player=$1)
+                OR EXISTS (SELECT 1 FROM hosted_ground_removals WHERE host=$1)
+            """, host))
             if (await pending.ExecuteScalarAsync() is not true)
                 throw new GameError(409, "review-empty");
 

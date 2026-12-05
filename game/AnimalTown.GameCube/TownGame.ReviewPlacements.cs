@@ -5,7 +5,7 @@ using AnimalTown.Online;
 
 internal sealed partial class TownGame
 {
-    int reviewHiddenPending=-1,reviewOriginalGroundCount;
+    int reviewHiddenPending=-1,reviewOriginalGroundCount=-1;
     bool[]? reviewDisplaced;
     GroundItem[]? reviewOriginalGround;
 
@@ -13,11 +13,11 @@ internal sealed partial class TownGame
     {
         reviewHiddenPending=-1;
         if(reviewDisplaced!=null)Array.Clear(reviewDisplaced,0,reviewDisplaced.Length);
-        if(reviewOriginalGroundCount==0)return;
+        if(reviewOriginalGroundCount<0)return;
         var town=state.Town;
-        Array.Copy(reviewOriginalGround!,town.Ground,reviewOriginalGroundCount);
+        Array.Copy(reviewOriginalGround!,town.Ground,town.Ground.Length);
         town.GroundCount=reviewOriginalGroundCount;
-        reviewOriginalGroundCount=0;
+        reviewOriginalGroundCount=-1;
         town.NotifyCastersChanged();town.NotifyObjectsChanged();
     }
 
@@ -48,17 +48,54 @@ internal sealed partial class TownGame
             var item=town.Ground[i];
             if(item.Kind!=4&&item.X>=pending.X&&item.X<pending.X+pending.Width&&item.Z>=pending.Z&&item.Z<pending.Z+pending.Depth)
             {
-                if(reviewOriginalGroundCount==0)
-                {
-                    reviewOriginalGround??=new GroundItem[town.Ground.Length];
-                    Array.Copy(town.Ground,reviewOriginalGround,town.GroundCount);
-                    reviewOriginalGroundCount=town.GroundCount;
-                }
+                if(reviewOriginalGroundCount<0)CaptureReviewGround(town);
             }
             else town.Ground[kept++]=item;
         }
-        if(reviewOriginalGroundCount==0)return;
+        if(reviewOriginalGroundCount<0)return;
         town.GroundCount=kept;town.NotifyCastersChanged();town.NotifyObjectsChanged();
+    }
+
+    internal void SetReviewGround(ReviewOutline before,bool remove)
+    {
+        ResetReviewPlacement();
+        if(!remove)return;
+        var town=state.Town;
+        int index=town.FindGround(before.X,before.Z,before.GroundKind);
+        if(index<0||town.Ground[index].Item!=before.Item)throw new FormatException("The ground review scene changed.");
+        CaptureReviewGround(town);
+        // The preview borrows the projected records. Keep their contents and
+        // just omit the selected record from rendering until the next choice.
+        var original=town.Ground[index];int last=--town.GroundCount;
+        town.Ground[index]=town.Ground[last];town.Ground[last]=original;
+        town.NotifyCastersChanged();town.NotifyObjectsChanged();
+    }
+
+    void CaptureReviewGround(Town town)
+    {
+        reviewOriginalGround??=new GroundItem[town.Ground.Length];
+        Array.Copy(town.Ground,reviewOriginalGround,town.Ground.Length);
+        reviewOriginalGroundCount=town.GroundCount;
+    }
+
+    internal void SetReviewGroundConflict(int x,int z,GroundItem? online,bool showOnline)
+    {
+        ResetReviewPlacement();
+        if(!showOnline)return;
+        var town=state.Town;
+        int index=town.FindGround(x,z);
+        CaptureReviewGround(town);
+        if(online!=null)
+        {
+            if(index<0){if(town.GroundCount==town.Ground.Length)return;index=town.GroundCount++;}
+            town.Ground[index]=online;
+        }
+        else if(index>=0)
+        {
+            var old=town.Ground[index];int last=--town.GroundCount;
+            town.Ground[index]=town.Ground[last];town.Ground[last]=old;
+        }
+        town.NotifyCastersChanged();town.NotifyObjectsChanged();
     }
 
     static bool SameReviewPlacement(Placement placement,ReviewOutline outline)=>

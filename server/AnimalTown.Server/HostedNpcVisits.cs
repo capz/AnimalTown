@@ -246,7 +246,7 @@ sealed partial class GameDatabase
                     OR NOT EXISTS(SELECT 1 FROM friends f WHERE f.sender=pending.host AND f.recipient=pending.home)
                     OR EXISTS(SELECT 1 FROM gate_removals r WHERE r.host=pending.host AND r.guest=pending.home)
                     OR EXISTS(SELECT 1 FROM blocks b WHERE (b.blocker=pending.home AND b.blocked=pending.host) OR (b.blocker=pending.host AND b.blocked=pending.home)))
-                  ORDER BY pending.id LIMIT 32 FOR UPDATE OF pending)
+                  ORDER BY pending.id LIMIT 32 FOR UPDATE OF pending SKIP LOCKED)
                 """))
                 await returns.ExecuteNonQueryAsync(cancellation);
             await using (var pending = Cmd(connection, null, """

@@ -770,6 +770,24 @@
         "Record only fixed numeric failure categories while preserving request and card behavior.",
         "Keep both response limits and every target verification and publication gate."
       ]
+    },
+    {
+      "id": "online-visit-recovery-and-capacity-20261205",
+      "lines": [
+        "Improve online visit recovery and hosted town activities.",
+        "Preserve pending actions on reconnect, free failed arrivals and show actual guest capacity.",
+        "Manage friends, blocks and chat on the console and recover an unavailable hosted service.",
+        "Let visiting NPCs buy goods and exchange gifts when a player is in town."
+      ]
+    },
+    {
+      "id": "hosted-guest-tools-and-town-edits-20261205",
+      "lines": [
+        "Use tools and plant in friends' online towns.",
+        "Use the normal Backpack with tools unlocked by residents of the host town.",
+        "Take catches, wild harvests and generated finds home.",
+        "Review plant and tree removals with a ghost outline of the original object."
+      ]
     }
   ]
 }

@@ -18,8 +18,9 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
     readonly TextPages paragraphs=new TextPages(45);
     readonly TextPages reviewParagraphs=new TextPages(28);
     string title="Online",subtitle="",details="",hint="";
-    string[] rows=new string[0];int selected;
+    string[] rows=new string[0];string[]? rowDetails;int selected;
     ChatEntry? entry;
+    bool friendCodeEntry;
     CachedTexture? icons;int preview;
     TownGame? reviewWorld;string reviewSubject="Current town";bool reviewLoading,reviewComparison,reviewHasBefore;
     Action<int>? selectionChanged;
@@ -28,8 +29,10 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
         if(title!="Town review"&&icons!=null){TextureCache.Release(icons);icons=null;}
         preview=0;selectionChanged=null;reviewComparison=reviewHasBefore=false;
         reviewWorld?.SetReviewOutlines(OnlinePlacementPreview.NoOutlines);reviewWorld?.ResetReviewPlacement();
-        this.title=title;this.subtitle=subtitle;this.details=details;this.rows=rows??new string[0];this.hint=hint;paragraphs.Set(details);reviewParagraphs.Set(details);selected=0;
+        this.title=title;this.subtitle=subtitle;this.details=details;this.rows=rows??new string[0];this.hint=hint;paragraphs.Set(details);reviewParagraphs.Set(details);selected=0;rowDetails=null;
     }
+    internal void RowDetails(string[] tags)=>rowDetails=tags;
+    internal void SelectRow(int index)=>selected=index;
     internal void ReviewScene(GameState scene,DevConfig config)
     {
         if(reviewWorld==null)
@@ -47,6 +50,10 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
     {reviewComparison=true;reviewHasBefore=before.Length!=0;reviewWorld?.SetReviewOutlines(before);}
     internal void ReviewPlacement(ReviewOutline pending,bool showPending,bool displaceConflicts)
     {reviewWorld?.SetReviewPlacement(pending,showPending,displaceConflicts);}
+    internal void ReviewGround(ReviewOutline before,ReviewOutline[] outlines,bool remove)
+    {reviewWorld?.SetReviewGround(before,remove);ReviewComparison(remove?outlines:OnlinePlacementPreview.NoOutlines);}
+    internal void ReviewGroundConflict(int x,int z,GroundItem? online,ReviewOutline[] before,bool showOnline)
+    {reviewWorld?.SetReviewGroundConflict(x,z,online,showOnline);ReviewComparison(showOnline?before:OnlinePlacementPreview.NoOutlines);}
     internal void EndReview(){reviewWorld?.Dispose();reviewWorld=null;selectionChanged=null;}
     internal void PreviewItem(int item)
     {if(!Catalog.Valid(item))throw new ArgumentOutOfRangeException(nameof(item));icons??=TextureCache.Load(ContentPaths.Asset("item-icons.dndtex"),true);preview=item;}
@@ -78,7 +85,7 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
         if(reviewWorld!=null){DrawReviewPanel();FrameProfile.Draw(ui);ui.End();return;}
         for(int y=8;y<480;y+=48)for(int x=8;x<640;x+=48)TitleArt.Ellipse(ui,x,y,2,2,new Color32(177,216,205));
         TitleArt.Panel(ui,44,24,552,432);
-        if(entry!=null){DrawServiceEntry();FrameProfile.Draw(ui);ui.End();return;}
+        if(entry!=null){DrawEntry();FrameProfile.Draw(ui);ui.End();return;}
         float scale=Math.Min(.95f,500/heading.Measure(title));heading.Draw(ui,title,74,45,TitleArt.Ink,scale);
         Text(subtitle,76,94,.72f,488,TitleArt.Leaf);
         int count=Math.Min(rows.Length,4);float start=count==4?136:count==3?235:count>0?292:0;
@@ -95,7 +102,9 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
         for(int i=0;i<count;i++)
         {
             TitleArt.Rounded(ui,64,start+i*53,512,43,16,i==selected?new Color32(221,231,188):new Color32(236,226,197));
-            Text(rows[i],84,start+10+i*53,.9f,472,TitleArt.Ink);
+            string tag=rowDetails!=null&&i<rowDetails.Length?rowDetails[i]:"";
+            Text(rows[i],84,start+10+i*53,.9f,tag.Length==0?472:315,TitleArt.Ink);
+            if(tag.Length!=0)Text(tag,413,start+12+i*53,.68f,141,TitleArt.Leaf);
         }
         Text(hint,74,429,.68f,500,TitleArt.Ink);FrameProfile.Draw(ui);ui.End();
     }
@@ -140,9 +149,12 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
             else if(pad.A.WasPressed)return 0;
         }
     }
-    internal string? EditService(string current)
+    internal string? EditService(string current)=>EditEntry(current.StartsWith("https://")?current.Substring(8):"",false);
+    internal string? EnterFriendCode(string current)=>EditEntry(current,true);
+    string? EditEntry(string current,bool friendCode)
     {
-        entry=new ChatEntry(63);entry.RestoreDraft(current.StartsWith("https://")?current.Substring(8):"");
+        friendCodeEntry=friendCode;entry=new ChatEntry(friendCode?9:63);entry.RestoreDraft(current);
+        if(friendCode)entry.ToggleCase();
         try
         {
             while(true)
@@ -151,6 +163,12 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
                 if(pad.B.WasPressed)return null;
                 if(pad.Start.WasPressed)
                 {
+                    if(friendCode)
+                    {
+                        string code=entry.Text.Trim();
+                        if(code.Length==8||code.Length==9&&code[4]=='-')return code;
+                        entry.Status="Enter the eight characters in the friend code.";continue;
+                    }
                     string origin="https://"+entry.Text;
                     if(OnlineCardCredential.ValidOrigin(origin))return origin;
                     entry.Status="Enter the service hostname without a path.";continue;
@@ -161,10 +179,11 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
         }
         finally{entry=null;}
     }
-    void DrawServiceEntry()
+    void DrawEntry()
     {
-        heading.Draw(ui,"Online service",74,45,TitleArt.Ink,.95f);Text("Use the HTTPS hostname from your backend.",76,94,.72f,488,TitleArt.Leaf);
-        TitleArt.Rounded(ui,64,126,512,56,16,new Color32(236,226,197));Text("https://"+entry!.Text,76,144,.82f,488,TitleArt.Ink);
+        heading.Draw(ui,friendCodeEntry?"Add a friend":"Online service",74,45,TitleArt.Ink,.95f);
+        Text(friendCodeEntry?"Enter the code the other player shared":"Use the HTTPS hostname from your hosted service.",76,94,.72f,488,TitleArt.Leaf);
+        TitleArt.Rounded(ui,64,126,512,56,16,new Color32(236,226,197));Text((friendCodeEntry?"":"https://")+entry!.Text,76,144,.82f,488,TitleArt.Ink);
         Text(entry.Status,76,187,.65f,488,TitleArt.Ink);
         for(int i=0;i<ChatEntry.Columns*ChatEntry.Rows;i++)
         {
@@ -172,7 +191,7 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
             TitleArt.Rounded(ui,x,y,47,31,11,i==entry.Selected?TitleArt.Leaf:new Color32(221,231,188));
             Text(entry.Label(i),x+12,y+8,.75f,42,i==entry.Selected?TitleArt.Cream:TitleArt.Ink);
         }
-        Text("A: type   X: erase   START: save   B: back",74,429,.68f,500,TitleArt.Ink);
+        Text(friendCodeEntry?"A: type   X: erase   START: look up   B: back":"A: type   X: erase   START: save   B: back",74,429,.68f,500,TitleArt.Ink);
     }
     public void Dispose(){EndReview();if(icons!=null)TextureCache.Release(icons);icons=null;heading.Release();font.Release();ui.Dispose();}
 }

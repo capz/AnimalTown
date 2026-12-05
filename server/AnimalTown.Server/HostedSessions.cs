@@ -10,6 +10,15 @@ sealed record HostedReplay(long Cursor, bool Resnapshot, List<HostedEvent> Event
 
 sealed partial class GameDatabase
 {
+    internal async Task<List<Guid>> ReadHostedMutes(DevicePrincipal device)
+    {
+        await using var c=await source.OpenConnectionAsync();await using var t=await c.BeginTransactionAsync();
+        await RequireActiveDevice(c,t,device);
+        var mutes=new List<Guid>();
+        await using(var read=Cmd(c,t,"SELECT muted FROM hosted_mutes WHERE player=$1 ORDER BY muted LIMIT 32",device.Player))
+        await using(var rows=await read.ExecuteReaderAsync())while(await rows.ReadAsync())mutes.Add(rows.GetGuid(0));
+        await t.CommitAsync();return mutes;
+    }
     internal async Task<uint> ClaimHostedTown(Guid host, Guid openedGate, Guid worker)
     {
         await using var c = await source.OpenConnectionAsync();
@@ -87,7 +96,7 @@ sealed partial class GameDatabase
         await clean.ExecuteNonQueryAsync();
     }
 
-    internal async Task<HostedSeat> BindHostedActor(HostedAuthority authority, HostedSeat arrival)
+    internal async Task<HostedSeat> BindHostedActor(HostedAuthority authority, HostedSeat arrival, bool canArrive)
     {
         await using var c = await source.OpenConnectionAsync();
         await using var t = await c.BeginTransactionAsync();
@@ -101,7 +110,7 @@ sealed partial class GameDatabase
         HostedSeat seat = arrival;
         long joinedCursor;
         await using(var head=Cmd(c,t,"SELECT cursor FROM hosted_towns WHERE host=$1",authority.Host))joinedCursor=(long)(await head.ExecuteScalarAsync())!;
-        bool present = false;
+        bool present = false, resuming = false;
         var used = new bool[3];
         await using (var read = Cmd(c, t, "SELECT player,slot,room,x,z,facing,visit,joined_cursor FROM hosted_actors WHERE host=$1", authority.Host))
         await using (var rows = await read.ExecuteReaderAsync())
@@ -110,13 +119,15 @@ sealed partial class GameDatabase
                 int slot = rows.GetInt32(1); used[slot] = true;
                 if (rows.GetGuid(0) == authority.Player)
                 {
-                    seat = rows.GetGuid(6) == authority.Visit
+                    resuming = rows.GetGuid(6) == authority.Visit;
+                    seat = resuming
                         ? new((byte)slot, rows.GetInt32(2), rows.GetFloat(3), rows.GetFloat(4), (ushort)rows.GetInt32(5))
                         : arrival with { Slot = (byte)slot };
                     present = true;
-                    if(rows.GetGuid(6)==authority.Visit)joinedCursor=rows.GetInt64(7);
+                    if(resuming)joinedCursor=rows.GetInt64(7);
                 }
             }
+        if(!canArrive&&!resuming)throw new GameError(409,"arrival-blocked");
         if (!present && authority.Host != authority.Player)
         {
             int slot = !used[1] ? 1 : !used[2] ? 2 : -1;
@@ -159,7 +170,10 @@ sealed partial class GameDatabase
     {
         if (payload.Length is < 1 or > 4083) throw new GameError(413, "event-too-large");
         long cursor;
-        await using (var advance = Cmd(c, t, "UPDATE hosted_towns SET cursor=cursor+1 WHERE host=$1 RETURNING cursor", host))
+        await using (var advance = Cmd(c, t, """
+            UPDATE hosted_towns SET cursor=cursor+1,world_cursor=CASE WHEN $2=1 THEN cursor+1 ELSE world_cursor END
+            WHERE host=$1 RETURNING cursor
+            """, host, kind))
             cursor = await advance.ExecuteScalarAsync() is long value ? value : throw new GameError(409, "hosted-town-required");
         await using (var insert = Cmd(c, t, "INSERT INTO hosted_events(host,cursor,audience,kind,actor,payload) VALUES($1,$2,$3,$4,$5,$6)",
             host, cursor, (object?)audience ?? DBNull.Value, kind, (object?)actor ?? DBNull.Value, payload))

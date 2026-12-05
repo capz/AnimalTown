@@ -7,6 +7,16 @@ static class OnlineControlRoutes
         DevicePrincipal Device(HttpContext c)=>(DevicePrincipal)c.Items["device"]!;
         app.MapGet("/v1/online/card",(Delegate)((HttpContext c)=>database.OnlineCardHead(Device(c)))).WithMetadata(ApiAccess.DeviceOnly);
         app.MapGet("/v1/online/friends",(HttpContext c,int? page)=>database.OpenOnlineFriends(Device(c),page??0)).WithMetadata(ApiAccess.DeviceOnly);
+        var social=app.MapGroup("/v1/online/social").WithMetadata(ApiAccess.DeviceOnly);
+        social.MapGet("/code",(Delegate)((HttpContext c)=>database.OnlineFriendCode(Device(c))));
+        social.MapPost("/lookup",(HttpContext c,FriendCodeLookup request)=>database.LookupOnlineFriend(Device(c),request.Code))
+            .RequireRateLimiting("friend-code-lookup");
+        social.MapGet("/friends",(HttpContext c,int? page)=>database.OnlineFriendships(Device(c),page??0));
+        social.MapGet("/blocks",(HttpContext c,int? page)=>database.OnlineBlocks(Device(c),page??0));
+        social.MapPut("/friends/{id:guid}",(HttpContext c,Guid id)=>database.Friend(Device(c).Player,id,true,Device(c)));
+        social.MapDelete("/friends/{id:guid}",(HttpContext c,Guid id)=>database.Friend(Device(c).Player,id,false,Device(c)));
+        social.MapPut("/blocks/{id:guid}",(HttpContext c,Guid id)=>database.Block(Device(c).Player,id,true,Device(c)));
+        social.MapDelete("/blocks/{id:guid}",(HttpContext c,Guid id)=>database.Block(Device(c).Player,id,false,Device(c)));
         app.MapGet("/v1/online/gate",(Delegate)((HttpContext c)=>database.OnlineGateStatus(Device(c)))).WithMetadata(ApiAccess.DeviceOnly);
         app.MapPost("/v1/online/closure",(HttpContext c,OnlineClosureRequest request)=>database.CloseOnlineTown(Device(c),request)).WithMetadata(ApiAccess.DeviceOnly);
         app.MapPost("/v1/online/retire",(HttpContext c,OnlineRetirementRequest request)=>database.RetireOnlineTown(Device(c),request)).WithMetadata(ApiAccess.DeviceOnly);
@@ -30,14 +40,15 @@ sealed partial class GameDatabase
         await using(var row=await read.ExecuteReaderAsync())if(await row.ReadAsync())residentReview=new{id=row.GetGuid(0),sha256=row.GetString(1),parentRevision=row.GetInt64(2)};
         bool closed;await using(var read=Cmd(c,t,"SELECT EXISTS(SELECT 1 FROM online_town_closures WHERE player=$1 AND town_identity=$2)",device.Player,device.Town))closed=await read.ExecuteScalarAsync() is true;
         bool retired;await using(var read=Cmd(c,t,"SELECT EXISTS(SELECT 1 FROM retired_online_towns WHERE player=$1 AND town_identity=$2)",device.Player,device.Town))retired=await read.ExecuteScalarAsync() is true;
-        await t.CommitAsync();return new{revision,sha256,pending,residentReview,closed,retired};
+        await t.CommitAsync();return new{revision,sha256,pending,residentReview,closed,retired,groundReview=true,groundConflicts=true};
     }
 
     public async Task<object> OpenOnlineFriends(DevicePrincipal device,int page)
     {
         if(page<0||page>4095)throw new GameError(400,"invalid-friends-page");
         await using var c=await source.OpenConnectionAsync();await using var t=await c.BeginTransactionAsync();
-        await RequireActiveDevice(c,t,device);var friends=new List<object>();
+        await RequireActiveDevice(c,t,device);
+        var towns=new List<(Guid Id,string Name,int Guests)>();
         await using(var read=Cmd(c,t,"""
             SELECT p.id,p.name,
                 ((SELECT count(*) FROM visits v WHERE v.host=p.id AND NOT v.ended AND v.expires>clock_timestamp())
@@ -50,8 +61,16 @@ sealed partial class GameDatabase
               AND NOT EXISTS(SELECT 1 FROM gate_removals x WHERE x.host=p.id AND x.guest=$1)
             ORDER BY p.id LIMIT 17 OFFSET $2
             """,device.Player,page*16))
-        await using(var rows=await read.ExecuteReaderAsync())while(await rows.ReadAsync())friends.Add(new{id=rows.GetGuid(0),name=rows.GetString(1),guests=rows.GetInt32(2)});
-        bool more=friends.Count>16;if(more)friends.RemoveAt(16);
+        await using(var rows=await read.ExecuteReaderAsync())while(await rows.ReadAsync())towns.Add((rows.GetGuid(0),rows.GetString(1),rows.GetInt32(2)));
+        bool more=towns.Count>16;
+        if(more)towns.RemoveAt(16);
+        var friends=new List<object>(towns.Count);
+        long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        foreach(var town in towns)
+        {
+            var state=(await Load(c,t,town.Id,false)).State;
+            friends.Add(new{id=town.Id,name=town.Name,guests=town.Guests,capacity=state.NpcVisitSeatLimit(now)});
+        }
         await t.CommitAsync();return new{friends,more};
     }
 

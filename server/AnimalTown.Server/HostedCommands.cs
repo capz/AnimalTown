@@ -108,7 +108,7 @@ sealed partial class GameDatabase
 
     async Task<HostedCommandResult> ExecuteHostedMutation(HostedAuthority authority, OnlineCommand command)
     {
-        bool query = command.Kind is OnlineCommandKind.Inventory or OnlineCommandKind.ShopView or OnlineCommandKind.Jobs;
+        bool query = command.Kind is OnlineCommandKind.Inventory or OnlineCommandKind.ShopView or OnlineCommandKind.Jobs or OnlineCommandKind.ToolStatus;
         if (!query && command.Id.IsEmpty) throw new GameError(400, "operation-id-required");
         Guid id = HostId(command.Id);
         byte[] request = new byte[4096]; int requestLength = OnlineGameplayCodec.WriteCommand(request, command);
@@ -127,6 +127,16 @@ sealed partial class GameDatabase
         byte[] reply; HostedSeat? changedPose = null; bool townChanged = false, inventoryChanged = false;
         switch (command.Kind)
         {
+            case OnlineCommandKind.ToolStatus:
+                reply = ToolReply(command, personal.Revision, OnlineToolOutcome.Equipped, player.Tool, UnlockedToolMask(town));
+                break;
+            case OnlineCommandKind.EquipTool:
+            case OnlineCommandKind.UseTool:
+            case OnlineCommandKind.Plant:
+            case OnlineCommandKind.UsePocketItem:
+                (reply, townChanged, inventoryChanged) = await ExecuteHostedTool(c, t, authority, seat, command,
+                    town, player, personal.Revision);
+                break;
             case OnlineCommandKind.Inventory:
                 reply = CommandResult(command, 200, personal.Revision, extra: w => { byte[] p = InventoryPacket(player, personal.Revision); w.Bytes(p, 0, p.Length); });
                 break;
@@ -260,6 +270,7 @@ sealed partial class GameDatabase
         if (inventoryChanged) await AppendHostedEvent(c, t, authority.Host, authority.Player, 2, authority.Player,
             InventoryPacket(player, personal.Revision + 1));
         if (!query) await WritePlacementReceipt(c, t, authority.Player, id, fingerprint, new { wire = Convert.ToBase64String(reply) });
+        if (townChanged) ProjectPlacements(town, await ReadPlacements(c, t, authority.Host, Guid.Empty, PlacementLimit + 1));
         await t.CommitAsync(); return new(reply, Pose: changedPose, World: townChanged ? town : null);
     }
 

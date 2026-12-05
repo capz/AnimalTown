@@ -148,13 +148,17 @@ sealed partial class GameDatabase
         var baseline=await ResidentBaseline(c,t,device.Player,review);var local=review.State();
         var recipients=review.Recipients.Select(s=>s.Length==0?default:ParseJobKey(s)).ToArray();
         var decisions=new OnlineResidentDecisions(review.Approved,recipients);
-        try{OnlineTownMerge.Apply(local,baseline,hosted,DateTimeOffset.UtcNow.ToUnixTimeSeconds(),decisions);}
+        var ground=await ReadHostedGroundDifferences(c,t,device.Player,local,baseline,hosted);
+        MergeHostedGround(local,ground,await GroundChoices(c,t,device.Player,review.Id));
+        bool residentsChanged=OnlineResidentDecisions.Changes(local,baseline)!=0;
+        try{OnlineTownMerge.Apply(local,baseline,hosted,DateTimeOffset.UtcNow.ToUnixTimeSeconds(),residentsChanged?decisions:null);}
         catch(InvalidOperationException){throw new GameError(409,"resident-review-capacity");}
-        await SettleResidentEffects(c,t,device.Player,baseline,local,decisions);
+        if(residentsChanged)await SettleResidentEffects(c,t,device.Player,baseline,local,decisions);
         await AcceptOfflineCheckpoint(c,t,device.Player,review.Parent,new(local,review.Commit,review.Records,review.Fingerprint),CancellationToken.None);
         await RequirePlacementLease(c,t,device,lease,villager);
         await using(var clear=Cmd(c,t,"DELETE FROM offline_resident_reviews WHERE player=$1",device.Player))await clear.ExecuteNonQueryAsync();
-        await using(var reopen=Cmd(c,t,"DELETE FROM online_town_closures WHERE player=$1",device.Player))await reopen.ExecuteNonQueryAsync();
+        if(residentsChanged)
+            await using(var reopen=Cmd(c,t,"DELETE FROM online_town_closures WHERE player=$1",device.Player))await reopen.ExecuteNonQueryAsync();
         // The selected resident may have changed. End the old identity's lease
         // atomically; the console can immediately review placements anew.
         await using(var clear=Cmd(c,t,"DELETE FROM town_review_leases WHERE host=$1 AND id=$2",device.Player,lease))await clear.ExecuteNonQueryAsync();

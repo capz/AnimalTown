@@ -97,8 +97,8 @@ internal sealed partial class OnlinePlay:IDisposable
     }
     void EnsureAccess()
     {
-        if(session.OnlineCredentials!.AccessExpiresAt>Clock.Timestamp+20000000)return;
-        session.Online?.Disconnect();ReleaseUi();api.Dispose();session.OnlineCredentials=null;
+        if(session.OnlineCredentials!=null&&session.OnlineCredentials.AccessExpiresAt>Clock.Timestamp+20000000)return;
+        session.Online?.Disconnect();ReleaseUi();api?.Dispose();session.OnlineCredentials=null;
         OnlinePairing.Run(session);
         if(session.OnlineCredentials==null)throw new IOException("device-authorization-expired");
         api=new OnlineApi(session.OnlineCredentials);
@@ -109,45 +109,14 @@ internal sealed partial class OnlinePlay:IDisposable
     bool Show(bool recoveryOnly)
     {
         journal=OnlineTravelCard.Load(home);
-        try{OnlinePairing.ReadOrigin();}
-        catch(Exception)
+        if(HasPendingReturn)
         {
-            string? service=Ui.EditService(journal?.Record.Origin??"");if(service==null)return journal==null||journal.Record.Phase==OnlineTravelPhase.Ready;
-            OnlineServiceOrigin.Save(service);
-        }
-        string configuredOrigin=OnlinePairing.ReadOrigin();
-        if(journal!=null&&journal.Record.Phase!=OnlineTravelPhase.Ready&&journal.Record.Origin!=configuredOrigin)
-        {
-            Ui.Set("Recover online progress","The service address changed.","Relink the same account. The new service must prove it still holds this town’s pending return.",new[]{"Link this service","Choose another address"},"A: choose   B: return to title");
-            int choice=Ui.Choose();if(choice<0)return false;
-            if(choice==1){string? address=Ui.EditService(journal.Record.Origin);if(address==null)return false;OnlineServiceOrigin.Save(address);configuredOrigin=address;}
-        }
-        if(journal!=null&&journal.Record.Phase!=OnlineTravelPhase.Ready)
-        {
-            int profile=journal.Record.Profile;
+            int profile=journal!.Record.Profile;
             if(!home.Profiles[profile].Created||home.ProfileLocked(profile))throw new IOException("selected-villager-changed");
             if(home.ActiveProfile!=profile)session.SelectProfile(profile);
         }
-        if(session.OnlineCredentials?.Origin!=configuredOrigin)session.OnlineCredentials=null;
-        if(session.OnlineCredentials==null||session.OnlineCredentials.AccessExpiresAt<Clock.Timestamp+30000000)
-        {
-            ReleaseUi();OnlinePairing.Run(session);
-            if(session.OnlineCredentials==null)return journal==null||journal.Record.Phase==OnlineTravelPhase.Ready;
-        }
-        api=new OnlineApi(session.OnlineCredentials!);
-        Await(api.Initialize(stopping.Token),"Online","Checking the adapter and secure connection…");
-        if(journal!=null&&journal.Record.Origin!=api.Origin&&journal.Record.Phase!=OnlineTravelPhase.Ready)
-        {
-            var recovery=Request("GET","/v1/online/reservations/"+journal.Record.Reservation,title:"Recover online progress",detail:"Verifying the existing reservation on this service…");
-            var previous=journal.Record;
-            bool publishing=previous.Phase>=OnlineTravelPhase.Publishing;
-            if(api.Account!=previous.Account||session.OnlineCredentials!.Town!=previous.Town||recovery.Field("profile").Int32!=previous.Profile||
-                recovery.Field("parentRevision").Number!=(publishing?previous.Revision-1:previous.Revision)||
-                (publishing?recovery.Field("revision").Number!=previous.Revision||recovery.Field("sha256").Text!=previous.Fingerprint:recovery.Field("parentFingerprint").Text!=previous.Fingerprint))
-                throw new IOException("original-service-required");
-            journal=OnlineTravelCard.Rebind(home,journal,api.Origin);
-        }
-        if(journal!=null&&journal.Record.Phase!=OnlineTravelPhase.Ready)
+        if(!ConnectService(out bool open))return !toTitle&&!HasPendingReturn;
+        if(HasPendingReturn)
         {
             if(!FinishReturn())return false;
             if(recoveryOnly)return true;
@@ -156,41 +125,50 @@ internal sealed partial class OnlinePlay:IDisposable
         if(closingTown)return closureCompleted=CloseTown();
         while(!toTitle)
         {
-            bool open=false;
-            try{open=Request("GET","/v1/online/gate",title:"Online",detail:"Checking your gate…").Field("open").Flag;}
-            catch(IOException){/* Service configuration must remain reachable when the old tunnel is gone. */}
-            Ui.Set("Online","Linked as "+home.Name,"",new[]{open?"Join my open town":"Open gate","Visit a friend","Sync town","Link account / service"},"A: choose   B: back");
+            Ui.Set("Online","Linked as "+home.Name,"",new[]{open?"Join my open town":"Open gate","Visit a friend","Sync town","Account and service"},"A: choose   B: back");
             DebugOverlay.WriteLine("ANIMALTOWN ONLINE MENU READY");
             int choice=Ui.Choose();if(choice<0)break;
             if(choice==3)
             {
-                Ui.Set("Link account / service","This card stays bound to the exact service.","Changing the address requires linking again.",new[]{"Link account","Change service"},"A: choose   B: back");
-                int linkAction=Ui.Choose();if(linkAction<0)continue;
-                if(linkAction==1)
-                {
-                    if(journal!=null&&journal.Record.Phase!=OnlineTravelPhase.Ready)throw new IOException("original-service-required");
-                    string? changed=Ui.EditService(api.Origin);if(changed==null)continue;OnlineServiceOrigin.Save(changed);session.OnlineCredentials=null;
-                }
-                ReleaseUi();api.Dispose();OnlinePairing.Run(session);return true;
+                if(AccountAndService()&&!ConnectService(out open))return !toTitle&&!HasPendingReturn;
+                continue;
             }
             if(choice==2){if(!Sync())return false;Message("Town synchronized","Your home card has the latest reviewed changes and earnings.");continue;}
             if(choice==0&&open)
             {
                 Ui.Set("Your gate","Guests may play while your console is off.","The backend and tunnel must stay running.",new[]{"Play in my town","Close gate"},"A: choose   B: back");
                 int action=Ui.Choose();if(action<0)continue;
-                if(action==1){Request("DELETE","/v1/online/gate",title:"Your gate",detail:"Closing the gate…");continue;}
+                if(action==1){Request("DELETE","/v1/online/gate",title:"Your gate",detail:"Closing the gate…");open=false;continue;}
             }
             if(!Sync())return false;
             string host=api.Account,visit=Empty;
             if(choice==1)
             {
                 string? friend=ChooseFriend();if(friend==null)continue;host=friend;
-                var admission=Request("POST","/v1/online/visits","{\"host\":"+OnlineApi.Quote(host)+"}","Travelling","Reserving your place in the town…");visit=admission.Field("id").Text;
+                try
+                {
+                    var admission=Request("POST","/v1/online/visits","{\"host\":"+OnlineApi.Quote(host)+"}","Travelling","Reserving your place in the town…");
+                    visit=admission.Field("id").Text;
+                }
+                catch(IOException error)
+                {
+                    if(error.Message!="town-full")throw;
+                    Message("Town full","That town is full. Choose another open town.");
+                    continue;
+                }
             }
-            else Request("POST","/v1/online/gate/open","{}","Your gate","Opening your town to mutual friends…");
-            Reserve(host,visit);
-            Play(host,visit);
+            else{Request("POST","/v1/online/gate/open","{}","Your gate","Opening your town to mutual friends…");open=true;}
+            try
+            {
+                Reserve(host,visit);
+                Play(host,visit);
+            }
+            finally
+            {
+                if(visit!=Empty)EndGuestVisit(visit);
+            }
             if(!FinishReturn())return false;
+            if(!ReadServiceGate(out open))return false;
         }
         return !toTitle&&(journal==null||journal.Record.Phase==OnlineTravelPhase.Ready);
     }
@@ -236,15 +214,24 @@ internal sealed partial class OnlinePlay:IDisposable
             {
                 int count=Math.Min(3,friends.Count-start);bool more=start+count<friends.Count||listed.Field("more").Flag;
                 var labels=new string[count+1];
-                for(int i=0;i<count;i++)labels[i]=friends[start+i].Field("name").Text+"   "+friends[start+i].Field("guests").Number+" / 2";
+                for(int i=0;i<count;i++)
+                {
+                    var town=friends[start+i];int capacity=GuestCapacity(town),guests=town.Field("guests").Int32;
+                    labels[i]=town.Field("name").Text+(guests>=capacity?"   Full":"   "+guests+" / "+capacity);
+                }
                 labels[count]=more?"More towns":"Refresh";
                 Ui.Set("Visit a friend","Open towns · mutual friends","",labels,"A: visit   B: back");int choice=Ui.Choose();if(choice<0)return null;
                 if(choice<count)
-                {if(friends[start+choice].Field("guests").Number>=2){Message("Town full","Choose a town with a free guest place.");start-=3;continue;}return friends[start+choice].Field("id").Text;}
+                {
+                    var town=friends[start+choice];
+                    if(town.Field("guests").Int32>=GuestCapacity(town)){Message("Town full","Choose a town with a free guest place.");start-=3;continue;}
+                    return town.Field("id").Text;
+                }
             }
             if(listed.Field("more").Flag)page++;else page=0;
         }
     }
+    static int GuestCapacity(OnlineJson town)=>Math.Min(town.Optional("capacity")?.Int32??Town.VisitorCount,Town.VisitorCount);
     bool Sync(bool allowHostedNpcVisits=true)
     {
         DebugOverlay.WriteLine("ANIMALTOWN ONLINE SYNC BEGIN");
@@ -315,6 +302,7 @@ internal sealed partial class OnlinePlay:IDisposable
         while(true)
         {
             EnsureAccess();int outcome=ReviewSession();if(outcome<2)return outcome==1;
+            if(outcome==3)continue;
             // Release the old-generation lease before rotating credentials.
             // Committed choices remain durable; reload only remaining items.
             session.Online?.Disconnect();session.OnlineCredentials=null;
@@ -326,7 +314,7 @@ internal sealed partial class OnlinePlay:IDisposable
     int ReviewSession()
     {
         OnlineJson started;
-        try{started=Request("POST","/v1/review","{}","Town review","Pausing guests while you review the latest placements…");}
+        try{started=Request("POST","/v1/review","{}","Town review","Pausing guests while you review the town changes…");}
         catch(IOException error){if(error.Message=="review-empty")return 1;throw;}
         string lease=started.Field("lease").Text;
         long nextBeat=Clock.Timestamp+3000000;Task<OnlineJson>? heartbeat=null;Action? previous=serviceTick;
@@ -340,7 +328,16 @@ internal sealed partial class OnlinePlay:IDisposable
         try
         {
             var status=Request("GET","/v1/online/card",title:"Town review",detail:"Checking for offline resident changes…");
-            if(!status.Field("residentReview").Null)return ReviewResidents(lease);
+            if(!status.Field("residentReview").Null)
+            {
+                int outcome=ReviewResidents(lease,status.Optional("groundConflicts")?.Flag==true);
+                return outcome==1?3:outcome;
+            }
+            if(status.Optional("groundReview")?.Flag==true)
+            {
+                int outcome=ReviewGroundChanges(lease);
+                if(outcome!=1)return outcome;
+            }
             while(true)
             {
                 var page=Request("GET","/v1/review/"+lease+"/placements?preview=true",title:"Town review",detail:"Reading the latest remaining placements…");
@@ -378,16 +375,87 @@ internal sealed partial class OnlinePlay:IDisposable
             Request("POST","/v1/review/"+lease+"/placements/ops","{\"id\":"+OnlineApi.Quote(op)+",\"placement\":"+OnlineApi.Quote(entry.Field("id").Text)+",\"version\":"+entry.Field("version").Number+",\"kind\":"+OnlineApi.Quote(kind)+"}","Town review","Saving your decision…");
         }
     }
+    int ReviewGroundChanges(string lease)
+    {
+        string path="/v1/review/"+lease+"/ground";
+        while(true)
+        {
+            var entry=Request("GET",path,title:"Town review",detail:"Reading requests to remove plants and trees…").Field("entry");
+            if(entry.Null)return 1;
+            int kind=entry.Field("kind").Int32,item=entry.Field("item").Int32;
+            int x=entry.Field("x").Int32,z=entry.Field("z").Int32;
+            if((kind!=2&&kind!=3)||!Catalog.Valid(item)||(uint)x>=Town.Width||(uint)z>=Town.Height)
+                throw new FormatException("Invalid ground review.");
+            bool available=entry.Field("available").Flag;
+            string name=kind==2?Catalog.Items[item].Name:item==2?"Palm tree":item==Catalog.PineSapling?"Pine tree":
+                item==Catalog.CherrySapling?"Cherry blossom tree":Catalog.Items[item].Name+" tree";
+            LoadReviewScene(lease);
+            Ui.Set(kind==3?"Tree removal":"Plant removal","Requested by "+entry.Field("villager").Text,
+                available?"If approved, it goes to the koban for replanting.\nGuests wait during review.":"This spot has changed since the request.",
+                available?new[]{"Approve removal",kind==3?"Keep tree":"Keep plant"}:new[]{"Keep current spot"},"D-pad / A: choose   B: later");
+            Ui.ReviewFocus(0,x+.5f,z+1.5f,name);
+            if(available)
+            {
+                var before=new ReviewOutline(0,x,z,1,1,item,0,false,kind);
+                var outlines=new[]{before};
+                Ui.ReviewSelection(index=>Ui.ReviewGround(before,outlines,index==0));
+            }
+            int choice=Ui.Choose(serviceTick,true,session.OnlineCredentials!.AccessExpiresAt-30000000);
+            if(choice<0)return choice==-2?2:0;
+            string op=Await(OnlineApi.NewId(stopping.Token),"Town review","Preparing this saved decision…");
+            string body="{\"id\":"+OnlineApi.Quote(op)+",\"removal\":"+OnlineApi.Quote(entry.Field("id").Text)+
+                ",\"approve\":"+(available&&choice==0?"true":"false")+"}";
+            try{Request("POST",path+"/ops",body,"Town review","Saving your decision…");}
+            catch(IOException error){if(error.Message!="ground-removal-changed")throw;}
+        }
+    }
     void LoadReviewScene(string lease)
     {
         var scene=Await(api.ReviewScene(lease,stopping.Token),"Town review","Loading the current town for inspection…");
         Ui.ReviewScene(scene,config);
     }
-    int ReviewResidents(string lease)
+    int ReviewGroundConflicts(string lease)
+    {
+        string path="/v1/review/"+lease+"/ground-conflicts";
+        while(true)
+        {
+            var page=Request("GET",path,title:"Town review",detail:"Checking for changes at the same spot…");
+            var entry=page.Field("entry");if(entry.Null)return 1;
+            int x=entry.Field("x").Int32,z=entry.Field("z").Int32;
+            if((uint)x>=Town.Width||(uint)z>=Town.Height)throw new FormatException("Invalid ground review position.");
+            var local=ReviewGroundItem(entry.Field("local"),x,z);var online=ReviewGroundItem(entry.Field("online"),x,z);
+            bool empty=local==null&&online==null, fits=entry.Field("fits").Flag&&!empty;
+            LoadReviewScene(lease);
+            Ui.Set("Choose this spot","Card and online town changes",
+                empty?"The find is gone from both saves.\nYour saved pockets stay as they are.":
+                    fits?"The item you set aside goes to the koban.\nChoose what stays here.":"The online change no longer fits here.\nKeep this spot and send the item to the koban.",
+                empty?new[]{"Confirm empty spot"}:fits?new[]{"Keep my card's version","Keep the online version"}:new[]{"Keep my card's version"},"D-pad / A: choose   B: later");
+            Ui.ReviewFocus(0,x+.5f,z+1.5f,"Spot "+x+", "+z);
+            var before=local==null?OnlinePlacementPreview.NoOutlines:new[]{new ReviewOutline(0,x,z,1,1,local.Item,0,false,local.Kind)};
+            Ui.ReviewSelection(index=>Ui.ReviewGroundConflict(x,z,online,before,index==1));
+            int choice=Ui.Choose(serviceTick,true,session.OnlineCredentials!.AccessExpiresAt-30000000);
+            if(choice<0)return choice==-2?2:0;
+            string op=Await(OnlineApi.NewId(stopping.Token),"Town review","Preparing this saved decision…");
+            string body="{\"id\":"+OnlineApi.Quote(op)+",\"review\":"+OnlineApi.Quote(page.Field("review").Text)+
+                ",\"cell\":"+entry.Field("cell").Number+",\"stamp\":"+OnlineApi.Quote(entry.Field("stamp").Text)+
+                ",\"keepOnline\":"+(choice==1?"true":"false")+"}";
+            try{Request("POST",path+"/ops",body,"Town review","Saving your decision…");}
+            catch(IOException error){if(error.Message!="ground-conflict-changed")throw;}
+        }
+    }
+    static GroundItem? ReviewGroundItem(OnlineJson row,int x,int z)
+    {
+        if(row.Null)return null;
+        int item=row.Field("item").Int32,kind=row.Field("kind").Int32;
+        if(!Catalog.Valid(item)||(uint)kind>3)throw new FormatException("Invalid ground review item.");
+        return new GroundItem{Item=item,Kind=kind,X=x,Z=z,Wrapped=row.Field("wrapped").Flag};
+    }
+    int ReviewResidents(string lease,bool groundReview)
     {
         bool reconsider=false;
         while(true)
         {
+            if(groundReview){int outcome=ReviewGroundConflicts(lease);if(outcome!=1)return outcome;}
             var page=Request("GET","/v1/review/"+lease+"/residents",title:"Resident review",detail:"Reading saved resident changes and online effects…");
             OnlineJson? selected=null;
             var entries=page.Field("entries").Children;
@@ -404,7 +472,9 @@ internal sealed partial class OnlinePlay:IDisposable
                 }
                 catch(IOException error)
                 {
+                    if(error.Message=="ground-conflict-review-required")continue;
                     if(error.Message!="resident-review-capacity")throw;
+                    if(entries.Count==0){Message("Make room first","Make room in your town's koban and come back to finish the review.");return 0;}
                     Ui.Set("Make room first","Your choices are saved","Pending progress is held safely.\nChoose another recipient or finish later and make room.",new[]{"Choose another resident","Finish later"},"D-pad / A: choose   B: later");
                     int retry=Ui.Choose(serviceTick,true,session.OnlineCredentials!.AccessExpiresAt-30000000);
                     if(retry<0)return retry==-2?2:0;if(retry!=0)return 0;reconsider=true;continue;
@@ -548,12 +618,21 @@ internal sealed partial class OnlinePlay:IDisposable
             api=new OnlineApi(session.OnlineCredentials);Await(api.Initialize(stopping.Token),"Travelling","Renewing the secure connection…");
         }
         var issued=Request("POST","/v1/gameplay/tickets","{\"host\":"+OnlineApi.Quote(visit.Host)+",\"visit\":"+OnlineApi.Quote(visit.Visit)+"}","Travelling",reconnect?"Reconnecting… Your accepted actions will be recovered.":"Connecting to the town…");
+        var muted=issued.Optional("mutes");
+        if(muted!=null)
+        {
+            if(muted.Children.Count>32)throw new FormatException("The mute list is too long.");
+            var mutes=new OnlineId[muted.Children.Count];
+            for(int i=0;i<mutes.Length;i++)mutes[i]=OnlineIdentifiers.Parse(muted.Children[i].Text);
+            visit.LoadMutes(mutes);
+        }
         string hex=issued.Field("ticket").Text;if(!OnlineCardCredential.Hex(hex,0,64))throw new FormatException("Invalid gameplay ticket.");
         var ticket=new byte[32];const string digits="0123456789abcdef";
         for(int i=0;i<32;i++){char a=hex[i*2],b=hex[i*2+1];if(a>='A'&&a<='F')a=(char)(a+32);if(b>='A'&&b<='F')b=(char)(b+32);int high=digits.IndexOf(a),low=digits.IndexOf(b);ticket[i]=(byte)(high*16+low);}
         DebugOverlay.WriteLine("ANIMALTOWN ONLINE WSS BEGIN");
-        var connection=Await(OnlineGameplayConnection.ConnectAsync(api.Origin,ticket,visit.State,stopping.Token),"Travelling","Loading the town and your travel pockets…");
+        var connection=Await(OnlineGameplayConnection.ConnectAsync(api.Origin,ticket,visit.State,stopping.Token),"Travelling","Loading the town and your pockets…");
         DebugOverlay.WriteLine("ANIMALTOWN ONLINE WSS READY");
+        visit.SetToolSupport(issued.Optional("guestTools")?.Flag==true);
         if(reconnect)visit.Reconnect(connection);else visit.Connection=connection;
         visit.CredentialExpiresAt=session.OnlineCredentials!.AccessExpiresAt;
         long deadline=Clock.Timestamp+30000000;
@@ -620,8 +699,12 @@ internal sealed partial class OnlinePlay:IDisposable
         finally
         {
             session.Online=null;session.RestoreOnlineHome(home);
-            if(membership!=Empty)try{Request("POST","/v1/online/visits/"+membership+"/end","{}","Heading home","Leaving the visited town…");}catch(IOException){}
         }
+    }
+    void EndGuestVisit(string membership)
+    {
+        try{Request("POST","/v1/online/visits/"+membership+"/end","{}","Heading home","Leaving the visited town…");}
+        catch(Exception error){DebugOverlay.WriteLine("ANIMALTOWN ONLINE LEAVE FAILED "+FailureKind(error));}
     }
     static void Tick(OnlinePlayVisit visit)
     {
@@ -634,7 +717,7 @@ internal sealed partial class OnlinePlay:IDisposable
         if(code==OnlineCredentialCard.PendingNpcVisits||code=="offline-npc-visit-unsettled")return OnlineCredentialCard.PendingNpcVisits;
         if(code=="town-full")return "That town is full. Choose another open town.";
         if(code=="town-in-review")return "The owner is reviewing the town. Your visit will resume shortly.";
-        if(code=="card-lineage-changed"||code=="offline-reconciliation-required")return "This card needs reconciliation. Keep the original card and return to title.";
+        if(code=="card-lineage-changed"||code=="offline-reconciliation-required"||code=="offline-ground-conflict")return "This card needs reconciliation. Keep the original card and return to title.";
         if(code=="original-service-required")return "This service could not prove the existing return. Keep this card and reconnect to the backend holding its progress.";
         if(code=="device-authorization-expired")return "Your online link needs renewal. Reopen Online with this same card.";
         if(code=="placement-conflict")return "That spot no longer fits. Review it again or finish later.";

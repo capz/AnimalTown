@@ -16,6 +16,7 @@ public sealed class NpcDayVisit
     internal bool Bought, GaveGift, ReceivedGift;
     internal JobIdentity GiftRecipient;
     internal int GiftItem;
+    internal int DisplaySlot = -1, DisplayItem;
     internal bool Active(long now) => now >= Departure && now < ReturnAt;
     public int Item(int slot) => (uint)slot < ItemCount ? Items[slot] : 0;
 }
@@ -179,10 +180,13 @@ public sealed partial class OfflineJobLedger
         for (int slot = 0; slot < lastVisitDay.Length; slot++)
         {
             int remote = hosted.FindNpc(Npc(slot));
-            if ((uint)remote < hosted.lastVisitDay.Length)
-                lastVisitDay[slot] = Math.Max(lastVisitDay[slot], hosted.lastVisitDay[remote]);
+            if ((uint)remote >= hosted.lastVisitDay.Length || hosted.lastVisitDay[remote] < lastVisitDay[slot]) continue;
+            lastVisitDay[slot] = hosted.lastVisitDay[remote];
+            if (hosted.visitFriend[remote] != 0) visitFriend[slot] = hosted.visitFriend[remote];
         }
     }
+
+    internal void RememberVisitFriend(int npc, ulong town) => visitFriend[npc] = town;
 
     private bool HasVisitConflict(JobIdentity identity)
     {

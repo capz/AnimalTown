@@ -135,12 +135,18 @@ sealed partial class GameDatabase
         if (phase < 2)
         {
             if (await ReviewActive(c, t, device.Player)) throw new GameError(409, "finish-review-first");
-            await using (var pending = Cmd(c, t, "SELECT EXISTS(SELECT 1 FROM guest_placements WHERE host=$1)", device.Player))
+            await using (var pending = Cmd(c, t, """
+                SELECT EXISTS(SELECT 1 FROM guest_placements WHERE host=$1)
+                    OR EXISTS(SELECT 1 FROM hosted_ground_removals WHERE host=$1)
+                """, device.Player))
                 if (await pending.ExecuteScalarAsync() is true) throw new GameError(409, "placement-review-required");
             var state = (await Load(c, t, device.Player, false)).State;
             if (state.ActiveProfile != profile) throw new GameError(409, "selected-villager-changed");
             if(await AdvanceHostedPersonalCalendar(c,t,device.Player,state))await Save(c,t,device.Player,state);
             if(await SuspendHostedJobParcels(c,t,device.Player,profile,state))await Save(c,t,device.Player,state);
+            // Mark the same collectible on the verified card and the hosted
+            // town, so an offline copy cannot grant it during a hosted visit.
+            if(state.Town.ShareGeneratedFinds())await Save(c,t,device.Player,state);
             int sequence;
             await using (var head = Cmd(c, t, "SELECT save_commit,save_records FROM online_card_heads WHERE player=$1 AND revision=$2", device.Player, parent))
             await using (var row = await head.ExecuteReaderAsync())
@@ -193,6 +199,8 @@ sealed partial class GameDatabase
             await using (var update = Cmd(c, t, "UPDATE online_card_heads SET revision=$2,fingerprint=$3,save_commit=$4,save_records=$5 WHERE player=$1 AND revision=$2-1", device.Player, revision, fingerprint, commit, records))
                 if (await update.ExecuteNonQueryAsync() != 1) throw new GameError(409, "card-lineage-changed");
             await using (var update = Cmd(c, t, "UPDATE online_travel SET phase=3 WHERE id=$1", id)) await update.ExecuteNonQueryAsync();
+            await using (var clear = Cmd(c, t, "DELETE FROM hosted_ground_changes WHERE host=$1", device.Player))
+                await clear.ExecuteNonQueryAsync();
         }
         await t.CommitAsync(); return new { id, revision, phase = "complete", sha256 = fingerprint };
     }
