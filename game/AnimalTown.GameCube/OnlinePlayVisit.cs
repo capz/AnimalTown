@@ -45,7 +45,8 @@ internal sealed class OnlinePlayVisit:IDisposable
     internal void Reconnect(OnlineGameplayConnection connection)
     {
         Connection.Dispose();Connection=connection;Connected=true;queued=false;snapshotPending=false;lastAck=0;poseAt=0;
-        retryAfterReplay=Pending?.Kind==OnlineCommandKind.Snapshot||Pending?.Kind==OnlineCommandKind.Replay?null:Pending;
+        if(Pending!=null&&Pending.Kind!=OnlineCommandKind.Snapshot&&Pending.Kind!=OnlineCommandKind.Replay)
+            retryAfterReplay=Pending;
         Pending=null;Recovering=true;replayNeeded=true;replayWatermark=-1;
     }
     internal void Tick(OnlineMovementInput input)

@@ -188,8 +188,15 @@ internal sealed partial class OnlinePlay:IDisposable
                 var admission=Request("POST","/v1/online/visits","{\"host\":"+OnlineApi.Quote(host)+"}","Travelling","Reserving your place in the town…");visit=admission.Field("id").Text;
             }
             else Request("POST","/v1/online/gate/open","{}","Your gate","Opening your town to mutual friends…");
-            Reserve(host,visit);
-            Play(host,visit);
+            try
+            {
+                Reserve(host,visit);
+                Play(host,visit);
+            }
+            finally
+            {
+                if(visit!=Empty)EndGuestVisit(visit);
+            }
             if(!FinishReturn())return false;
         }
         return !toTitle&&(journal==null||journal.Record.Phase==OnlineTravelPhase.Ready);
@@ -620,8 +627,12 @@ internal sealed partial class OnlinePlay:IDisposable
         finally
         {
             session.Online=null;session.RestoreOnlineHome(home);
-            if(membership!=Empty)try{Request("POST","/v1/online/visits/"+membership+"/end","{}","Heading home","Leaving the visited town…");}catch(IOException){}
         }
+    }
+    void EndGuestVisit(string membership)
+    {
+        try{Request("POST","/v1/online/visits/"+membership+"/end","{}","Heading home","Leaving the visited town…");}
+        catch(Exception error){DebugOverlay.WriteLine("ANIMALTOWN ONLINE LEAVE FAILED "+FailureKind(error));}
     }
     static void Tick(OnlinePlayVisit visit)
     {
