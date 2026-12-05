@@ -140,3 +140,17 @@ edge certificate. Neither backend clients nor native CPU fixtures constitute
 a GameCube or DOL-015 measurement. Record those
 results against the exact source, SDK and release artifact hashes before
 closing the corresponding acceptance gates.
+
+## Managed PostgreSQL connection
+
+For a directly hosted backend, set the connection secret in the backend
+process environment. The server checks `ConnectionStrings__Game` first,
+then `DATABASE_URL_UNPOOLED`, then `DATABASE_URL`. `ConnectionStrings__Game`
+accepts either Npgsql settings or a PostgreSQL URL. The Neon CLI supplies
+the two `DATABASE_URL` variables when linking a project. Pass those values
+from the private environment file to the backend using the host's secret
+or environment settings. PostgreSQL URLs use TLS with hostname verification.
+
+Start the published `AnimalTown.Server.dll` with the managed connection
+configured. The server applies its schema on startup. The local Compose
+launcher and backend test suite use their own PostgreSQL configuration.

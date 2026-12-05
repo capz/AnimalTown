@@ -4,7 +4,7 @@ using Npgsql;
 using System.Security.Cryptography;
 using System.Text.Json;
 
-if(args[0]=="transport") { await TransportMovementChecks.Run(); return; }
+if(args[0]=="transport") { GameDatabaseConnectionChecks.Run(); await TransportMovementChecks.Run(); return; }
 
 var connection=Environment.GetEnvironmentVariable("ANIMALTOWN_TEST_CONNECTION")??throw new Exception("Test database required");
 await using var c=new NpgsqlConnection(connection);await c.OpenAsync();

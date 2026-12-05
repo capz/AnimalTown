@@ -27,7 +27,7 @@ builder.Services.AddRateLimiter(o=>
     o.AddPolicy("device-link-approve",c=>RateLimitPartition.GetFixedWindowLimiter(ConnectionAddress(c),_=>MinuteLimit(20)));
     o.AddPolicy("device-renew",c=>RateLimitPartition.GetFixedWindowLimiter(ConnectionAddress(c),_=>MinuteLimit(20)));
 });
-await using var data=NpgsqlDataSource.Create(builder.Configuration.GetConnectionString("Game")??throw new InvalidOperationException("Set ConnectionStrings__Game"));
+await using var data=NpgsqlDataSource.Create(GameDatabaseConnection.Read(builder.Configuration));
 var onlinePlay = builder.Configuration.GetValue<bool>("OnlineGameplay:EnablePlay");
 var db=new GameDatabase(data)
 {

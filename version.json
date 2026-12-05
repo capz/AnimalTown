@@ -770,6 +770,15 @@
         "Record only fixed numeric failure categories while preserving request and card behavior.",
         "Keep both response limits and every target verification and publication gate."
       ]
+    },
+    {
+      "id": "neon-postgres-connection-20261205",
+      "lines": [
+        "Allow the AnimalTown backend to connect using Neon PostgreSQL URLs.",
+        "Read database URLs from the backend environment and prefer a direct connection when available.",
+        "Verify the PostgreSQL server certificate and preserve the requested channel binding.",
+        "Keep existing Npgsql configuration and disposable backend tests working."
+      ]
     }
   ]
 }
