@@ -97,8 +97,8 @@ internal sealed partial class OnlinePlay:IDisposable
     }
     void EnsureAccess()
     {
-        if(session.OnlineCredentials!.AccessExpiresAt>Clock.Timestamp+20000000)return;
-        session.Online?.Disconnect();ReleaseUi();api.Dispose();session.OnlineCredentials=null;
+        if(session.OnlineCredentials!=null&&session.OnlineCredentials.AccessExpiresAt>Clock.Timestamp+20000000)return;
+        session.Online?.Disconnect();ReleaseUi();api?.Dispose();session.OnlineCredentials=null;
         OnlinePairing.Run(session);
         if(session.OnlineCredentials==null)throw new IOException("device-authorization-expired");
         api=new OnlineApi(session.OnlineCredentials);
