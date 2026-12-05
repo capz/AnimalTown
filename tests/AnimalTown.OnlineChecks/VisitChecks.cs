@@ -125,9 +125,14 @@ static class VisitChecks
                 return socket;
             }catch{socket.Dispose();throw;}
         }
+        bool priorMute=false;
         async Task<byte[]> Ticket(Player player,string visit)
         {
             var result=await Request(HttpMethod.Post,"/v1/gameplay/tickets",new{host=owner.Id,visit},player.Device);
+            var mutes=result.GetProperty("mutes");
+            if(priorMute&&player==first)check(mutes.GetArrayLength()==1&&mutes[0].GetString()==second.Id,
+                "A fresh gameplay ticket restores the guest's own saved mute status.");
+            else check(mutes.GetArrayLength()==0,"Gameplay tickets keep another player's mute list private.");
             return Convert.FromHexString(result.GetProperty("ticket").GetString()!);
         }
         byte[] ownerTicket=await Ticket(owner,Guid.Empty.ToString());
@@ -151,6 +156,7 @@ static class VisitChecks
         var restartProof=await HostedVisitChecks.Run(host,guestA,guestB,activeEpoch,check,
             (lease,preview)=>Request(HttpMethod.Get,$"/v1/review/{lease}/placements"+(preview?"?preview=true":""),token:owner.Device),
             (path,body)=>Request(body==null?HttpMethod.Get:HttpMethod.Post,$"/v1/review/{path}",body,owner.Device));
+        priorMute=true;
         if(await BackendRestartChecks.Restart(check))
         {
             async Task<(ClientWebSocket Socket,OnlineFrameHeader Header)> Resume(Player player,string membership)

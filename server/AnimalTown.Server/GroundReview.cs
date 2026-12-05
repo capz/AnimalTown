@@ -82,7 +82,7 @@ sealed partial class GameDatabase
             int x = cell % Town.Width, z = cell / Town.Width;
             int index = town.Town.FindGround(x, z);
             if (index < 0 || !GroundMatches(town.Town.Ground[index], before) || town.AnyGardenContains(x, z) ||
-                !TownItemActions.RemoveGround(town, town, TownItemActor.LocalResident(town), index))
+                !TownItemActions.RemoveGround(town, town, TownItemActor.LocalResident(town), index, keepRecovery: true))
                 throw new GameError(409, "ground-removal-changed");
             await MarkHostedGroundChange(c, t, host, x, z);
             await Save(c, t, host, town);

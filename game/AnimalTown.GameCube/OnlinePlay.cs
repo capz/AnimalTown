@@ -302,6 +302,7 @@ internal sealed partial class OnlinePlay:IDisposable
         while(true)
         {
             EnsureAccess();int outcome=ReviewSession();if(outcome<2)return outcome==1;
+            if(outcome==3)continue;
             // Release the old-generation lease before rotating credentials.
             // Committed choices remain durable; reload only remaining items.
             session.Online?.Disconnect();session.OnlineCredentials=null;
@@ -327,7 +328,11 @@ internal sealed partial class OnlinePlay:IDisposable
         try
         {
             var status=Request("GET","/v1/online/card",title:"Town review",detail:"Checking for offline resident changes…");
-            if(!status.Field("residentReview").Null)return ReviewResidents(lease);
+            if(!status.Field("residentReview").Null)
+            {
+                int outcome=ReviewResidents(lease,status.Optional("groundConflicts")?.Flag==true);
+                return outcome==1?3:outcome;
+            }
             if(status.Optional("groundReview")?.Flag==true)
             {
                 int outcome=ReviewGroundChanges(lease);
@@ -409,11 +414,48 @@ internal sealed partial class OnlinePlay:IDisposable
         var scene=Await(api.ReviewScene(lease,stopping.Token),"Town review","Loading the current town for inspection…");
         Ui.ReviewScene(scene,config);
     }
-    int ReviewResidents(string lease)
+    int ReviewGroundConflicts(string lease)
+    {
+        string path="/v1/review/"+lease+"/ground-conflicts";
+        while(true)
+        {
+            var page=Request("GET",path,title:"Town review",detail:"Checking for changes at the same spot…");
+            var entry=page.Field("entry");if(entry.Null)return 1;
+            int x=entry.Field("x").Int32,z=entry.Field("z").Int32;
+            if((uint)x>=Town.Width||(uint)z>=Town.Height)throw new FormatException("Invalid ground review position.");
+            var local=ReviewGroundItem(entry.Field("local"),x,z);var online=ReviewGroundItem(entry.Field("online"),x,z);
+            bool empty=local==null&&online==null, fits=entry.Field("fits").Flag&&!empty;
+            LoadReviewScene(lease);
+            Ui.Set("Choose this spot","Card and online town changes",
+                empty?"The find is gone from both saves.\nYour saved pockets stay as they are.":
+                    fits?"The item you set aside goes to the koban.\nChoose what stays here.":"The online change no longer fits here.\nKeep this spot and send the item to the koban.",
+                empty?new[]{"Confirm empty spot"}:fits?new[]{"Keep my card's version","Keep the online version"}:new[]{"Keep my card's version"},"D-pad / A: choose   B: later");
+            Ui.ReviewFocus(0,x+.5f,z+1.5f,"Spot "+x+", "+z);
+            var before=local==null?OnlinePlacementPreview.NoOutlines:new[]{new ReviewOutline(0,x,z,1,1,local.Item,0,false,local.Kind)};
+            Ui.ReviewSelection(index=>Ui.ReviewGroundConflict(x,z,online,before,index==1));
+            int choice=Ui.Choose(serviceTick,true,session.OnlineCredentials!.AccessExpiresAt-30000000);
+            if(choice<0)return choice==-2?2:0;
+            string op=Await(OnlineApi.NewId(stopping.Token),"Town review","Preparing this saved decision…");
+            string body="{\"id\":"+OnlineApi.Quote(op)+",\"review\":"+OnlineApi.Quote(page.Field("review").Text)+
+                ",\"cell\":"+entry.Field("cell").Number+",\"stamp\":"+OnlineApi.Quote(entry.Field("stamp").Text)+
+                ",\"keepOnline\":"+(choice==1?"true":"false")+"}";
+            try{Request("POST",path+"/ops",body,"Town review","Saving your decision…");}
+            catch(IOException error){if(error.Message!="ground-conflict-changed")throw;}
+        }
+    }
+    static GroundItem? ReviewGroundItem(OnlineJson row,int x,int z)
+    {
+        if(row.Null)return null;
+        int item=row.Field("item").Int32,kind=row.Field("kind").Int32;
+        if(!Catalog.Valid(item)||(uint)kind>3)throw new FormatException("Invalid ground review item.");
+        return new GroundItem{Item=item,Kind=kind,X=x,Z=z,Wrapped=row.Field("wrapped").Flag};
+    }
+    int ReviewResidents(string lease,bool groundReview)
     {
         bool reconsider=false;
         while(true)
         {
+            if(groundReview){int outcome=ReviewGroundConflicts(lease);if(outcome!=1)return outcome;}
             var page=Request("GET","/v1/review/"+lease+"/residents",title:"Resident review",detail:"Reading saved resident changes and online effects…");
             OnlineJson? selected=null;
             var entries=page.Field("entries").Children;
@@ -430,7 +472,9 @@ internal sealed partial class OnlinePlay:IDisposable
                 }
                 catch(IOException error)
                 {
+                    if(error.Message=="ground-conflict-review-required")continue;
                     if(error.Message!="resident-review-capacity")throw;
+                    if(entries.Count==0){Message("Make room first","Make room in your town's koban and come back to finish the review.");return 0;}
                     Ui.Set("Make room first","Your choices are saved","Pending progress is held safely.\nChoose another recipient or finish later and make room.",new[]{"Choose another resident","Finish later"},"D-pad / A: choose   B: later");
                     int retry=Ui.Choose(serviceTick,true,session.OnlineCredentials!.AccessExpiresAt-30000000);
                     if(retry<0)return retry==-2?2:0;if(retry!=0)return 0;reconsider=true;continue;
@@ -574,6 +618,14 @@ internal sealed partial class OnlinePlay:IDisposable
             api=new OnlineApi(session.OnlineCredentials);Await(api.Initialize(stopping.Token),"Travelling","Renewing the secure connection…");
         }
         var issued=Request("POST","/v1/gameplay/tickets","{\"host\":"+OnlineApi.Quote(visit.Host)+",\"visit\":"+OnlineApi.Quote(visit.Visit)+"}","Travelling",reconnect?"Reconnecting… Your accepted actions will be recovered.":"Connecting to the town…");
+        var muted=issued.Optional("mutes");
+        if(muted!=null)
+        {
+            if(muted.Children.Count>32)throw new FormatException("The mute list is too long.");
+            var mutes=new OnlineId[muted.Children.Count];
+            for(int i=0;i<mutes.Length;i++)mutes[i]=OnlineIdentifiers.Parse(muted.Children[i].Text);
+            visit.LoadMutes(mutes);
+        }
         string hex=issued.Field("ticket").Text;if(!OnlineCardCredential.Hex(hex,0,64))throw new FormatException("Invalid gameplay ticket.");
         var ticket=new byte[32];const string digits="0123456789abcdef";
         for(int i=0;i<32;i++){char a=hex[i*2],b=hex[i*2+1];if(a>='A'&&a<='F')a=(char)(a+32);if(b>='A'&&b<='F')b=(char)(b+32);int high=digits.IndexOf(a),low=digits.IndexOf(b);ticket[i]=(byte)(high*16+low);}

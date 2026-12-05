@@ -72,7 +72,11 @@ sealed partial class GameDatabase
             bool groundGrew=false;
             if(!await ReviewActive(c,t,entry.Host))
             {
-                if(!await HasPendingGroundPublication(c,t,entry.Host))groundGrew=world.GrowPlants(day);
+                if(!await HasPendingGroundPublication(c,t,entry.Host))
+                {
+                    groundGrew=world.GrowPlants(day);
+                    groundGrew|=await SpawnHostedFinds(c,t,entry.Host,world,day);
+                }
                 world.Town.JobState.Advance(60);
                 var journey=new VillagerJourney();
                 var commerce=await LoadHostedNpcCommerce(c,t,entry.Host,world,npcRoster,commerceHomes,epoch,stop);

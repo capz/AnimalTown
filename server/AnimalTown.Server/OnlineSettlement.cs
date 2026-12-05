@@ -144,6 +144,9 @@ sealed partial class GameDatabase
             if (state.ActiveProfile != profile) throw new GameError(409, "selected-villager-changed");
             if(await AdvanceHostedPersonalCalendar(c,t,device.Player,state))await Save(c,t,device.Player,state);
             if(await SuspendHostedJobParcels(c,t,device.Player,profile,state))await Save(c,t,device.Player,state);
+            // Mark the same collectible on the verified card and the hosted
+            // town, so an offline copy cannot grant it during a hosted visit.
+            if(state.Town.ShareGeneratedFinds())await Save(c,t,device.Player,state);
             int sequence;
             await using (var head = Cmd(c, t, "SELECT save_commit,save_records FROM online_card_heads WHERE player=$1 AND revision=$2", device.Player, parent))
             await using (var row = await head.ExecuteReaderAsync())

@@ -16,9 +16,8 @@ static partial class HostedVisitChecks
         }
         town.SetTerrain(ToolX,FishZ,Terrain.Water);
         var local=TownItemActor.LocalResident(state);
-        int find=Array.FindIndex(town.Ground,0,town.GroundCount,ground=>ground.Kind==1&&ground.Item==16&&ground.IsGenerated);
         int wild=Array.FindIndex(town.Ground,0,town.GroundCount,ground=>ground.Kind==3&&Catalog.Has(ground.Item,ItemFlags.Fruit)&&ground.IsGenerated);
-        if(!TownItemActions.MoveGround(state,state,local,find,ToolX,FindZ)||!TownItemActions.MoveGround(state,state,local,wild,ToolX,WildZ)||
+        if(!town.AddHostedFind(16,ToolX,FindZ,1)||!TownItemActions.MoveGround(state,state,local,wild,ToolX,WildZ)||
             !town.AddGround(16,ToolX,BuriedZ,1,town.Day)||!town.AddGround(Catalog.PineSapling,ToolX,TreeZ,3,town.Day))
             throw new Exception("Couldn't seed the ordinary and generated ground fixtures.");
     }
@@ -37,7 +36,7 @@ static partial class HostedVisitChecks
 
         await guest.WalkToPoint(ToolX-.5f,PlantZ+.5f);
         var plant=new OnlineCommand{Kind=OnlineCommandKind.Plant,Revision=guest.State.InventoryRevision,
-            A=Array.IndexOf(guest.State.Pockets,2),B=2,C=ToolX,D=PlantZ};
+            Entity=new OnlineId((ulong)guest.State.WorldCursor,0),A=Array.IndexOf(guest.State.Pockets,2),B=2,C=ToolX,D=PlantZ};
         var planted=await guest.Command(plant);
         check(Outcome(planted)==OnlineToolOutcome.Planted&&(await guest.Command(plant)).Extra.SequenceEqual(planted.Extra),
             "A planting retry consumes one item and produces one shared plant.");
@@ -46,7 +45,10 @@ static partial class HostedVisitChecks
         await guest.Snapshot();
         await guest.WalkToPoint(ToolX-.5f,HoleZ+.5f);
         check(Outcome(await Use(HoleZ,0,-1))==OnlineToolOutcome.Dug,"Shovel creates an empty hole.");
+        check((await Use(HoleZ,16,1)).Error=="tool-target-changed","The same item and kind cannot stand in for a newer ground snapshot.");
+        await guest.Snapshot();
         check(Outcome(await Use(HoleZ,16,1))==OnlineToolOutcome.Filled,"Shovel fills the hole without yielding a fossil.");
+        await guest.Snapshot();
         await guest.WalkToPoint(ToolX-.5f,FindZ+.5f);
         var collect=ToolCommand(FindZ,16,1);
         var found=await guest.Command(collect);
@@ -56,6 +58,7 @@ static partial class HostedVisitChecks
         await guest.WalkToPoint(ToolX-.5f,BuriedZ+.5f);
         check(Outcome(await Use(BuriedZ,16,1))==OnlineToolOutcome.SentToKoban,
             "A similar buried player possession remains in the host town.");
+        await guest.Snapshot();
         await guest.WalkToPoint(ToolX-.5f,WildZ+.5f);
         var wild=guest.State.World!.Town.Ground[guest.State.World.Town.FindGround(ToolX,WildZ,3)];
         check(Outcome(await Use(WildZ,wild.Item,3))==OnlineToolOutcome.Collected,"Wild fruit is granted directly to a visiting player's pockets.");
@@ -79,6 +82,7 @@ static partial class HostedVisitChecks
         var begun=await host.Command(new(){Kind=OnlineCommandKind.ReviewBegin});
         check(begun.Status==200,"A pending tool edit can open the same review lease as a placement.");
         string lease=OnlineIdentifiers.Format(new OnlinePacketReader(begun.Extra,0,begun.Extra.Length).Id());
+        while(host.State.NeedsSnapshot)await host.Receive();
         var row=(await review(lease+"/ground",null)).GetProperty("entry");
         check(row.GetProperty("available").GetBoolean()&&row.GetProperty("x").GetInt32()==ToolX&&
             row.GetProperty("z").GetInt32()==TreeZ&&row.GetProperty("item").GetInt32()==Catalog.PineSapling,
@@ -95,7 +99,7 @@ static partial class HostedVisitChecks
         check(guest.State.Pockets.Count(item=>item==16)==1,"Only the generated find reaches the guest's pockets.");
 
         OnlineCommand ToolCommand(int z,int item,int kind,int tool=Catalog.Shovel)=>new(){Kind=OnlineCommandKind.UseTool,
-            Revision=guest.State.InventoryRevision,A=tool,C=ToolX,D=z,E=item,F=kind};
+            Revision=guest.State.InventoryRevision,Entity=new OnlineId((ulong)guest.State.WorldCursor,0),A=tool,C=ToolX,D=z,E=item,F=kind};
         Task<Reply> Use(int z,int item,int kind,int tool=Catalog.Shovel)=>guest.Command(ToolCommand(z,item,kind,tool));
         static OnlineToolOutcome Outcome(Reply reply)=>reply.Status==200?(OnlineToolOutcome)new OnlinePacketReader(reply.Extra,0,reply.Extra.Length).Int():
             throw new Exception("Hosted tool operation failed: "+reply.Status+" "+reply.Error);

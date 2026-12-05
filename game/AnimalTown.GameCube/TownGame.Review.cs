@@ -102,7 +102,7 @@ internal sealed partial class TownGame
         int width = outline.Room == 0 ? Town.Width : BuildingWorld.Size(state, outline.Room);
         int depth = outline.Room == 0 ? Town.Height : width;
         if (outline.X > width - outline.Width || outline.Z > depth - outline.Depth) return false;
-        if (outline.GroundKind is 2 or 3) return outline.Room==0&&outline.Width==1&&outline.Depth==1&&Catalog.Valid(outline.Item);
+        if ((uint)outline.GroundKind<=3) return outline.Room==0&&outline.Width==1&&outline.Depth==1&&Catalog.Valid(outline.Item);
         if (outline.Item == 0) return outline.Room == 0 && outline.Width == 3 && outline.Depth == 3;
         if (!Catalog.Has(outline.Item, ItemFlags.Place)) return false;
         var item = Catalog.Items[outline.Item];
@@ -117,7 +117,7 @@ internal sealed partial class TownGame
             var outline = reviewOutlines![i];
             if (outline.Room != room || !Visible(outline.X + outline.Width * .5f,
                 outline.Z + outline.Depth * .5f, Math.Max(outline.Width, outline.Depth))) continue;
-            if (outline.GroundKind is 2 or 3) DrawGroundOutline(outline);
+            if ((uint)outline.GroundKind<=3) DrawGroundOutline(outline);
             else if (outline.Item == 0) DrawReviewOutline(outline, CottageOutline, CottageEdges, .31f);
             else if (outline.Item == PineChairItem) DrawReviewOutline(outline, ChairOutline, ChairEdges, .16f);
             else DrawReviewOutline(outline, BoxOutline, BoxEdges, .16f);
@@ -127,7 +127,14 @@ internal sealed partial class TownGame
 
     private void DrawGroundOutline(ReviewOutline outline)
     {
-        if(outline.GroundKind==2&&outline.Item==2){DrawReviewOutline(outline,BoxOutline,BoxEdges,.14f);return;}
+        if(outline.GroundKind<=1||outline.GroundKind==2&&outline.Item==2)
+        {
+            float height=outline.GroundKind==1?.035f:.26f;
+            float x=outline.X+.25f,z=outline.Z+.25f;
+            var a=SurfacePoint(x,z,height);var b=SurfacePoint(x+.5f,z,height);
+            var c=SurfacePoint(x+.5f,z+.5f,height);var d=SurfacePoint(x,z+.5f,height);
+            ReviewLine(a,b,.12f);ReviewLine(b,c,.12f);ReviewLine(c,d,.12f);ReviewLine(d,a,.12f);return;
+        }
         var shape=outline.Item==2?PalmOutline:outline.Item==Catalog.PineSapling?PineOutline:TreeOutline;
         float scale=outline.GroundKind==2?.25f:1;
         for(int i=0;i<shape.Length;i++)

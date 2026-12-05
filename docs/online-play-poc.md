@@ -35,6 +35,12 @@ The hosted town checks reach, inventory, origin and tool unlocks on each action.
 The guest's item and the destination's world change commit together. Existing
 two-card travel continues to use its own custody rules. Old buried items with
 unknown origin stay in the destination so a player's buried property is protected.
+Shared finds replenish on the hosted calendar. Once the service shares a find
+on a verified home card, players collect it in the hosted town so the same find
+cannot pay out through offline play. Independently generated offline finds remain
+available locally until the card is synchronized and published.
+When edits overlap, the split town audit lets the host choose what stays on the
+spot and preserves the displaced object in the koban with its original species.
 
 Existing review and security behavior remains the implementation baseline:
 review on local entry after unattended visits and on exit after shared play;

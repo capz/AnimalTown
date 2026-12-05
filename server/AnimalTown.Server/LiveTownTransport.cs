@@ -73,6 +73,7 @@ sealed class LiveTownTransport(GameDatabase database, IConfiguration configurati
         if (Volatile.Read(ref listening) == 0)
             throw new GameError(503, "gameplay-transport-unavailable");
         var access = await database.ValidateLiveAccess(device, request.Host, request.Visit, false);
+        var mutes = await database.ReadHostedMutes(device);
         string secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         long now = Environment.TickCount64;
         lock (gate)
@@ -84,7 +85,7 @@ sealed class LiveTownTransport(GameDatabase database, IConfiguration configurati
                 throw new GameError(429, "too-many-gameplay-tickets");
             tickets.Add(TicketKey(secret), new Ticket(device, request.Host, request.Visit, access.Gate, now + 15_000));
         }
-        return new { ticket = secret, expiresIn = 15, guestTools = configuration.GetValue<bool>("OnlineGameplay:EnablePlay") };
+        return new { ticket = secret, expiresIn = 15, guestTools = configuration.GetValue<bool>("OnlineGameplay:EnablePlay"), mutes };
     }
 
     static string TicketKey(string secret) => Convert.ToHexString(SHA256.HashData(Convert.FromHexString(secret)));
@@ -301,13 +302,12 @@ sealed class LiveTownTransport(GameDatabase database, IConfiguration configurati
             lock (gate) newTown = !towns.TryGetValue(ticket.Host, out town) || town.GateId != ticket.Gate;
             if (newTown) town = new TownSession(world, ticket.Gate, await database.ClaimHostedTown(ticket.Host, ticket.Gate, worker));
             if (town is null) throw new InvalidOperationException("No gameplay town");
-            float x, z;
+            float x, z;bool canArrive=true;
             if (ticket.Visit == Guid.Empty && world.Space == 0 && world.CanWalk(world.X, world.Z, 0))
             { x = world.X; z = world.Z; }
-            else if (!HelipadSite.TryArrival(town.World, out x, out z))
-                throw new GameError(409, "arrival-blocked");
+            else canArrive=HelipadSite.TryArrival(town.World,out x,out z);
             var actor = new Actor(ticket, 0, x, z);
-            var seat = await database.BindHostedActor(Authority(town, actor), new(0, 0, x, z, 0));
+            var seat = await database.BindHostedActor(Authority(town, actor), new(0, 0, x, z, 0),canArrive);
             // Keep the authoritative connection ID used by the database binding.
             actor.Slot = seat.Slot; actor.Room = seat.Room; actor.X = seat.X; actor.Z = seat.Z; actor.Facing = seat.Facing;
             lock (gate)

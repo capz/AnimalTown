@@ -1,33 +1,123 @@
+using System.Text.Json;
 using AnimalTown;
 using Npgsql;
 
+sealed record GroundConflictOperation(Guid Id, Guid Review, int Cell, string Stamp, bool KeepOnline);
+
 sealed partial class GameDatabase
 {
-    // Only cells actually changed by a hosted tool participate in this merge.
-    // Canonical shop/NPC clocks and independent offline landscaping cannot
-    // overwrite each other. Keep contested cells on their current lineage.
-    static async Task MergeHostedGround(NpgsqlConnection c, NpgsqlTransaction t, Guid host, GameState local,
-        GameState baseline, GameState online)
+    sealed record GroundDifference(int Cell, GroundItem? Local, GroundItem? Online, bool Fits, bool Conflict)
     {
-        await using var read = Cmd(c, t, "SELECT cell FROM hosted_ground_changes WHERE host=$1 ORDER BY cell", host);
-        await using var rows = await read.ExecuteReaderAsync();
-        while (await rows.ReadAsync())
+        public int X=>Cell%Town.Width;
+        public int Z=>Cell/Town.Width;
+        public string Stamp=>Hash(Cell+":"+Signature(Local)+":"+Signature(Online)+":"+Fits);
+        static string Signature(GroundItem? item)=>item==null?"empty":string.Join(',',GroundSignature(item));
+    }
+
+    static GroundItem? GroundAt(Town town,int x,int z)
+    {
+        int slot=town.FindGround(x,z);
+        return slot<0?null:town.Ground[slot];
+    }
+
+    static bool SameGround(GroundItem? a,GroundItem? b)=>a==null?b==null:GroundMatches(b,GroundSignature(a));
+
+    static async Task<List<GroundDifference>> ReadHostedGroundDifferences(NpgsqlConnection c,NpgsqlTransaction t,
+        Guid host,GameState local,GameState baseline,GameState online)
+    {
+        // Restrict reconciliation to cells committed by hosted ground edits.
+        var differences=new List<GroundDifference>();
+        await using var read=Cmd(c,t,"SELECT cell FROM hosted_ground_changes WHERE host=$1 ORDER BY cell",host);
+        await using var rows=await read.ExecuteReaderAsync();
+        while(await rows.ReadAsync())
         {
-            int cell = rows.GetInt32(0), x = cell % Town.Width, z = cell / Town.Width;
-            int beforeIndex = baseline.Town.FindGround(x, z), afterIndex = online.Town.FindGround(x, z);
-            GroundItem? before = beforeIndex < 0 ? null : baseline.Town.Ground[beforeIndex];
-            GroundItem? after = afterIndex < 0 ? null : online.Town.Ground[afterIndex];
-            if (before is null ? after is null : GroundMatches(after, GroundSignature(before))) continue;
-            int localIndex = local.Town.FindGround(x, z);
-            if (before is null ? localIndex >= 0 : localIndex < 0 || !GroundMatches(local.Town.Ground[localIndex], GroundSignature(before)))
-                throw new GameError(409, "offline-ground-conflict");
-            if (localIndex >= 0) local.Town.RemoveGround(localIndex);
-            if (after is null) continue;
-            if (local.AnyGardenContains(x, z) || !local.CanWalk(x + .5f, z + .5f, 0) ||
-                !local.Town.AddGround(after.Item, x, z, after.Kind, after.Day, after.Wrapped))
-                throw new GameError(409, "offline-ground-conflict");
-            local.Town.Ground[local.Town.GroundCount - 1].Owner = after.Owner;
+            int cell=rows.GetInt32(0),x=cell%Town.Width,z=cell/Town.Width;
+            var before=GroundAt(baseline.Town,x,z);var after=GroundAt(online.Town,x,z);var saved=GroundAt(local.Town,x,z);
+            if(SameGround(before,after)||saved==null&&after==null&&before?.IsHole==true||saved?.IsHole==true&&after?.IsHole==true)continue;
+            int index=local.Town.FindGround(x,z);
+            bool fits=after==null||!local.AnyGardenContains(x,z)&&TownItemActions.GroundEditFits(local,after.Kind,x,z,index);
+            differences.Add(new(cell,saved,after,fits,!fits||!SameGround(saved,before)));
+        }
+        return differences;
+    }
+
+    static async Task<Dictionary<int,(string Stamp,bool KeepOnline)>> GroundChoices(NpgsqlConnection c,NpgsqlTransaction t,
+        Guid host,Guid review)
+    {
+        var choices=new Dictionary<int,(string,bool)>();
+        await using var read=Cmd(c,t,"SELECT cell,stamp,keep_online FROM offline_ground_choices WHERE player=$1 AND review=$2",host,review);
+        await using var rows=await read.ExecuteReaderAsync();
+        while(await rows.ReadAsync())choices.Add(rows.GetInt32(0),(rows.GetString(1),rows.GetBoolean(2)));
+        return choices;
+    }
+
+    static void MergeHostedGround(GameState local,List<GroundDifference> differences,
+        Dictionary<int,(string Stamp,bool KeepOnline)>? choices=null)
+    {
+        foreach(var difference in differences)
+        {
+            bool keepOnline=true;
+            if(difference.Conflict)
+            {
+                if(choices==null||!choices.TryGetValue(difference.Cell,out var choice)||choice.Stamp!=difference.Stamp)
+                    throw new GameError(409,"ground-conflict-review-required");
+                keepOnline=choice.KeepOnline;
+                var displaced=keepOnline?difference.Local:difference.Online;
+                if(displaced!=null&&!local.Town.LostAndFound.HoldDisplacedGround(displaced))
+                    throw new GameError(409,"resident-review-capacity");
+            }
+            if(!keepOnline)continue;
+            int index=local.Town.FindGround(difference.X,difference.Z);
+            if(index>=0)local.Town.RemoveGround(index);
+            if(difference.Online is not {} after)continue;
+            if(!local.Town.AddGround(after.Item,after.X,after.Z,after.Kind,after.Day,after.Wrapped))
+                throw new GameError(409,"resident-review-capacity");
+            local.Town.Ground[local.Town.GroundCount-1].Owner=after.Owner;
         }
         local.Town.NotifyObjectsChanged();
+    }
+
+    public async Task<object> ListGroundConflict(DevicePrincipal device,Guid lease)
+    {
+        Guid host=device.Player;
+        await using var c=await source.OpenConnectionAsync();await using var t=await c.BeginTransactionAsync();
+        await LockTown(c,t,host);await RequireActiveDevice(c,t,device);
+        var online=(await Load(c,t,host,false)).State;
+        await RequirePlacementLease(c,t,device,lease,ReviewDeviceVillager(online,device));
+        var upload=await ReadResidentReview(c,t,host);
+        var differences=await ReadHostedGroundDifferences(c,t,host,upload.State(),await ResidentBaseline(c,t,host,upload),online);
+        var choices=await GroundChoices(c,t,host,upload.Id);
+        var pending=differences.FirstOrDefault(d=>d.Conflict&&(!choices.TryGetValue(d.Cell,out var choice)||choice.Stamp!=d.Stamp));
+        await t.CommitAsync();
+        static object? View(GroundItem? g)=>g==null?null:new { item=g.Item,kind=g.Kind,hole=g.IsHole,wrapped=g.Wrapped };
+        return new { review=upload.Id,entry=pending==null?null:new { pending.Cell,pending.X,pending.Z,pending.Stamp,pending.Fits,
+            local=View(pending.Local),online=View(pending.Online) } };
+    }
+
+    public async Task<object> DecideGroundConflict(DevicePrincipal device,Guid lease,GroundConflictOperation op)
+    {
+        if(op.Id==Guid.Empty||op.Review==Guid.Empty||(uint)op.Cell>=Town.Cells||op.Stamp is not {Length:64})
+            throw new GameError(400,"invalid-ground-conflict-decision");
+        Guid host=device.Player;
+        await using var c=await source.OpenConnectionAsync();await using var t=await c.BeginTransactionAsync();
+        await LockTown(c,t,host);await RequireActiveDevice(c,t,device);
+        string fingerprint=Hash("ground-conflict:"+device.Town+":"+JsonSerializer.Serialize(op));
+        if(await ReadPlacementReceipt(c,t,host,op.Id,fingerprint) is JsonElement receipt)return receipt;
+        var online=(await Load(c,t,host,false)).State;string villager=ReviewDeviceVillager(online,device);
+        await RequirePlacementLease(c,t,device,lease,villager);
+        var upload=await ReadResidentReview(c,t,host);
+        if(upload.Id!=op.Review)throw new GameError(409,"ground-conflict-changed");
+        var differences=await ReadHostedGroundDifferences(c,t,host,upload.State(),await ResidentBaseline(c,t,host,upload),online);
+        var selected=differences.Find(d=>d.Cell==op.Cell&&d.Conflict);
+        if(selected==null||selected.Stamp!=op.Stamp||op.KeepOnline&&!selected.Fits)
+            throw new GameError(409,"ground-conflict-changed");
+        await using(var write=Cmd(c,t,"""
+            INSERT INTO offline_ground_choices(player,review,cell,stamp,keep_online) VALUES($1,$2,$3,$4,$5)
+            ON CONFLICT(player,cell) DO UPDATE SET review=excluded.review,stamp=excluded.stamp,keep_online=excluded.keep_online
+            """,host,upload.Id,op.Cell,op.Stamp,op.KeepOnline))await write.ExecuteNonQueryAsync();
+        var result=new { cell=op.Cell,keepOnline=op.KeepOnline };
+        await WritePlacementReceipt(c,t,host,op.Id,fingerprint,result);
+        await RequirePlacementLease(c,t,device,lease,villager);
+        await t.CommitAsync();return result;
     }
 }

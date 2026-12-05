@@ -17,7 +17,8 @@ public sealed class GroundItem
 {
     public const int PendingRecoveryDay=int.MinValue;
     // These records do not age. Keep their source in the existing save layout.
-    internal const int GeneratedDay=int.MinValue+1, HoleDay=int.MinValue+2;
+    // A hosted find is owned by the shared town once its card is published.
+    internal const int GeneratedDay=int.MinValue+1, HoleDay=int.MinValue+2, HostedFindDay=int.MinValue+3;
     private const int WrappedBit=8;
     public int Item,X,Z,Owner,Day,Kind; // 0 drop, 1 buried, 2 planted, 3 tree, 4 lost/found
     // Independent of item identity: any ordinary dropped item may be gift-wrapped.
@@ -26,7 +27,8 @@ public sealed class GroundItem
     // lazily by the town only after a visitor actually removes something.
     public int RecoveryId {get;internal set;}
     public bool IsHole=>Kind==1&&Item==16&&Day==HoleDay;
-    public bool IsGenerated=>Day==GeneratedDay;
+    public bool IsHostedFind=>(Kind==0||Kind==1)&&Day==HostedFindDay;
+    public bool IsGenerated=>Day==GeneratedDay||IsHostedFind;
     public int PackedKind=>Kind|(Wrapped?WrappedBit:0);
     public void RestoreKind(int value)
     {
@@ -128,8 +130,22 @@ public sealed partial class Town
     public bool AddGround(int item,int x,int z,int kind,int day,bool wrapped=false)
         =>AddGround(item,x,z,kind,day,out _,wrapped);
 
-    internal bool AddGeneratedGround(int item,int x,int z,int kind)
+    public bool AddGeneratedGround(int item,int x,int z,int kind)
         =>AddGround(item,x,z,kind,GroundItem.GeneratedDay);
+    public bool AddHostedFind(int item,int x,int z,int kind)
+        =>AddGround(item,x,z,kind,GroundItem.HostedFindDay);
+
+    public bool ShareGeneratedFinds()
+    {
+        bool changed=false;
+        for(int i=0;i<GroundCount;i++)
+        {
+            var g=Ground[i];
+            if(g.Day!=GroundItem.GeneratedDay||!(g.Kind==0&&g.Item==17||g.Kind==1&&(g.Item==16||g.Item==12)))continue;
+            g.Day=GroundItem.HostedFindDay;changed=true;
+        }
+        return changed;
+    }
 
     internal bool AddGround(int item,int x,int z,int kind,int day,out string reason,bool wrapped=false)
     {

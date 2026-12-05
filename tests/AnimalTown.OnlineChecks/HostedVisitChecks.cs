@@ -116,6 +116,8 @@ static partial class HostedVisitChecks
         await OwnerPlacement(host,guest,other,placements,check);
         await JobFamilies(host,guest,other,check);
         await Tools(host,guest,groundReview,check);
+        check((await guest.Command(new(){Kind=OnlineCommandKind.Mute,Entity=guest.State.Humans[2].Id,A=1})).Status==200,
+            "A muted player is stored for the guest's next connection.");
         await purchase.Winner.Snapshot();await host.Snapshot();
         return new(purchase.Receipt,(byte)(ReferenceEquals(purchase.Winner,guest)?1:2),purchase.Winner.State.Wallet,(int[])purchase.Winner.State.Pockets.Clone(),host.State.Savings);
     }

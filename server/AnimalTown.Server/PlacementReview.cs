@@ -34,6 +34,10 @@ static class PlacementReviewRoutes
             db.ListGroundReview(Device(c), lease)).WithMetadata(ApiAccess.DeviceOnly);
         app.MapPost("/v1/review/{lease:guid}/ground/ops", (HttpContext c, Guid lease, GroundReviewOperation op) =>
             db.DecideGroundReview(Device(c), lease, op)).WithMetadata(ApiAccess.DeviceOnly);
+        app.MapGet("/v1/review/{lease:guid}/ground-conflicts", (HttpContext c, Guid lease) =>
+            db.ListGroundConflict(Device(c), lease)).WithMetadata(ApiAccess.DeviceOnly);
+        app.MapPost("/v1/review/{lease:guid}/ground-conflicts/ops", (HttpContext c, Guid lease, GroundConflictOperation op) =>
+            db.DecideGroundConflict(Device(c), lease, op)).WithMetadata(ApiAccess.DeviceOnly);
         app.MapGet("/v1/review/{lease:guid}/residents", (HttpContext c, Guid lease) =>
             db.ListResidentReview(Device(c),lease)).WithMetadata(ApiAccess.DeviceOnly);
         app.MapPost("/v1/review/{lease:guid}/residents/ops", (HttpContext c, Guid lease, ResidentReviewOperation op) =>

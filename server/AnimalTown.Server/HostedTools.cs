@@ -70,6 +70,11 @@ sealed partial class GameDatabase
         }
 
         await RequireTownGroundWritable(c, t, authority.Host);
+        if (command.Entity.Second != 0 || command.Entity.First > long.MaxValue)
+            throw new GameError(400, "invalid-tool-world-cursor");
+        await using (var snapshot = Cmd(c, t, "SELECT $2 BETWEEN world_cursor AND cursor FROM hosted_towns WHERE host=$1",
+            authority.Host, (long)command.Entity.First))
+            if (await snapshot.ExecuteScalarAsync() is not true) throw new GameError(409, "tool-target-changed");
         int x = command.C, z = command.D;
         int baseCount = town.Town.PlacedCount;
         ProjectPlacements(town, await ReadPlacements(c, t, authority.Host, Guid.Empty, PlacementLimit + 1));
@@ -80,6 +85,7 @@ sealed partial class GameDatabase
             RequireToolReach(town, seat, x, z, ground, guest);
             if (command.Kind == OnlineCommandKind.Plant)
             {
+                if(command.B!=2&&HelipadSite.ArrivalLaneContains(x,z))throw new GameError(409,"planting-spot-blocked");
                 if (!TownItemActions.AddGround(town, player, actor, command.A, x, z, 2))
                     throw new GameError(409, "planting-spot-blocked");
                 await MarkHostedGroundChange(c, t, authority.Host, x, z);
@@ -105,6 +111,7 @@ sealed partial class GameDatabase
             }
             else if (ground?.Kind == 0 && item == 17 && ground.IsGenerated && !ground.Wrapped)
             {
+                if (guest && !ground.IsHostedFind) throw new GameError(409, "tool-yield-not-ready");
                 if (!player.Receive(item)) throw new GameError(409, "visitor-pockets-full");
                 town.Town.RemoveGround(index);
                 await MarkHostedGroundChange(c, t, authority.Host, x, z);
@@ -128,12 +135,13 @@ sealed partial class GameDatabase
                     }
                     else if (ground.Kind == 1 && tool == Catalog.Shovel)
                     {
+                        if(guest&&ground.IsGenerated&&!ground.IsHostedFind)throw new GameError(409,"tool-yield-not-ready");
                         if (ground.IsHole)
                         {
                             town.Town.RemoveGround(index);
                             outcome = OnlineToolOutcome.Filled;
                         }
-                        else if (!guest || ground.IsGenerated && (item == 16 || item == 12))
+                        else if (!guest || ground.IsHostedFind && (item == 16 || item == 12))
                         {
                             if (!player.Receive(item)) throw new GameError(409, "visitor-pockets-full");
                             town.Town.RemoveGround(index);
@@ -226,5 +234,21 @@ sealed partial class GameDatabase
             WHERE hosted_tool_yields.yield_bucket<excluded.yield_bucket
             """, host, item, z * Town.Width + x, window);
         if (await take.ExecuteNonQueryAsync() != 1) throw new GameError(409, "tool-yield-not-ready");
+    }
+
+    static async Task<bool> SpawnHostedFinds(NpgsqlConnection c,NpgsqlTransaction t,Guid host,GameState world,int day)
+    {
+        await using(var mark=Cmd(c,t,"UPDATE hosted_towns SET ground_day=$2 WHERE host=$1 AND ground_day<$2",host,day))
+            if(await mark.ExecuteNonQueryAsync()==0)return false;
+        // Use positions separate from the archived card's daily spawns, so a
+        // server-generated find can coexist with independent offline activity.
+        bool changed=false;
+        foreach(var (item,x,z) in new[]{(16,8+day%20,44),(12,55+day%15,43)})
+        {
+            if(world.AnyGardenContains(x,z)||world.Town.At(x,z)!=(int)Terrain.Grass||!world.CanWalk(x+.5f,z+.5f,0)||
+                !world.Town.AddHostedFind(item,x,z,1))continue;
+            await MarkHostedGroundChange(c,t,host,x,z);changed=true;
+        }
+        return changed;
     }
 }

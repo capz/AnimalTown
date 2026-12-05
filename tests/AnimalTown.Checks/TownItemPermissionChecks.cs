@@ -19,7 +19,19 @@ internal static class TownItemPermissionChecks
     private static bool Rejects(Action action){try{action();return false;}catch(InvalidOperationException){return true;}}
     internal static void Run(Action<bool,string> check)
     {
-        Permissions(check);Recovery(check);Resources(check);FullStore(check);Persistence(check);VisitorGifts(check);OverflowReturn(check);
+        Permissions(check);Recovery(check);Resources(check);SharedFinds(check);FullStore(check);Persistence(check);VisitorGifts(check);OverflowReturn(check);
+    }
+    private static void SharedFinds(Action<bool,string> check)
+    {
+        var host=Empty(7411);host.Tool=Catalog.Shovel;
+        check(host.Town.AddGeneratedGround(16,32,40,1)&&host.Town.ShareGeneratedFinds(),"Publishing marks the eligible generated find as shared.");
+        var records=SplitSaveCodec.Encode(host);
+        var card=SplitSaveCodec.DecodeCommitted(SplitSaveCodec.EncodeCommit(host,records),records);
+        card.HostedCommerceLocked=true;
+        check(card.Town.Ground[0].IsHostedFind&&!TownItemActions.Dig(card,0)&&card.Find(16)<0,
+            "The published offline card cannot collect the same shared find as a live guest.");
+        check(card.Town.AddGeneratedGround(16,33,40,1)&&TownItemActions.Dig(card,1)&&card.Find(16)>=0,
+            "New offline finds stay collectible on the card until publication.");
     }
     private static void Permissions(Action<bool,string> check)
     {

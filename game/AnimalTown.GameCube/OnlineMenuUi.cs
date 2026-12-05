@@ -52,6 +52,8 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
     {reviewWorld?.SetReviewPlacement(pending,showPending,displaceConflicts);}
     internal void ReviewGround(ReviewOutline before,ReviewOutline[] outlines,bool remove)
     {reviewWorld?.SetReviewGround(before,remove);ReviewComparison(remove?outlines:OnlinePlacementPreview.NoOutlines);}
+    internal void ReviewGroundConflict(int x,int z,GroundItem? online,ReviewOutline[] before,bool showOnline)
+    {reviewWorld?.SetReviewGroundConflict(x,z,online,showOnline);ReviewComparison(showOnline?before:OnlinePlacementPreview.NoOutlines);}
     internal void EndReview(){reviewWorld?.Dispose();reviewWorld=null;selectionChanged=null;}
     internal void PreviewItem(int item)
     {if(!Catalog.Valid(item))throw new ArgumentOutOfRangeException(nameof(item));icons??=TextureCache.Load(ContentPaths.Asset("item-icons.dndtex"),true);preview=item;}

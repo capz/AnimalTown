@@ -52,7 +52,8 @@ internal sealed partial class TownGame
                 else visit.RefreshTools();
                 return;
             case PocketAction.Plant:
-                if(visit.SupportsTools)OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.Plant,Revision=revision,A=slot,B=item,C=x,D=z});
+                if(visit.SupportsTools)OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.Plant,Revision=revision,
+                    Entity=new OnlineId((ulong)visit.State.WorldCursor,0),A=slot,B=item,C=x,D=z});
                 else OnlineToolMessage("Backpack","Planting is unavailable on this service.");
                 return;
             case PocketAction.Eat:
@@ -77,7 +78,7 @@ internal sealed partial class TownGame
         bool possible=kind==3||kind==0&&item==17||tool==Catalog.Shovel&&(kind==1||kind==2||kind<0&&town.At(x,z)==(int)Terrain.Grass)||
             kind<0&&(tool==Catalog.FishingRod&&WaterSurface.IsWater(town,x,z)||tool==Catalog.BugNet&&town.At(x,z)==(int)Terrain.Grass);
         if(possible)OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.UseTool,Revision=visit.State.InventoryRevision,
-            A=visit.EquippedTool,C=x,D=z,E=item,F=kind});
+            Entity=new OnlineId((ulong)visit.State.WorldCursor,0),A=visit.EquippedTool,C=x,D=z,E=item,F=kind});
     }
 
     void OnlineToolReply(OnlinePlayVisit visit,bool ok,string fallback)

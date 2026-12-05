@@ -42,6 +42,8 @@ public static class TownItemActions
         }
         return true;
     }
+    public static bool GroundEditFits(GameState host,int kind,int x,int z,int ignored)
+        =>GroundPosition(host,kind,x,z,ignored);
     public static bool AddGround(GameState host,GameState player,TownItemActor actor,int pocket,int x,int z,int kind=0,bool wrapped=false)
     {
         if(!actor.CanModify(host,player)||!Pocket(player,pocket)||(uint)kind>2||wrapped&&kind!=0||!GroundPosition(host,kind,x,z))return false;
@@ -85,11 +87,12 @@ public static class TownItemActions
         if(p.X==x&&p.Z==z&&p.Rotation==rotation&&p.Room==room||!host.CanPlaceOwned(p.Item,x,z,rotation,room,p.Owner,false,index)||!PlacementGroundClear(host,p.Item,x,z,rotation,room))return false;
         p.X=x;p.Z=z;p.Rotation=rotation;p.Room=room;host.Town.NotifyCastersChanged();return true;
     }
-    public static bool RemoveGround(GameState host,GameState player,TownItemActor actor,int index)
+    public static bool RemoveGround(GameState host,GameState player,TownItemActor actor,int index,bool keepRecovery=false)
     {
         if(!actor.CanModify(host,player)||(uint)index>=host.Town.GroundCount)return false;
-        var g=host.Town.Ground[index];if(g.Kind==4||actor.Role==TownItemRole.Visitor&&!host.Town.LostAndFound.CanRecord)return false;
-        if(actor.Role==TownItemRole.Visitor)host.Town.LostAndFound.RecordGround(index);
+        bool recoverable=keepRecovery||actor.Role==TownItemRole.Visitor;
+        var g=host.Town.Ground[index];if(g.Kind==4||recoverable&&!host.Town.LostAndFound.CanRecord)return false;
+        if(recoverable)host.Town.LostAndFound.RecordGround(index);
         g.Kind=4;host.Town.NotifyCastersChanged();return true;
     }
     public static bool RemovePlacement(GameState host,GameState player,TownItemActor actor,int index)
@@ -133,6 +136,7 @@ public static class TownItemActions
     public static bool Dig(GameState host,GameState player,TownItemActor actor,int index)
     {
         if(!actor.CanModify(host,player)||player.Tool!=Catalog.Shovel||(uint)index>=host.Town.GroundCount||host.Town.Ground[index].Kind!=1)return false;
+        if(host.HostedCommerceLocked&&host.Town.Ground[index].IsHostedFind)return false;
         if(host.Town.Ground[index].IsHole){host.Town.RemoveGround(index);return true;}
         if(actor.Role==TownItemRole.Visitor)return RemoveGround(host,player,actor,index);
         if(!player.Receive(host.Town.Ground[index].Item))return false;host.Town.RemoveGround(index);return true;

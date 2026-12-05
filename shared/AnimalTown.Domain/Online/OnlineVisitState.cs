@@ -23,6 +23,7 @@ public sealed class OnlineVisitState : IOnlineMessageSink, IDisposable
     public const int SnapshotLimit = OnlineTownProjection.MaximumBytes + 8192;
     public GameState? World { get; private set; }
     public long Cursor { get; private set; }
+    public long WorldCursor { get; private set; }
     public bool NeedsSnapshot { get; private set; } = true;
     public bool ReplayGap {get;private set;}
     public readonly OnlineHuman[] Humans = { new(), new(), new() };
@@ -141,7 +142,7 @@ public sealed class OnlineVisitState : IOnlineMessageSink, IDisposable
         for (int i = placements; i < Placements.Length; i++) { Placements[i] = default; PlacementOwners[i] = default; PlacementVersions[i] = 0; }
         decoded.End(); PlacementCount = placements;
         if(World==null)World=world;else OnlineTownProjection.Update(World,world);
-        Cursor = cursor; NeedsSnapshot = false;ReplayGap=false;
+        Cursor = WorldCursor = cursor; NeedsSnapshot = false;ReplayGap=false;
         Array.Clear(snapshot, 0, snapshot.Length); snapshot = null; return true;
     }
 

@@ -169,6 +169,7 @@ public sealed partial class GameState
     public bool Pickup(int x,int z)
     {
         int index=Town.FindGround(x,z,0);
+        if(index>=0&&HostedCommerceLocked&&Town.Ground[index].IsHostedFind)return false;
         var actor=TownItemActor.ForActivePlayer(this);
         if(Visiting)return TownItemActions.RemoveGround(this,this,actor,index);
         if(!actor.CanClaim(this,this))return false;

@@ -270,6 +270,7 @@ sealed partial class GameDatabase
         if (inventoryChanged) await AppendHostedEvent(c, t, authority.Host, authority.Player, 2, authority.Player,
             InventoryPacket(player, personal.Revision + 1));
         if (!query) await WritePlacementReceipt(c, t, authority.Player, id, fingerprint, new { wire = Convert.ToBase64String(reply) });
+        if (townChanged) ProjectPlacements(town, await ReadPlacements(c, t, authority.Host, Guid.Empty, PlacementLimit + 1));
         await t.CommitAsync(); return new(reply, Pose: changedPose, World: townChanged ? town : null);
     }
 

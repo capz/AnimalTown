@@ -183,6 +183,8 @@ CREATE TABLE IF NOT EXISTS hosted_towns (
  cursor bigint NOT NULL DEFAULT 0 CHECK(cursor>=0),
  simulated_at bigint NOT NULL DEFAULT 0
 );
+ALTER TABLE hosted_towns ADD COLUMN IF NOT EXISTS world_cursor bigint NOT NULL DEFAULT 0;
+ALTER TABLE hosted_towns ADD COLUMN IF NOT EXISTS ground_day integer NOT NULL DEFAULT -1;
 CREATE TABLE IF NOT EXISTS hosted_actors (
  host uuid NOT NULL REFERENCES hosted_towns(host), player uuid NOT NULL REFERENCES players(id),
  slot integer NOT NULL CHECK(slot BETWEEN 0 AND 2), visit uuid NOT NULL,
@@ -226,6 +228,14 @@ CREATE TABLE IF NOT EXISTS offline_resident_reviews (
  approved integer NOT NULL DEFAULT 0 CHECK(approved BETWEEN 0 AND 1023),
  recipients text[] NOT NULL DEFAULT ARRAY['','','',''] CHECK(cardinality(recipients)=4),
  version integer NOT NULL DEFAULT 1 CHECK(version>0)
+);
+CREATE TABLE IF NOT EXISTS offline_ground_choices (
+ player uuid NOT NULL REFERENCES offline_resident_reviews(player) ON DELETE CASCADE,
+ review uuid NOT NULL,
+ cell integer NOT NULL CHECK(cell BETWEEN 0 AND 15359),
+ stamp text NOT NULL CHECK(length(stamp)=64),
+ keep_online boolean NOT NULL,
+ PRIMARY KEY(player,cell)
 );
 ALTER TABLE town_review_leases ADD COLUMN IF NOT EXISTS scene bytea CHECK(scene IS NULL OR octet_length(scene)<=98304);
 CREATE TABLE IF NOT EXISTS online_town_closures (

@@ -328,6 +328,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             DebugOverlay.WriteLine("ANIMALTOWN INITIAL PLOT READY");
         }
         facingYaw=state.Facing;
+#if ANIMALTOWN_ONLINE_PLAY
+        if(session.Online!=null)PlayerMovement.Target((float)Math.Sin(facingYaw),(float)Math.Cos(facingYaw),out faceX,out faceZ);
+#endif
         InitializeJobs();
         if(session.Draft==null&&!state.IsOnlineProjection)state.Rollover(day,month);
         if(room==0&&state.HousePlaced&&!state.CanWalk(state.X,state.Z,0))state.MoveToHouseEntrance();
@@ -1071,7 +1074,13 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
                 else if(TownItemActions.Harvest(state,ground))Say("Tree",state.Visiting?"The fruit is kept at the koban for this town's residents.":"Ripe fruit drops into your pockets!");
                 return;
             }
-            if(g.Kind==1&&state.Tool==Catalog.Shovel&&TownItemActions.Dig(state,ground)){Say("Digging",state.Visiting?"The find is kept at this town's koban.":"You found something!");return;}
+            if(g.Kind==1&&state.Tool==Catalog.Shovel)
+            {
+                if(state.HostedCommerceLocked&&g.IsHostedFind){Say("Digging","Collect this shared find while playing in your online town.");return;}
+                bool hole=g.IsHole;
+                if(TownItemActions.Dig(state,ground))
+                {Say("Digging",hole?"You filled the hole.":state.Visiting?"The find is kept at this town's koban.":"You found something!");return;}
+            }
             if(g.Kind==2&&state.Tool==Catalog.Shovel&&TownItemActions.RemoveGround(state,state,TownItemActor.ForActivePlayer(state),ground)){Say("Koban","The removed plant is safe in lost and found.");return;}
         }
         if(state.Tool==Catalog.FishingRod&&(WaterSurface.IsWater(state.Town,tx,tz)||WaterSurface.IsWater(state.Town,tx+1,tz)))

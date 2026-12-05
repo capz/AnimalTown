@@ -43,6 +43,16 @@ internal sealed class OnlinePlayVisit:IDisposable
     internal GameState? World=>State.World;
     internal bool IsMuted(OnlineId player)
     {for(int i=0;i<confirmedMuteCount;i++)if(confirmedMutes[i].Same(player))return true;return false;}
+    internal void LoadMutes(OnlineId[] mutes)
+    {
+        if(mutes.Length>confirmedMutes.Length)throw new FormatException("The mute list is too long.");
+        confirmedMuteCount=0;
+        for(int i=0;i<mutes.Length;i++)
+        {
+            if(mutes[i].IsEmpty||mutes[i].Same(Self)||IsMuted(mutes[i]))throw new FormatException("Invalid muted player.");
+            confirmedMutes[confirmedMuteCount++]=mutes[i];
+        }
+    }
     void ConfirmMute(OnlineId player,bool muted)
     {
         for(int i=0;i<confirmedMuteCount;i++)
@@ -52,7 +62,13 @@ internal sealed class OnlinePlayVisit:IDisposable
     internal OnlinePlayVisit(string self,string host,string visit,int profile)
     {Self=OnlineIdentifiers.Parse(self);Host=host;Visit=visit;Owner=self==host;Profile=profile;}
     internal void SetToolSupport(bool supported)
-    {SupportsTools=supported;ToolsKnown=false;EquippedTool=0;unlockedTools=0;refreshTools=supported;}
+    {
+        SupportsTools=supported;ToolsKnown=false;EquippedTool=0;unlockedTools=0;refreshTools=supported;
+        if(supported)return;
+        if(Pending!=null&&IsToolCommand(Pending.Kind)){Pending=null;State.ExpectSnapshot();}
+        if(retryAfterReplay!=null&&IsToolCommand(retryAfterReplay.Kind)){retryAfterReplay=null;State.ExpectSnapshot();}
+    }
+    static bool IsToolCommand(OnlineCommandKind kind)=>kind>=OnlineCommandKind.ToolStatus&&kind<=OnlineCommandKind.UsePocketItem;
     internal void RefreshTools(){if(SupportsTools)refreshTools=true;}
     internal bool ToolUnlocked(int item)=>Catalog.Has(item,ItemFlags.Tool)&&(unlockedTools&(1<<item))!=0;
     internal bool Send(OnlineCommand command)
