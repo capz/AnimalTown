@@ -57,7 +57,8 @@ sealed partial class GameDatabase
             try { epoch=await ClaimHostedTown(entry.Host,entry.Gate,worker); }
             catch(GameError error)when(error.Status==503){continue;}
             await using var c=await source.OpenConnectionAsync(stop);await using var t=await c.BeginTransactionAsync(stop);
-            await LockTown(c,t,entry.Host);
+            var commerceHomes=HostedNpcVisitsEnabled?await FindHostedNpcCommerceHomes(c,t,entry.Host,stop):[];
+            foreach(var participant in commerceHomes.Append(entry.Host).Order())await LockTown(c,t,participant);
             await RequireHostedWriter(c,t,new(entry.Host,entry.Host,Guid.Empty,Guid.Empty,worker,epoch,null!));
             long previous;
             await using(var read=Cmd(c,t,"SELECT simulated_at FROM hosted_towns WHERE host=$1",entry.Host))previous=(long)(await read.ExecuteScalarAsync(stop))!;
@@ -72,6 +73,7 @@ sealed partial class GameDatabase
             {
                 world.Town.JobState.Advance(60);
                 var journey=new VillagerJourney();
+                var commerce=await LoadHostedNpcCommerce(c,t,entry.Host,world,npcRoster,commerceHomes,epoch,stop);
                 await using(var talking=Cmd(c,t,"""
                     SELECT DISTINCT talk.npc FROM hosted_job_conversations talk JOIN hosted_actors actor
                     ON actor.host=talk.host AND actor.player=talk.player
@@ -81,8 +83,9 @@ sealed partial class GameDatabase
                 // No owner-console ghost blocks unattended NPCs. Restore the
                 // actual home-profile location before canonical publication.
                 float oldX=world.X,oldZ=world.Z;int oldRoom=world.Space;
-                try { world.Space=-1;for(int step=0;step<30;step++)journey.Tick(world); }
+                try { world.Space=-1;for(int step=0;step<30;step++)journey.Tick(world,commerce.Actors); }
                 finally { world.X=oldX;world.Z=oldZ;world.Space=oldRoom; }
+                await SaveHostedNpcCommerce(c,t,commerce.Visits,stop);
                 byte[] poses=Packet(w=>
                 {
                     int count=0;

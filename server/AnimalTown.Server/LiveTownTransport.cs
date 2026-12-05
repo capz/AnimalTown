@@ -122,6 +122,15 @@ sealed class LiveTownTransport(GameDatabase database, IConfiguration configurati
         return false;
     }
 
+    internal Guid[] ConnectedActors(Guid host, uint epoch)
+    {
+        lock (gate)
+        {
+            if (!towns.TryGetValue(host, out var town) || town.Epoch != epoch) return [];
+            return town.Actors.OfType<Actor>().Select(actor => actor.ConnectionId).ToArray();
+        }
+    }
+
     internal bool PlacementOccupied(Guid host,int room,int x,int z,int width,int height)
     {
         lock(gate)

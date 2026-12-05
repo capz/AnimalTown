@@ -42,12 +42,20 @@ slots. A missing, full or replaced card leaves the ordinary town save usable.
    destination's committed visit when both cards are available. The destination
    clears its receipt after the source has durably accepted the return.
 
-## Delivery and verification
+## Online visits
 
-Ship the card lifecycle and NPC-owned item exchanges together. Keep the visit
-rules in the shared domain so a future online host can use the same decisions,
-capacity, schedule and ownership rules. Online integration will need durable
-hosted visits and a server transaction for departure and return.
+Online visits use the same decisions, capacity, schedule and item rules. An NPC
+can tour a hosted town while it is unattended. Shopping and gift exchanges
+require a live player in the destination town and an encounter simulated by
+the server. The NPC owns the shop purchases and pays from its own wallet.
+
+Each completed activity commits the destination stock and the NPCs' belongings
+to the shared town archives in one transaction. The visit records which
+activities already happened. The home card receives the effects through normal
+synchronization. The schedule determines when the resident reappears at home,
+including when the home card is offline. Visiting NPCs have no destination home.
+
+## Verification
 
 Finish both cards' outstanding NPC visits before linking either town online.
 A scheduled return changes who is visible, but its saved wallet and pocket

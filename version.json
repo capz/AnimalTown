@@ -774,10 +774,10 @@
     {
       "id": "online-visit-recovery-and-capacity-20261205",
       "lines": [
-        "Keep online visits recoverable after interrupted connections.",
-        "Retry the same pending action when the connection drops during replay.",
-        "Release a guest place when card setup or the initial connection fails.",
-        "Show the destination town's available guest capacity."
+        "Improve online visit recovery and hosted town activities.",
+        "Preserve pending actions on reconnect, free failed arrivals and show actual guest capacity.",
+        "Expose linked-console friends and blocks and show which job rewards are still owed.",
+        "Let visiting NPCs buy goods and exchange gifts when a player is in town."
       ]
     }
   ]

@@ -330,6 +330,7 @@ CREATE TABLE IF NOT EXISTS hosted_npc_visits (
  CHECK((ended_at IS NULL)=(ending_reason IS NULL))
 );
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_npc_visit_per_home ON hosted_npc_visits(home) WHERE ended_at IS NULL;
+ALTER TABLE hosted_npc_visits ADD COLUMN IF NOT EXISTS commerce_progress integer[] CHECK(cardinality(commerce_progress)=8);
 CREATE INDEX IF NOT EXISTS active_hosted_npc_visits ON hosted_npc_visits(host,return_at) WHERE ended_at IS NULL;
 CREATE INDEX IF NOT EXISTS hosted_npc_return_notices ON hosted_npc_visits(ended_at,id)
  WHERE ended_at IS NOT NULL AND NOT return_notified;
