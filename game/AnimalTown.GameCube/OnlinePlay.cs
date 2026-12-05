@@ -606,6 +606,7 @@ internal sealed partial class OnlinePlay:IDisposable
     static string Describe(Exception error)
     {
         string code=error.Message??"";
+        if(code==OnlineCredentialCard.PendingNpcVisits||code=="offline-npc-visit-unsettled")return OnlineCredentialCard.PendingNpcVisits;
         if(code=="town-full")return "That town is full. Choose another open town.";
         if(code=="town-in-review")return "The owner is reviewing the town. Your visit will resume shortly.";
         if(code=="card-lineage-changed"||code=="offline-reconciliation-required")return "This card needs reconciliation. Keep the original card and return to title.";
