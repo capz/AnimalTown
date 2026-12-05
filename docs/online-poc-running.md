@@ -41,9 +41,9 @@ Start the backend and connector from the repository root:
 ```
 
 Once Cloudflare sees the connector, select **Continue** and add a published
-application route for `animaltown.dolphindotnet.dev`. Choose **HTTP** and set the
-service to `backend:8080`. The Docker backend and connector stay running if
-the launcher times out waiting for the first route. After saving the route,
+application route for `animaltown.dolphindotnet.dev`. Enter
+`http://backend:8080` in the **Service URL** field. The Docker backend and
+connector stay running if the launcher times out waiting for the first route. After saving the route,
 check it with:
 
 ```powershell
@@ -58,8 +58,8 @@ pairing at `/link`. The console uses AnimalTown sign-in and gameplay tickets, so
 the route must allow HTTPS requests and WebSocket upgrades without a Cloudflare
 Access browser prompt.
 
-For `-HostRuntime`, set the published HTTP service to `127.0.0.1:5190` or the
-port recorded in `private.env` before starting the launcher. Run one hosting mode
+For `-HostRuntime`, set the **Service URL** to `http://127.0.0.1:5190` or
+use the port recorded in `private.env` before starting the launcher. Run one hosting mode
 at a time for this route. The connector needs outbound TCP port 7844 to
 Cloudflare. The game makes its public requests over HTTPS/WSS on port 443.
 
