@@ -20,10 +20,12 @@ Extract this complete backend ZIP. In PowerShell 7 run:
   ./online-poc.ps1 -EnablePlay
 
 Docker runs persistent PostgreSQL, this exact compiled backend and a Cloudflare
-Tunnel. To use a stable hostname, publish it on a named Cloudflare Tunnel with
-HTTP origin backend:8080, save the connector token as cloudflare-tunnel.token
-in AnimalTown-online-data, and start with -TunnelHostname YOUR-HOSTNAME.
-ONLINE_POC_TUNNEL_TOKEN can supply the token from a secret store.
+Tunnel. For a stable hostname, create a named Cloudflare Tunnel and save its
+connector token as cloudflare-tunnel.token in AnimalTown-online-data, or set
+ONLINE_POC_TUNNEL_TOKEN from a secret store. Start with -TunnelHostname
+YOUR-HOSTNAME. Once Cloudflare sees the connector, publish the hostname with
+HTTP origin backend:8080. Docker stays up if the first route check times out.
+Run -Action Status -TunnelHostname YOUR-HOSTNAME after adding the route.
 Without named tunnel settings, the launcher uses a temporary Quick Tunnel.
 Keep the computer and tunnel running for unattended guests. Enter the printed hostname using
 Online > Link account / service on the console and approve its /link page.

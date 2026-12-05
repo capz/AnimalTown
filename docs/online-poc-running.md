@@ -25,34 +25,43 @@ bundle replacement. Source-checkout commands below use `tools/` and `out/online/
 
 For AnimalTown's development service, use `animaltown.dolphindotnet.dev`.
 Create a remotely managed tunnel named `animaltown` in the
-[Cloudflare dashboard](https://dash.cloudflare.com/). Under its published
-application routes, add the hostname and an **HTTP** service of
-`backend:8080` for Docker hosting. For `-HostRuntime`, set the service to
-`127.0.0.1:5190` or the port recorded in `private.env`. Run one hosting mode
-at a time for this route. The connector needs outbound TCP port 7844 to
-Cloudflare. The game makes its public requests over HTTPS/WSS on port 443.
+[Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/tunnels).
+Select **Docker** on the connector setup screen and keep that screen open.
 
-Store the tunnel's connector token in `out/online/cloudflare-tunnel.token`
-with access limited to your user, or inject it as the private environment
-variable `ONLINE_POC_TUNNEL_TOKEN`. For a published backend, put the file in
-`AnimalTown-online-data` beside the extracted directory instead. Use just the
-token from Cloudflare's connector instructions. Keep it out of Git and command
-history.
+Store just the connector token from the displayed command in
+`out/online/cloudflare-tunnel.token` with access limited to your user, or
+inject it as the private environment variable `ONLINE_POC_TUNNEL_TOKEN`. For
+a published backend, put the file in `AnimalTown-online-data` beside the
+extracted directory instead. Keep the token out of Git and command history.
 
-From the repository root, start the backend and connector:
+Start the backend and connector from the repository root:
 
 ```powershell
 ./tools/online-poc.ps1 -EnablePlay -TunnelHostname animaltown.dolphindotnet.dev
+```
+
+Once Cloudflare sees the connector, select **Continue** and add a published
+application route for `animaltown.dolphindotnet.dev`. Choose **HTTP** and set the
+service to `backend:8080`. The Docker backend and connector stay running if
+the launcher times out waiting for the first route. After saving the route,
+check it with:
+
+```powershell
 ./tools/online-poc.ps1 -Action Status -TunnelHostname animaltown.dolphindotnet.dev
 ```
 
 Record `ONLINE_POC_TUNNEL_HOSTNAME=animaltown.dolphindotnet.dev` in the generated
 `private.env` to reuse it on subsequent starts. The launcher prints and records
-the HTTPS URL in `online-origin.txt` after the connector registers and the
-public route returns AnimalTown's health response. Enter this hostname in
-**Link account / service** and approve pairing at `/link`. The console uses
-AnimalTown sign-in and gameplay tickets, so the route must allow HTTPS requests
-and WebSocket upgrades without a Cloudflare Access browser prompt.
+the HTTPS URL in `online-origin.txt` after the public route returns AnimalTown's
+health response. Enter this hostname in **Link account / service** and approve
+pairing at `/link`. The console uses AnimalTown sign-in and gameplay tickets, so
+the route must allow HTTPS requests and WebSocket upgrades without a Cloudflare
+Access browser prompt.
+
+For `-HostRuntime`, set the published HTTP service to `127.0.0.1:5190` or the
+port recorded in `private.env` before starting the launcher. Run one hosting mode
+at a time for this route. The connector needs outbound TCP port 7844 to
+Cloudflare. The game makes its public requests over HTTPS/WSS on port 443.
 
 A start without named tunnel settings uses a temporary Cloudflare Quick Tunnel.
 Use `-NoTunnel` for loopback-only checks. Without `-EnablePlay`, gameplay
