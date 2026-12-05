@@ -185,7 +185,16 @@ internal sealed partial class OnlinePlay:IDisposable
             if(choice==1)
             {
                 string? friend=ChooseFriend();if(friend==null)continue;host=friend;
-                var admission=Request("POST","/v1/online/visits","{\"host\":"+OnlineApi.Quote(host)+"}","Travelling","Reserving your place in the town…");visit=admission.Field("id").Text;
+                try
+                {
+                    var admission=Request("POST","/v1/online/visits","{\"host\":"+OnlineApi.Quote(host)+"}","Travelling","Reserving your place in the town…");
+                    visit=admission.Field("id").Text;
+                }
+                catch(IOException error)when(error.Message=="town-full")
+                {
+                    Message("Town full","That town is full. Choose another open town.");
+                    continue;
+                }
             }
             else Request("POST","/v1/online/gate/open","{}","Your gate","Opening your town to mutual friends…");
             try
@@ -243,15 +252,24 @@ internal sealed partial class OnlinePlay:IDisposable
             {
                 int count=Math.Min(3,friends.Count-start);bool more=start+count<friends.Count||listed.Field("more").Flag;
                 var labels=new string[count+1];
-                for(int i=0;i<count;i++)labels[i]=friends[start+i].Field("name").Text+"   "+friends[start+i].Field("guests").Number+" / 2";
+                for(int i=0;i<count;i++)
+                {
+                    var town=friends[start+i];int capacity=GuestCapacity(town),guests=town.Field("guests").Int32;
+                    labels[i]=town.Field("name").Text+(guests>=capacity?"   Full":"   "+guests+" / "+capacity);
+                }
                 labels[count]=more?"More towns":"Refresh";
                 Ui.Set("Visit a friend","Open towns · mutual friends","",labels,"A: visit   B: back");int choice=Ui.Choose();if(choice<0)return null;
                 if(choice<count)
-                {if(friends[start+choice].Field("guests").Number>=2){Message("Town full","Choose a town with a free guest place.");start-=3;continue;}return friends[start+choice].Field("id").Text;}
+                {
+                    var town=friends[start+choice];
+                    if(town.Field("guests").Int32>=GuestCapacity(town)){Message("Town full","Choose a town with a free guest place.");start-=3;continue;}
+                    return town.Field("id").Text;
+                }
             }
             if(listed.Field("more").Flag)page++;else page=0;
         }
     }
+    static int GuestCapacity(OnlineJson town)=>Math.Min(town.Optional("capacity")?.Int32??Town.VisitorCount,Town.VisitorCount);
     bool Sync(bool allowHostedNpcVisits=true)
     {
         DebugOverlay.WriteLine("ANIMALTOWN ONLINE SYNC BEGIN");

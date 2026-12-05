@@ -37,7 +37,8 @@ sealed partial class GameDatabase
     {
         if(page<0||page>4095)throw new GameError(400,"invalid-friends-page");
         await using var c=await source.OpenConnectionAsync();await using var t=await c.BeginTransactionAsync();
-        await RequireActiveDevice(c,t,device);var friends=new List<object>();
+        await RequireActiveDevice(c,t,device);
+        var towns=new List<(Guid Id,string Name,int Guests)>();
         await using(var read=Cmd(c,t,"""
             SELECT p.id,p.name,
                 ((SELECT count(*) FROM visits v WHERE v.host=p.id AND NOT v.ended AND v.expires>clock_timestamp())
@@ -50,8 +51,16 @@ sealed partial class GameDatabase
               AND NOT EXISTS(SELECT 1 FROM gate_removals x WHERE x.host=p.id AND x.guest=$1)
             ORDER BY p.id LIMIT 17 OFFSET $2
             """,device.Player,page*16))
-        await using(var rows=await read.ExecuteReaderAsync())while(await rows.ReadAsync())friends.Add(new{id=rows.GetGuid(0),name=rows.GetString(1),guests=rows.GetInt32(2)});
-        bool more=friends.Count>16;if(more)friends.RemoveAt(16);
+        await using(var rows=await read.ExecuteReaderAsync())while(await rows.ReadAsync())towns.Add((rows.GetGuid(0),rows.GetString(1),rows.GetInt32(2)));
+        bool more=towns.Count>16;
+        if(more)towns.RemoveAt(16);
+        var friends=new List<object>(towns.Count);
+        long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        foreach(var town in towns)
+        {
+            var state=(await Load(c,t,town.Id,false)).State;
+            friends.Add(new{id=town.Id,name=town.Name,guests=town.Guests,capacity=state.NpcVisitSeatLimit(now)});
+        }
         await t.CommitAsync();return new{friends,more};
     }
 

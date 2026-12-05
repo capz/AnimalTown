@@ -770,6 +770,15 @@
         "Record only fixed numeric failure categories while preserving request and card behavior.",
         "Keep both response limits and every target verification and publication gate."
       ]
+    },
+    {
+      "id": "online-visit-recovery-and-capacity-20261205",
+      "lines": [
+        "Keep online visits recoverable after interrupted connections.",
+        "Retry the same pending action when the connection drops during replay.",
+        "Release a guest place when card setup or the initial connection fails.",
+        "Show the destination town's available guest capacity."
+      ]
     }
   ]
 }

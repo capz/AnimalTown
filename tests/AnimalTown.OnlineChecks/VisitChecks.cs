@@ -73,7 +73,9 @@ static class VisitChecks
         }
         await Request(HttpMethod.Post,"/v1/online/gate/open",new{},owner.Device);
         var friends=await Request(HttpMethod.Get,"/v1/online/friends?page=0",token:first.Device);
-        check(friends.GetProperty("friends").EnumerateArray().Any(f=>f.GetProperty("id").GetString()==owner.Id),"Open-towns UI discovers only admitted mutual friends");
+        var openTown=friends.GetProperty("friends").EnumerateArray().SingleOrDefault(f=>f.GetProperty("id").GetString()==owner.Id);
+        check(openTown.ValueKind!=JsonValueKind.Undefined&&openTown.GetProperty("capacity").GetInt32()==2&&
+            openTown.GetProperty("guests").GetInt32()==0,"Open-towns UI discovers the mutual friend with its authoritative empty guest capacity");
         var visitA=await Request(HttpMethod.Post,"/v1/online/visits",new{host=owner.Id},first.Device);
         var visitB=await Request(HttpMethod.Post,"/v1/online/visits",new{host=owner.Id},second.Device);
         string reservationA=Guid.NewGuid().ToString();
