@@ -11,6 +11,11 @@ closing its integration gaps and recording the actual candidate results.
 Physical DOL-015 results require measurements supplied from physical hardware;
 emulator and host results cannot stand in for them.
 
+Current CI uses the host, native, backend and package checks from main.
+The Dolphin runs and qualification gates below document earlier candidates.
+The corresponding harness remains archived in AnimalTown.Validation.
+Physical GameCube qualification remains pending.
+
 ## Merge prerequisite
 
 1. Integrate current main without losing its terrain/cache and partial-card
