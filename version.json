@@ -770,6 +770,15 @@
         "Record only fixed numeric failure categories while preserving request and card behavior.",
         "Keep both response limits and every target verification and publication gate."
       ]
+    },
+    {
+      "id": "named-cloudflare-backend-test-20261205",
+      "lines": [
+        "Allow backend testing through a named Cloudflare tunnel.",
+        "Start the connector independently while its hostname is configured.",
+        "Verify the HTTPS route reaches the disposable test backend before running gameplay checks.",
+        "Keep automatic pull request checks on a disposable Quick Tunnel."
+      ]
     }
   ]
 }
