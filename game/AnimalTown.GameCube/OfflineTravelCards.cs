@@ -19,11 +19,18 @@ internal sealed class OfflineTravelCards : IDisposable
         homeDevice=currentIsDestination?(SaveCards.Device==4?5:4):SaveCards.Device;destinationDevice=homeDevice==4?5:4;
         if(!SaveCards.Inspect(homeDevice).CanSave||!SaveCards.Inspect(destinationDevice).CanSave)throw new InvalidOperationException("Insert two writable town cards, one in each slot.");
     }
-    internal static OfflineTravelPreview Preview(GameState current,byte[] banner,byte[] icon)
+    private static void RequireNpcVisitAuthority(MemoryCard first,MemoryCard second)
+    {
+        foreach(var entry in first.GetEntries())if(TownDataDeletion.IsOnlineFile(entry.Name))throw new IOException("Keep online-owned town cards for online reconciliation.");
+        foreach(var entry in second.GetEntries())if(TownDataDeletion.IsOnlineFile(entry.Name))throw new IOException("Keep online-owned town cards for online reconciliation.");
+    }
+    internal void RequireNpcVisitAuthority()=>RequireNpcVisitAuthority(homeCard,destinationCard);
+    internal static OfflineTravelPreview Preview(GameState current,byte[] banner,byte[] icon,bool npcVisits=false)
     {
         Devices(current,out int first,out int second);
         using var a=MemoryCard.Mount((StorageDevice)first,new MemoryCardIdentity("AMTE","01"));
         using var b=MemoryCard.Mount((StorageDevice)second,new MemoryCardIdentity("AMTE","01"));
+        if(npcVisits)RequireNpcVisitAuthority(a,b);
         var h=new SaveRepository(new CardSaveStorage(a,banner,icon,first,current)).ReadTravelPreview();
         var d=new SaveRepository(new CardSaveStorage(b,banner,icon,second,current)).ReadTravelPreview();
         if(h.TownId==d.TownId)throw new InvalidOperationException("These saves are copies of the same town");
@@ -31,13 +38,14 @@ internal sealed class OfflineTravelCards : IDisposable
         var trip=current.Town.Jobs.Trip;if(trip.Pending&&(trip.Home!=h.TownId||trip.Destination!=d.TownId))throw new InvalidOperationException("These are not the two cards for this trip");
         return new OfflineTravelPreview(first,second,h,d);
     }
-    internal OfflineTravelCards(GameState current,byte[] banner,byte[] icon)
+    internal OfflineTravelCards(GameState current,byte[] banner,byte[] icon,bool npcVisits=false)
     {
         Devices(current,out HomeDevice,out DestinationDevice);
         bool currentIsDestination=SaveCards.Device==DestinationDevice;
         homeCard=MemoryCard.Mount((StorageDevice)HomeDevice,new MemoryCardIdentity("AMTE","01"));
         try{
             destinationCard=MemoryCard.Mount((StorageDevice)DestinationDevice,new MemoryCardIdentity("AMTE","01"));
+            if(npcVisits)RequireNpcVisitAuthority(homeCard,destinationCard);
             homeStore=new CardSaveStorage(homeCard,banner,icon,HomeDevice,current,preserveVillagerLayout:true);
             destinationStore=new CardSaveStorage(destinationCard,banner,icon,DestinationDevice,current,preserveVillagerLayout:true);
             home=new SaveRepository(homeStore);destination=new SaveRepository(destinationStore);Travel=new OfflineTownTravel(home,destination,current);Travel.Inspect(out Home,out Destination);
