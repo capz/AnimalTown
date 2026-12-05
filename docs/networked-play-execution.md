@@ -211,7 +211,33 @@ The exact integrated candidate still requires its complete target pipeline,
 clean shutdown, independent final card verification and matching publication
 before merging #181.
 
+Pairing failure privacy checks also passed Windows and Linux CI in validation
+[PR #40](https://github.com/capz/AnimalTown.Validation/pull/40).
+
+Candidate `33617b3` passed the renderer and online prechecks, then reached actual
+console setup but failed the first pairing operation after DNS readiness. The
+existing trace reports `LINK FAILED io` without `LINK HTTP`; it establishes no
+HTTP status, narrower TLS reason, saved link or live world. The required
+pipeline failed before final card proof and publication. SDK 392 buffers a
+default HTTP response before returning it, so this trace alone cannot identify
+whether headers had already arrived. The header-boundary handling and fixed
+failure categories below preserve both limits and retry behavior. Their exact
+source passes 4,920 host online checks and complete SDK 392 online game emission;
+21 focused cases cover privacy, unknown errors and the two body-limit categories.
+These results do not repair or qualify the unidentified target failure.
+
 ## Phase 1 — Transport and resources
+
+Pairing requests now return at the SDK's response-header boundary, so an error
+response with a chunked or unknown-length body can report its existing numeric
+HTTP status before buffering that body. Both response and stream limits remain
+1,024 bytes. SDK 392 still checks a declared oversized content length before
+returning headers; that failure does not reveal the HTTP status. The existing
+`LINK FAILED` marker is retained alongside a fixed numeric category: 0 unknown,
+1 TLS configuration, 2 TLS verification, 3 request write, 4 truncated headers,
+5 header limit, 6 buffered-body limit, 7 streamed-body limit and 8 truncated body.
+Only exact known SDK I/O messages select a category. Raw messages, request
+addresses, headers, bodies and credentials are never included. The request retry and card-write paths are unchanged.
 
 Cover POC-01–POC-03 and the approved POC-13 connection flow. Qualify the
 persistent backend, public HTTPS/WSS, console pairing, bounded frames, reconnect
