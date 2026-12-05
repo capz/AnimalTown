@@ -24,6 +24,9 @@ CREATE TABLE IF NOT EXISTS friends (
  sender uuid NOT NULL REFERENCES players(id), recipient uuid NOT NULL REFERENCES players(id),
  PRIMARY KEY(sender,recipient), CHECK(sender<>recipient)
 );
+CREATE TABLE IF NOT EXISTS online_friend_codes (
+ player uuid PRIMARY KEY REFERENCES players(id), code varchar(8) NOT NULL UNIQUE
+);
 CREATE TABLE IF NOT EXISTS blocks (
  blocker uuid NOT NULL REFERENCES players(id), blocked uuid NOT NULL REFERENCES players(id),
  PRIMARY KEY(blocker,blocked), CHECK(blocker<>blocked)

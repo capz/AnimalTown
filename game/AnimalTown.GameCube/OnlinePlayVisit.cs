@@ -27,6 +27,8 @@ internal sealed class OnlinePlayVisit:IDisposable
     internal long Revision;
     internal string Error="";
     internal OnlineCommandKind RepliedKind;
+    readonly OnlineId[] confirmedMutes=new OnlineId[32];
+    int confirmedMuteCount;
     internal readonly byte[] Extra=new byte[512];internal int ExtraCount;
     readonly byte[] commandBytes=new byte[4096],replyBytes=new byte[512];
     bool snapshotPending,queued,replayNeeded;uint lastAck;long poseAt,replayWatermark=-1;
@@ -34,6 +36,14 @@ internal sealed class OnlinePlayVisit:IDisposable
     internal bool Reviewing=>Connection.Reviewing;
     internal byte Slot=>Connection.LocalSlot;
     internal GameState? World=>State.World;
+    internal bool IsMuted(OnlineId player)
+    {for(int i=0;i<confirmedMuteCount;i++)if(confirmedMutes[i].Same(player))return true;return false;}
+    void ConfirmMute(OnlineId player,bool muted)
+    {
+        for(int i=0;i<confirmedMuteCount;i++)
+            if(confirmedMutes[i].Same(player)){if(!muted)confirmedMutes[i]=confirmedMutes[--confirmedMuteCount];return;}
+        if(muted&&confirmedMuteCount<confirmedMutes.Length)confirmedMutes[confirmedMuteCount++]=player;
+    }
     internal OnlinePlayVisit(string self,string host,string visit,int profile)
     {Self=OnlineIdentifiers.Parse(self);Host=host;Visit=visit;Owner=self==host;Profile=profile;}
     internal bool Send(OnlineCommand command)
@@ -62,6 +72,7 @@ internal sealed class OnlinePlayVisit:IDisposable
             if(Pending!=null&&Pending.Id.Same(id))
             {
                 RepliedKind=Pending.Kind;Status=status;Revision=revision;Error=error;ExtraCount=read.Remaining;
+                if(Pending.Kind==OnlineCommandKind.Mute&&status==200)ConfirmMute(Pending.Entity,Pending.A==1);
                 read.Bytes(Extra,0,ExtraCount);Pending=null;queued=false;ReplySerial++;
                 if(RepliedKind==OnlineCommandKind.Replay&&Recovering)
                 {replayWatermark=status==200?revision:State.Cursor;if(status!=200)State.ExpectSnapshot();}

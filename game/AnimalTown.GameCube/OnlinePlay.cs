@@ -109,45 +109,14 @@ internal sealed partial class OnlinePlay:IDisposable
     bool Show(bool recoveryOnly)
     {
         journal=OnlineTravelCard.Load(home);
-        try{OnlinePairing.ReadOrigin();}
-        catch(Exception)
+        if(HasPendingReturn)
         {
-            string? service=Ui.EditService(journal?.Record.Origin??"");if(service==null)return journal==null||journal.Record.Phase==OnlineTravelPhase.Ready;
-            OnlineServiceOrigin.Save(service);
-        }
-        string configuredOrigin=OnlinePairing.ReadOrigin();
-        if(journal!=null&&journal.Record.Phase!=OnlineTravelPhase.Ready&&journal.Record.Origin!=configuredOrigin)
-        {
-            Ui.Set("Recover online progress","The service address changed.","Relink the same account. The new service must prove it still holds this town’s pending return.",new[]{"Link this service","Choose another address"},"A: choose   B: return to title");
-            int choice=Ui.Choose();if(choice<0)return false;
-            if(choice==1){string? address=Ui.EditService(journal.Record.Origin);if(address==null)return false;OnlineServiceOrigin.Save(address);configuredOrigin=address;}
-        }
-        if(journal!=null&&journal.Record.Phase!=OnlineTravelPhase.Ready)
-        {
-            int profile=journal.Record.Profile;
+            int profile=journal!.Record.Profile;
             if(!home.Profiles[profile].Created||home.ProfileLocked(profile))throw new IOException("selected-villager-changed");
             if(home.ActiveProfile!=profile)session.SelectProfile(profile);
         }
-        if(session.OnlineCredentials?.Origin!=configuredOrigin)session.OnlineCredentials=null;
-        if(session.OnlineCredentials==null||session.OnlineCredentials.AccessExpiresAt<Clock.Timestamp+30000000)
-        {
-            ReleaseUi();OnlinePairing.Run(session);
-            if(session.OnlineCredentials==null)return journal==null||journal.Record.Phase==OnlineTravelPhase.Ready;
-        }
-        api=new OnlineApi(session.OnlineCredentials!);
-        Await(api.Initialize(stopping.Token),"Online","Checking the adapter and secure connection…");
-        if(journal!=null&&journal.Record.Origin!=api.Origin&&journal.Record.Phase!=OnlineTravelPhase.Ready)
-        {
-            var recovery=Request("GET","/v1/online/reservations/"+journal.Record.Reservation,title:"Recover online progress",detail:"Verifying the existing reservation on this service…");
-            var previous=journal.Record;
-            bool publishing=previous.Phase>=OnlineTravelPhase.Publishing;
-            if(api.Account!=previous.Account||session.OnlineCredentials!.Town!=previous.Town||recovery.Field("profile").Int32!=previous.Profile||
-                recovery.Field("parentRevision").Number!=(publishing?previous.Revision-1:previous.Revision)||
-                (publishing?recovery.Field("revision").Number!=previous.Revision||recovery.Field("sha256").Text!=previous.Fingerprint:recovery.Field("parentFingerprint").Text!=previous.Fingerprint))
-                throw new IOException("original-service-required");
-            journal=OnlineTravelCard.Rebind(home,journal,api.Origin);
-        }
-        if(journal!=null&&journal.Record.Phase!=OnlineTravelPhase.Ready)
+        if(!ConnectService(out bool open))return !toTitle&&!HasPendingReturn;
+        if(HasPendingReturn)
         {
             if(!FinishReturn())return false;
             if(recoveryOnly)return true;
@@ -156,29 +125,20 @@ internal sealed partial class OnlinePlay:IDisposable
         if(closingTown)return closureCompleted=CloseTown();
         while(!toTitle)
         {
-            bool open=false;
-            try{open=Request("GET","/v1/online/gate",title:"Online",detail:"Checking your gate…").Field("open").Flag;}
-            catch(IOException){/* Service configuration must remain reachable when the old tunnel is gone. */}
-            Ui.Set("Online","Linked as "+home.Name,"",new[]{open?"Join my open town":"Open gate","Visit a friend","Sync town","Link account / service"},"A: choose   B: back");
+            Ui.Set("Online","Linked as "+home.Name,"",new[]{open?"Join my open town":"Open gate","Visit a friend","Sync town","Account and service"},"A: choose   B: back");
             DebugOverlay.WriteLine("ANIMALTOWN ONLINE MENU READY");
             int choice=Ui.Choose();if(choice<0)break;
             if(choice==3)
             {
-                Ui.Set("Link account / service","This card stays bound to the exact service.","Changing the address requires linking again.",new[]{"Link account","Change service"},"A: choose   B: back");
-                int linkAction=Ui.Choose();if(linkAction<0)continue;
-                if(linkAction==1)
-                {
-                    if(journal!=null&&journal.Record.Phase!=OnlineTravelPhase.Ready)throw new IOException("original-service-required");
-                    string? changed=Ui.EditService(api.Origin);if(changed==null)continue;OnlineServiceOrigin.Save(changed);session.OnlineCredentials=null;
-                }
-                ReleaseUi();api.Dispose();OnlinePairing.Run(session);return true;
+                if(AccountAndService()&&!ConnectService(out open))return !toTitle&&!HasPendingReturn;
+                continue;
             }
             if(choice==2){if(!Sync())return false;Message("Town synchronized","Your home card has the latest reviewed changes and earnings.");continue;}
             if(choice==0&&open)
             {
                 Ui.Set("Your gate","Guests may play while your console is off.","The backend and tunnel must stay running.",new[]{"Play in my town","Close gate"},"A: choose   B: back");
                 int action=Ui.Choose();if(action<0)continue;
-                if(action==1){Request("DELETE","/v1/online/gate",title:"Your gate",detail:"Closing the gate…");continue;}
+                if(action==1){Request("DELETE","/v1/online/gate",title:"Your gate",detail:"Closing the gate…");open=false;continue;}
             }
             if(!Sync())return false;
             string host=api.Account,visit=Empty;
@@ -190,13 +150,14 @@ internal sealed partial class OnlinePlay:IDisposable
                     var admission=Request("POST","/v1/online/visits","{\"host\":"+OnlineApi.Quote(host)+"}","Travelling","Reserving your place in the town…");
                     visit=admission.Field("id").Text;
                 }
-                catch(IOException error)when(error.Message=="town-full")
+                catch(IOException error)
                 {
+                    if(error.Message!="town-full")throw;
                     Message("Town full","That town is full. Choose another open town.");
                     continue;
                 }
             }
-            else Request("POST","/v1/online/gate/open","{}","Your gate","Opening your town to mutual friends…");
+            else{Request("POST","/v1/online/gate/open","{}","Your gate","Opening your town to mutual friends…");open=true;}
             try
             {
                 Reserve(host,visit);
@@ -207,6 +168,7 @@ internal sealed partial class OnlinePlay:IDisposable
                 if(visit!=Empty)EndGuestVisit(visit);
             }
             if(!FinishReturn())return false;
+            if(!ReadServiceGate(out open))return false;
         }
         return !toTitle&&(journal==null||journal.Record.Phase==OnlineTravelPhase.Ready);
     }

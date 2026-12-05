@@ -67,7 +67,13 @@ static class VisitChecks
         }
         Player owner=await Create("Owner",1838),first=await Create("GuestA",1860),second=await Create("GuestB",1861);
         const string social="/v1/online/social";
-        await Request(HttpMethod.Put,$"{social}/friends/{first.Id}",token:owner.Device);
+        string code=(await Request(HttpMethod.Get,$"{social}/code",token:first.Device)).GetProperty("code").GetString()!;
+        var exactCode=await Request(HttpMethod.Get,$"{social}/code",token:first.Device);
+        check(code.Length==8&&exactCode.GetProperty("code").GetString()==code,"The linked console has one stable shareable friend code");
+        var found=await Request(HttpMethod.Post,$"{social}/lookup",new{code=code.Insert(4,"-").ToLowerInvariant()},owner.Device);
+        string foundId=found.GetProperty("id").GetString()!;
+        check(foundId==first.Id,"Friend code lookup resolves the same account from the displayed format");
+        await Request(HttpMethod.Put,$"{social}/friends/{foundId}",token:owner.Device);
         var invitations=(await Request(HttpMethod.Get,$"{social}/friends",token:first.Device)).GetProperty("friends");
         check(invitations.GetArrayLength()==1&&invitations[0].GetProperty("id").GetString()==owner.Id&&
             !invitations[0].GetProperty("sent").GetBoolean()&&invitations[0].GetProperty("received").GetBoolean(),
@@ -227,6 +233,13 @@ static class VisitChecks
         var ownerFriends=(await Request(HttpMethod.Get,$"{social}/friends",token:owner.Device)).GetProperty("friends");
         check(ownerFriends.GetArrayLength()==1&&ownerFriends[0].GetProperty("id").GetString()==second.Id,
             "The blocked player cannot see the previous friendship");
+        using(var lookup=new HttpRequestMessage(HttpMethod.Post,$"{social}/lookup"))
+        {
+            lookup.Headers.Authorization=new AuthenticationHeaderValue("Bearer",owner.Device);
+            lookup.Content=JsonContent.Create(new{code});
+            using var refused=await api.SendAsync(lookup);
+            check((int)refused.StatusCode==404,"Friend code lookup preserves an account block");
+        }
         await Request(HttpMethod.Delete,$"{social}/blocks/{owner.Id}",token:first.Device);
         var unblocked=(await Request(HttpMethod.Get,$"{social}/blocks",token:first.Device)).GetProperty("blocks");
         check(unblocked.GetArrayLength()==0,"A linked console can remove a block");

@@ -57,6 +57,7 @@ internal sealed partial class TownGame
             else if(letterEntry!=null){letterEntry.Status="Send failed. Your draft is still here. "+failure;screen="online-letter";}
             return;
         }
+        if(kind==OnlineCommandKind.Mute||kind==OnlineCommandKind.Report){ModerationReply(visit,ok,failure);return;}
         if(!ok){onlineStatus=failure;return;}
         var r=new OnlinePacketReader(visit.Extra,0,visit.ExtraCount);
         if(kind==OnlineCommandKind.Jobs)
@@ -98,7 +99,7 @@ internal sealed partial class TownGame
         onlineLabels[1]=job.Phase==0?"Not now":"Abandon request";onlineLabels[2]="Back";
     }
     void OpenOnlineMenu()
-    {OnlineList(1,"Online play","Your accepted purchases and earnings stay yours.",4);onlineLabels[0]="Town jobs";onlineLabels[1]="Write a letter";onlineLabels[2]=session.Online!.Owner?"Gate / guests":"Continue playing";onlineLabels[3]="Return home";}
+    {OnlineList(1,"Online play","Your accepted purchases and earnings stay yours.",4);onlineLabels[0]="Town jobs";onlineLabels[1]="Write a letter";onlineLabels[2]="People / gate";onlineLabels[3]="Return home";}
     void OpenOnlinePockets()
     {
         OnlineList(2,"Travel pockets","Choose furniture to place or paper to write a letter.",state.Capacity);
@@ -166,7 +167,7 @@ internal sealed partial class TownGame
         }
         if(screen=="online-list")
         {
-            if(p.B.WasPressed){screen="world";return;}
+            if(p.B.WasPressed){if(onlineMode>=PeopleMenu)ModerationBack();else screen="world";return;}
             if(onlineRows>0){if(direction==MenuNavigation.Up)onlineSelected=(onlineSelected+onlineRows-1)%onlineRows;if(direction==MenuNavigation.Down)onlineSelected=(onlineSelected+1)%onlineRows;}
             if(!p.A.WasPressed||onlineRows==0)return;
             int choice=onlineSelected;
@@ -175,7 +176,7 @@ internal sealed partial class TownGame
             {
                 if(choice==0){onlinePage=0;OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.Jobs});}
                 else if(choice==1){visit.MailPaper=PocketMenu.WritingPaper(state,-1);if(visit.MailPaper<0)OnlineNotice("You need writing paper. The shop cabinet sells it.");else OpenOnlineRecipients();}
-                else if(choice==2&&visit.Owner){OnlineList(11,"Your gate","The backend and tunnel keep the town running.",4);onlineLabels[0]="Review town";onlineLabels[1]="Remove a guest";onlineLabels[2]="Close gate";onlineLabels[3]="Continue playing";}
+                else if(choice==2)OpenPeople();
                 else if(choice==3)visit.ReturnRequested=true;else screen="world";return;
             }
             if(onlineMode==2)
@@ -245,6 +246,7 @@ internal sealed partial class TownGame
                 onlinePrice=Math.Max(1,Catalog.Items[item].Buy);onlineReprice=false;screen="online-price";return;
             }
             if(onlineMode==11){if(choice<3)visit.ControlRequested=choice+1;else screen="world";return;}
+            if(onlineMode>=PeopleMenu)ChooseModeration(choice);
             return;
         }
         if(screen!="world"){screen="world";return;}
@@ -311,6 +313,7 @@ internal sealed partial class TownGame
         {Panel(44,24,552,432);Heading("Choose a price",74,48,ink,1.1f);Text(UiFont.Money(onlinePrice),76,170,ink,1.5f);Text(onlineStatus,76,300,ink,1);Text("Left/Right: digit   Up/Down: amount\nA: confirm   B: back",76,380,ink,1);return true;}
         if(screen=="online-list")
         {
+            if(onlineMode>=PeopleMenu){DrawModeration(ink);return true;}
             Panel(44,24,552,432);Heading(onlineTitle,74,48,ink,1.05f);Text(onlineDescription.Get(onlineDetail),76,105,ink,1);
             int first=onlineSelected/4*4;
             for(int row=0;row<4&&first+row<onlineRows;row++)
@@ -319,14 +322,15 @@ internal sealed partial class TownGame
         }
         if(screen=="world")
         {
-            int first=Math.Max(0,visit.State.ChatCount-3);
-            int y=60;
+            int first=visit.State.ChatCount,shown=0;
+            while(first>0&&shown<3){first--;if(!visit.IsMuted(visit.State.ChatAt(first).Sender))shown++;}
+            int y=60,at=0;
             for(int i=first;i<visit.State.ChatCount;i++)
             {
-                var line=visit.State.ChatAt(i);int at=i-first;var wrapped=onlineChatText[at];
+                var line=visit.State.ChatAt(i);if(visit.IsMuted(line.Sender))continue;var wrapped=onlineChatText[at];
                 if(onlineChatBodies[at]!=line.Text||onlineChatSpeakers[at]!=line.Name)
                 {onlineChatBodies[at]=line.Text;onlineChatSpeakers[at]=line.Name;wrapped.Set(line.Name+": "+line.Text);}
-                int lines=Math.Min(3,wrapped.Lines);Text(wrapped.Window(0,lines),25,y,ink,.85f);y+=lines*22+4;
+                int lines=Math.Min(3,wrapped.Lines);Text(wrapped.Window(0,lines),25,y,ink,.85f);y+=lines*22+4;at++;
             }
             Text("R: chat   X: pockets   Z: online",25,443,ink,.85f);return true;
         }

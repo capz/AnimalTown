@@ -8,6 +8,9 @@ static class OnlineControlRoutes
         app.MapGet("/v1/online/card",(Delegate)((HttpContext c)=>database.OnlineCardHead(Device(c)))).WithMetadata(ApiAccess.DeviceOnly);
         app.MapGet("/v1/online/friends",(HttpContext c,int? page)=>database.OpenOnlineFriends(Device(c),page??0)).WithMetadata(ApiAccess.DeviceOnly);
         var social=app.MapGroup("/v1/online/social").WithMetadata(ApiAccess.DeviceOnly);
+        social.MapGet("/code",(Delegate)((HttpContext c)=>database.OnlineFriendCode(Device(c))));
+        social.MapPost("/lookup",(HttpContext c,FriendCodeLookup request)=>database.LookupOnlineFriend(Device(c),request.Code))
+            .RequireRateLimiting("friend-code-lookup");
         social.MapGet("/friends",(HttpContext c,int? page)=>database.OnlineFriendships(Device(c),page??0));
         social.MapGet("/blocks",(HttpContext c,int? page)=>database.OnlineBlocks(Device(c),page??0));
         social.MapPut("/friends/{id:guid}",(HttpContext c,Guid id)=>database.Friend(Device(c).Player,id,true,Device(c)));

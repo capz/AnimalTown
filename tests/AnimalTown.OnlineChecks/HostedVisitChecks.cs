@@ -46,7 +46,9 @@ static partial class HostedVisitChecks
         check((await other.Command(new(){Kind=OnlineCommandKind.Mute,Entity=speaker,A=0})).Status==200,"Unmuting restores ordinary chat delivery");
         check((await other.Command(new(){Kind=OnlineCommandKind.Report,Entity=speaker,Revision=hidden.Revision})).Status==404,
             "Unmuting cannot make a previously hidden message available as report evidence");
-        var report=new OnlineCommand{Kind=OnlineCommandKind.Report,Entity=speaker,Revision=sent.Revision};
+        var delivered=host.State.ChatAt(0);
+        check(delivered.Cursor==sent.Revision&&delivered.Sender.Same(speaker),"The console parser attaches the report cursor to the displayed message");
+        var report=new OnlineCommand{Kind=OnlineCommandKind.Report,Entity=delivered.Sender,Revision=delivered.Cursor};
         check((await host.Command(report)).Status==200&&(await host.Command(report)).Status==200,"A report uses delivered evidence and retries the same durable operation");
         check((await host.Command(new(){Kind=OnlineCommandKind.Report,Entity=speaker,Revision=0})).Status==404,"Guessed chat evidence cannot create a report");
         var resident=guest.State.World!.Town.Jobs.Npc(0);

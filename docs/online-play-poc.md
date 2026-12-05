@@ -154,8 +154,15 @@ only after ordinary card sync publishes a verified delegation marker. The
 service can schedule departure while the home console is offline. The source
 and destination must be mutual friends, and the destination gate must be open.
 Online NPC visitors use public areas and have no home in the visited town.
-They sightsee, return on schedule, and recall on explicit gate closure. Online
-NPC goods and Bells stay with their existing owners.
+They sightsee, return on schedule, and recall on explicit gate closure. A live
+player's presence lets the service simulate purchases with the visitor's own
+Bells and eligible gifts between nearby NPCs. [NPC visit rules](npc-villager-visits.md)
+
+Console friends, blocks and chat controls act through the configured hosted
+service. Friend codes identify accounts on that service. The service runs the
+town after the owner's console leaves. If the saved address is unavailable,
+the console can retry or change the HTTPS service address. A replacement
+service must prove any unresolved card return before the card is rebound.
 
 Long visits renew device credentials outside the renderer and replay accepted
 actions. Long reviews release and reacquire their lease while retaining
