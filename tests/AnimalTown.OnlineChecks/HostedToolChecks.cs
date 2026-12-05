@@ -4,18 +4,21 @@ using AnimalTown.Online;
 
 static partial class HostedVisitChecks
 {
-    const int ToolX=40, PlantZ=12, HoleZ=13, FindZ=14, BuriedZ=15, TreeZ=16;
+    const int ToolX=40, PlantZ=12, HoleZ=13, FindZ=14, BuriedZ=15, TreeZ=16, FishZ=17, WildZ=18;
 
     internal static void PrepareToolTown(GameState state)
     {
         var town=state.Town;
-        for(int z=PlantZ;z<=TreeZ;z++)
+        for(int z=PlantZ;z<=WildZ;z++)
         {
             town.SetTerrain(ToolX-1,z,Terrain.Grass);
             town.SetTerrain(ToolX,z,Terrain.Grass);
         }
+        town.SetTerrain(ToolX,FishZ,Terrain.Water);
+        var local=TownItemActor.LocalResident(state);
         int find=Array.FindIndex(town.Ground,0,town.GroundCount,ground=>ground.Kind==1&&ground.Item==16&&ground.IsGenerated);
-        if(!TownItemActions.MoveGround(state,state,TownItemActor.LocalResident(state),find,ToolX,FindZ)||
+        int wild=Array.FindIndex(town.Ground,0,town.GroundCount,ground=>ground.Kind==3&&Catalog.Has(ground.Item,ItemFlags.Fruit)&&ground.IsGenerated);
+        if(!TownItemActions.MoveGround(state,state,local,find,ToolX,FindZ)||!TownItemActions.MoveGround(state,state,local,wild,ToolX,WildZ)||
             !town.AddGround(16,ToolX,BuriedZ,1,town.Day)||!town.AddGround(Catalog.PineSapling,ToolX,TreeZ,3,town.Day))
             throw new Exception("Couldn't seed the ordinary and generated ground fixtures.");
     }
@@ -26,7 +29,7 @@ static partial class HostedVisitChecks
         var status=await guest.Command(new(){Kind=OnlineCommandKind.ToolStatus});
         var read=new OnlinePacketReader(status.Extra,0,status.Extra.Length);
         check(status.Status==200&&read.Int()==(int)OnlineToolOutcome.Equipped&&read.Int()==Catalog.Shovel&&
-            read.Int()==(1<<Catalog.Shovel|1<<Catalog.Axe),"Any host profile's tool history unlocks the tool, independently of the visitor's gear.");
+            read.Int()==(1<<Catalog.Shovel|1<<Catalog.Axe|1<<Catalog.FishingRod),"Any host profile's tool history unlocks the tool, independently of the visitor's gear.");
         read.End();
         var locked=await guest.Command(new(){Kind=OnlineCommandKind.EquipTool,Revision=guest.State.InventoryRevision,
             A=Array.IndexOf(guest.State.Pockets,Catalog.BugNet),B=Catalog.BugNet});
@@ -53,6 +56,17 @@ static partial class HostedVisitChecks
         await guest.WalkToPoint(ToolX-.5f,BuriedZ+.5f);
         check(Outcome(await Use(BuriedZ,16,1))==OnlineToolOutcome.SentToKoban,
             "A similar buried player possession remains in the host town.");
+        await guest.WalkToPoint(ToolX-.5f,WildZ+.5f);
+        var wild=guest.State.World!.Town.Ground[guest.State.World.Town.FindGround(ToolX,WildZ,3)];
+        check(Outcome(await Use(WildZ,wild.Item,3))==OnlineToolOutcome.Collected,"Wild fruit is granted directly to a visiting player's pockets.");
+        await guest.Snapshot();
+        var rod=await guest.Command(new(){Kind=OnlineCommandKind.EquipTool,Revision=guest.State.InventoryRevision,
+            A=Array.IndexOf(guest.State.Pockets,Catalog.FishingRod),B=Catalog.FishingRod});
+        check(Outcome(rod)==OnlineToolOutcome.Equipped,"A visitor can use a rod another resident unlocked.");
+        await guest.Snapshot();
+        await guest.WalkToPoint(ToolX-.5f,FishZ+.5f);
+        check(Outcome(await Use(FishZ,0,-1,Catalog.FishingRod))==OnlineToolOutcome.Collected,"Fishing beside water grants a portable catch.");
+        await guest.Snapshot();
         var equip=await guest.Command(new(){Kind=OnlineCommandKind.EquipTool,Revision=guest.State.InventoryRevision,
             A=Array.IndexOf(guest.State.Pockets,Catalog.Axe),B=Catalog.Axe});
         check(Outcome(equip)==OnlineToolOutcome.Equipped,"A tool unlocked by the host's second profile equips normally.");

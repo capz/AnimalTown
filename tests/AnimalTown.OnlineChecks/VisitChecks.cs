@@ -34,13 +34,14 @@ static class VisitChecks
             state.Pockets[4]=Catalog.Apple;state.Pockets[5]=Catalog.Pear;
             if(role=="GuestA")
             {
+                state.BackpackTier=1;
                 state.Tool=Catalog.Shovel;
-                state.Pockets[6]=Catalog.Axe;state.Pockets[7]=Catalog.BugNet;
+                state.Pockets[6]=Catalog.Axe;state.Pockets[7]=Catalog.BugNet;state.Pockets[8]=Catalog.FishingRod;
             }
             if(role=="Owner"){
                 if(!state.PlaceHouse(12,22,false,true))throw new Exception("Fixture home plot is blocked");
                 state.SelectProfile(1);
-                state.Owned[Catalog.Shovel]=state.Owned[Catalog.Axe]=1;
+                state.Owned[Catalog.Shovel]=state.Owned[Catalog.Axe]=state.Owned[Catalog.FishingRod]=1;
                 state.SelectProfile(0);
                 HostedVisitChecks.PrepareToolTown(state);
                 state.X=32.5f;state.Z=28.5f;
@@ -213,7 +214,8 @@ static class VisitChecks
             var saved=SplitSaveCodec.DecodeCommitted(commit,parts);
             returnedHome=saved;
             check(saved.Name=="GuestA"&&saved.Wallet==expectedWallet&&!saved.Pockets.Contains(Catalog.WritingPaper),"Return exports the correct home economy and consumes successful mail stationery once");
-            check(saved.Pockets.Count(item=>item==16)==1&&saved.Tool==Catalog.Axe,"The checkpoint carries the guest's equipped tool and exactly one generated find home");
+            check(saved.Pockets.Count(item=>item==16)==1&&saved.Pockets.Count(item=>item==14)==1&&saved.Tool==Catalog.Axe,
+                "The checkpoint carries the guest's equipped tool, verified catch and exactly one generated find home");
         }
         var acknowledged=await Request(HttpMethod.Post,$"/v1/online/reservations/{reservationA}/published",new{fingerprint=publication.GetProperty("sha256").GetString()},first.Device);
         var retriedAck=await Request(HttpMethod.Post,$"/v1/online/reservations/{reservationA}/published",new{fingerprint=publication.GetProperty("sha256").GetString()},first.Device);
