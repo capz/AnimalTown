@@ -27,12 +27,14 @@ precedence over the earlier phase labels in the
 | Jobs | Offer only jobs available in the visited town and completable with the PoC's supported actions. Hide offers requiring excluded actions. Earned items and Bells travel home with the guest. |
 | Mail | Address residents of the visited town using its resident directory. No friend/cross-town addressing and no attachments in online PoC mail. Reuse the composer and preserve drafts on failed sends. |
 | Chat | Deliver live text to everyone participating in the town, including players in different rooms. Reuse the keyboard and existing text limits. |
-| Portable items | Earned and legitimately gathered/caught items may travel home. This ownership rule does not add gathering or catching actions to the PoC. |
+| Guest tools | Tools work on hosted visits through an open gate if a playable resident of the host town has unlocked them. Guests keep their full inventory in the usual Backpack. |
+| Shared edits | Guests can dig and fill holes, plant on clear public grass, and edit their own pending furniture. Requests to chop trees or remove plants go to the host's town audit. It shows the former object as a ghost outline when removal is selected. |
+| Portable items | Catches, wild fruit, generated finds, purchases and earned rewards travel home. Buried player possessions and cultivated public fruit stay with the destination through the koban. |
 
-Guest fishing, bug catching, gathering, planting, digging and other tool actions
-are excluded. Jobs cannot indirectly enable those actions. Hole creation and
-grouped hole review therefore belong to later work. Keep existing offline
-tools, mail attachments and memory-card travel working.
+The hosted town checks reach, inventory, origin and tool unlocks on each action.
+The guest's item and the destination's world change commit together. Existing
+two-card travel continues to use its own custody rules. Old buried items with
+unknown origin stay in the destination so a player's buried property is protected.
 
 Existing review and security behavior remains the implementation baseline:
 review on local entry after unattended visits and on exit after shared play;
@@ -257,8 +259,8 @@ remain provisional until measured through the selected WSS route.
 ## Outside this PoC
 
 - Cloned-card branch selection and reconciliation.
-- Guest fishing, catching, gathering, planting, digging and other tool actions,
-  and jobs which require those actions.
+- Guest edits inside host-town gardens or to another player's furniture.
+- Tool-specific online errands, beyond the existing supported job templates.
 - Online mail attachments and friend/cross-town addressing.
 - LAN-only play, peer hosting, NAT punching and player-run production servers.
 - Paid hosting/domains, stable production endpoints and production uptime.

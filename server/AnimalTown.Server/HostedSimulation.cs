@@ -69,8 +69,10 @@ sealed partial class GameDatabase
             byte[] personalBefore=InventoryPacket(world,loaded.Revision);
             int day=(int)(now/86400);bool newDay=world.AdvanceHostedCalendar(day,Month);
             world.ResidentJobs.EnableOnlineAdapter(now);
+            bool groundGrew=false;
             if(!await ReviewActive(c,t,entry.Host))
             {
+                if(!await HasPendingGroundPublication(c,t,entry.Host))groundGrew=world.GrowPlants(day);
                 world.Town.JobState.Advance(60);
                 var journey=new VillagerJourney();
                 var commerce=await LoadHostedNpcCommerce(c,t,entry.Host,world,npcRoster,commerceHomes,epoch,stop);
@@ -117,7 +119,7 @@ sealed partial class GameDatabase
                 // every second while a player is choosing a placement or shop row.
                 world.Sequence=checked(world.Sequence+1);await WriteParts(c,t,entry.Host,world,false);
             }
-            if(newDay||world.Town.Shop.Revision!=previousShopRevision)await AppendHostedEvent(c,t,entry.Host,null,1,null,[1]);
+            if(newDay||groundGrew||world.Town.Shop.Revision!=previousShopRevision)await AppendHostedEvent(c,t,entry.Host,null,1,null,[1]);
             await using(var mark=Cmd(c,t,"UPDATE hosted_towns SET simulated_at=$2 WHERE host=$1",entry.Host,now))await mark.ExecuteNonQueryAsync(stop);
             await t.CommitAsync(stop);
         }

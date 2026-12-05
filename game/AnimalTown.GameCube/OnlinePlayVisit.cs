@@ -27,6 +27,11 @@ internal sealed class OnlinePlayVisit:IDisposable
     internal long Revision;
     internal string Error="";
     internal OnlineCommandKind RepliedKind;
+    internal bool SupportsTools {get;private set;}
+    internal bool ToolsKnown {get;private set;}
+    internal int EquippedTool {get;private set;}
+    int unlockedTools;
+    bool refreshTools;
     readonly OnlineId[] confirmedMutes=new OnlineId[32];
     int confirmedMuteCount;
     internal readonly byte[] Extra=new byte[512];internal int ExtraCount;
@@ -46,6 +51,10 @@ internal sealed class OnlinePlayVisit:IDisposable
     }
     internal OnlinePlayVisit(string self,string host,string visit,int profile)
     {Self=OnlineIdentifiers.Parse(self);Host=host;Visit=visit;Owner=self==host;Profile=profile;}
+    internal void SetToolSupport(bool supported)
+    {SupportsTools=supported;ToolsKnown=false;EquippedTool=0;unlockedTools=0;refreshTools=supported;}
+    internal void RefreshTools(){if(SupportsTools)refreshTools=true;}
+    internal bool ToolUnlocked(int item)=>Catalog.Has(item,ItemFlags.Tool)&&(unlockedTools&(1<<item))!=0;
     internal bool Send(OnlineCommand command)
     {
         if(!Connected||Pending!=null||Connection.Epoch==0||State.NeedsSnapshot&&command.Kind!=OnlineCommandKind.Snapshot&&command.Kind!=OnlineCommandKind.Replay)return false;
@@ -55,7 +64,7 @@ internal sealed class OnlinePlayVisit:IDisposable
     internal void Reconnect(OnlineGameplayConnection connection)
     {
         Connection.Dispose();Connection=connection;Connected=true;queued=false;snapshotPending=false;lastAck=0;poseAt=0;
-        if(Pending!=null&&Pending.Kind!=OnlineCommandKind.Snapshot&&Pending.Kind!=OnlineCommandKind.Replay)
+        if(Pending!=null&&Pending.Kind!=OnlineCommandKind.Snapshot&&Pending.Kind!=OnlineCommandKind.Replay&&Pending.Kind!=OnlineCommandKind.ToolStatus)
             retryAfterReplay=Pending;
         Pending=null;Recovering=true;replayNeeded=true;replayWatermark=-1;
     }
@@ -74,6 +83,13 @@ internal sealed class OnlinePlayVisit:IDisposable
                 RepliedKind=Pending.Kind;Status=status;Revision=revision;Error=error;ExtraCount=read.Remaining;
                 if(Pending.Kind==OnlineCommandKind.Mute&&status==200)ConfirmMute(Pending.Entity,Pending.A==1);
                 read.Bytes(Extra,0,ExtraCount);Pending=null;queued=false;ReplySerial++;
+                if(status==200&&(RepliedKind==OnlineCommandKind.ToolStatus||RepliedKind==OnlineCommandKind.EquipTool))
+                {
+                    var tools=new OnlinePacketReader(Extra,0,ExtraCount);
+                    int outcome=tools.Int(),item=tools.Int(),mask=tools.Int();tools.End();
+                    if(outcome!=(int)OnlineToolOutcome.Equipped||item!=0&&!Catalog.Valid(item))throw new InvalidOperationException("Invalid tool status.");
+                    EquippedTool=item;unlockedTools=mask;ToolsKnown=true;
+                }
                 if(RepliedKind==OnlineCommandKind.Replay&&Recovering)
                 {replayWatermark=status==200?revision:State.Cursor;if(status!=200)State.ExpectSnapshot();}
                 if(RepliedKind==OnlineCommandKind.Snapshot&&status!=200)snapshotPending=false;
@@ -88,11 +104,13 @@ internal sealed class OnlinePlayVisit:IDisposable
         {Recovering=false;if(retryAfterReplay!=null){Pending=retryAfterReplay;retryAfterReplay=null;queued=false;}}
         if(Pending==null&&State.NeedsSnapshot&&replayComplete&&!snapshotPending&&Connection.Epoch!=0)
         {if(Send(new OnlineCommand{Kind=OnlineCommandKind.Snapshot})){snapshotPending=true;State.ExpectSnapshot();}}
+        if(Pending==null&&!State.NeedsSnapshot&&!Recovering&&!Reviewing&&refreshTools&&State.World!=null)
+        {if(Send(new OnlineCommand{Kind=OnlineCommandKind.ToolStatus}))refreshTools=false;}
         if(Pending!=null&&!queued)
         {int size=OnlineGameplayCodec.WriteCommand(commandBytes,Pending);queued=Connection.Queue(OnlineGameplayCodec.CommandFrame(size),commandBytes,0,size,out _);}
         var world=State.World;if(world==null)return;
         world.Name=State.Name;world.Species=State.Species;world.Palette=State.Palette;world.Shirt=State.Shirt;world.BackpackTier=State.Capacity/10-1;
-        world.Wallet=State.Wallet;world.Savings=State.Savings;world.Debt=State.Debt;world.Tool=0;
+        world.Wallet=State.Wallet;world.Savings=State.Savings;world.Debt=State.Debt;world.Tool=ToolUnlocked(EquippedTool)?EquippedTool:0;
         Array.Copy(State.Pockets,world.Pockets,world.Pockets.Length);
         if(Connection.TryGetActor(Slot,out var pose))
         {

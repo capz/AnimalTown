@@ -16,6 +16,8 @@ public sealed class Placement
 public sealed class GroundItem
 {
     public const int PendingRecoveryDay=int.MinValue;
+    // These records do not age. Keep their source in the existing save layout.
+    internal const int GeneratedDay=int.MinValue+1, HoleDay=int.MinValue+2;
     private const int WrappedBit=8;
     public int Item,X,Z,Owner,Day,Kind; // 0 drop, 1 buried, 2 planted, 3 tree, 4 lost/found
     // Independent of item identity: any ordinary dropped item may be gift-wrapped.
@@ -23,6 +25,8 @@ public sealed class GroundItem
     // Fits the existing item layout; full receipt references are allocated
     // lazily by the town only after a visitor actually removes something.
     public int RecoveryId {get;internal set;}
+    public bool IsHole=>Kind==1&&Item==16&&Day==HoleDay;
+    public bool IsGenerated=>Day==GeneratedDay;
     public int PackedKind=>Kind|(Wrapped?WrappedBit:0);
     public void RestoreKind(int value)
     {
@@ -123,6 +127,9 @@ public sealed partial class Town
     { for(int i=0;i<GroundCount;i++)if(Ground[i].X==x&&Ground[i].Z==z&&(kind<0?Ground[i].Kind!=4:Ground[i].Kind==kind))return i;return -1; }
     public bool AddGround(int item,int x,int z,int kind,int day,bool wrapped=false)
         =>AddGround(item,x,z,kind,day,out _,wrapped);
+
+    internal bool AddGeneratedGround(int item,int x,int z,int kind)
+        =>AddGround(item,x,z,kind,GroundItem.GeneratedDay);
 
     internal bool AddGround(int item,int x,int z,int kind,int day,out string reason,bool wrapped=false)
     {

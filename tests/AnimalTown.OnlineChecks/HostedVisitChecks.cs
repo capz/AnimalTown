@@ -15,7 +15,8 @@ static partial class HostedVisitChecks
     }
     internal sealed record RestartProof(OnlineCommand Receipt,byte Winner,int Wallet,int[] Pockets,long SellerSavings);
     public static async Task<RestartProof> Run(ClientWebSocket owner,ClientWebSocket first,ClientWebSocket second,uint epoch,
-        Action<bool,string> check, Func<string,bool,Task<JsonElement>> placements)
+        Action<bool,string> check, Func<string,bool,Task<JsonElement>> placements,
+        Func<string,object?,Task<JsonElement>> groundReview)
     {
         using var host=new Client(owner,epoch,0,0);using var guest=new Client(first,epoch,1,1);using var other=new Client(second,epoch,0,2);
         host.StartHeartbeat();guest.StartHeartbeat();other.StartHeartbeat();
@@ -114,6 +115,7 @@ static partial class HostedVisitChecks
         var purchase=await Commerce(host,guest,other,check);
         await OwnerPlacement(host,guest,other,placements,check);
         await JobFamilies(host,guest,other,check);
+        await Tools(host,guest,groundReview,check);
         await purchase.Winner.Snapshot();await host.Snapshot();
         return new(purchase.Receipt,(byte)(ReferenceEquals(purchase.Winner,guest)?1:2),purchase.Winner.State.Wallet,(int[])purchase.Winner.State.Pockets.Clone(),host.State.Savings);
     }

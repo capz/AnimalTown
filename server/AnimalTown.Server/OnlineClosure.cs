@@ -22,6 +22,7 @@ sealed partial class GameDatabase
             SELECT EXISTS(SELECT 1 FROM gates WHERE host=$1)
               OR EXISTS(SELECT 1 FROM online_travel WHERE (player=$1 OR host=$1) AND phase<3)
               OR EXISTS(SELECT 1 FROM guest_placements WHERE host=$1)
+              OR EXISTS(SELECT 1 FROM hosted_ground_removals WHERE host=$1)
               OR EXISTS(SELECT 1 FROM offline_resident_reviews WHERE player=$1)
               OR EXISTS(SELECT 1 FROM town_review_leases WHERE host=$1 AND expires>clock_timestamp())
               OR EXISTS(SELECT 1 FROM hosted_mail WHERE (host=$1 OR sender=$1) AND NOT replied)

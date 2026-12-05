@@ -8,13 +8,13 @@ using Dolphin.Timing;
 
 internal readonly struct ReviewOutline
 {
-    internal readonly int Room, X, Z, Width, Depth, Item, Rotation;
+    internal readonly int Room, X, Z, Width, Depth, Item, Rotation, GroundKind;
     internal readonly bool PreviousMove;
 
-    internal ReviewOutline(int room, int x, int z, int width, int depth, int item, int rotation, bool previousMove)
+    internal ReviewOutline(int room, int x, int z, int width, int depth, int item, int rotation, bool previousMove, int groundKind=-1)
     {
         Room = room; X = x; Z = z; Width = width; Depth = depth;
-        Item = item; Rotation = rotation; PreviousMove = previousMove;
+        Item = item; Rotation = rotation; PreviousMove = previousMove; GroundKind=groundKind;
     }
 }
 
@@ -49,6 +49,20 @@ internal sealed partial class TownGame
         4,8,5,8,8,9,6,9,7,9, 10,11,11,12,12,13,
         14,15,15,16,16,17,17,14, 18,19,19,20,20,21,21,18
     };
+    private static readonly Vector3[] TreeOutline = {
+        new(-.22f,0,0),new(.22f,0,0),new(.22f,1.3f,0),new(.8f,1.38f,0),new(1.02f,2.1f,0),
+        new(.72f,2.55f,0),new(.27f,2.63f,0),new(0,3.2f,0),new(-.51f,2.73f,0),new(-1.06f,2.32f,0),
+        new(-.99f,1.73f,0),new(-.3f,1.38f,0),new(-.22f,1.3f,0)
+    };
+    private static readonly Vector3[] PalmOutline = {
+        new(-.17f,0,0),new(.17f,0,0),new(.2f,2.42f,0),new(1.65f,1.95f,0),new(.74f,2.82f,0),
+        new(.17f,2.6f,0),new(-.41f,2.91f,0),new(-1.69f,2.02f,0),new(-.19f,2.43f,0)
+    };
+    private static readonly Vector3[] PineOutline = {
+        new(-.18f,0,0),new(.18f,0,0),new(.18f,.67f,0),new(1.01f,.67f,0),new(.56f,1.38f,0),
+        new(.79f,1.38f,0),new(.42f,1.99f,0),new(.55f,1.99f,0),new(0,3,0),new(-.55f,1.99f,0),
+        new(-.42f,1.99f,0),new(-.79f,1.38f,0),new(-.56f,1.38f,0),new(-1.01f,.67f,0),new(-.18f,.67f,0)
+    };
     OnlineMenuUi? reviewUi;
     Camera? reviewCamera;
     float reviewX,reviewZ;
@@ -64,7 +78,7 @@ internal sealed partial class TownGame
         screen="review";clockFade=default;
     }
     internal void UpdateReview(GameState scene)
-    {OnlineTownProjection.Update(state,scene);}
+    {ResetReviewPlacement();OnlineTownProjection.Update(state,scene);}
 
     internal void SetReviewOutlines(ReviewOutline[] outlines)
     {
@@ -88,6 +102,7 @@ internal sealed partial class TownGame
         int width = outline.Room == 0 ? Town.Width : BuildingWorld.Size(state, outline.Room);
         int depth = outline.Room == 0 ? Town.Height : width;
         if (outline.X > width - outline.Width || outline.Z > depth - outline.Depth) return false;
+        if (outline.GroundKind is 2 or 3) return outline.Room==0&&outline.Width==1&&outline.Depth==1&&Catalog.Valid(outline.Item);
         if (outline.Item == 0) return outline.Room == 0 && outline.Width == 3 && outline.Depth == 3;
         if (!Catalog.Has(outline.Item, ItemFlags.Place)) return false;
         var item = Catalog.Items[outline.Item];
@@ -102,11 +117,24 @@ internal sealed partial class TownGame
             var outline = reviewOutlines![i];
             if (outline.Room != room || !Visible(outline.X + outline.Width * .5f,
                 outline.Z + outline.Depth * .5f, Math.Max(outline.Width, outline.Depth))) continue;
-            if (outline.Item == 0) DrawReviewOutline(outline, CottageOutline, CottageEdges, .31f);
+            if (outline.GroundKind is 2 or 3) DrawGroundOutline(outline);
+            else if (outline.Item == 0) DrawReviewOutline(outline, CottageOutline, CottageEdges, .31f);
             else if (outline.Item == PineChairItem) DrawReviewOutline(outline, ChairOutline, ChairEdges, .16f);
             else DrawReviewOutline(outline, BoxOutline, BoxEdges, .16f);
         }
         FlushReviewOutlines();
+    }
+
+    private void DrawGroundOutline(ReviewOutline outline)
+    {
+        if(outline.GroundKind==2&&outline.Item==2){DrawReviewOutline(outline,BoxOutline,BoxEdges,.14f);return;}
+        var shape=outline.Item==2?PalmOutline:outline.Item==Catalog.PineSapling?PineOutline:TreeOutline;
+        float scale=outline.GroundKind==2?.25f:1;
+        for(int i=0;i<shape.Length;i++)
+        {
+            var a=shape[i]*scale;var b=shape[(i+1)%shape.Length]*scale;
+            ReviewLine(SurfacePoint(outline.X+a.X,outline.Z,a.Y+.06f),SurfacePoint(outline.X+b.X,outline.Z,b.Y+.06f),.2f);
+        }
     }
 
     private void DrawReviewOutline(ReviewOutline outline, Vector3[] shape, byte[] edges, float dashPitch)
@@ -126,13 +154,17 @@ internal sealed partial class TownGame
         }
         for (int edge = 0; edge < edges.Length; edge += 2)
         {
-            var from = points[edges[edge]];
-            var delta = points[edges[edge + 1]] - from;
-            float distance = (float)Math.Sqrt(delta.X * delta.X + delta.Y * delta.Y + delta.Z * delta.Z);
-            int steps = Math.Clamp((int)Math.Ceiling(distance / dashPitch), 1, 32);
-            for (int step = 0; step < steps; step++)
-                AddReviewDash(from + delta * (step / (float)steps), from + delta * ((step + .64f) / steps));
+            ReviewLine(points[edges[edge]],points[edges[edge+1]],dashPitch);
         }
+    }
+
+    private void ReviewLine(Vector3 from,Vector3 to,float dashPitch)
+    {
+        var delta=to-from;
+        float distance=(float)Math.Sqrt(delta.X*delta.X+delta.Y*delta.Y+delta.Z*delta.Z);
+        int steps=Math.Clamp((int)Math.Ceiling(distance/dashPitch),1,32);
+        for(int step=0;step<steps;step++)
+            AddReviewDash(from+delta*(step/(float)steps),from+delta*((step+.64f)/steps));
     }
 
     private void AddReviewDash(Vector3 from, Vector3 to)

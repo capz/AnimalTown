@@ -26,7 +26,7 @@ public static class OnlineTownMerge
             // Without an active card reservation, only passive consignment
             // earnings can change private currency. Never replay a remote
             // pocket debit over independently edited offline pockets.
-            if(remote.Wallet!=before.Wallet||remote.Savings<before.Savings||!Equal(remote.Pockets,before.Pockets))
+            if(remote.Wallet!=before.Wallet||remote.Savings<before.Savings||remote.Tool!=before.Tool||remote.Shirt!=before.Shirt||!Equal(remote.Pockets,before.Pockets))
                 throw new InvalidOperationException("Finish the pending online return before synchronizing.");
             earned[p]=remote.Savings-before.Savings;
         }

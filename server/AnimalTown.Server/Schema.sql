@@ -118,6 +118,27 @@ CREATE TABLE IF NOT EXISTS offline_town_checkpoints (
  save_records bytea[] NOT NULL CHECK(cardinality(save_records)=7)
 );
 CREATE INDEX IF NOT EXISTS checkpoint_uploads_expiry ON checkpoint_uploads(expires);
+CREATE TABLE IF NOT EXISTS hosted_ground_changes (
+ host uuid NOT NULL REFERENCES initial_town_imports(player) ON DELETE CASCADE,
+ cell integer NOT NULL CHECK(cell BETWEEN 0 AND 15359),
+ PRIMARY KEY(host,cell)
+);
+CREATE TABLE IF NOT EXISTS hosted_ground_removals (
+ host uuid NOT NULL REFERENCES initial_town_imports(player) ON DELETE CASCADE,
+ id uuid NOT NULL,
+ guest uuid NOT NULL REFERENCES players(id),
+ villager text NOT NULL,
+ cell integer NOT NULL CHECK(cell BETWEEN 0 AND 15359),
+ before integer[] NOT NULL CHECK(cardinality(before)=4),
+ PRIMARY KEY(host,id), UNIQUE(host,cell)
+);
+CREATE TABLE IF NOT EXISTS hosted_tool_yields (
+ host uuid NOT NULL REFERENCES initial_town_imports(player) ON DELETE CASCADE,
+ resource integer NOT NULL,
+ cell integer NOT NULL CHECK(cell BETWEEN 0 AND 15359),
+ yield_bucket bigint NOT NULL,
+ PRIMARY KEY(host,resource,cell)
+);
 CREATE TABLE IF NOT EXISTS checkpoint_upload_chunks (
  upload uuid NOT NULL REFERENCES checkpoint_uploads(id) ON DELETE CASCADE,
  position integer NOT NULL CHECK(position >= 0),

@@ -148,6 +148,7 @@ sealed partial class GameDatabase
         var baseline=await ResidentBaseline(c,t,device.Player,review);var local=review.State();
         var recipients=review.Recipients.Select(s=>s.Length==0?default:ParseJobKey(s)).ToArray();
         var decisions=new OnlineResidentDecisions(review.Approved,recipients);
+        await MergeHostedGround(c,t,device.Player,local,baseline,hosted);
         try{OnlineTownMerge.Apply(local,baseline,hosted,DateTimeOffset.UtcNow.ToUnixTimeSeconds(),decisions);}
         catch(InvalidOperationException){throw new GameError(409,"resident-review-capacity");}
         await SettleResidentEffects(c,t,device.Player,baseline,local,decisions);

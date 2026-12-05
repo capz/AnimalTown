@@ -34,6 +34,7 @@ sealed partial class GameDatabase
             await StageResidentReview(connection,transaction,owner,parent,upload);
             return new(town,head);
         }
+        await MergeHostedGround(connection,transaction,owner,upload.State,baseline,current.State);
         try { OnlineTownMerge.Apply(upload.State,baseline,current.State,DateTimeOffset.UtcNow.ToUnixTimeSeconds()); }
         catch(InvalidOperationException){throw new GameError(409,"offline-reconciliation-required");}
         await AcceptOfflineCheckpoint(connection,transaction,owner,parent,upload,cancellation);

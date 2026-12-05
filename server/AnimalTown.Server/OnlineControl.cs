@@ -40,7 +40,7 @@ sealed partial class GameDatabase
         await using(var row=await read.ExecuteReaderAsync())if(await row.ReadAsync())residentReview=new{id=row.GetGuid(0),sha256=row.GetString(1),parentRevision=row.GetInt64(2)};
         bool closed;await using(var read=Cmd(c,t,"SELECT EXISTS(SELECT 1 FROM online_town_closures WHERE player=$1 AND town_identity=$2)",device.Player,device.Town))closed=await read.ExecuteScalarAsync() is true;
         bool retired;await using(var read=Cmd(c,t,"SELECT EXISTS(SELECT 1 FROM retired_online_towns WHERE player=$1 AND town_identity=$2)",device.Player,device.Town))retired=await read.ExecuteScalarAsync() is true;
-        await t.CommitAsync();return new{revision,sha256,pending,residentReview,closed,retired};
+        await t.CommitAsync();return new{revision,sha256,pending,residentReview,closed,retired,groundReview=true};
     }
 
     public async Task<object> OpenOnlineFriends(DevicePrincipal device,int page)

@@ -108,13 +108,13 @@ public static class TownGenerator
             if(clear){
                 int item=1+Next(ref random,3);
                 if(item==1&&TerrainTiles.Variant(x,z,town.Seed,4)==0)item=Catalog.CherrySapling;
-                town.AddGround(item,x,z,3,0);
+                town.AddGeneratedGround(item,x,z,3);
             }
         }
         int shells=0,start=Next(ref random,Town.Width-4);
         for(int i=0;i<Town.Width-4&&shells<2;i++){
             int x=2+(start+i)%(Town.Width-4),z=Town.Height-35-i%2;
-            if(town.At(x,z)==(int)Terrain.Beach&&town.AddGround(17,x,z,0,0))shells++;
+            if(town.At(x,z)==(int)Terrain.Beach&&town.AddGeneratedGround(17,x,z,0))shells++;
         }
     }
 }

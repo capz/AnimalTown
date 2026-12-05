@@ -1661,6 +1661,11 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         bool bound=state.IsJobItem(focus);int actionCount=PocketMenu.Count(state,focus,room);
         string title=itemTitleText.Get(BackpackJobTitle(focus,item));
         float popWidth=actions?ItemActionWidth(item,title,focus):168,popHeight=actions?72+actionCount*18:141;
+        string lockedTool="";
+#if ANIMALTOWN_ONLINE_PLAY
+        if(actions)lockedTool=OnlineToolLock(item);
+#endif
+        if(lockedTool.Length!=0){popWidth=Math.Max(popWidth,font.Measure(lockedTool,1.05f/1.5f)+32);popHeight+=21;}
         float popX=Math.Min(slotX+66,607-popWidth),popY=Math.Max(80,Math.Min(slotY-12,428-popHeight));
         float pointerY=Math.Max(popY+36,Math.Min(slotY+20,popY+popHeight-36));
         Panel(popX,popY,popWidth,popHeight);
@@ -1669,13 +1674,15 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         Strong(title,textX,popY+12,ink,1.3f);
         if(actions)
         {
+            if(lockedTool.Length!=0)Text(lockedTool,textX,popY+49,new Color32(53,105,84),1.05f);
             for(int i=0;i<actionCount;i++){
-                float y=popY+56+i*18;
+                float y=popY+56+i*18+(lockedTool.Length==0?0:21);
                 PocketAction action=PocketMenu.At(state,focus,room,i);
-                if(i==selected)Rounded(popX+10,y-1,popWidth-20,18,9,new Color32(221,231,188));
+                bool disabled=action==PocketAction.Equip&&lockedTool.Length!=0;
+                if(i==selected&&!disabled)Rounded(popX+10,y-1,popWidth-20,18,9,new Color32(221,231,188));
                 if(action==PocketAction.Quit)ButtonGlyph("B",textX,y+1);
-                else if(i==selected)ButtonGlyph("A",textX,y+1);
-                Text(bound?(i==0?"Details":"Close"):ItemActionLabel(action,item),textX+20,y,ink,1.05f);
+                else if(i==selected&&!disabled)ButtonGlyph("A",textX,y+1);
+                Text(bound?(i==0?"Details":"Close"):ItemActionLabel(action,item),textX+20,y,disabled?new Color32(119,122,107):ink,1.05f);
                 if(action==PocketAction.Place){ButtonGlyph("R",textX+actionRotateOffset,y+1);Text("Rotate",textX+actionRotateOffset+26,y+1,ink,.9f);}
             }
         }

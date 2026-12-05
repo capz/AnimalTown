@@ -84,7 +84,7 @@ sealed class LiveTownTransport(GameDatabase database, IConfiguration configurati
                 throw new GameError(429, "too-many-gameplay-tickets");
             tickets.Add(TicketKey(secret), new Ticket(device, request.Host, request.Visit, access.Gate, now + 15_000));
         }
-        return new { ticket = secret, expiresIn = 15 };
+        return new { ticket = secret, expiresIn = 15, guestTools = configuration.GetValue<bool>("OnlineGameplay:EnablePlay") };
     }
 
     static string TicketKey(string secret) => Convert.ToHexString(SHA256.HashData(Convert.FromHexString(secret)));

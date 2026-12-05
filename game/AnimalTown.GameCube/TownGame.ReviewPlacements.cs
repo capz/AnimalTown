@@ -61,6 +61,23 @@ internal sealed partial class TownGame
         town.GroundCount=kept;town.NotifyCastersChanged();town.NotifyObjectsChanged();
     }
 
+    internal void SetReviewGround(ReviewOutline before,bool remove)
+    {
+        ResetReviewPlacement();
+        if(!remove)return;
+        var town=state.Town;
+        int index=town.FindGround(before.X,before.Z,before.GroundKind);
+        if(index<0||town.Ground[index].Item!=before.Item)throw new FormatException("The ground review scene changed.");
+        reviewOriginalGround??=new GroundItem[town.Ground.Length];
+        Array.Copy(town.Ground,reviewOriginalGround,town.GroundCount);
+        reviewOriginalGroundCount=town.GroundCount;
+        // The preview borrows the projected records. Keep their contents and
+        // just omit the selected record from rendering until the next choice.
+        var original=town.Ground[index];int last=--town.GroundCount;
+        town.Ground[index]=town.Ground[last];town.Ground[last]=original;
+        town.NotifyCastersChanged();town.NotifyObjectsChanged();
+    }
+
     static bool SameReviewPlacement(Placement placement,ReviewOutline outline)=>
         placement.Item==outline.Item&&placement.Room==outline.Room&&placement.X==outline.X&&
         placement.Z==outline.Z&&placement.Rotation==outline.Rotation;

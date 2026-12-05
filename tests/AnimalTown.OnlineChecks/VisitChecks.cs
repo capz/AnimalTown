@@ -32,8 +32,17 @@ static class VisitChecks
             state.Rollover((int)(DateTimeOffset.UtcNow.ToUnixTimeSeconds()/86400),DateTime.UtcNow.Year*12+DateTime.UtcNow.Month-1);
             state.Pockets[2]=Catalog.WritingPaper;state.Pockets[3]=10;
             state.Pockets[4]=Catalog.Apple;state.Pockets[5]=Catalog.Pear;
+            if(role=="GuestA")
+            {
+                state.Tool=Catalog.Shovel;
+                state.Pockets[6]=Catalog.Axe;state.Pockets[7]=Catalog.BugNet;
+            }
             if(role=="Owner"){
                 if(!state.PlaceHouse(12,22,false,true))throw new Exception("Fixture home plot is blocked");
+                state.SelectProfile(1);
+                state.Owned[Catalog.Shovel]=state.Owned[Catalog.Axe]=1;
+                state.SelectProfile(0);
+                HostedVisitChecks.PrepareToolTown(state);
                 state.X=32.5f;state.Z=28.5f;
                 if(!HelipadSite.TryArrival(state,out float arrivalX,out float arrivalZ))throw new Exception("Fixture arrival is blocked");
                 for(int npc=0;npc<3;npc++)
@@ -139,7 +148,8 @@ static class VisitChecks
         check(moved,"The authoritative movement result reaches another human through WSS");
         uint activeEpoch=hostHello.Header.Epoch;
         var restartProof=await HostedVisitChecks.Run(host,guestA,guestB,activeEpoch,check,
-            (lease,preview)=>Request(HttpMethod.Get,$"/v1/review/{lease}/placements"+(preview?"?preview=true":""),token:owner.Device));
+            (lease,preview)=>Request(HttpMethod.Get,$"/v1/review/{lease}/placements"+(preview?"?preview=true":""),token:owner.Device),
+            (path,body)=>Request(body==null?HttpMethod.Get:HttpMethod.Post,$"/v1/review/{path}",body,owner.Device));
         if(await BackendRestartChecks.Restart(check))
         {
             async Task<(ClientWebSocket Socket,OnlineFrameHeader Header)> Resume(Player player,string membership)
@@ -203,6 +213,7 @@ static class VisitChecks
             var saved=SplitSaveCodec.DecodeCommitted(commit,parts);
             returnedHome=saved;
             check(saved.Name=="GuestA"&&saved.Wallet==expectedWallet&&!saved.Pockets.Contains(Catalog.WritingPaper),"Return exports the correct home economy and consumes successful mail stationery once");
+            check(saved.Pockets.Count(item=>item==16)==1&&saved.Tool==Catalog.Axe,"The checkpoint carries the guest's equipped tool and exactly one generated find home");
         }
         var acknowledged=await Request(HttpMethod.Post,$"/v1/online/reservations/{reservationA}/published",new{fingerprint=publication.GetProperty("sha256").GetString()},first.Device);
         var retriedAck=await Request(HttpMethod.Post,$"/v1/online/reservations/{reservationA}/published",new{fingerprint=publication.GetProperty("sha256").GetString()},first.Device);
