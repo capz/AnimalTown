@@ -9,18 +9,28 @@ on:
       - 'tests/AnimalTown.OnlineChecks/**'
       - 'tests/server-integration.ps1'
   workflow_dispatch:
+    inputs:
+      register_only:
+        description: Register the named connector for configuring its public hostname
+        type: boolean
+        default: false
+      tunnel_origin:
+        description: HTTPS origin for named tunnel backend tests
+        type: string
 
 permissions:
   contents: read
   pull-requests: read
 
 concurrency:
-  group: online-public-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: online-public-${{ github.event_name == 'workflow_dispatch' && (inputs.register_only || inputs.tunnel_origin != '') && 'named-tunnel' || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || (!inputs.register_only && inputs.tunnel_origin == '') }}
 
 jobs:
   public-route:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: |
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+      (github.event_name != 'workflow_dispatch' || (!inputs.register_only && inputs.tunnel_origin == ''))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -55,3 +65,68 @@ jobs:
             out/server-test-error.log
             out/online-tunnel-test.log
           retention-days: 3
+
+  register-named-tunnel:
+    if: github.event_name == 'workflow_dispatch' && inputs.register_only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: animaltown-named-tunnel-test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Register the Cloudflare connector
+        shell: pwsh
+        env:
+          TUNNEL_TOKEN: ${{ secrets.ANIMALTOWN_CLOUDFLARE_TUNNEL_TOKEN }}
+        run: |
+          . ./tests/AnimalTown.OnlineChecks/NamedTunnel.ps1
+          Start-NamedTestConnector animaltown-named-tunnel $env:TUNNEL_TOKEN
+          'Cloudflare registered the connector for 15 minutes. Set the public hostname origin to http://127.0.0.1:5189.' >> $env:GITHUB_STEP_SUMMARY
+      - name: Keep the connector online for route configuration
+        run: |
+          deadline=$((SECONDS + 900))
+          while (( SECONDS < deadline )); do
+            if [[ "$(docker inspect --format '{{.State.Running}}' animaltown-named-tunnel)" != true ]]; then
+              echo 'The named connector stopped before the setup window ended.' >&2
+              exit 1
+            fi
+            sleep 5
+          done
+      - name: Stop the connector
+        if: always()
+        run: |
+          if docker container inspect animaltown-named-tunnel >/dev/null 2>&1; then
+            docker rm -f animaltown-named-tunnel >/dev/null
+          fi
+
+  named-public-route:
+    if: github.event_name == 'workflow_dispatch' && !inputs.register_only && inputs.tunnel_origin != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: animaltown-named-tunnel-test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Write test build version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANIMALTOWN_VERSION_BUILD_KIND: branch
+          ANIMALTOWN_VERSION_MAIN_REF: refs/remotes/origin/main
+        run: ./tools/write-version.ps1 -Refresh
+      - name: Run backend integration through the named tunnel
+        shell: pwsh
+        env:
+          TUNNEL_TOKEN: ${{ secrets.ANIMALTOWN_CLOUDFLARE_TUNNEL_TOKEN }}
+          TEST_TUNNEL_ORIGIN: ${{ inputs.tunnel_origin }}
+        run: ./tests/server-integration.ps1 -PublicTunnel -PublicTunnelOrigin $env:TEST_TUNNEL_ORIGIN
