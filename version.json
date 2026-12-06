@@ -795,7 +795,7 @@
         "Recover interrupted online town reviews and show who requested a removal.",
         "Renew the saved connection and retry the interrupted request once.",
         "Give reviews more time between heartbeats and reload pending changes after an interruption.",
-        "Show the requesting guest’s account name in the tree and plant audit."
+        "Show the guest account name on requests to remove trees or plants."
       ]
     }
   ]
