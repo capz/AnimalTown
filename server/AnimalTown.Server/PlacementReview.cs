@@ -366,7 +366,7 @@ sealed partial class GameDatabase
                 id=CASE WHEN town_review_leases.expires>clock_timestamp() THEN town_review_leases.id ELSE excluded.id END,
                 device=excluded.device,generation=excluded.generation,villager=excluded.villager,expires=excluded.expires
             WHERE town_review_leases.expires<=clock_timestamp()
-               OR (town_review_leases.device=excluded.device AND town_review_leases.generation=excluded.generation
+               OR (town_review_leases.device=excluded.device AND town_review_leases.generation<=excluded.generation
                    AND town_review_leases.villager=excluded.villager)
             RETURNING id
             """, host, lease, device.Id, device.Generation, villager, (double)ReviewLeaseSeconds);
