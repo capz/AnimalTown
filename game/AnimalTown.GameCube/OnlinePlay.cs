@@ -96,9 +96,9 @@ internal sealed partial class OnlinePlay:IDisposable
     {
         EnsureAccess();
         try{return Await(api.Json(method,path,body,stopping.Token),title,detail);}
-        catch(OnlineAuthorizationExpiredException)
+        catch(IOException error)
         {
-            if(reviewLeaseActive)throw;
+            if(reviewLeaseActive||error.Message!=OnlineApi.ExpiredAuthorization)throw;
             // The console clock can fall behind the service. This response
             // comes from authentication before the operation handler runs.
             EnsureAccess(forceRenewal:true);
@@ -333,8 +333,7 @@ internal sealed partial class OnlinePlay:IDisposable
             {
                 var completed=heartbeat;heartbeat=null;
                 try{completed.GetAwaiter().GetResult();}
-                catch(OnlineAuthorizationExpiredException){throw;}
-                catch(IOException error){if(error.Message=="review-lease-ended")throw;}
+                catch(IOException error){if(error.Message==OnlineApi.ExpiredAuthorization||error.Message=="review-lease-ended")throw;}
                 catch(OperationCanceledException){}
             }
             if(heartbeat==null&&Clock.Timestamp>=nextBeat){nextBeat=Clock.Timestamp+3000000;heartbeat=api.Json("POST","/v1/review/"+lease+"/heartbeat","{}",stopping.Token);}
@@ -378,8 +377,12 @@ internal sealed partial class OnlinePlay:IDisposable
                 Decide(entry,conflictChoice==0?"koban":"keep-guest");
             }
         }
-        catch(OnlineAuthorizationExpiredException){return 2;}
-        catch(IOException error){if(error.Message=="review-lease-ended")return 3;throw;}
+        catch(IOException error)
+        {
+            if(error.Message==OnlineApi.ExpiredAuthorization)return 2;
+            if(error.Message=="review-lease-ended")return 3;
+            throw;
+        }
         finally
         {
             serviceTick=previous;
@@ -741,7 +744,7 @@ internal sealed partial class OnlinePlay:IDisposable
         if(code=="town-in-review")return "The owner is reviewing the town. Your visit will resume shortly.";
         if(code=="card-lineage-changed"||code=="offline-reconciliation-required"||code=="offline-ground-conflict")return "This card needs reconciliation. Keep the original card and return to title.";
         if(code=="original-service-required")return "This service could not prove the existing return. Keep this card and reconnect to the backend holding its progress.";
-        if(code=="device-authorization-expired")return "Your online link needs renewal. Reopen Online with this same card.";
+        if(code=="device-authorization-expired"||code==OnlineApi.ExpiredAuthorization)return "Your online link needs renewal. Reopen Online with this same card.";
         if(code=="placement-conflict")return "That spot no longer fits. Review it again or finish later.";
         if(code=="koban-capacity-exceeded")return "Make room in the koban before completing this review.";
         if(code=="online-closure-pending")return "Guests or queued mail still need to finish returning. The gate is closed and your resident is kept. Try deletion again after their progress settles.";
