@@ -22,7 +22,7 @@ static partial class HostedVisitChecks
             throw new Exception("Couldn't seed the ordinary and generated ground fixtures.");
     }
 
-    static async Task Tools(Client host,Client guest,Func<string,object?,Task<JsonElement>> review,Action<bool,string> check)
+    static async Task Tools(Client host,Client guest,string guestName,Func<string,object?,Task<JsonElement>> review,Action<bool,string> check)
     {
         await guest.Snapshot();
         var status=await guest.Command(new(){Kind=OnlineCommandKind.ToolStatus});
@@ -84,6 +84,7 @@ static partial class HostedVisitChecks
         string lease=OnlineIdentifiers.Format(new OnlinePacketReader(begun.Extra,0,begun.Extra.Length).Id());
         while(host.State.NeedsSnapshot)await host.Receive();
         var row=(await review(lease+"/ground",null)).GetProperty("entry");
+        check(row.GetProperty("villager").GetString()==guestName,"Ground review displays the requesting guest's account name.");
         check(row.GetProperty("available").GetBoolean()&&row.GetProperty("x").GetInt32()==ToolX&&
             row.GetProperty("z").GetInt32()==TreeZ&&row.GetProperty("item").GetInt32()==Catalog.PineSapling,
             "The leased review returns the exact original object's location and species.");

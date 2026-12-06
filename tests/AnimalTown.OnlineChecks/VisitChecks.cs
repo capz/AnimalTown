@@ -153,7 +153,7 @@ static class VisitChecks
         }
         check(moved,"The authoritative movement result reaches another human through WSS");
         uint activeEpoch=hostHello.Header.Epoch;
-        var restartProof=await HostedVisitChecks.Run(host,guestA,guestB,activeEpoch,check,
+        var restartProof=await HostedVisitChecks.Run(host,guestA,guestB,activeEpoch,"GuestA"+suffix,check,
             (lease,preview)=>Request(HttpMethod.Get,$"/v1/review/{lease}/placements"+(preview?"?preview=true":""),token:owner.Device),
             (path,body)=>Request(body==null?HttpMethod.Get:HttpMethod.Post,$"/v1/review/{path}",body,owner.Device));
         priorMute=true;

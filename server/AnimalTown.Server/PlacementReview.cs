@@ -54,7 +54,7 @@ static class PlacementReviewRoutes
 sealed partial class GameDatabase
 {
     // Responses and the live placement overlay have independently bounded sizes.
-    const int PlacementLimit = 64, PlacementPageSize = 16, ReviewLeaseSeconds = 10;
+    const int PlacementLimit = 64, PlacementPageSize = 16, ReviewLeaseSeconds = 30;
     static readonly JsonSerializerOptions PlacementJson = new(JsonSerializerDefaults.Web);
 
     readonly record struct PlacementLocation(int X, int Z, int Rotation, int Room);

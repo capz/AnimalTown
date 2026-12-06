@@ -427,7 +427,7 @@ try {
     $reviewSeed=$reviewSeed|ConvertFrom-Json
     Assert ((Request POST '/v1/review' @{} $card.token).Status -eq 401) 'Browser account could open a gameplay review'
     $review=(Request POST '/v1/review' @{} $linked.token).Body
-    Assert ($review.lease -and $review.expiresIn -eq 10) 'Device could not acquire a bounded review lease'
+    Assert ($review.lease -and $review.expiresIn -eq 30) 'Device could not acquire a bounded review lease'
     $reviewPath="/v1/review/$($review.lease)"
     $page=(Request GET "$reviewPath/placements" $null $linked.token).Body
     Assert ($page.entries.Count -eq 2) 'Review lost pending placements'

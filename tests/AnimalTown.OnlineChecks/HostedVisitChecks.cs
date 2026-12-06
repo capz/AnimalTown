@@ -14,7 +14,7 @@ static partial class HostedVisitChecks
         check(current.State.ChatCount==0,"A new membership cannot read chat sent before it joined, even with a forged replay cursor");
     }
     internal sealed record RestartProof(OnlineCommand Receipt,byte Winner,int Wallet,int[] Pockets,long SellerSavings);
-    public static async Task<RestartProof> Run(ClientWebSocket owner,ClientWebSocket first,ClientWebSocket second,uint epoch,
+    public static async Task<RestartProof> Run(ClientWebSocket owner,ClientWebSocket first,ClientWebSocket second,uint epoch,string firstGuestName,
         Action<bool,string> check, Func<string,bool,Task<JsonElement>> placements,
         Func<string,object?,Task<JsonElement>> groundReview)
     {
@@ -115,7 +115,7 @@ static partial class HostedVisitChecks
         var purchase=await Commerce(host,guest,other,check);
         await OwnerPlacement(host,guest,other,placements,check);
         await JobFamilies(host,guest,other,check);
-        await Tools(host,guest,groundReview,check);
+        await Tools(host,guest,firstGuestName,groundReview,check);
         check((await guest.Command(new(){Kind=OnlineCommandKind.Mute,Entity=guest.State.Humans[2].Id,A=1})).Status==200,
             "A muted player is stored for the guest's next connection.");
         await purchase.Winner.Snapshot();await host.Snapshot();

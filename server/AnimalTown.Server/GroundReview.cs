@@ -36,7 +36,8 @@ sealed partial class GameDatabase
         await RequirePlacementLease(c, t, device, lease, ReviewDeviceVillager(town, device));
         object? entry = null;
         await using (var read = Cmd(c, t, """
-            SELECT id,villager,cell,before FROM hosted_ground_removals WHERE host=$1 ORDER BY id LIMIT 1
+            SELECT r.id,p.name,r.cell,r.before FROM hosted_ground_removals r
+            JOIN players p ON p.id=r.guest WHERE r.host=$1 ORDER BY r.id LIMIT 1
             """, device.Player))
         await using (var row = await read.ExecuteReaderAsync())
         {

@@ -11,6 +11,11 @@ using Dolphin.Security;
 using Dolphin.Timing;
 using Http=Dolphin.Network.Http;
 
+internal sealed class OnlineAuthorizationExpiredException : IOException
+{
+    internal OnlineAuthorizationExpiredException() : base("device-authorization-expired") { }
+}
+
 internal sealed class OnlineApi:IDisposable
 {
     readonly OnlineDeviceLink link;
@@ -51,6 +56,8 @@ internal sealed class OnlineApi:IDisposable
                     {
                         string reason="Online service unavailable. Your card and progress are safe.";
                         try{reason=OnlineJson.Read(await response.Content.ReadAsStringAsync()).Field("error").Text;}catch(FormatException){}
+                        if((int)response.StatusCode==401&&reason=="device-authorization-expired")
+                            throw new OnlineAuthorizationExpiredException();
                         throw new IOException(reason);
                     }
                     return await response.Content.ReadAsByteArrayAsync();
