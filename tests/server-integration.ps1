@@ -427,7 +427,7 @@ try {
     $reviewSeed=$reviewSeed|ConvertFrom-Json
     Assert ((Request POST '/v1/review' @{} $card.token).Status -eq 401) 'Browser account could open a gameplay review'
     $review=(Request POST '/v1/review' @{} $linked.token).Body
-    Assert ($review.lease -and $review.expiresIn -eq 10) 'Device could not acquire a bounded review lease'
+    Assert ($review.lease -and $review.expiresIn -eq 30) 'Device could not acquire a bounded review lease'
     $reviewPath="/v1/review/$($review.lease)"
     $page=(Request GET "$reviewPath/placements" $null $linked.token).Body
     Assert ($page.entries.Count -eq 2) 'Review lost pending placements'
@@ -441,6 +441,12 @@ try {
     Assert ((Request POST "$reviewPath/heartbeat" @{} $linked.token).Body.error -eq 'review-lease-ended') 'Heartbeat renewed an expired review lease'
     Assert ((Request POST "$reviewPath/placements/ops" $decision $linked.token).Body.revision -eq $kept.Body.revision) 'Review receipt was lost after interruption'
     $review=(Request POST '/v1/review' @{} $linked.token).Body
+    $previousReviewPath="/v1/review/$($review.lease)"
+    $rotation=@{deviceId=$linked.deviceId;refreshToken=$linked.refreshToken;rotationId=[Guid]::NewGuid().ToString()}
+    $linked=(Request POST '/v1/auth/device/renew' $rotation $null).Body
+    $review=(Request POST '/v1/review' @{} $linked.token).Body
+    Assert ($review.lease -and "/v1/review/$($review.lease)" -ne $previousReviewPath) 'Renewed device could not replace its previous review lease'
+    Assert ((Request POST "$previousReviewPath/heartbeat" @{} $linked.token).Body.error -eq 'review-lease-ended') 'Superseded review lease was still usable'
     $reviewPath="/v1/review/$($review.lease)"
     $page=(Request GET "$reviewPath/placements" $null $linked.token).Body
     Assert ($page.entries.Count -eq 1 -and $page.entries[0].id -eq $reviewSeed.koban) 'Resumed review lost or reintroduced a placement'

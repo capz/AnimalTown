@@ -788,6 +788,15 @@
         "Take catches, wild harvests and generated finds home.",
         "Review plant and tree removals with a ghost outline of the original object."
       ]
+    },
+    {
+      "id": "online-control-session-renewal-20261206",
+      "lines": [
+        "Recover interrupted online town reviews and show who requested a removal.",
+        "Renew the saved connection and retry the interrupted request once.",
+        "Give reviews more time between heartbeats and reload pending changes after an interruption.",
+        "Show the guest account name on requests to remove trees or plants."
+      ]
     }
   ]
 }

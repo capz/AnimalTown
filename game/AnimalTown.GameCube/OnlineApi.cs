@@ -13,6 +13,7 @@ using Http=Dolphin.Network.Http;
 
 internal sealed class OnlineApi:IDisposable
 {
+    internal const string ExpiredAuthorization="Online device authorization expired.";
     readonly OnlineDeviceLink link;
     readonly Http.HttpClient client=new Http.HttpClient{MaximumResponseBytes=16384,MaximumStreamBytes=16384,MaximumRedirects=0};
     internal string Account=>link.AccountId;
@@ -51,6 +52,8 @@ internal sealed class OnlineApi:IDisposable
                     {
                         string reason="Online service unavailable. Your card and progress are safe.";
                         try{reason=OnlineJson.Read(await response.Content.ReadAsStringAsync()).Field("error").Text;}catch(FormatException){}
+                        if((int)response.StatusCode==401&&reason=="device-authorization-expired")
+                            reason=ExpiredAuthorization;
                         throw new IOException(reason);
                     }
                     return await response.Content.ReadAsByteArrayAsync();

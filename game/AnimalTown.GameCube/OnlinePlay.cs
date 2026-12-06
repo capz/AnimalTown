@@ -21,6 +21,7 @@ internal sealed partial class OnlinePlay:IDisposable
     bool closingTown;
     bool erasingTown;
     bool closureCompleted;
+    bool reviewLeaseActive;
     CancellationTokenSource stopping=new CancellationTokenSource();
     OnlinePlay(DevConfig config,TownSession session){this.config=config;this.session=session;home=session.State;}
     internal static bool Recover(DevConfig config,TownSession session)
@@ -93,11 +94,21 @@ internal sealed partial class OnlinePlay:IDisposable
     }
     OnlineJson Request(string method,string path,string? body=null,string title="Travelling",string detail="Connecting…")
     {
-        EnsureAccess();return Await(api.Json(method,path,body,stopping.Token),title,detail);
+        EnsureAccess();
+        try{return Await(api.Json(method,path,body,stopping.Token),title,detail);}
+        catch(IOException error)
+        {
+            if(reviewLeaseActive||error.Message!=OnlineApi.ExpiredAuthorization)throw;
+            // The console clock can fall behind the service. This response
+            // comes from authentication before the operation handler runs.
+            EnsureAccess(forceRenewal:true);
+            return Await(api.Json(method,path,body,stopping.Token),title,detail);
+        }
     }
-    void EnsureAccess()
+    void EnsureAccess(bool forceRenewal=false)
     {
-        if(session.OnlineCredentials!=null&&session.OnlineCredentials.AccessExpiresAt>Clock.Timestamp+20000000)return;
+        if(reviewLeaseActive)return;
+        if(!forceRenewal&&session.OnlineCredentials!=null&&session.OnlineCredentials.AccessExpiresAt>Clock.Timestamp+20000000)return;
         session.Online?.Disconnect();ReleaseUi();api?.Dispose();session.OnlineCredentials=null;
         OnlinePairing.Run(session);
         if(session.OnlineCredentials==null)throw new IOException("device-authorization-expired");
@@ -305,10 +316,7 @@ internal sealed partial class OnlinePlay:IDisposable
             if(outcome==3)continue;
             // Release the old-generation lease before rotating credentials.
             // Committed choices remain durable; reload only remaining items.
-            session.Online?.Disconnect();session.OnlineCredentials=null;
-            ReleaseUi();api.Dispose();OnlinePairing.Run(session);
-            if(session.OnlineCredentials==null)throw new IOException("device-authorization-expired");
-            api=new OnlineApi(session.OnlineCredentials);Await(api.Initialize(stopping.Token),"Town review","Renewing your secure connection…");
+            EnsureAccess(forceRenewal:true);
         }
     }
     int ReviewSession()
@@ -321,9 +329,16 @@ internal sealed partial class OnlinePlay:IDisposable
         void Tick()
         {
             previous?.Invoke();
-            if(heartbeat!=null&&heartbeat.IsCompleted){try{heartbeat.GetAwaiter().GetResult();}catch(IOException){}catch(OperationCanceledException){}heartbeat=null;}
+            if(heartbeat!=null&&heartbeat.IsCompleted)
+            {
+                var completed=heartbeat;heartbeat=null;
+                try{completed.GetAwaiter().GetResult();}
+                catch(IOException error){if(error.Message==OnlineApi.ExpiredAuthorization||error.Message=="review-lease-ended")throw;}
+                catch(OperationCanceledException){}
+            }
             if(heartbeat==null&&Clock.Timestamp>=nextBeat){nextBeat=Clock.Timestamp+3000000;heartbeat=api.Json("POST","/v1/review/"+lease+"/heartbeat","{}",stopping.Token);}
         }
+        reviewLeaseActive=true;
         serviceTick=Tick;
         try
         {
@@ -362,12 +377,22 @@ internal sealed partial class OnlinePlay:IDisposable
                 Decide(entry,conflictChoice==0?"koban":"keep-guest");
             }
         }
+        catch(IOException error)
+        {
+            if(error.Message==OnlineApi.ExpiredAuthorization)return 2;
+            if(error.Message=="review-lease-ended")return 3;
+            throw;
+        }
         finally
         {
             serviceTick=previous;
-            if(heartbeat!=null)try{Await(heartbeat,"Town review","Finishing the review heartbeat…");}catch(IOException){}
-            try{Request("DELETE","/v1/review/"+lease,title:"Town review",detail:"Resuming guests…");}catch(IOException){/* The bounded lease expires if release cannot reach the service. */}
-            Ui.EndReview();
+            try
+            {
+                Ui.EndReview();
+                if(heartbeat!=null)try{Await(heartbeat,"Town review","Finishing the review heartbeat…");}catch(IOException){}
+                try{Request("DELETE","/v1/review/"+lease,title:"Town review",detail:"Resuming guests…");}catch(IOException){/* The bounded lease expires if release cannot reach the service. */}
+            }
+            finally{reviewLeaseActive=false;}
         }
         void Decide(OnlineJson entry,string kind)
         {
@@ -719,7 +744,7 @@ internal sealed partial class OnlinePlay:IDisposable
         if(code=="town-in-review")return "The owner is reviewing the town. Your visit will resume shortly.";
         if(code=="card-lineage-changed"||code=="offline-reconciliation-required"||code=="offline-ground-conflict")return "This card needs reconciliation. Keep the original card and return to title.";
         if(code=="original-service-required")return "This service could not prove the existing return. Keep this card and reconnect to the backend holding its progress.";
-        if(code=="device-authorization-expired")return "Your online link needs renewal. Reopen Online with this same card.";
+        if(code=="device-authorization-expired"||code==OnlineApi.ExpiredAuthorization)return "Your online link needs renewal. Reopen Online with this same card.";
         if(code=="placement-conflict")return "That spot no longer fits. Review it again or finish later.";
         if(code=="koban-capacity-exceeded")return "Make room in the koban before completing this review.";
         if(code=="online-closure-pending")return "Guests or queued mail still need to finish returning. The gate is closed and your resident is kept. Try deletion again after their progress settles.";
