@@ -363,7 +363,8 @@ sealed partial class GameDatabase
             INSERT INTO town_review_leases(host,id,device,generation,villager,expires)
             VALUES($1,$2,$3,$4,$5,clock_timestamp()+make_interval(secs=>$6))
             ON CONFLICT(host) DO UPDATE SET
-                id=CASE WHEN town_review_leases.expires>clock_timestamp() THEN town_review_leases.id ELSE excluded.id END,
+                id=CASE WHEN town_review_leases.expires>clock_timestamp() AND town_review_leases.generation=excluded.generation
+                        THEN town_review_leases.id ELSE excluded.id END,
                 device=excluded.device,generation=excluded.generation,villager=excluded.villager,expires=excluded.expires
             WHERE town_review_leases.expires<=clock_timestamp()
                OR (town_review_leases.device=excluded.device AND town_review_leases.generation<=excluded.generation
