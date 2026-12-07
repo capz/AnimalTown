@@ -46,7 +46,7 @@ public sealed class InteriorNavigation
                 var actorPosition=BuildingWorld.Location(s,actor);
                 float ax=cell==start?actorPosition.X:x*.5f+.25f,az=cell==start?actorPosition.Z:z*.5f+.25f;
                 float tx=nx*.5f+.25f,tz=nz*.5f+.25f;
-                if(BuildingWorld.ActorOverlap(BuildingWorld.Location(s,0),space,tx,tz)||!BuildingWorld.Segment(s,space,ax,az,tx,tz))continue;
+                if(VillagerCollision.Contact(s,actor,0,space,ax,az,tx,tz)||!BuildingWorld.Segment(s,space,ax,az,tx,tz))continue;
                 parents[next]=(ushort)(cell+1);queue[back++]=(ushort)next;
             }
         }

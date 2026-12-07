@@ -94,6 +94,34 @@ internal static class ModelLodCooker
         }
         if(at!=skins.Length)throw new InvalidDataException("LOD skin trailing bytes");return matrices;
     }
+    // Measure the cooked, node/skin-transformed bind pose without loading a
+    // renderer or resampling animation during gameplay.
+    internal static (Vector3 Minimum,Vector3 Maximum) BindBounds(byte[] original)
+    {
+        var sections=Sections(original);var nodes=NodeMatrices(sections[0]);var skins=SkinMatrices(sections[4],nodes);
+        byte[] source=sections[1];int count=Int(source,0),at=4;
+        if(count<1||count>4096)throw new InvalidDataException("Invalid collision mesh count");
+        var minimum=new Vector3(float.PositiveInfinity);var maximum=new Vector3(float.NegativeInfinity);
+        for(int mesh=0;mesh<count;mesh++){
+            if(at>source.Length-44)throw new InvalidDataException("Truncated collision mesh");
+            int node=Int(source,at),skin=Int(source,at+4),nv=Int(source,at+12),ni=Int(source,at+16);
+            if((uint)node>=nodes.Length||skin< -1||skin>=skins.Length||nv<1||nv>65535||ni<3||ni>196605||at>source.Length-44-(long)nv*80-(long)ni*4)throw new InvalidDataException("Invalid collision mesh range");
+            for(int i=0;i<nv;i++){
+                int v=at+44+i*80;Vector3 local=Vector(source,v),position=Vector3.Zero;
+                if(skin<0)position=Vector3.Transform(local,nodes[node]);
+                else for(int j=0;j<4;j++){
+                    int joint=Int(source,v+48+j*4);float weight=Float(source,v+64+j*4);
+                    if((uint)joint>=skins[skin].Length||weight<0)throw new InvalidDataException("Invalid collision skin");
+                    position+=Vector3.Transform(local,skins[skin][joint])*weight;
+                }
+                if(!float.IsFinite(position.X)||!float.IsFinite(position.Y)||!float.IsFinite(position.Z))throw new InvalidDataException("Invalid collision position");
+                minimum=Vector3.Min(minimum,position);maximum=Vector3.Max(maximum,position);
+            }
+            at+=44+nv*80+ni*4;
+        }
+        if(at!=source.Length)throw new InvalidDataException("Collision mesh trailing bytes");
+        return (minimum,maximum);
+    }
     internal static byte[] Simplify(byte[] original,out Result result,out int[][] correspondence,float maximumBindError=MaximumBindError)
     {
         if(!float.IsFinite(maximumBindError)||maximumBindError<=0||maximumBindError>.05f)throw new ArgumentOutOfRangeException(nameof(maximumBindError));

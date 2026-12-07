@@ -150,7 +150,8 @@ internal static class WorldSimulationChecks
     }
     private static GameState JourneyState()
     {
-        var state=new GameState(931){Space=16,X=2,Z=2};
+        // Keep the observer clear of the actual model-width doorway cylinder.
+        var state=new GameState(931){Space=16,X=3.5f,Z=2};
         for(int i=0;i<6;i++){
             BuildingWorld.Entrance(state,i+1,out float x,out float z);var v=state.Town.Residents[i];
             v.PosX=x;v.PosZ=z;v.X=(int)x;v.Z=(int)z;v.JourneyBuilding=i+1;v.JourneyPhase=1;v.JourneyNextX=32;v.JourneyNextZ=28;

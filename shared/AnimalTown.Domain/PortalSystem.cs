@@ -97,7 +97,7 @@ public sealed class PortalSystem
                 }
                 if(owners[t.Building]>=0){StepAside(s,actor,t);continue;}
                 // Entry and exit landings must both be available before opening.
-                if(!BuildingWorld.CanStand(s,t.Destination.Space.Value,t.Destination.X,t.Destination.Z,actor,true))continue;
+                if(!BuildingWorld.CanStand(s,t.Destination.Space.Value,t.Destination.X,t.Destination.Z,actor,true)){StepAside(s,actor,t);continue;}
                 owners[t.Building]=actor;t.Phase=DoorPhase.Opening;t.Tick=t.Wait=0;
                 t.Source=new ActorLocation(t.Source.Space.Value,t.Source.X,t.Source.Z,t.Source.Space.IsTown?(float)Math.PI:0);BuildingWorld.SetLocation(s,actor,t.Source);
             }
@@ -119,11 +119,11 @@ public sealed class PortalSystem
     {
         float x=t.Destination.X,z=t.Destination.Z;
         if(!BuildingWorld.CanStand(s,0,x,z))return false;
-        const float width=BuildingWorld.Radius*2;
         for(int actor=1;actor<Actors.Length;actor++){
             if(!s.NpcPresent(actor-1))continue;
             var p=BuildingWorld.Location(s,actor);
-            if(!p.Space.IsTown||Math.Abs(p.X-x)>=width||p.Z<=z-2||p.Z>=z+width)continue;
+            if(!p.Space.IsTown||!VillagerCollision.Overlap(s,0,actor,0,x,z)&&!VillagerCollision.Contact(s,0,actor,0,x,z-1,x,z))continue;
+            float width=VillagerCollision.Separation(s,0,actor);
             bool moved=false;
             for(int i=0;i<6&&!moved;i++){
                 float nx=x+(i%2==0?1:-1)*(width+.08f+i/2*.35f);
@@ -141,16 +141,20 @@ public sealed class PortalSystem
         float x,z;
         if(t.Destination.Space.IsTown){BuildingWorld.Entrance(s,t.Building,out x,out z);}
         else BuildingWorld.InsideDoor(s,t.Destination.Space.Value,out x,out z);
-        for(int other=0;other<BuildingWorld.Actors;other++)if(other!=actor&&(other==0||s.NpcPresent(other-1))){var p=BuildingWorld.Location(s,other);if(p.Space.Value==t.Destination.Space.Value&&Math.Abs(p.X-x)<BuildingWorld.Radius*2&&Math.Abs(p.Z-z)<1)return false;}
+        for(int other=0;other<BuildingWorld.Actors;other++)if(other!=actor&&(other==0||s.NpcPresent(other-1))&&
+            VillagerCollision.Contact(s,actor,other,t.Destination.Space.Value,x,z,t.Destination.X,t.Destination.Z))return false;
         return true;
     }
-    private static void StepAside(GameState s,int actor,Transition t)
+    private void StepAside(GameState s,int actor,Transition t)
     {
         var p=BuildingWorld.Location(s,actor);float x,z;
         if(p.Space.IsTown){BuildingWorld.Entrance(s,t.Building,out x,out z);z+=.65f;}
         else{BuildingWorld.InsideDoor(s,p.Space.Value,out x,out z);z-=.7f;}
+        float clearance=.8f;
+        for(int other=0;other<Actors.Length;other++)if(other!=actor&&Busy(other)&&Actors[other].Building==t.Building)
+            clearance=Math.Max(clearance,VillagerCollision.Separation(s,actor,other)+.08f);
         for(int side=0;side<2;side++){
-            float gx=x+(side==0?.8f:-.8f),dx=gx-p.X,dz=z-p.Z,distance=(float)Math.Sqrt(dx*dx+dz*dz);if(distance<.03f)return;
+            float gx=x+(side==0?clearance:-clearance),dx=gx-p.X,dz=z-p.Z,distance=(float)Math.Sqrt(dx*dx+dz*dz);if(distance<.03f)return;
             float step=Math.Min(.05f,distance),nx=p.X+dx/distance*step,nz=p.Z+dz/distance*step;
             if(!BuildingWorld.Segment(s,p.Space.Value,p.X,p.Z,nx,nz,actor,true))continue;
             if(p.Space.IsTown)s.Town.Traffic.Traverse(s.Town,p.X,p.Z,nx,nz);

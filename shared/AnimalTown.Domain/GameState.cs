@@ -25,6 +25,20 @@ public sealed partial class GameState
     public static readonly int[] HousePrices={18000,120000,320000,650000,980000,1600000};
     public static readonly int[] GardenPrices={0,40000,150000,400000,900000};
     public static readonly int[] GardenWidths={7,9,11,13,15},GardenHeights={5,7,9,11,13};
+    // Session-only visual identity also selects collision dimensions. A tiny
+    // override table is allocated only after the first actual appearance swap.
+    private byte[]? actorAppearances;
+    public int ActorAppearance(int actor)
+    {
+        if((uint)actor>=BuildingWorld.Actors)throw new ArgumentOutOfRangeException(nameof(actor));
+        int value=actorAppearances==null?255:actorAppearances[actor];
+        return value<255?value:VillagerSpecies.Appearance(actor==0?Species:NpcSpecies(actor-1));
+    }
+    internal void SetActorAppearance(int actor,int appearance)
+    {
+        if(actorAppearances==null){actorAppearances=new byte[BuildingWorld.Actors];Array.Fill(actorAppearances,(byte)255);}
+        actorAppearances[actor]=(byte)appearance;
+    }
     public GameState(int seed){Town=new Town(seed);BuildingTypes[7]=1;Pockets[0]=Catalog.WorkShirt;Pockets[1]=2;Pockets[2]=18;}
     internal GameState(int seed,Town snapshot){Town=new Town(seed,snapshot);BuildingTypes[7]=1;Pockets[0]=Catalog.WorkShirt;Pockets[1]=2;Pockets[2]=18;}
     // A complete recipient projection supplies its terrain and objects. It

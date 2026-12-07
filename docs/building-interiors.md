@@ -102,6 +102,16 @@ searches and dynamic occupancy checks. Player movement uses the same interior
 furniture/occupancy collision. `PortalSystem` commits location once, at tick 18 of
 a 36-tick transition; visual interpolation does not alter saved coordinates.
 
+Actor contact uses upright cylinders in logical town/room coordinates. Each
+diameter is the full cooked bind-pose model width at the shared 1.8 render scale;
+height is 1.8m. An 88-byte appearance table is checked against all 44 full-detail
+packages during the build. Collision never needs an offscreen model to load.
+Session appearance changes select the same dimensions for movement. Swept tests
+prevent crossing a cylinder between clear endpoints, and existing overlaps may
+separate. Local detours and opposing doorway queues use that same geometry while
+retaining their existing search budgets. Terrain and fixture queries retain
+their existing geometry.
+
 Legacy saves now write version 7; split records write version 3. Old saves remain
 readable and give actors outdoor locations. New records persist player/villager
 spaces, facing, building types, journey phases, dwell/stall timers and the next
