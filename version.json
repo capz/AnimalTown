@@ -887,6 +887,24 @@
         "Reuse edge-presence data and avoid publishing unchanged drawable chains for lookahead transfers.",
         "Preserve the 6 m movement margin, 2 MiB ARAM bound, 1 MiB draw cache and asynchronous ownership."
       ]
+    },
+    {
+      "id": "world-texture-ceiling-20261207",
+      "lines": [
+        "Use compact world and model textures capped at 256 pixels per edge.",
+        "Cook and ship only 128px and 256px packages while retaining the 128px villager map ceiling.",
+        "Prune stale oversized packages and receipts, reject unsupported loads, and retire their large loading budgets.",
+        "Preserve title, splash, font and icon sheets and the original artist reference files."
+      ]
+    },
+    {
+      "id": "snow-movement-stall-diagnostics-20261207",
+      "lines": [
+        "Track periodic movement stalls without adding clock reads during normal play.",
+        "Correlate slow calendar, snowfall, villager, traffic and job updates with the recorded frame sequence.",
+        "Time slow snow-edge and native snow-mask preparation only while profiling is enabled.",
+        "Keep the existing telemetry format, terrain budgets and live snow-strength controls."
+      ]
     }
   ]
 }

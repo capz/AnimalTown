@@ -191,6 +191,14 @@ internal static class FrameProfile
     internal static void SubmissionEnd(int slot,int start){if(Enabled)currentSubmissions[slot+3]+=GpuProfiler.Snapshot().DrawSubmissions-start;}
     private static long previous;
     internal static long Start()=>Enabled?Clock.Timestamp:0;
+    // Slow-update provenance complements the pixel phases without extending
+    // their wire format. Normal play performs no clock reads or formatting.
+    internal static void SlowUpdate(string scope,long start,int tick=0,int threshold=5000)
+    {
+        if(!Enabled||start==0)return;
+        long elapsed=Clock.Timestamp-start;
+        if(elapsed>=threshold)DebugOverlay.WriteLine("ANIMALTOWN SLOW UPDATE "+scope+" session="+session+" frame="+(sequence+1)+" tick="+tick+" us="+elapsed);
+    }
     internal static void Add(int slot,long microseconds){if(Enabled)current[slot]+=microseconds;}
     internal static void End(int slot,long start){if(Enabled&&start!=0)current[slot]+=Clock.Timestamp-start;}
     internal static void Begin()

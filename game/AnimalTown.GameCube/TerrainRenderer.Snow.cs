@@ -125,9 +125,12 @@ internal sealed partial class TerrainRenderer
             }
             snowMaskPrepared=true;
             int revision=snow.Revision;
-            if(NativeShadows.Snow(snow.Packed,town.Tiles,snowEdges?.Levels??town.Elevation,preview?snow.RecoveryStamps:null,
+            long maskAt=FrameProfile.Start();
+            int restored=NativeShadows.Snow(snow.Packed,town.Tiles,snowEdges?.Levels??town.Elevation,preview?snow.RecoveryStamps:null,
                 snow.MaskChanges,revision,snowEdges?.Revision??town.TerrainVersion,1,focus,elapsedMs,snow.SnowfallTicks,minZ,maxZ,
-                snow.MaskChangeBaseRevision,snow.MaskChangeCount)!=1)
+                snow.MaskChangeBaseRevision,snow.MaskChangeCount);
+            FrameProfile.SlowUpdate("snow_mask",maskAt,threshold:15000);
+            if(restored!=1)
                 throw new InvalidOperationException("Native snow coverage allocation or publication rejected");
             // Rejections/backoff retain the complete journal. Acknowledgement
             // only follows a published snapshot, including offscreen changes.

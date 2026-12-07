@@ -91,7 +91,7 @@ if (!$SkipAssets) {
             if($assetMap[$name].StartsWith('villagers/')){$prepare+='--villager-runtime'}
             Run dotnet $prepare
         }
-        $textureEdges=if($assetMap[$name].StartsWith('villagers/')){@(128,256)}else{@(128,256,512,1024)}
+        $textureEdges=@(128,256)
         foreach($textureEdge in $textureEdges){
         $suffix=if($textureEdge -eq 256){''}else{"-tex$textureEdge"}
         # DNMD retains its package and charges a decoded RGBA8 copy of each

@@ -2,8 +2,12 @@
 
 Gameplay loads the 128px variant for the player and all NPC species. The 256px
 variant remains an explicit option; 512/1024px villager packages are not cooked,
-included in ISO/Depot payloads or accepted by the model-loading policy. Other
-texture defaults remain 256px.
+included in ISO/Depot payloads or accepted by the model-loading policy. All other
+world/model packages now also support only 128/256px variants. Normal gameplay
+already selected these smaller packages, so removing the unused large variants
+reduces storage without implying a corresponding reduction in live MEM1 use.
+The former 8/16 MiB high-resolution loading budgets are retired. Title, splash,
+font and icon sheets keep their existing budgets.
 
 Across the six current cooked species (eight textures, base plus one mip),
 texture payloads fall from **2,621,440 to 655,360 bytes**: **1,966,080 bytes
