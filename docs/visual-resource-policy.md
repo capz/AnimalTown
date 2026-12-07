@@ -124,10 +124,17 @@ protected eviction, cancellation, suspension and repeated region reuse.
 
 Priority calculation reuses occupied row intervals collected with draw demand;
 one exact nearest candidate per row replaces the all-page search.
+Resident entry membership uses a fixed 2 KiB index instead of scanning all
+256 aliases for each missing part or readiness check. Completed speculative
+transfers do not republish unchanged drawable chains. Suspension, eviction and
+reset remove the corresponding membership without per-frame allocation.
 
 Derived snow edges reuse that nearby selection and its entering-edge priority.
 An edge-presence map is filled by the existing coverage pass, so only the
 nearest eight offscreen pages containing edges enter lookahead.
+The same map omits current pages with no edges. A fixed 2 KiB page index finds
+cached edge owners directly; retirement, sorting and drawing visit active pages
+rather than the entire spare pool. Neither index enlarges geometry caches.
 Only current pages draw; offscreen edge payloads are capped at 64 KiB, with at
 most one guard mesh upload under a dedicated 0.2 ms grant that begins after
 current-page preparation and bookkeeping, so an exhausted shared deadline cannot
@@ -140,6 +147,14 @@ Host geometry and native allocation tests establish policy bounds, ownership
 and failure behavior. They do not establish physical GameCube frame-rate gains.
 Native cooked-asset memory/error reports and emulator acceptance supplement
 these tests; hardware measurements remain a separate qualification.
+
+Snow rim brightness follows the angle between the cylinder surface's upright
+direction and the player's upright at the current focus. A projective GX
+position lookup recovers the angle independently of terrace/snow height and
+camera pose, increasing symmetrically to white at thirty degrees. It reuses
+the 128-byte lookup and existing snow draw; no vertex normals, mesh rebuild,
+additional collection pass or per-frame texture upload is needed. The live
+darkness/strength controls and zero-strength stage bypass retain their record.
 
 ## Idle work and optional effects
 

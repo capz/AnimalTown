@@ -34,6 +34,10 @@ console preferences. Then open **START → Settings → Debug / testing**.
   the selected control and B saves and closes. These controls are also available
   in the title debug menu. They apply to winter snow and need no mesh rebuild
   or texture upload. Zero rim strength skips its extra texture sample.
+  Snow brightens with the cylinder surface's tilt relative to the player's
+  upright direction on either side of the player, reaching white at 30 degrees
+  at default strength. Camera height and terrace elevation do not change that
+  angular response; the existing strength control scales it live.
 - **SDK performance overlay** shows the SDK panel with FPS, frame time,
   triangles, and main and ARAM memory. It starts off each time the game boots
   and can be toggled from the title or town debug menu. **Performance display**
