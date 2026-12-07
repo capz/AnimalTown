@@ -49,10 +49,16 @@ internal static class NativeModelTextures
 }
 internal static class ModelTextureResidencyChecks
 {
+    private sealed class Budget : IModelTextureBudget
+    {
+        internal int Bytes;internal bool Allow=true;
+        public void DetailChanged(int slot,int delta){Bytes+=delta;}
+        public bool CanAddDetail(int slot,int bytes)=>Allow;
+    }
     internal static void Run(Action<bool,string> check)
     {
         var memory=new VisualMemoryPressure();memory.Observe(4*1024*1024,0,0,0);Clock.Timestamp=0;
-        var owner=new ModelTextureResidency{Memory=memory};var model=new Model();var image=NativeModelTextures.Register(model);
+        var budget=new Budget();var owner=new ModelTextureResidency{Memory=memory,ComponentBudget=budget};var model=new Model();var image=NativeModelTextures.Register(model);
         var bytes=new byte[81952];int opens=0;Dolphin.IO.FileStream? last=null;
         Dolphin.IO.File.Open=path=>{opens++;last=new Dolphin.IO.FileStream(bytes);return last;};
         owner.Demand(0,model,"fox",200);owner.Pump(0,1000,true);
@@ -67,8 +73,12 @@ internal static class ModelTextureResidencyChecks
         Clock.Timestamp=1000;owner.Pump(1000,1000,true);check(!image.High&&owner.PendingSlot==0,"an exhausted frame grant keeps the coarse image drawable");
         Clock.Timestamp=0;owner.Pump(1001,2000,true);
         check(image.High&&image.Applies==1&&owner.Upgrades==1&&memory.ReservedBytes>0,"one completed texture publishes and retains its reservation until physical observation");
+        check(budget.Bytes==81952,"native fine bytes are included in the component budget after publication");
         memory.Observe(4*1024*1024,0,0,1002);owner.Demand(0,model,"fox",24);owner.Pump(1002,2000,true);
         check(!image.High&&memory.ReservedBytes==0,"returning to distant size releases detail while preserving the coarse owner");
+        check(budget.Bytes==0,"downgrading returns its complete detail charge to the component budget");
+        budget.Allow=false;owner.Demand(0,model,"fox",200);int before=owner.Reads;owner.Pump(1002,2000,true);
+        check(owner.Reads==before,"the building component ceiling can decline optional detail before any read");budget.Allow=true;
         owner.Demand(0,model,"fox",200);owner.Pump(1003,2000,true);Dolphin.Threading.Tasks.Scheduler.One();
         owner.Demand(0,model,"fox",0);owner.Pump(1004,2000,true);Dolphin.Threading.Tasks.Scheduler.Drain();owner.Pump(1005,2000,true);
         check(owner.Cancellations==1&&last!.Closed&&image.Applies==1&&memory.ReservedBytes==0,"leaving view cancels a partially read fine texture and drains before releasing its reservation");
