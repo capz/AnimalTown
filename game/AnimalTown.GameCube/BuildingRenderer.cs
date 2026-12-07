@@ -4,7 +4,7 @@ using Dolphin.Graphics;
 using Dolphin.Timing;
 
 // Shared parts follow the actual draw mask and explicit player door crossings.
-internal sealed class BuildingRenderer : IDisposable
+internal sealed class BuildingRenderer : IDisposable,IModelTextureBudget
 {
     private const int PartsPerDefinition=7;
     private readonly Model?[] models=new Model?[BuildingCatalog.MaximumDefinitions*PartsPerDefinition];
@@ -27,12 +27,12 @@ internal sealed class BuildingRenderer : IDisposable
     private readonly int[] failureSnapshot=new int[5];
     internal VisualMemoryPressure? Memory;
     internal ModelTextureResidency? TextureResidency;
-    internal void DetailChanged(int textureSlot,int delta)
+    public void DetailChanged(int textureSlot,int delta)
     {
         int slot=textureSlot-ModelTextureResidency.BuildingStart;if(slot<0||slot>=ownedBytes.Length)return;
         ownedBytes[slot]+=delta;ResidentBytes+=delta;
     }
-    internal bool CanAddDetail(int textureSlot,int bytes)=>textureSlot<ModelTextureResidency.BuildingStart||ResidentBytes+bytes<=768*1024;
+    public bool CanAddDetail(int textureSlot,int bytes)=>textureSlot<ModelTextureResidency.BuildingStart||ResidentBytes+bytes<=768*1024;
     private int used;
     internal int ResidentBytes {get;private set;}
     internal BuildingRenderer(Transform world,OpaqueActorOcclusion? occlusion=null)

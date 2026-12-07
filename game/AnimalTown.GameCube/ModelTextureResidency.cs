@@ -6,6 +6,12 @@ using Dolphin.Diagnostics;
 using Dolphin.Graphics;
 using Dolphin.Timing;
 
+internal interface IModelTextureBudget
+{
+    void DetailChanged(int slot,int delta);
+    bool CanAddDetail(int slot,int bytes);
+}
+
 // Reuses the existing actor/building visibility decisions. One optional read
 // and one <=128px texture publication can be in flight; coarse art never waits.
 internal sealed class ModelTextureResidency : IDisposable
@@ -23,12 +29,11 @@ internal sealed class ModelTextureResidency : IDisposable
     private int active=-1,readingGeneration,readingTexture,ticket,cursor,reservedPeak;
     private bool stopped;
     internal VisualMemoryPressure? Memory;
-    internal Action<int,int>? DetailChanged;
-    internal Func<int,int,bool>? CanAddDetail;
+    internal IModelTextureBudget? ComponentBudget;
     internal int Reads,Upgrades,Cancellations,Failures;
     internal int PendingSlot=>active;
     private void Detail(int slot,int bytes)
-    {int delta=bytes-detailBytes[slot];detailBytes[slot]=bytes;if(delta!=0)DetailChanged?.Invoke(slot,delta);}
+    {int delta=bytes-detailBytes[slot];detailBytes[slot]=bytes;if(delta!=0)ComponentBudget?.DetailChanged(slot,delta);}
     internal void Demand(int slot,Model? model,string? name,float projectedPixels)
     {
         if(models[slot]!=model){generation[slot]++;models[slot]=model;names[slot]=name;retryAt[slot]=0;Detail(slot,0);}
@@ -50,7 +55,7 @@ internal sealed class ModelTextureResidency : IDisposable
             if(!pending.IsCompleted||wanted&&Clock.Timestamp>=deadline)return;
             try{
                 byte[] source=pending.GetAwaiter().GetResult();
-                if(wanted&&!cancellation!.IsCancellationRequested&&(CanAddDetail?.Invoke(active,info[2])??true)){
+                if(wanted&&!cancellation!.IsCancellationRequested&&(ComponentBudget?.CanAddDetail(active,info[2])??true)){
                     int result=NativeModelTextures.Apply(readingModel!,readingTexture,source);
                     if(result==-2)throw new OutOfMemoryException("Fine texture allocation deferred");
                     if(result<0)throw new InvalidOperationException("Fine texture publication failed: "+result);
@@ -73,7 +78,7 @@ internal sealed class ModelTextureResidency : IDisposable
             if(models[slot]==null)continue;
             int texture=State(slot);
             if(texture<0||!allowRead||Clock.Timestamp>=deadline||now<retryAt[slot]||Memory?.UnderPressure==true)continue;
-            if(!(CanAddDetail?.Invoke(slot,info[2])??true))continue;
+            if(!(ComponentBudget?.CanAddDetail(slot,info[2])??true))continue;
             if(Memory!=null&&!Memory.TryReserve(info[0],now,false,out ticket))continue;
             reservedPeak=info[0];
             active=slot;readingGeneration=generation[slot];readingTexture=texture;readingModel=models[slot];cancellation=new CancellationTokenSource();
