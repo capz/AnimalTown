@@ -78,6 +78,10 @@ WebSocket gameplay endpoint, with PostgreSQL retaining state across restarts.
 The development database must use persistent storage; the CI database in
 `build/compose.yml` uses temporary storage and is not the PoC deployment.
 
+Development game clients use the named tunnel at
+`animaltown.dolphindotnet.dev`. See [the hosting guide](online-poc-running.md)
+for the stable route and launcher settings.
+
 Cloudflare Quick Tunnels provide a temporary `trycloudflare.com` hostname
 without a purchased domain or Cloudflare account. Their hostnames change on
 restart and they have no uptime guarantee. They do not support Server-Sent

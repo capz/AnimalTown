@@ -824,6 +824,15 @@
         "Retry unconfirmed moderation with its original command identity and body.",
         "Show matching results after reconnect without changing the saved mute list or town actions."
       ]
+    },
+    {
+      "id": "named-cloudflare-game-backend-20261205",
+      "lines": [
+        "Connect to the AnimalTown backend at a stable HTTPS address.",
+        "Run the backend through a named Cloudflare Tunnel in Docker or host mode.",
+        "Print the game address after the Cloudflare route passes a health check.",
+        "Keep the connector token private and retain temporary tunnels for standalone testing."
+      ]
     }
   ]
 }
