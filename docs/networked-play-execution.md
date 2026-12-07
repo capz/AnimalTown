@@ -1,9 +1,10 @@
 # Networked play execution and evidence
 
 The current scope is [the agreed online PoC](online-play-poc.md), which takes
-precedence over the older P0–P7 networking brief. Keep one local player and two
-guests. Guest tools, cloned-card merging, mail attachments, peer hosting and
-NAT traversal remain outside that agreement. Reuse its approved UI layouts.
+precedence over the older P0–P7 networking brief. Preserve its current hosted
+tools, NPC visits and approved UI alongside the one-local-player/two-guest
+capacity. Cloned-card merging, online mail attachments, peer hosting and NAT
+traversal remain outside that agreement.
 
 This execution record separates implementation from evidence. PR #176 already
 contains the core PoC services and console flows. Completing a phase means
@@ -16,7 +17,56 @@ The Dolphin runs and qualification gates below document earlier candidates.
 The corresponding harness remains archived in AnimalTown.Validation.
 Physical GameCube qualification remains pending.
 
-## Merge prerequisite
+## Current reconciliation against main `60886d0`
+
+PR [#176](https://github.com/capz/AnimalTown/pull/176) merged as `ba96c8f`, and
+PR [#181](https://github.com/capz/AnimalTown/pull/181) merged as `d9cf1a4`.
+The later main includes online completion in
+[#192](https://github.com/capz/AnimalTown/pull/192) and interrupted-review recovery
+in [#196](https://github.com/capz/AnimalTown/pull/196). The earlier candidate
+failures below remain historical evidence; they do not describe the current
+merge state. Current main's expanded tools, NPCs, review recovery, authoritative
+mute loading and disabled-by-default online builds remain authoritative.
+
+The follow-up implementation and review plan is:
+
+1. Reconcile all current tests and diagnostic readers into the external harness
+   without dropping newer coverage. Install and verify the source-pinned payload
+   at each actual check/build entry point. Empty check selections remain offline.
+2. Reject trailing chat bytes before mutating received-message state. Retain the
+   selected People participant/message and original command across reconnect,
+   including authoritative mute-list changes and matched command receipts.
+3. Restore the explicit six-case guest-evidence input at final resource
+   publication. Keep private preparation optional and ordinary offline packaging
+   unchanged. A missing or failed guest case cannot establish acceptance.
+4. Publish and pin the reviewed harness, then use a separate development request
+   to capture the approved People screens through the existing owner fixture.
+   Bind exact source/main/harness/build identities; retain clean-exit and raw-card
+   checks. Screenshots alone never establish gameplay or release qualification.
+5. Complete each phase's remaining exact-candidate target scenarios and review
+   their evidence before closing that phase. Physical DOL-015 timing, memory and
+   transport acceptance still requires results from the user's hardware.
+
+Reviewed production components are `8d927ad` (chat parse ordering), `336c123`
+(People reconnect context), `98d18de` (current-test extraction) and `a11c478`
+(actual-entry-point validation). The combined source `f5ce794` passed managed
+online/offline builds and complete SDK 392 C emission. The current external
+candidate passed 83 focused context checks and 5,249 ordinary online checks;
+the unchanged server/chat scope also passed 52 real-database checks with an
+actual backend restart. These are host/compiler results, not console execution.
+The harness candidate remains in draft until its final combined checks and
+required Windows/Linux CI pass; its production pin has not yet been adopted.
+
+The first development resource pilot failed during startup admission before
+either measured online role began. Its bounded evidence does not identify a
+memory/allocator cause, establish a full-run budget or close any target gate.
+Do not repeat that unchanged pilot or enlarge its limits on this evidence.
+
+Dockerfile and additional diagnostic-script work remain set aside. The excluded
+low-level adapter regression remains untouched. Report any actual OpenAI block
+with the blocked action rather than silently deleting or weakening that logic.
+
+## Historical merge prerequisites and candidate evidence
 
 1. Integrate current main without losing its terrain/cache and partial-card
    read fixes. Move their changed tests into the external validation payload.
