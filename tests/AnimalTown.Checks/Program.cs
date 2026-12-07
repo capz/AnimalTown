@@ -17,6 +17,7 @@ if(args.Length==2&&args[0]=="--chat-fixture"){ProfileFixture.Write(args[1],chat:
 if(args.Length==2&&args[0]=="--collision-fixture"){ProfileFixture.Write(args[1],collision:true);return;}
 if(args.Length==3&&args[0]=="--collision-report"){ProfileFixture.CollisionReport(args[1],args[2]);return;}
 if(args.Length==2&&args[0]=="--automatic-run-fixture"){ProfileFixture.Write(args[1],automaticRun:true);return;}
+if(args.Length==2&&args[0]=="--texture-streaming-fixture"){ProfileFixture.Write(args[1],textureStreaming:true);return;}
 
 int checks=0;
 void Check(bool value,string message){checks++;if(!value)throw new Exception(message);}

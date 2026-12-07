@@ -5,7 +5,7 @@
 
 static bool frame_active;
 bool dnd_device_active(void){return frame_active;}
-int dnd_fs_close(int token){(void)token;return 0;}
+void dnd_fs_close(int token){(void)token;}
 static unsigned char *read_file(const char *path,unsigned *length){
     FILE *f=fopen(path,"rb");assert(f&&!fseek(f,0,SEEK_END));long n=ftell(f);assert(n>=32&&n<=3*1024*1024&&!fseek(f,0,SEEK_SET));
     unsigned char *p=malloc((size_t)n);assert(p&&fread(p,1,(size_t)n,f)==(size_t)n&&!fclose(f));*length=(unsigned)n;return p;
@@ -21,12 +21,12 @@ static void drain(int token,int cancel){
 }
 int main(int argc,char **argv){
     assert(argc==2&&dnd_aram_initialize(0));DIR *dir=opendir(argv[1]);assert(dir);
-    DndArray *info=array(12,4);unsigned tested=0,pages=0;struct dirent *entry;
+    DndArray *info=array(16,4);unsigned tested=0,pages=0;struct dirent *entry;
     while((entry=readdir(dir))){
         if(!strstr(entry->d_name,"-tex128.dndmodel"))continue;
         char path[1024],stem[512];snprintf(path,sizeof path,"%s/%s",argv[1],entry->d_name);
         unsigned length;unsigned char *package=read_file(path,&length);
-        if(dnd_model_u32(package+112)!=0x41544d31u){free(package);continue;}
+        if(dnd_model_u32(package+112)!=0x41544d32u){free(package);continue;}
         assert(texture_cache_bytes==0);int token=dnd_model_begin_data(package,length,3*1024*1024);assert(token);
         DndModel *m=dnd_model_find(token,false);unsigned base_bytes=m->bytes,coarse_cache=texture_cache_bytes;
         assert(m->town_textures&&animaltown_model_texture_state(token,1e30f,info)==-1);
@@ -37,8 +37,9 @@ int main(int argc,char **argv){
             assert(animaltown_model_texture_state(token,m->town_textures->detail[i].density*.5f,info)==-1&&texture_cache_bytes==coarse_cache);
             assert(animaltown_model_texture_state(token,1e30f,info)==(int)i);
             int admitted=((int*)info->data)[0],charge=((int*)info->data)[2];
-            snprintf(path,sizeof path,"%s/%s-mip%u.dndtex",argv[1],stem,i);unsigned bytes;unsigned char *source=read_file(path,&bytes);
-            assert(bytes==(unsigned)charge&&bytes<=81952&&(unsigned)admitted>=bytes*2);
+            unsigned expected=(unsigned)((int*)info->data)[3];
+            snprintf(path,sizeof path,"%s/%s-mip%u.bin",argv[1],stem,i);unsigned bytes;unsigned char *source=read_file(path,&bytes);
+            assert(bytes==expected&&bytes<=65568&&(unsigned)admitted>=bytes*2);
             DndArray *page=array(bytes,1);memcpy(page->data,source,bytes);free(source);
             page->data[bytes-1]^=1;assert(animaltown_model_texture_apply(token,(int)i,page)==-1&&m->bytes==base_bytes);page->data[bytes-1]^=1;
             m->budget=m->bytes;assert(animaltown_model_texture_apply(token,(int)i,page)==-2&&m->bytes==base_bytes);m->budget=3*1024*1024;

@@ -65,7 +65,7 @@ public sealed class ModelMemoryPlan
         if(cursor!=end)throw new InvalidOperationException("DNMD memory-plan mesh trailing bytes");
         int[] widths={128,96,64,64,32,96};
         int shared=checked(1024+Charge(package.Length)+textures);
-        if(Read(package,112)==0x41544d31){
+        if(Read(package,112)==0x41544d32){
             uint mask=unchecked((uint)Read(package,116));
             if(counts[3]>32||mask==0||counts[3]<32&&(mask>>counts[3])!=0)throw new InvalidOperationException("Invalid progressive texture metadata");
             shared=checked(shared+Charge(16+counts[3]*64));

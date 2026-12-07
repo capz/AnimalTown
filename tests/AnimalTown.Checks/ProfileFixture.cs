@@ -9,7 +9,7 @@ internal static class ProfileFixture
         public byte[] Read(string name)=>Files[name];
         public void Write(string name,byte[] data)=>Files[name]=(byte[])data.Clone();
     }
-    internal static void Write(string output,bool money=false,bool shop=false,int shopTier=0,bool chat=false,bool collision=false,bool automaticRun=false)
+    internal static void Write(string output,bool money=false,bool shop=false,int shopTier=0,bool chat=false,bool collision=false,bool automaticRun=false,bool textureStreaming=false)
     {
         Directory.CreateDirectory(output);var s=new GameState(7319);
         if(shop)s.Town.Spending=shopTier==2?100000:shopTier==1?25000:0;
@@ -48,6 +48,20 @@ internal static class ProfileFixture
             Array.Fill(s.Town.Tiles,(byte)Terrain.Grass);Array.Clear(s.Town.Elevation);s.Town.GroundCount=s.Town.PlacedCount=0;
             foreach(var resident in s.Town.Residents){resident.Space=TownShop.Room;resident.JourneyPhase=3;resident.Dwell=36000;}
             if(!s.CanWalk(s.X,s.Z,0))throw new Exception("Automatic-run fixture needs a clear outdoor lane");
+        }
+        if(textureStreaming){
+            Array.Fill(s.Town.Tiles,(byte)Terrain.Grass);Array.Clear(s.Town.Elevation);s.Town.GroundCount=s.Town.PlacedCount=0;
+            for(int profile=0;profile<4;profile++){s.SelectProfile(profile);s.Town.HouseX=3+profile*16;s.Town.HouseZ=8;}
+            s.SelectProfile(0);s.Space=0;s.X=46.5f;s.Z=90.5f;
+            for(int i=0;i<6;i++){
+                var resident=s.Town.Residents[i];resident.HomeX=4+i*6;resident.HomeZ=8;
+                resident.Space=TownShop.Room;resident.JourneyPhase=3;resident.Dwell=36000;
+            }
+            s.Town.Residents[0].HomeX=42;s.Town.Residents[0].HomeZ=63;
+            BuildingWorld.SetLocation(s,1,new ActorLocation(0,46.5f,64.5f,0));
+            var visibility=new ActorFrameVisibility();visibility.Prepare(s,new PortalSystem(),new InteriorCamera(),0,0);
+            if(!visibility.Visible[1]||!s.CanWalk(s.X,s.Z,0))throw new Exception("Texture fixture needs a visible distant villager and a clear lane");
+            Console.WriteLine("Texture fixture: distant actor species "+s.NpcSpecies(0)+", projected pixels "+visibility.ProjectedPixels[1]);
         }
         var disk=new Storage();var repository=new SaveRepository(disk);repository.Save(s);repository.Save(s);
         foreach(var file in disk.Files)File.WriteAllBytes(Path.Combine(output,file.Key),file.Value);

@@ -31,8 +31,15 @@ internal static class ModelTextureMipChecks
         var damaged=(byte[])pages[0].Clone();damaged[^1]^=1;bool rejected=false;
         try{ModelTextureMips.Restore(coarse,i=>i==0?damaged:pages[i]);}catch(InvalidDataException){rejected=true;}
         Check(rejected,"a mismatched fine/coarse pair is rejected");
-        Check(ModelTextureMips.PageName("fox-lod1-tex128",0)=="fox-tex128-mip0.dndtex","geometry LODs reuse identical fine texture companions");
+        Check(ModelTextureMips.PageName("fox-lod1-tex128",0)=="fox-tex128-mip0.bin","geometry LODs reuse identical fine texture companions");
+        Check(pages[0].Length==32+128*128*4,"fine reads contain no duplicate coarse pixels");
         Check(ModelMemoryPlan.Estimate(coarse).SharedBytes>coarse.Length,"coarse memory plans account for native texture control storage");
+        byte[] mesh=sections[1];int vertices=Int(mesh,16);
+        for(int i=0;i<vertices;i++){Put(mesh,48+i*80+24,BitConverter.SingleToInt32Bits((i%9)/8f));Put(mesh,48+i*80+28,BitConverter.SingleToInt32Bits((i/9)/8f));}
+        float[] density=ModelLodCooker.CoarseTextureDensity(ModelLodCooker.Package(sections,2),1);
+        float[] scaled=ModelLodCooker.CoarseTextureDensity(ModelLodCooker.Package(sections,2),1.8f);
+        Check(Math.Abs(density[0]-64/.024f)<.1f&&Math.Abs(density[1]-32/.024f)<.1f,"analytical planar UV density preserves rectangular map scale");
+        Check(Math.Abs(scaled[0]-density[0]/1.8f)<.1f,"projected texture demand accounts for villager render scale");
         Console.WriteLine("Model mip cooking checks passed: exact round-trip, 80% lower streamed pixel payload, rectangular/tiny maps, ownership binding and shared LOD companions");
     }
 }
