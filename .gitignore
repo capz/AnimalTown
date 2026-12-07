@@ -77,6 +77,7 @@ __pycache__/
 /tools/online-play-smoke.py
 /tools/online-review-smoke.py
 /tools/path-study.py
+/tools/people_capture.py
 /tools/profile_wire.py
 /tools/profile-card-fixture.py
 /tools/read-frame-profile.py
