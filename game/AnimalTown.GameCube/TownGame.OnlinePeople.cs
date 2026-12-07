@@ -7,57 +7,136 @@ using Dolphin.Graphics;
 internal sealed partial class TownGame
 {
     const int PeopleMenu=12,ChatSettings=13,ReportMessages=14,ConfirmReport=15,ReportSent=16;
-    readonly OnlineId[] peopleChoices=new OnlineId[3];
-    readonly string[] peopleNames=new string[3];
-    readonly OnlineChatMessage[] reportMessages=new OnlineChatMessage[3];
     readonly TextPages moderationText=new TextPages(29);
     readonly WrappedText moderationStatus=new WrappedText(36);
-    OnlineId moderationPlayer;
-    OnlineChatMessage reportMessage;
-    string moderationName="",shownModerationDetail="",wrappedModerationDetail="";
-    int playerChoices,messageChoices;
+    string shownModerationDetail="",wrappedModerationDetail="";
+    bool restoringModeration;
+    OnlineModerationContext Moderation=>session.Online!.Moderation;
+    OnlineId[] peopleChoices=>Moderation.People;
+    string[] peopleNames=>Moderation.Names;
+    OnlineChatMessage[] reportMessages=>Moderation.Messages;
+    OnlineId moderationPlayer=>Moderation.Person;
+    OnlineChatMessage reportMessage=>Moderation.Message;
+    string moderationName=>Moderation.PersonName;
+    int playerChoices=>Moderation.PeopleCount;
+    int messageChoices=>Moderation.MessageCount;
 
     void OpenPeople()
     {
         var visit=session.Online!;
-        playerChoices=0;
-        foreach(var human in visit.State.Humans)
-        {
-            if(!human.Present)continue;
-            peopleChoices[playerChoices]=human.Id;
-            peopleNames[playerChoices]=human.Name;
-            onlineLabels[playerChoices++]=human.Name+(human.Id.Same(visit.Self)?"  ·  You":visit.IsMuted(human.Id)?"  ·  Muted":"");
-        }
+        if(!Moderation.CopyPeople(visit.State))return;
+        BuildPeople();
+    }
+
+    void BuildPeople()
+    {
+        var visit=session.Online!;
+        for(int i=0;i<playerChoices;i++)onlineLabels[i]=peopleNames[i]+(peopleChoices[i].Same(visit.Self)?"  ·  You":visit.IsMuted(peopleChoices[i])?"  ·  Muted":"");
         onlineLabels[playerChoices]=visit.Owner?"Gate / guests":"Back";
         OnlineList(PeopleMenu,"People","Choose someone to manage chat.",playerChoices+1);
+        SaveModerationPanel();
     }
 
     void OpenChatSettings()
     {
         bool muted=session.Online!.IsMuted(moderationPlayer);
+        Moderation.SettingsMuted=muted;
         OnlineList(ChatSettings,muted?"Chat muted":"Chat settings",muted?moderationName+"’s chat is hidden for you.":"Mute hides "+moderationName+"’s chat for you. Other players can still see it.",muted?3:4);
         if(muted){onlineLabels[0]="Unmute chat";onlineLabels[1]="Report a message";onlineLabels[2]="Back";}
         else{onlineLabels[0]="Mute chat";onlineLabels[1]="Unmute chat";onlineLabels[2]="Report a message";onlineLabels[3]="Back";}
+        SaveModerationPanel();
     }
 
     void OpenReportMessages()
     {
-        var state=session.Online!.State;
-        messageChoices=0;
-        for(int i=state.ChatCount-1;i>=0&&messageChoices<reportMessages.Length;i--)
-        {
-            var message=state.ChatAt(i);
-            if(!message.Sender.Same(moderationPlayer))continue;
-            reportMessages[messageChoices]=message;
-            onlineLabels[messageChoices++]=message.Text.Length>28?message.Text.Substring(0,27)+"…":message.Text;
-        }
+        if(!Moderation.CopyMessages(session.Online!.State))return;
+        BuildReportMessages();
+    }
+
+    void BuildReportMessages()
+    {
+        for(int i=0;i<messageChoices;i++){string text=reportMessages[i].Text;onlineLabels[i]=text.Length>28?text.Substring(0,27)+"…":text;}
         onlineLabels[messageChoices]="Back";
         OnlineList(ReportMessages,moderationName+" · recent chat",messageChoices==0?"There are no received messages to report.":"Only the selected message is sent.",messageChoices+1);
+        SaveModerationPanel();
+    }
+
+    void BuildReportConfirmation()
+    {
+        OnlineList(ConfirmReport,"Send this report?","“"+reportMessage.Text+"”",2);
+        onlineLabels[0]="Send report";onlineLabels[1]="Cancel";onlineSelected=1;SaveModerationPanel();
+    }
+
+    void BuildReportSent()
+    {
+        OnlineList(ReportSent,"Message submitted","The selected message was sent.",2);
+        onlineLabels[0]="Mute chat";onlineLabels[1]="Done";SaveModerationPanel();
+    }
+
+    void SaveModerationPanel()
+    {
+        if(restoringModeration)return;
+        if(Moderation.Operation!=null&&onlineMode>=PeopleMenu)
+        {
+            var operation=Moderation.Operation;
+            if(operation.Kind==OnlineCommandKind.Mute)
+            {
+                if(onlineMode==ChatSettings)onlineSelected=operation.A==0&&!session.Online!.IsMuted(moderationPlayer)?1:0;
+                onlineLabels[onlineSelected]=operation.A==1?"Mute chat":"Unmute chat";
+            }
+            else onlineLabels[onlineSelected]="Send report";
+        }
+        if(onlineMode>=PeopleMenu)Moderation.RememberPanel(onlineMode,onlineSelected,onlineStatus);
+        else Moderation.Close();
+    }
+
+    void SendModeration(OnlineCommandKind kind,OnlineId entity,long cursor=0,int mute=0)
+    {
+        var command=Moderation.Prepare(kind,entity,cursor,mute);
+        if(command!=null&&OnlineSend(command)&&!Moderation.Sent())throw new InvalidOperationException("The moderation operation changed before sending.");
+        SaveModerationPanel();
+    }
+
+    // Called before input and after each network tick. A new renderer rebuilds
+    // the existing panel from saved values, never from a reused roster/ring row.
+    void RestoreModeration()
+    {
+        var visit=session.Online!;var context=visit.Moderation;
+        if(!context.Active||visit.Recovering||visit.Reviewing)return;
+        if(screen!="online-list"||onlineMode!=context.Mode)
+        {
+            int mode=context.Mode,selected=context.Selected;string status=context.PanelStatus;bool wasMuted=context.SettingsMuted;
+            restoringModeration=true;
+            try
+            {
+                if(mode==PeopleMenu)BuildPeople();
+                else if(mode==ChatSettings)OpenChatSettings();
+                else if(mode==ReportMessages)BuildReportMessages();
+                else if(mode==ConfirmReport)BuildReportConfirmation();
+                else BuildReportSent();
+            }
+            finally{restoringModeration=false;}
+            if(mode==ChatSettings)selected=OnlineModerationContext.SettingsSelection(wasMuted,context.SettingsMuted,selected);
+            onlineSelected=Math.Min(selected,onlineRows-1);onlineStatus=status;SaveModerationPanel();
+        }
+        if(context.HasResult)
+        {
+            var kind=context.ResultKind;bool ok=context.ResultStatus>=200&&context.ResultStatus<300;string error=context.ResultError;
+            context.ConsumeResult();
+            string failure=error=="town-in-review"?"The owner is reviewing the town. Please wait.":"That action could not be confirmed. Check the town and try again.";
+            ModerationReply(kind,ok,error,failure);SaveModerationPanel();
+        }
     }
 
     void ChooseModeration(int choice)
     {
         var visit=session.Online!;
+        if(Moderation.Operation!=null)
+        {
+            var retry=Moderation.Operation;
+            if(!Moderation.Waiting)SendModeration(retry.Kind,retry.Entity,retry.Revision,retry.A);
+            return;
+        }
         if(onlineMode==PeopleMenu)
         {
             if(choice==playerChoices)
@@ -67,48 +146,46 @@ internal sealed partial class TownGame
                 onlineLabels[0]="Review town";onlineLabels[1]="Remove a guest";onlineLabels[2]="Close gate";onlineLabels[3]="Continue playing";return;
             }
             if(peopleChoices[choice].Same(visit.Self)){onlineStatus="This is your account.";return;}
-            moderationPlayer=peopleChoices[choice];moderationName=peopleNames[choice];OpenChatSettings();return;
+            if(Moderation.SelectPerson(choice))OpenChatSettings();return;
         }
         if(onlineMode==ChatSettings)
         {
             if(choice==onlineRows-1){OpenPeople();return;}
             if(choice==onlineRows-2){OpenReportMessages();return;}
-            OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.Mute,Entity=moderationPlayer,A=onlineRows==4&&choice==0?1:0});return;
+            SendModeration(OnlineCommandKind.Mute,moderationPlayer,mute:onlineRows==4&&choice==0?1:0);return;
         }
         if(onlineMode==ReportMessages)
         {
             if(choice==messageChoices){OpenChatSettings();return;}
-            reportMessage=reportMessages[choice];
-            OnlineList(ConfirmReport,"Send this report?","“"+reportMessage.Text+"”",2);
-            onlineLabels[0]="Send report";onlineLabels[1]="Cancel";onlineSelected=1;return;
+            if(Moderation.SelectMessage(choice))BuildReportConfirmation();return;
         }
         if(onlineMode==ConfirmReport)
         {
-            if(choice==1){OpenReportMessages();return;}
-            OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.Report,Entity=reportMessage.Sender,Revision=reportMessage.Cursor});return;
+            if(choice==1){ModerationBack();return;}
+            SendModeration(OnlineCommandKind.Report,reportMessage.Sender,reportMessage.Cursor);return;
         }
         if(onlineMode==ReportSent)
         {
-            if(choice==0)OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.Mute,Entity=moderationPlayer,A=1});
+            if(choice==0)SendModeration(OnlineCommandKind.Mute,moderationPlayer,mute:1);
             else OpenPeople();
         }
     }
 
     void ModerationBack()
     {
+        if(!Moderation.Abandon())return;
         if(onlineMode==PeopleMenu)OpenOnlineMenu();
         else if(onlineMode==ReportMessages)OpenChatSettings();
         else if(onlineMode==ConfirmReport)OpenReportMessages();
         else OpenPeople();
+        SaveModerationPanel();
     }
 
-    void ModerationReply(OnlinePlayVisit visit,bool ok,string failure)
+    void ModerationReply(OnlineCommandKind kind,bool ok,string error,string failure)
     {
-        if(!ok){onlineStatus=visit.Error=="chat-evidence-expired"?"This message expired. Choose another received message.":failure;return;}
-        if(onlineMode<PeopleMenu||moderationPlayer.IsEmpty){OnlineNotice(visit.RepliedKind==OnlineCommandKind.Report?"The selected message was sent.":"Your chat setting was saved.");return;}
-        if(visit.RepliedKind==OnlineCommandKind.Mute){OpenChatSettings();return;}
-        OnlineList(ReportSent,"Message submitted","The selected message was sent.",2);
-        onlineLabels[0]="Mute chat";onlineLabels[1]="Done";
+        if(!ok){onlineStatus=error=="chat-evidence-expired"?"This message expired. Choose another received message.":failure;return;}
+        if(kind==OnlineCommandKind.Mute){OpenChatSettings();return;}
+        BuildReportSent();
     }
 
     void DrawModeration(Color32 ink)
