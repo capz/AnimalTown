@@ -462,6 +462,8 @@ Private `-PrepareOnly` preparation may omit guest inputs. When supplied, it adds
 the nonqualifying guest summary, eighteen declared original JSON files and
 thirty-two original settled PNG previews before the final Depot and receipt.
 Only actual strict verification can accept the final immutable package.
+The coupled source-publisher regressions run with the existing release-bundle
+check group, or its policy fallback when that group is not selected.
 
 `build-linux -PrepareResources` remains the explicit preparation opt-in.
 Ordinary offline package/publication and the disabled-by-default `-OnlinePlay`

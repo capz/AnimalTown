@@ -44,6 +44,7 @@ runs:
           exit 0
         fi
         python3 tests/release-bundle.py
+        python3 tests/resource-release-publish.py
     - name: Check helipad art matches the game's polygons
       if: inputs.policy == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
       shell: bash
