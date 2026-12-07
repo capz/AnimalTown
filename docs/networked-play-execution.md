@@ -58,8 +58,30 @@ online/offline builds and complete SDK 392 C emission. The current external
 candidate passed 83 focused context checks and 5,249 ordinary online checks;
 the unchanged server/chat scope also passed 52 real-database checks with an
 actual backend restart. These are host/compiler results, not console execution.
-The harness candidate remains in draft until its final combined checks and
-required Windows/Linux CI pass; its production pin has not yet been adopted.
+Validation [PR #53](https://github.com/capz/AnimalTown.Validation/pull/53) published
+revision `22b0e07ea810d42b0a768e373adce3265b8d2ef0` after all four Windows/Linux
+push and PR jobs passed for reviewed head `e02bea2`. Its published tree matches
+that head and contains 315 verified payload files. This source pins the actual
+published revision through its single owning `validation.lock.json` reference.
+Earlier Windows CI exposed a checksum newline conversion; the writer now emits
+canonical ASCII bytes and the strict 65-byte reader remains unchanged.
+
+The composed payload passed actual source-pinned installation and final hash
+verification, 84 publisher/dispatch, 52 target-entry, 6 controller, 11 exporter,
+34 recording-report, 19 guest and 28 resource-publication checks. One encoder
+capability case skipped in the builder; the separate existing PNG encoder check
+passed. Source commit `989a610` makes the 24 bundle and 12 coupled publisher
+checks mandatory through the existing selected group or its named policy
+fallback. Both real paths passed; forced publisher failures failed both paths,
+and the selected-group fallback skipped without duplicate test execution.
+
+After the source integration checks pass, run the exact-identity development
+People owner capture first. Review its eight original screens and require its
+existing transport, three-human, return, clean-exit and private-card checks.
+Then run one changed-source dense resource pilot with the same adopted source
+and harness. Current main already corrected the ten-species startup mask; this
+justifies testing changed source without establishing the old failure's cause.
+Keep the full measurement plan, resource budgets and physical acceptance open.
 
 The first development resource pilot failed during startup admission before
 either measured online role began. Its bounded evidence does not identify a
