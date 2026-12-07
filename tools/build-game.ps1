@@ -12,6 +12,8 @@ Write-VersionMetadata $identity $projectRoot
 if(!$ValidationPlan){& ./tools/select-validation.ps1 -Full -SkipPolicyChecks;$ValidationPlan='out/validation-plan.json'}
 $validation=Get-Content -LiteralPath $ValidationPlan -Raw|ConvertFrom-Json
 if($validation.schema -ne 4 -or $validation.commit -ne (& git rev-parse HEAD).Trim()){throw 'Validation plan must match this source commit'}
+& ./tools/restore-validation.ps1
+if($LASTEXITCODE){throw 'Pinned validation must verify before the required native model audit'}
 $testBuildings=$RunNativeTests -and 'building' -in $validation.tooling
 $testModels=$RunNativeTests -and ('memory' -in $validation.resources -or 'visual' -in $validation.resources)
 $testPatches=$RunNativeTests -and 'patched' -in $validation.native
