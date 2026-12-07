@@ -914,6 +914,15 @@
         "Reset on stopping, blocked movement, menus, loading, doors and flights while B still runs immediately.",
         "Count ninety fixed movement updates with one saturating runtime integer and no extra clock reads or allocations."
       ]
+    },
+    {
+      "id": "coarse-first-model-textures-20261207",
+      "lines": [
+        "Show the smallest authored building and villager textures first after loading or restoring.",
+        "Keep finer mip data outside runtime model packages and read it only for visible projected texture demand.",
+        "Use one bounded cancellable read, shared texture leases and between-frame publication without replacing geometry.",
+        "Preserve distance hysteresis, texture ceilings, memory admission, building budgets and coarse ARAM restores."
+      ]
     }
   ]
 }

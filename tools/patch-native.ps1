@@ -433,3 +433,13 @@ if($IsLinux){
     & $memoryWrappingCheck
     if($LASTEXITCODE){throw 'Native MEM1 allocation alias fixture failed'}
 }
+
+& python3 (Join-Path $Root 'tools/patch-model-textures.py') $nativeRoot
+if($LASTEXITCODE){throw 'Pinned coarse-first model texture patch failed'}
+if($IsLinux -and !$SkipTests){
+    $textureCheck=Join-Path $Root 'out/native-model-textures-check'
+    & cc -std=c11 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections "-I$(Join-Path $nativeRoot 'include')" "-I$(Join-Path $nativeRoot 'source')" (Join-Path $Root 'tests/native-model-textures.c') (Join-Path $nativeRoot 'source/model_animation.c') (Join-Path $nativeRoot 'source/verified_copy.c') (Join-Path $nativeRoot 'source/aram.c') '-Wl,--gc-sections' -lm -o $textureCheck
+    if($LASTEXITCODE){throw 'Native model mip fixture compilation failed'}
+    & $textureCheck (Join-Path $Root 'out/disc')
+    if($LASTEXITCODE){throw 'Native model mip fixture failed'}
+}
