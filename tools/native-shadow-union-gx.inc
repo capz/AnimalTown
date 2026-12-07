@@ -171,8 +171,8 @@ static int town_shadow_lamp_register(const DndDrawEffect *effect){
 static int town_snow_rim(int stage,const SuSnowRim *view,const float *world,unsigned *bindings){
     GXTexObj tex;GX_InitTexObj(&tex,(void*)animaltown_snow_rim_pixels,SU_SNOW_RIM_WIDTH,SU_SNOW_RIM_HEIGHT,GX_TF_I8,GX_CLAMP,GX_CLAMP,GX_FALSE);
     GX_InitTexObjLOD(&tex,GX_LINEAR,GX_LINEAR,0,0,0,GX_FALSE,GX_FALSE,GX_ANISO_1);GX_LoadTexObj(&tex,GX_TEXMAP5);(*bindings)++;
-    Mtx uv;su_snow_rim_matrix(view,world,uv);GX_LoadTexMtxImm(uv,GX_TEXMTX3,GX_MTX2x4);
-    GX_SetTexCoordGen(GX_TEXCOORD7,GX_TG_MTX2x4,GX_TG_POS,GX_TEXMTX3);
+    Mtx uv;su_snow_rim_matrix(view,world,uv);GX_LoadTexMtxImm(uv,GX_TEXMTX3,GX_MTX3x4);
+    GX_SetTexCoordGen(GX_TEXCOORD7,GX_TG_MTX3x4,GX_TG_POS,GX_TEXMTX3);
     GX_SetTexCoordScaleManually(GX_TEXCOORD7,GX_FALSE,1,1);GX_SetTexCoordBias(GX_TEXCOORD7,GX_FALSE,GX_FALSE);
     GX_SetTevDirect((u8)stage);GX_SetTevSwapMode((u8)stage,GX_TEV_SWAP0,GX_TEV_SWAP0);
     GX_SetTevOrder((u8)stage,GX_TEXCOORD7,GX_TEXMAP5,GX_COLOR_NULL);

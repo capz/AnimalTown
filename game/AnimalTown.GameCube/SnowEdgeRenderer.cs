@@ -23,34 +23,54 @@ internal sealed partial class SnowEdgeRenderer : IDisposable
         internal void Dispose(){Mesh?.Dispose();Mesh=null;Buffer=null;Revision=ScanRevision=-1;NativeBytes=0;}
     }
     private readonly Part?[] parts=new Part?[Capacity];
+    private const int LookupMask=511;
+    private readonly Part?[] lookup=new Part?[LookupMask+1];
+    private int partCount;
     private readonly Material material=new Material{Color=Color32.White,Cull=CullMode.Back,Lighting=LightingMode.Unlit};
     internal bool HasGeometry {get;private set;}
-    internal void Begin(){for(int i=0;i<parts.Length;i++)if(parts[i]!=null){parts[i]!.Wanted=parts[i]!.Drawable=false;parts[i]!.Priority=int.MaxValue;}}
+    internal void Begin(){for(int i=0;i<partCount;i++){parts[i]!.Wanted=parts[i]!.Drawable=false;parts[i]!.Priority=int.MaxValue;}}
+    private static int Bucket(int x,int z,int height)
+    {uint h=unchecked((uint)(x*73856093^z*19349663^height*83492791));return (int)((h^(h>>16))&LookupMask);}
+    private void Retire(int index)
+    {
+        var p=parts[index]!;int hole=Bucket(p.X,p.Z,p.Height);
+        while(lookup[hole]!=null&&lookup[hole]!=p)hole=(hole+1)&LookupMask;
+        if(lookup[hole]==null)throw new InvalidOperationException("Snow page missing from its fixed index");
+        for(int at=(hole+1)&LookupMask;lookup[at]!=null;at=(at+1)&LookupMask){
+            var next=lookup[at]!;int home=Bucket(next.X,next.Z,next.Height);
+            if(((hole-home)&LookupMask)<((at-home)&LookupMask)){lookup[hole]=next;hole=at;}
+        }
+        lookup[hole]=null;p.Dispose();int last=--partCount;parts[index]=parts[last];parts[last]=null;
+    }
     internal void Include(int x,int z,int height,bool drawable=true,int priority=0)
     {
         if(x>=Town.Width||x+TerrainStream.Width<=0||z>=Town.Height||z+height<=0)return;
-        int empty=-1;
-        for(int i=0;i<parts.Length;i++){
-            var p=parts[i];if(p==null){if(empty<0)empty=i;continue;}
+        int at=Bucket(x,z,height);
+        while(lookup[at]!=null){
+            var p=lookup[at]!;
             if(p.X==x&&p.Z==z&&p.Height==height){p.Wanted=true;p.Drawable|=drawable;p.Priority=Math.Min(p.Priority,priority);return;}
+            at=(at+1)&LookupMask;
         }
-        if(empty<0){for(int i=0;i<parts.Length;i++)if(!parts[i]!.Wanted){parts[i]!.Dispose();empty=i;break;}}
-        if(empty<0)throw new InvalidOperationException("Snow edges exceeded the visible page budget");
-        parts[empty]=new Part{X=x,Z=z,Height=height,Wanted=true,Drawable=drawable,Priority=priority};
+        if(partCount==Capacity){for(int i=partCount-1;i>=0;i--)if(!parts[i]!.Wanted){Retire(i);break;}}
+        if(partCount==Capacity)throw new InvalidOperationException("Snow edges exceeded the visible page budget");
+        var added=new Part{X=x,Z=z,Height=height,Wanted=true,Drawable=drawable,Priority=priority};
+        parts[partCount++]=added;at=Bucket(x,z,height);
+        while(lookup[at]!=null)at=(at+1)&LookupMask;
+        lookup[at]=added;
     }
     internal bool Prepare(GameState state,SnowEdges coverage,VisualMemoryPressure? memory,Action<int> completed,long deadline=long.MaxValue,int guardBudgetUs=0)
     {
         HasGeometry=false;
-        for(int i=0;i<parts.Length;i++)if(parts[i]!=null&&!parts[i]!.Wanted){parts[i]!.Dispose();parts[i]=null;}
+        for(int i=0;i<partCount;)if(!parts[i]!.Wanted)Retire(i);else i++;
         // Reuse the archive's entering-edge priority; sorting references does
         // not inspect terrain or create a second visibility collection.
-        for(int i=1;i<parts.Length;i++){
-            var p=parts[i];if(p==null)continue;int at=i;
-            while(at>0&&(parts[at-1]==null||parts[at-1]!.Priority>p.Priority)){parts[at]=parts[at-1];at--;}
+        for(int i=1;i<partCount;i++){
+            var p=parts[i]!;int at=i;
+            while(at>0&&parts[at-1]!.Priority>p.Priority){parts[at]=parts[at-1];at--;}
             parts[at]=p;
         }
-        int guardBytes=0;for(int i=0;i<parts.Length;i++)if(parts[i]!=null&&!parts[i]!.Drawable)guardBytes+=parts[i]!.NativeBytes;
-        for(int i=parts.Length-1;i>=0&&guardBytes>GuardBytes;i--){
+        int guardBytes=0;for(int i=0;i<partCount;i++)if(!parts[i]!.Drawable)guardBytes+=parts[i]!.NativeBytes;
+        for(int i=partCount-1;i>=0&&guardBytes>GuardBytes;i--){
             var p=parts[i];if(p==null||p.Drawable||p.NativeBytes==0)continue;
             guardBytes-=p.NativeBytes;p.Dispose();
         }
@@ -60,7 +80,7 @@ internal sealed partial class SnowEdgeRenderer : IDisposable
         // Start the tiny lookahead grant after required pages and bookkeeping.
         // An already exhausted shared deadline must not starve it indefinitely.
         if(pass==1&&guardBudgetUs>0)deadline=Clock.Timestamp+guardBudgetUs;
-        for(int i=0;i<parts.Length;i++){
+        for(int i=0;i<partCount;i++){
             var p=parts[i];if(p==null)continue;
             if(p.Drawable!=(pass==0))continue;
             if(p.Revision==coverage.Revision){if(p.Drawable)HasGeometry|=p.Mesh!=null;continue;}
@@ -118,6 +138,6 @@ internal sealed partial class SnowEdgeRenderer : IDisposable
     private static void Cap(TerrainIndexBuffer buffer,Town town,int x,int z,float ax,float az,float bx,float bz,float cx,float cz)
         =>buffer.Triangle(Vertex(town,x,z,ax,az,SnowVisibility.Height+.0005f),Vertex(town,x,z,bx,bz,SnowVisibility.Height+.0005f),Vertex(town,x,z,cx,cz,SnowVisibility.Height+.0005f),FrameProfile.Counters);
     internal void Draw(Renderer renderer,Transform pose)
-    {for(int i=0;i<parts.Length;i++)if(parts[i]?.Drawable==true&&parts[i]?.Mesh?.Mesh!=null)renderer.DrawMesh(parts[i]!.Mesh!.Mesh!,material,pose);}
-    public void Dispose(){for(int i=0;i<parts.Length;i++){parts[i]?.Dispose();parts[i]=null;}}
+    {for(int i=0;i<partCount;i++)if(parts[i]!.Drawable&&parts[i]!.Mesh?.Mesh!=null)renderer.DrawMesh(parts[i]!.Mesh!.Mesh!,material,pose);}
+    public void Dispose(){for(int i=0;i<partCount;i++){parts[i]!.Dispose();parts[i]=null;}Array.Clear(lookup,0,lookup.Length);partCount=0;HasGeometry=false;}
 }

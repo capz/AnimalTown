@@ -5,6 +5,7 @@ internal static class TerrainRegionChecks
 {
     internal static void Run(Action<bool,string> check)
     {
+        EntryIndex(check);
         var state=new GameState(91){X=31,Z=51};var owner=new TerrainRenderer();
         var archive=new TerrainArchive{Regional=true};var strips=new FloorStrips(64);var data=Array.Empty<byte>();
         archive.Reset();
@@ -46,6 +47,24 @@ internal static class TerrainRegionChecks
         GuardPriority(check,owner,strips,data);
         PriorityOracle(check,owner.Rows);
         Console.WriteLine("Regional terrain: partial startup, stationary reuse, bounded archive, delayed construction/DMA running coverage and cold resume passed");
+    }
+    private static void EntryIndex(Action<bool,string> check)
+    {
+        var index=new TerrainEntrySet();var expected=new System.Collections.Generic.HashSet<int>();
+        var random=new Random(731);
+        for(int step=0;step<20000;step++){
+            int entry=random.Next(8192)*64+random.Next(8);
+            if(expected.Count<128||((step&1)==0&&expected.Count<256)){index.Add(entry);expected.Add(entry);}
+            else{int victim=expected.ElementAt(random.Next(expected.Count));check(index.Remove(victim),"resident entry removal survives collisions and wrapped probe clusters");expected.Remove(victim);}
+            check(index.Count==expected.Count&&index.Contains(entry)==expected.Contains(entry),"bounded resident index matches an independent set through reuse");
+            foreach(int live in expected)check(index.Contains(live),"removing one terrain entry preserves every colliding live alias");
+        }
+        index.Clear();for(int i=0;i<256;i++)index.Add(i*8192+511);
+        long before=GC.GetAllocatedBytesForCurrentThread();
+        for(int repeat=0;repeat<100;repeat++)for(int i=0;i<256;i++)if(!index.Contains(i*8192+511))throw new Exception("Lost terrain alias");
+        check(index.Count==256&&GC.GetAllocatedBytesForCurrentThread()==before,"the full fixed resident index has no per-query allocation");
+        for(int i=255;i>=0;i--)check(index.Remove(i*8192+511),"reverse full-index retirement preserves probe chains");
+        check(index.Count==0&&!index.Contains(511),"all terrain index ownership clears after retirement");
     }
     private static void PriorityOracle(Action<bool,string> check,CylinderRows rows)
     {

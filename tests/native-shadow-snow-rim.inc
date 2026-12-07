@@ -1,6 +1,11 @@
-/* Check the effect at actual camera/cylinder tangencies, including a translated
- * and rotated archive. Recording the real shader also checks the cheap path. */
-static float snow_rim_u(const float uv[3][4],float y,float z){return uv[0][1]*y+uv[0][2]*z+uv[0][3];}
+/* Independent angular oracle, including translated/scaled archive geometry. */
+static float snow_rim_u(const float uv[3][4],float y,float z){
+    return (uv[0][1]*y+uv[0][2]*z+uv[0][3])/(uv[2][1]*y+uv[2][2]*z+uv[2][3]);
+}
+static float snow_rim_sample(float u){
+    float x=fmaxf(0,fminf(31,u*32-.5f));int a=(int)x,b=a<31?a+1:a;
+    return animaltown_snow_rim_pixels[a/8*32+a%8]*(1-(x-a))+animaltown_snow_rim_pixels[b/8*32+b%8]*(x-a);
+}
 static void native_snow_rim_checks(void){
     const int radius_mm=53051;
     const float radius=radius_mm*.001f,snow=.2f;
@@ -8,22 +13,29 @@ static void native_snow_rim_checks(void){
     for(int eye=5400;eye<=7400;eye+=1000)for(int step=0;step<128;step++){
         int focus_mm=step*937+125;float focus=focus_mm*.001f;
         su_snow_rim_view(&test_snow_rim,focus_mm,eye,radius_mm,7200,200,2000);
-        assert(test_snow_rim.active&&test_snow_rim.band>0);
+        assert(test_snow_rim.active);
         float angle=-focus/radius,c=cosf(angle),s=sinf(angle),scale=(radius+snow)/radius;
         world[5]=world[10]=c*scale;world[6]=s*scale;world[9]=-s*scale;
         world[13]=radius*(c-1)+c*snow;world[14]=focus+radius*s+s*snow;
         float uv[3][4];su_snow_rim_matrix(&test_snow_rim,world,uv);
         for(int terrace=0;terrace<=2;terrace+=2){
-            /* Independent circle/eye tangency; raised archive scales its radius. */
-            float r=(radius+terrace)*scale,ey=radius+eye*.001f;
-            float tangent=atan2f(7.2f,ey)-acosf(r/sqrtf(ey*ey+7.2f*7.2f));
-            float logical=focus/radius+tangent;
-            float u=snow_rim_u(uv,(radius+terrace)*cosf(logical)-radius,(radius+terrace)*sinf(logical));
-            assert(fabsf(u-.5f/32)<.03f);
-            logical+=4/radius;
-            assert(snow_rim_u(uv,(radius+terrace)*cosf(logical)-radius,(radius+terrace)*sinf(logical))>=31.5f/32);
+            float previous=-1;
+            for(int degrees=0;degrees<=45;degrees++){
+                float pitch=degrees*3.14159265359f/180,light=0;
+                for(int sign=-1;sign<=1;sign+=2){
+                    float logical=focus/radius+sign*pitch;
+                    float u=snow_rim_u(uv,(radius+terrace)*cosf(logical)-radius,(radius+terrace)*sinf(logical));
+                    float expected=.5f+sign*tanf(pitch)*(31.f/64)/tanf(3.14159265359f/6);
+                    assert(fabsf(u-expected)<.0001f);
+                    float value=snow_rim_sample(u);
+                    if(sign<0)light=value;else assert(fabsf(value-light)<.01f);
+                }
+                assert(light+.01f>=previous);previous=light;
+                if(degrees==0)assert(light<.01f);
+                if(degrees>=30)assert(light>254.9f);
+            }
         }
-        assert(!su_snow_rim_page(&test_snow_rim,focus+8,0));
+        assert(su_snow_rim_page(&test_snow_rim,focus+8,0));
         assert(su_snow_rim_page(&test_snow_rim,focus-32,0));
         assert(su_snow_rim_page(&test_snow_rim,focus+8,1));
     }
@@ -31,10 +43,11 @@ static void native_snow_rim_checks(void){
     int previous=256;
     for(int x=0;x<32;x++){
         int value=animaltown_snow_rim_pixels[x/8*32+x%8];
-        assert(value<=previous&&value>=0);previous=value;
+        if(x<16){assert(value<=previous);previous=value;}
+        assert(value==animaltown_snow_rim_pixels[(31-x)/8*32+(31-x)%8]);
         for(int y=1;y<4;y++)assert(animaltown_snow_rim_pixels[x/8*32+y*8+x%8]==value);
     }
-    assert(animaltown_snow_rim_pixels[0]==255&&previous==0);
+    assert(animaltown_snow_rim_pixels[0]==255&&previous==0&&snow_rim_sample(.5f)==0);
     su_snow_rim_view(&test_snow_rim,64000,5400,radius_mm,7200,200,2000);
     DndDrawMaterial material={0};
     const DndDrawVertex near[]={{0,32,254},{1,32,254},{0,33,254}};
@@ -46,8 +59,7 @@ static void native_snow_rim_checks(void){
             snow_test_ready=depth;path_test_ready=paths;unsigned bindings=0;
             reset_shadow_recording();town_shadow_ground(near,NULL,3,NULL,&material,world,&bindings);
             int stages=alpha_command_count,loads=texture_loads;
-            if(mode!=5){assert(texgens<8&&konst_colors[2].r==SU_SNOW_BODY);}
-            else{assert(texgens==8);stages--;loads--;}
+            assert(texgens==8);stages--;loads--;
             bindings=0;reset_shadow_recording();town_shadow_ground(far,NULL,3,NULL,&material,world,&bindings);
             assert(alpha_command_count==stages+1&&texture_loads==loads+1&&texgens==8);
             assert(tev_orders[0].coord==GX_TEXCOORD7&&tev_orders[0].map==GX_TEXMAP5);
@@ -73,5 +85,5 @@ static void native_snow_rim_checks(void){
     }
     su_snow_rim_view(&test_snow_rim,0,0,0,0,0,0);assert(!test_snow_rim.active);
     snow_test_ready=path_test_ready=path_test_alpha=0;shadow_test_mode=3;
-    puts("Snow horizon GX: 128-byte lookup, foreground bypass, terrace/pan tangencies, one far stage and unchanged cutouts passed");
+    puts("Snow angle GX: player-relative monotonic/symmetric lighting, height/camera independence, 128-byte lookup, strength bypass and unchanged cutouts passed");
 }

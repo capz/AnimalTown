@@ -370,8 +370,9 @@ internal sealed partial class TerrainRenderer : IDisposable
     }
     internal void PrepareWaterOptics(float focusZ,int sunlight,int environmentRgb,bool outdoors,float playerHeight=0,int snowDarkness=11,int snowRimStrength=100)
     {
-        // The camera height is already known; publish scalars once, without
-        // another terrain/edge collection pass or a managed staging array.
+        // The player is upright at focusZ in the already scrolled cylinder.
+        // Publish scalars without another terrain/edge pass or staging array;
+        // the native angular response ignores the retained camera arguments.
         if(season==3&&!mipBands.Enabled&&outdoors)
             NativeShadows.SnowView((int)(focusZ*1000),(int)((CylinderWorld.CameraHeight+playerHeight)*1000),
                 (int)(CylinderWorld.Radius*1000),(int)(CylinderWorld.CameraBack*1000),(int)(SnowHeight*1000),(int)(TerrainElevation.Height*1000),snowDarkness,snowRimStrength);
@@ -402,7 +403,8 @@ internal sealed partial class TerrainRenderer : IDisposable
         snowEdgeRenderer??=new SnowEdgeRenderer();snowEdgeRenderer.Begin();
         if(!legacy){
             for(int slot=0;slot<slots;slot++)if(SnowMaterial(slot))for(int i=archive!.First(slot);i>=0;i=archive.Next(i))if(archive.IsGroundStrip(i)){
-                int section=archive.Section(i);snowEdgeRenderer.Include(TerrainArchivePlan.X(section),TerrainArchivePlan.Z(section),TerrainArchivePlan.Height);
+                int section=archive.Section(i);
+                if(snowEdges.EdgeRegions[section]!=0)snowEdgeRenderer.Include(TerrainArchivePlan.X(section),TerrainArchivePlan.Z(section),TerrainArchivePlan.Height);
             }
         }else for(int i=0;i<stream.Count;i++)if(stream.Visible[i])snowEdgeRenderer.Include(stream.X[i],stream.Z[i],TerrainStream.Height);
         int guardPages=0;

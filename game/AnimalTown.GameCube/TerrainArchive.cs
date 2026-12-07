@@ -4,9 +4,8 @@ using Dolphin.Graphics;
 using Dolphin.Memory;
 using Dolphin.Timing;
 
-// Cold-load construction uses one scratch section; the full immutable archive
-// lives in ARAM, outside the small managed heap. At runtime the
-// fixed mesh pool draws a bounded MEM1 cache of the original bytes.
+// Nearby construction reuses one scratch section and a bounded ARAM archive.
+// The fixed mesh pool draws a bounded MEM1 cache of the original bytes.
 internal sealed partial class TerrainArchive
 {
     private sealed class View : Mesh
@@ -18,6 +17,7 @@ internal sealed partial class TerrainArchive
     }
     private const int Capacity=256;
     private readonly View?[] views=new View?[Capacity];
+    private readonly TerrainEntrySet residentEntries=new TerrainEntrySet();
     private readonly bool[] visible=new bool[TerrainArchivePlan.Count],bound=new bool[TerrainArchivePlan.Count],drawable=new bool[TerrainArchivePlan.Count];
     private readonly int[] first=new int[TerrainArchivePlan.Count],count=new int[TerrainArchivePlan.Count],triangles=new int[TerrainArchivePlan.Count];
     private readonly int[] heads=new int[WaterRenderer.PartKinds],links=new int[Capacity];
@@ -75,6 +75,7 @@ internal sealed partial class TerrainArchive
         // Drop every view before freeing its parent pages. Archive reset rejects
         // live aliases; resource release also holds pages until GX has retired.
         for(int i=0;i<views.Length;i++){views[i]?.Dispose();views[i]=null;}
+        residentEntries.Clear();
         scratch?.Dispose();scratch=null;
     }
     internal void Reset()
@@ -134,6 +135,7 @@ internal sealed partial class TerrainArchive
             if(NativeTerrain.Unbind(view.Handle)!=1)throw new InvalidOperationException("Terrain view unbind failed");
             view.Section=view.Entry=view.Kind=-1;
         }
+        residentEntries.Clear();
         Array.Clear(bound,0,bound.Length);Array.Clear(visible,0,visible.Length);Array.Clear(drawable,0,drawable.Length);
         for(int i=0;i<heads.Length;i++)heads[i]=-1;
         revision=drawRevision=-1;pendingView=pendingEntry=pendingSection=-1;selecting=presentable=prefetchBlocked=false;selection.Reset();drawSelection.Reset();
@@ -256,6 +258,7 @@ internal sealed partial class TerrainArchive
                 var view=views[i]!;
                 if(view.Section<0||visible[view.Section])continue;
                 if(NativeTerrain.Unbind(view.Handle)!=1)throw new InvalidOperationException("Terrain view unbind failed");
+                residentEntries.Remove(view.Entry);
                 bound[view.Section]=false;view.Section=view.Entry=view.Kind=-1;WarmEvictions++;
             }
             revision=nextRevision;drawRevision=drawSelection.Revision;selecting=true;prefetchBlocked=false;
@@ -291,28 +294,25 @@ internal sealed partial class TerrainArchive
             if(!visible[pendingSection]){
                 if(NativeTerrain.Unbind(view.Handle)!=1)throw new InvalidOperationException("Obsolete terrain prefetch unbind failed");
                 bound[pendingSection]=false;view.Section=view.Entry=view.Kind=-1;
-            }
-            pendingView=pendingEntry=pendingSection=-1;rebound=true;FrameProfile.RecycledSections++;
+            }else{residentEntries.Add(view.Entry);rebound|=drawable[pendingSection];}
+            pendingView=pendingEntry=pendingSection=-1;FrameProfile.RecycledSections++;
         }
         if(changed||rebound||!presentable)PublishDraw();
         return presentable;
     }
     private bool NextMissing(TerrainArchiveView requested,bool speculative,out int section,out int entry)
     {
-        int live=0,extra=0;
-        if(speculative)for(int i=0;i<views.Length;i++)if(views[i]!.Section>=0){live++;if(!drawable[views[i]!.Section])extra++;}
+        int live=residentEntries.Count,extra=0;
+        if(speculative)for(int i=0;i<views.Length;i++)if(views[i]!.Section>=0&&!drawable[views[i]!.Section])extra++;
         for(int i=0;i<requested.Count;i++){
             section=requested.Sections[i];if(bound[section]||!visible[section]||Regional&&!prepared[section])continue;
             if(speculative&&!drawable[section]){
-                int resident=0;for(int v=0;v<views.Length;v++)if(views[v]!.Section==section)resident++;
-                int missing=count[section]-resident;
+                int missing=0;for(int part=first[section];part<first[section]+count[section];part++)if(!residentEntries.Contains(part))missing++;
                 if(live+missing>Capacity||extra+missing>PrefetchViewBudget)continue;
             }
             int end=first[section]+count[section];
             for(entry=first[section];entry<end;entry++){
-                bool found=false;
-                for(int v=0;v<views.Length;v++)if(views[v]!.Entry==entry){found=true;break;}
-                if(!found)return true;
+                if(!residentEntries.Contains(entry))return true;
             }
             bound[section]=true;
         }
@@ -357,6 +357,7 @@ internal sealed partial class TerrainArchive
         for(int i=0;i<views.Length;i++){
             var view=views[i]!;if(view.Section!=section)continue;
             if(NativeTerrain.Unbind(view.Handle)!=1)throw new InvalidOperationException("Terrain prefetch eviction failed");
+            residentEntries.Remove(view.Entry);
             view.Section=view.Entry=view.Kind=-1;WarmEvictions++;
         }
         bound[section]=false;return true;
@@ -373,8 +374,7 @@ internal sealed partial class TerrainArchive
             if(bound[section])continue;
             int end=first[section]+count[section];
             for(int entry=first[section];entry<end;entry++){
-                bool found=false;for(int v=0;v<views.Length;v++)if(views[v]!.Entry==entry){found=true;break;}
-                if(!found){presentable=false;break;}
+                if(!residentEntries.Contains(entry)){presentable=false;break;}
             }
             if(!presentable)break;bound[section]=true;
         }
@@ -426,4 +426,40 @@ internal sealed partial class TerrainArchive
     internal Mesh Mesh(int index)=>views[index]!;
     internal int Section(int index)=>views[index]!.Section;
     internal bool IsGroundStrip(int index)=>views[index]!.Kind<FloorStrips.MaximumMaterials;
+}
+
+// At most 256 aliases, with a half-full 2 KiB index. Backshift deletion avoids
+// tombstones or rebuilding the index as camera pages enter and leave.
+internal sealed class TerrainEntrySet
+{
+    private const int Mask=511;
+    private readonly int[] keys=new int[Mask+1];
+    internal int Count {get;private set;}
+    private static int Bucket(int entry){uint h=unchecked((uint)entry*2654435761u);return (int)((h^(h>>16))&Mask);}
+    internal bool Contains(int entry)
+    {
+        int key=entry+1,at=Bucket(entry);
+        while(keys[at]!=0){if(keys[at]==key)return true;at=(at+1)&Mask;}
+        return false;
+    }
+    internal void Add(int entry)
+    {
+        if(entry<0)throw new ArgumentOutOfRangeException(nameof(entry));
+        int key=entry+1,at=Bucket(entry);
+        while(keys[at]!=0){if(keys[at]==key)return;at=(at+1)&Mask;}
+        if(Count==256)throw new InvalidOperationException("Terrain entry index exceeded its fixed view budget");
+        keys[at]=key;Count++;
+    }
+    internal bool Remove(int entry)
+    {
+        int key=entry+1,hole=Bucket(entry);
+        while(keys[hole]!=0&&keys[hole]!=key)hole=(hole+1)&Mask;
+        if(keys[hole]==0)return false;
+        for(int at=(hole+1)&Mask;keys[at]!=0;at=(at+1)&Mask){
+            int home=Bucket(keys[at]-1);
+            if(((hole-home)&Mask)<((at-home)&Mask)){keys[hole]=keys[at];hole=at;}
+        }
+        keys[hole]=0;Count--;return true;
+    }
+    internal void Clear(){Array.Clear(keys,0,keys.Length);Count=0;}
 }

@@ -869,6 +869,24 @@
         "Bound lazy ARAM blocks to 2 MiB and 192 regions with the existing 1 MiB visible cache.",
         "Reuse the same guard for at most 64 KiB of snow edges while preserving asynchronous ownership and saving."
       ]
+    },
+    {
+      "id": "snow-player-angle-20261207",
+      "lines": [
+        "Brighten snow as its cylinder surface tilts away from the player's upright direction.",
+        "Recover the relative angle from existing positions with one projective GX lookup.",
+        "Reuse the 128-byte texture and live snow darkness and rim-strength controls.",
+        "Keep height and camera position independent without adding normals or collection passes."
+      ]
+    },
+    {
+      "id": "terrain-preparation-cost-20261207",
+      "lines": [
+        "Reduce repeated terrain residency and snow-edge preparation work during movement.",
+        "Index resident entries and snow pages with fixed 2 KiB lookups and visit only active pages.",
+        "Reuse edge-presence data and avoid publishing unchanged drawable chains for lookahead transfers.",
+        "Preserve the 6 m movement margin, 2 MiB ARAM bound, 1 MiB draw cache and asynchronous ownership."
+      ]
     }
   ]
 }
