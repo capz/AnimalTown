@@ -169,7 +169,15 @@ public sealed class VillagerNavigation
     {var town=state!.Town;int t=town.At(x,z);return town.Inside(x,z)&&!WaterSurface.IsWater(town,x,z)&&!WaterTerrain.IsCoast(t)&&t!=(int)Terrain.Cliff;}
     private bool Step(int ax,int az,int bx,int bz,bool structures,int agent)
     {
-        if(!Ground(bx,bz)||structures&&Blocked(bx,bz,agent,true))return false;var town=state!.Town;
+        if(!Ground(bx,bz)||structures&&Blocked(bx,bz,agent,false))return false;var town=state!.Town;
+        if(structures){
+            var actor=town.NpcAt(agent);
+            float x=ax+.5f,z=az+.5f;
+            if(ax==(int)actor.PosX&&az==(int)actor.PosZ){x=actor.PosX;z=actor.PosZ;}
+            // Endpoints alone can clear a circle while the connecting edge
+            // cuts through it. Plan the same cylinder sweep used by walking.
+            if(!VillagerCollision.CanMove(state,agent+1,0,x,z,bx+.5f,bz+.5f))return false;
+        }
         int cell=bz*Town.Width+bx;if(!structures&&(Routes[agent].Observed[cell/32]&(1u<<(cell%32)))!=0)return false;
         if(TerrainElevation.Mode(town,ax,az)==0&&TerrainElevation.Mode(town,bx,bz)==0)return true;
         return TerrainElevation.Traverse(town,ax+.5f,az+.5f,bx+.5f,bz+.5f);
@@ -178,8 +186,8 @@ public sealed class VillagerNavigation
     {
         var town=state!.Town;if(!town.Walkable(x,z)||trees[z*Town.Width+x])return true;
         if(state.HomeBlocks(x,z))return true;
-        if(people){for(int i=0;i<Routes.Length;i++)if(i!=agent&&state.NpcPresent(i)){var v=town.NpcAt(i);if(v.Space==0&&Math.Abs(v.PosX-x-.5f)<.7f&&Math.Abs(v.PosZ-z-.5f)<.7f)return true;}
-            if(state.Space==0&&Math.Abs(state.X-x-.5f)<.7f&&Math.Abs(state.Z-z-.5f)<.7f)return true;}
+        if(people){for(int i=0;i<Routes.Length;i++)if(i!=agent&&state.NpcPresent(i)&&VillagerCollision.Overlap(state,agent+1,i+1,0,x+.5f,z+.5f))return true;
+            if(VillagerCollision.Overlap(state,agent+1,0,0,x+.5f,z+.5f))return true;}
         return false;
     }
     private void Begin(int agent)
