@@ -35,6 +35,29 @@ internal static class SnowEdgeAllocationChecks
             "departed ramp pages release their meshes before admitting replacements");
         edges.Dispose();check(GraphicsMemory.Bytes==0,"winter ramp teardown returns every native allocation once");
         Guard(check,state,floor,memory);
+        LookupReuse(check,state,floor,memory);
+    }
+    private static void LookupReuse(Action<bool,string> check,GameState state,byte[] floor,VisualMemoryPressure memory)
+    {
+        var coverage=new SnowEdges();coverage.Prepare(state,floor,1);
+        var edges=new SnowEdgeRenderer();Action<int> completed=memory.Complete;
+        int columns=Town.Width/8,pages=columns*(Town.Height/8),count=Math.Min(256,pages*2);
+        void Include(int offset,bool reverse){
+            edges.Begin();
+            for(int i=0;i<count;i++){
+                int n=(offset+(reverse?count-1-i:i))%(pages*2),page=n/2;
+                edges.Include(page%columns*8,page/columns*8,(n&1)==0?8:4,false,i+1);
+            }
+        }
+        memory.Observe(0,0,0,Dolphin.Timing.Clock.Timestamp);
+        for(int phase=0;phase<8;phase++){
+            Include(phase*37,false);check(edges.Prepare(state,coverage,memory,completed),"unadmitted snow page replacement leaves current terrain ready");
+            long before=GC.GetAllocatedBytesForCurrentThread();
+            for(int repeat=0;repeat<20;repeat++){Include(phase*37,(repeat&1)!=0);edges.Prepare(state,coverage,memory,completed);}
+            check(GC.GetAllocatedBytesForCurrentThread()==before&&GraphicsMemory.Bytes==0,
+                "the full snow page index reuses collided/mixed-height pages through sorting and retirement without allocation");
+        }
+        edges.Dispose();check(GraphicsMemory.Bytes==0,"snow lookup teardown retains no native page ownership");
     }
     private static void Guard(Action<bool,string> check,GameState state,byte[] floor,VisualMemoryPressure memory)
     {
