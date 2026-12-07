@@ -60,3 +60,36 @@ nunit-*.xml
 
 # Python smoke runner cache
 __pycache__/
+
+# Source-pinned external validation payload; verified before execution.
+/tests/
+/build/Dockerfile.dolphin
+/docs/performance/avi_guest_clock.py
+/docs/performance/check_guest_clock.py
+/docs/performance/resource-evidence.md
+/tools/dolphin_debug.py
+/tools/dolphin_network.py
+/tools/dolphin_pad.py
+/tools/dolphin-shutdown.gdb
+/tools/guest_cases.py
+/tools/iso-smoke.py
+/tools/jobs_smoke.py
+/tools/online-play-smoke.py
+/tools/online-review-smoke.py
+/tools/path-study.py
+/tools/profile_wire.py
+/tools/profile-card-fixture.py
+/tools/read-frame-profile.py
+/tools/read-profile-dump.py
+/tools/resource_capture.py
+/tools/resource_join.py
+/tools/resource_pilot_audit.py
+/tools/resource_pilot.py
+/tools/resource_provenance.py
+/tools/resource_release.py
+/tools/resource_sessions.py
+/tools/resource_video.py
+/tools/resource_windows.py
+/tools/resource-target-smoke.py
+/tools/verify-online-guests.py
+/tools/verify-online-resources.py

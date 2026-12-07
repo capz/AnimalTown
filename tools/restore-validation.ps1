@@ -25,3 +25,10 @@ if($LASTEXITCODE -or $current -cne $pin.commit){
 if(& git -c "safe.directory=$checkout" -C $checkout status --porcelain --untracked-files=normal){
     throw 'The pinned validation checkout has local changes'
 }
+$installer=Join-Path $checkout 'Install-Validation.ps1'
+& $installer -SourceRoot $Root -VerifyOnly:$VerifyOnly
+if($LASTEXITCODE){throw 'Pinned validation installation or verification failed'}
+if(!$VerifyOnly){
+    & $installer -SourceRoot $Root -VerifyOnly
+    if($LASTEXITCODE){throw 'Installed validation hashes or source receipt failed verification'}
+}
