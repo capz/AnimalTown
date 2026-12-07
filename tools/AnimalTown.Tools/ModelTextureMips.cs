@@ -89,16 +89,17 @@ internal static class ModelTextureMips
     }
     internal static void Run(string root,bool restore)
     {
-        string directory=Path.Combine(root,"out/disc");long before=0,after=0;int pages=0;
+        string directory=Path.Combine(root,"out/disc");long before=0,after=0;int pages=0;var expected=new HashSet<string>(StringComparer.Ordinal);
         foreach(string stem in RuntimeModels(directory)){
             string path=Path.Combine(directory,stem+".dndmodel");
             if(restore&&!File.Exists(path)&&stem.Contains("-lod1-",StringComparison.Ordinal))continue;
             byte[] original=File.ReadAllBytes(path);before+=original.Length;
             byte[] result=Restore(original,i=>File.ReadAllBytes(Path.Combine(directory,PageName(stem,i))));
             string model=stem.Replace("-lod1-tex128","",StringComparison.Ordinal).Replace("-tex128","",StringComparison.Ordinal);
-            if(!restore)result=Split(result,(i,page)=>{File.WriteAllBytes(Path.Combine(directory,PageName(stem,i)),page);pages++;},TexturePolicy.IsVillagerModel(model)?VillagerLod.ModelHeight:1);
+            if(!restore)result=Split(result,(i,page)=>{string name=PageName(stem,i);expected.Add(name);File.WriteAllBytes(Path.Combine(directory,name),page);pages++;},TexturePolicy.IsVillagerModel(model)?VillagerLod.ModelHeight:1);
             File.WriteAllBytes(path,result);after+=result.Length;
         }
+        if(!restore)foreach(string path in Directory.GetFiles(directory,"*-tex128-mip*.dndtex"))if(!expected.Contains(Path.GetFileName(path)))File.Delete(path);
         Console.WriteLine($"Progressive textures: {(restore?"restored for cooking":"coarse runtime packages")}, {before} -> {after} package bytes; {pages} optional exact mip chains");
     }
     internal static void AddPayload(string directory,ISet<string> files)
