@@ -26,6 +26,9 @@ static class Program
             else if(args[0]=="model-lod")ModelLodCooker.CookAll(Root,args.Length>2?float.Parse(args[2],System.Globalization.CultureInfo.InvariantCulture):ModelLodCooker.MaximumBindError);
             else if(args[0]=="model-lod-probe")ModelLodCooker.CookAll(Root,args.Length>2?float.Parse(args[2],System.Globalization.CultureInfo.InvariantCulture):ModelLodCooker.MaximumBindError,enforceEligibility:false);
             else if(args[0]=="model-lod-check")ModelLodChecks.Run();
+            else if(args[0]=="model-mips")ModelTextureMips.Run(Root,false);
+            else if(args[0]=="model-mips-restore")ModelTextureMips.Run(Root,true);
+            else if(args[0]=="model-mips-check")ModelTextureMipChecks.Run();
             else if(args[0]=="model-memory")ModelMemoryCooker.Cook(Root);
             else if(args[0]=="model-memory-check")ModelMemoryCooker.Check();
             else if(args[0]=="model-body-audit")VillagerBodyAudit.Run(Root);

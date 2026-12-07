@@ -1,0 +1,111 @@
+using System.Buffers.Binary;
+using AnimalTown;
+
+// Keep geometry once. The normal runtime package contains only the coarsest
+// authored mip; optional DNTX companions contain the original exact chain.
+internal static class ModelTextureMips
+{
+    internal const int Marker=0x41544d31; // ATM1 in the DNMD reserved header.
+    private static int Int(byte[] b,int at)=>BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(at,4));
+    private static void Put(byte[] b,int at,int n)=>BinaryPrimitives.WriteInt32BigEndian(b.AsSpan(at,4),n);
+    internal static string PageName(string stem,int texture)=>stem.Replace("-lod1-tex128","-tex128",StringComparison.Ordinal)+"-mip"+texture+".dndtex";
+    internal static uint Mask(byte[] b)=>b.Length>=160&&Int(b,112)==Marker?unchecked((uint)Int(b,116)):0;
+    private static byte[][] Sections(byte[] b)
+    {
+        if(b.Length<160||Int(b,0)!=0x444e444d||Int(b,8)!=b.Length||Int(b,12)!=6)throw new InvalidDataException("Invalid progressive model");
+        var sections=new byte[6][];
+        for(int i=0;i<6;i++){
+            int at=16+i*16,start=Int(b,at+4),size=Int(b,at+8);
+            if(Int(b,at)!=i+1||start<160||start%32!=0||size<4||start>b.Length-size)throw new InvalidDataException("Invalid progressive section");
+            sections[i]=b.AsSpan(start,size).ToArray();
+        }
+        return sections;
+    }
+    private static byte[] Page(byte[] textures,int at)
+    {
+        int size=Int(textures,at+24);var result=new byte[32+size];
+        void Write(int p,int n)=>BinaryPrimitives.WriteInt32LittleEndian(result.AsSpan(p,4),n);
+        Write(0,0x58544e44);Write(4,2);Write(8,6);Write(12,Int(textures,at));Write(16,Int(textures,at+4));Write(20,size);Write(24,Int(textures,at+8));
+        textures.AsSpan(at+28,size).CopyTo(result.AsSpan(32));TexturePixels.Validate(result);return result;
+    }
+    internal static byte[] Split(byte[] original,Action<int,byte[]> writePage,float renderScale=1)
+    {
+        if(Mask(original)!=0)throw new InvalidDataException("Restore progressive model before recooking");
+        var sections=Sections(original);byte[] tx=sections[3];int count=Int(tx,0),at=4;uint mask=0;
+        if(count>32)throw new InvalidDataException("Progressive model texture count exceeds 32");
+        using var output=new MemoryStream();output.Write(tx,0,4);
+        for(int i=0;i<count;i++){
+            int width=Int(tx,at),height=Int(tx,at+4),levels=Int(tx,at+8),size=Int(tx,at+24);
+            if(width>128||height>128||levels is not (1 or 2)||at+28>tx.Length-size)throw new InvalidDataException("Unsupported progressive texture");
+            if(levels==2){
+                writePage(i,Page(tx,at));mask|=1u<<i;
+                int coarse=width*height; // half width/height RGBA8 = one byte per original texel.
+                byte[] header=tx.AsSpan(at,28).ToArray();Put(header,0,width/2);Put(header,4,height/2);Put(header,8,1);Put(header,24,coarse);
+                output.Write(header);output.Write(tx,at+28+width*height*4,coarse);
+            }else output.Write(tx,at,28+size);
+            at+=28+size;
+        }
+        if(at!=tx.Length)throw new InvalidDataException("Progressive texture trailing bytes");
+        sections[3]=output.ToArray();byte[] result=ModelLodCooker.Package(sections,Int(original,4));
+        if(mask!=0){
+            Put(result,112,Marker);Put(result,116,unchecked((int)mask));
+            float[] density=ModelLodCooker.CoarseTextureDensity(original,renderScale);float minimum=float.MaxValue;
+            for(int i=0;i<density.Length;i++)if((mask&(1u<<i))!=0){if(i<8)Put(result,120+i*4,BitConverter.SingleToInt32Bits(density[i]));minimum=Math.Min(minimum,density[i]);}
+            Put(result,152,BitConverter.SingleToInt32Bits(minimum));
+        }
+        return result;
+    }
+    internal static byte[] Restore(byte[] coarse,Func<int,byte[]> readPage)
+    {
+        uint mask=Mask(coarse);if(mask==0)return coarse;
+        var sections=Sections(coarse);byte[] tx=sections[3];int count=Int(tx,0),at=4;
+        if(count>32||(count<32&&mask>>count!=0))throw new InvalidDataException("Invalid progressive mask");
+        using var output=new MemoryStream();output.Write(tx,0,4);
+        for(int i=0;i<count;i++){
+            int size=Int(tx,at+24);
+            if((mask&(1u<<i))!=0){
+                byte[] page=readPage(i);TexturePixels.Validate(page);
+                int width=TexturePixels.Width(page),height=TexturePixels.Height(page);
+                if(TexturePixels.Int(page,8)!=6||TexturePixels.Int(page,24)!=2||width!=Int(tx,at)*2||height!=Int(tx,at+4)*2||
+                   Int(tx,at+8)!=1||page.Length!=32+size*5||!page.AsSpan(32+width*height*4,size).SequenceEqual(tx.AsSpan(at+28,size)))
+                    throw new InvalidDataException("Fine mip does not match its coarse owner");
+                byte[] header=tx.AsSpan(at,28).ToArray();Put(header,0,width);Put(header,4,height);Put(header,8,2);Put(header,24,page.Length-32);
+                output.Write(header);output.Write(page,32,page.Length-32);
+            }else output.Write(tx,at,28+size);
+            at+=28+size;
+        }
+        sections[3]=output.ToArray();return ModelLodCooker.Package(sections,Int(coarse,4));
+    }
+    internal static string[] RuntimeModels(string directory)
+    {
+        var names=new SortedSet<string>(VillagerAppearance.Models.Select(n=>n+"-tex128"),StringComparer.Ordinal);
+        BuildingCatalog.Configure(File.ReadAllBytes(Path.Combine(directory,"buildings.bin")));
+        for(int i=0;i<BuildingCatalog.Count;i++){
+            var d=BuildingCatalog.Get(i);
+            foreach(string n in new[]{d.Exterior,d.Exterior+"-closed",d.Door,d.Floor,d.North,d.East,d.South,d.West})names.Add(n+"-tex128");
+        }
+        foreach(string name in ModelLodCooker.Species)names.Add(name+"-lod1-tex128");
+        return names.ToArray();
+    }
+    internal static void Run(string root,bool restore)
+    {
+        string directory=Path.Combine(root,"out/disc");long before=0,after=0;int pages=0;
+        foreach(string stem in RuntimeModels(directory)){
+            string path=Path.Combine(directory,stem+".dndmodel");
+            if(restore&&!File.Exists(path)&&stem.Contains("-lod1-",StringComparison.Ordinal))continue;
+            byte[] original=File.ReadAllBytes(path);before+=original.Length;
+            byte[] result=Restore(original,i=>File.ReadAllBytes(Path.Combine(directory,PageName(stem,i))));
+            string model=stem.Replace("-lod1-tex128","",StringComparison.Ordinal).Replace("-tex128","",StringComparison.Ordinal);
+            if(!restore)result=Split(result,(i,page)=>{File.WriteAllBytes(Path.Combine(directory,PageName(stem,i)),page);pages++;},TexturePolicy.IsVillagerModel(model)?VillagerLod.ModelHeight:1);
+            File.WriteAllBytes(path,result);after+=result.Length;
+        }
+        Console.WriteLine($"Progressive textures: {(restore?"restored for cooking":"coarse runtime packages")}, {before} -> {after} package bytes; {pages} optional exact mip chains");
+    }
+    internal static void AddPayload(string directory,ISet<string> files)
+    {
+        foreach(string stem in RuntimeModels(directory)){
+            byte[] model=File.ReadAllBytes(Path.Combine(directory,stem+".dndmodel"));uint mask=Mask(model);
+            Restore(model,i=>{string name=PageName(stem,i);files.Add(name);return File.ReadAllBytes(Path.Combine(directory,name));});
+        }
+    }
+}

@@ -187,6 +187,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private readonly RainRenderer rain=new RainRenderer();
     private readonly VisitEdgeRenderer visitEdges=new VisitEdgeRenderer();
     private readonly ActorFrameVisibility actorVisibility=new ActorFrameVisibility();
+    private readonly ModelTextureResidency modelTextures=new ModelTextureResidency();
+    private readonly float[] modelTexturePixels=new float[VillagerSpecies.Count];
     private readonly AnimationFrameClock animationClock=new AnimationFrameClock(BuildingWorld.Actors);
     private readonly bool[] hasIdleClip=new bool[VillagerSpecies.Count];
     private readonly bool[] visualOverrides=new bool[BuildingWorld.Actors],visualIdle=new bool[BuildingWorld.Actors],visualAnimated=new bool[BuildingWorld.Actors];
@@ -337,7 +339,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(session.Draft==null&&!state.IsOnlineProjection)state.Rollover(day,month);
         if(room==0&&state.HousePlaced&&!state.CanWalk(state.X,state.Z,0))state.MoveToHouseEntrance();
         DebugOverlay.WriteLine("ANIMALTOWN WORLD RENDERERS BEGIN");
-        buildings=new BuildingRenderer(worldRoot,actorVisibility.Occlusion){InteriorView=indoorCamera};
+        buildings=new BuildingRenderer(worldRoot,actorVisibility.Occlusion){InteriorView=indoorCamera,TextureResidency=modelTextures};
+        modelTextures.Memory=visualMemory.Pressure;modelTextures.DetailChanged=buildings.DetailChanged;modelTextures.CanAddDetail=buildings.CanAddDetail;
         trees=new LowPolyTrees(worldRoot);terrain=new TerrainRenderer();villagerShadows=new VillagerShadows(state.IsOnlineProjection?2:0);
         buildings.Memory=visualMemory.Pressure;modelResidency.Memory=visualMemory.Pressure;
         trees.Memory=visualMemory.Pressure;droppedItems.Memory=visualMemory.Pressure;
@@ -413,6 +416,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         while(loadingModel!=null&&!loadingModel.IsCompleted)NativeFrame.Service();
         if(loadingModel!=null){try{unadopted=loadingModel.GetAwaiter().GetResult();}catch(Exception){if(!loadingModel.IsCompleted)throw;}loadingModel=null;}
         loadingCancellation?.Dispose();loadingCancellation=null;
+        modelTextures.Dispose();
         modelLod.Dispose();
 #if ANIMALTOWN_ONLINE_PLAY
         if(session.Online!=null)NativeFrame.OnlineProbe(51);
@@ -612,6 +616,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         long optionalAt=Clock.Timestamp;
         visualMemory.PrepareOptionalBuildings(state,villagers.Doors,buildings,optionalAt,deadline,
             !terrainExitReady||!NeededVillagersReady||!modelLod.FullForSpace(state,villagers.Doors,room));
+        modelTextures.Pump(Clock.Timestamp,deadline,terrainExitReady&&NeededVillagersReady&&loadingModel==null&&
+            modelResidency.PendingSpecies<0&&modelLod.PendingSpecies<0&&!buildings.RequiredWorkPending);
         residencyBudget.End();
         if(modelResidency.Failures!=residencyFailures){residencyFailures=modelResidency.Failures;TextureCache.TrimUnused();}
         if(requestedUv>=0&&modelResidency.AllReady&&modelLod.FullReady){int next=requestedUv;requestedUv=-1;ApplyUv(next);}

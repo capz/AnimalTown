@@ -26,6 +26,13 @@ internal sealed class BuildingRenderer : IDisposable
     private bool tracedPending;
     private readonly int[] failureSnapshot=new int[5];
     internal VisualMemoryPressure? Memory;
+    internal ModelTextureResidency? TextureResidency;
+    internal void DetailChanged(int textureSlot,int delta)
+    {
+        int slot=textureSlot-ModelTextureResidency.BuildingStart;if(slot<0||slot>=ownedBytes.Length)return;
+        ownedBytes[slot]+=delta;ResidentBytes+=delta;
+    }
+    internal bool CanAddDetail(int textureSlot,int bytes)=>textureSlot<ModelTextureResidency.BuildingStart||ResidentBytes+bytes<=768*1024;
     private int used;
     internal int ResidentBytes {get;private set;}
     internal BuildingRenderer(Transform world,OpaqueActorOcclusion? occlusion=null)
@@ -67,6 +74,7 @@ internal sealed class BuildingRenderer : IDisposable
     }
     private void ReleasePart(int slot)
     {
+        TextureResidency?.Forget(ModelTextureResidency.BuildingStart+slot);
         parts[slot]?.Dispose();parts[slot]=null;models[slot]?.Dispose();models[slot]=null;
         ResidentBytes-=ownedBytes[slot];ownedBytes[slot]=0;
     }
@@ -78,6 +86,11 @@ internal sealed class BuildingRenderer : IDisposable
         for(int type=0;type<wanted.Length;type++){
             int mask=graphicsDemand.Parts[type];required[type]=wanted[type]=mask!=0;
             for(int part=0;part<PartsPerDefinition;part++)if((mask&(1<<part))!=0)lastRequired[type*PartsPerDefinition+part]=now;
+            if(type<BuildingCatalog.Count)for(int part=0;part<PartsPerDefinition;part++){
+                int slot=type*PartsPerDefinition+part;
+                TextureResidency?.Demand(ModelTextureResidency.BuildingStart+slot,models[slot],PartName(BuildingCatalog.Get(type),part),
+                    (mask&(1<<part))!=0?graphicsDemand.ProjectedPixels[type]/7:0);
+            }
         }
     }
     internal bool ReadyForSpace(GameState state,int space)

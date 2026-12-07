@@ -81,6 +81,7 @@ internal static class DepotPackage
             var limits=new[]{128,256};
             foreach(int limit in limits)files.Add(model+(limit==256?"":"-tex"+limit)+".dndmodel");
         }
+        ModelTextureMips.AddPayload(directory,files);
         foreach(string season in new[]{"spring","summer","fall","winter"}){
             string name="floor-"+season;files.Add(name+".bin");byte[] data=File.ReadAllBytes(At(directory,name+".bin"));FloorStrips.Validate(data);
             bool shared=FloorStrips.Read(data,4)==2;
