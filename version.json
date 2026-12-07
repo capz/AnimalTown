@@ -905,6 +905,15 @@
         "Share swept contact across player movement, villager navigation and doorways while allowing overlapping saves to separate.",
         "Validate an 88-byte width table against cooked models and keep movement allocation-free without loading unseen art."
       ]
+    },
+    {
+      "id": "automatic-player-running-20261207",
+      "lines": [
+        "Automatically run after three seconds of continuous player movement.",
+        "Reuse the existing B-run speed, animation, HUD and proportional analog controls.",
+        "Reset on stopping, blocked movement, menus, loading, doors and flights while B still runs immediately.",
+        "Count ninety fixed movement updates with one saturating runtime integer and no extra clock reads or allocations."
+      ]
     }
   ]
 }
