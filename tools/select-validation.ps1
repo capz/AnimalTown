@@ -21,5 +21,9 @@ if($GitHubOutput){
     }
 }
 Write-Host "Validation: managed=$($plan.managed -join ',') rendering=$($plan.rendering -join ',') tooling=$($plan.tooling -join ',') native=$($plan.native -join ',') resources=$($plan.resources -join ',') backend=$($plan.backend); release=$($plan.release)"
-if($plan.policy -and !$SkipPolicyChecks){& ./tests/validation-plan.ps1;& ./tests/validation-selection.ps1;& ./tests/versioning.ps1}
+if($plan.policy -and !$SkipPolicyChecks){
+    & ./tools/restore-validation.ps1
+    if($LASTEXITCODE){throw 'Pinned validation must verify before policy checks'}
+    & ./tests/validation-plan.ps1;& ./tests/validation-selection.ps1;& ./tests/versioning.ps1
+}
 $global:LASTEXITCODE=0
