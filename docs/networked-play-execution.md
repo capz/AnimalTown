@@ -393,3 +393,22 @@ For each phase, show the technical plan before implementation, push completed
 logical commits, and record the implementing commits and checks here. If an
 OpenAI content/security block occurs, report the blocked action to the user;
 do not silently remove or weaken the affected logic.
+
+## Resource publication guest inputs
+
+Resource publication requires `-ResourceInputs` and `-GuestInputs` for the same
+source, main snapshot, pinned harness and ISO. The guest catalog contains all
+three console guest modes in both card slots. The checked immutable artifact's
+restore operation supplies `guest_inputs` to the publication workflow; callers
+must also pass `--guest-inputs` to the existing external export operation.
+
+Private `-PrepareOnly` preparation may omit guest inputs. When supplied, it adds
+the nonqualifying guest summary, eighteen declared original JSON files and
+thirty-two original settled PNG previews before the final Depot and receipt.
+Only actual strict verification can accept the final immutable package.
+
+`build-linux -PrepareResources` remains the explicit preparation opt-in.
+Ordinary offline package/publication and the disabled-by-default `-OnlinePlay`
+switch retain their current behavior. No full-collection timing or storage
+bounds are selected here, and development captures do not establish hardware
+qualification.

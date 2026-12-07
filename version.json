@@ -824,6 +824,15 @@
         "Retry unconfirmed moderation with its original command identity and body.",
         "Show matching results after reconnect without changing the saved mute list or town actions."
       ]
+    },
+    {
+      "id": "resource-publication-console-guest-inputs-20261207",
+      "lines": [
+        "Keep guest visits covered by resource release checks.",
+        "Bind all six console guest cases to the same build and image.",
+        "Attach only declared guest reports and original preview captures.",
+        "Preserve ordinary offline packaging and online opt-in settings."
+      ]
     }
   ]
 }
