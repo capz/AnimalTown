@@ -21,8 +21,7 @@ public static class TexturePolicy
     public static int ModelEdge(string name,TextureResolution resolution)
     {
         int edge=Edge(resolution);
-        if(edge!=Height(resolution)||edge<128)throw new ArgumentOutOfRangeException("resolution","Model packages support square 128, 256, 512 and 1024 policies");
-        if(IsVillagerModel(name)&&edge>256)throw new ArgumentOutOfRangeException("resolution","Villager models support only 128px and 256px textures");
+        if(edge!=Height(resolution)||(edge!=128&&edge!=256))throw new ArgumentOutOfRangeException("resolution","Model packages support only square 128px and 256px textures");
         return edge;
     }
     public static string ModelPath(string name)=>ModelPath(name,DefaultForModel(name));

@@ -399,7 +399,9 @@ internal sealed partial class TerrainRenderer : IDisposable
             catch(OutOfMemoryException){Memory?.AllocationFailed(bytes,Clock.Timestamp);return false;}
             finally{if(ticket!=0)Memory?.Cancel(ticket);}
         }
+        long edgeAt=FrameProfile.Start();
         snowEdges.Prepare(state,data,snowGroundMask);
+        FrameProfile.SlowUpdate("snow_edges",edgeAt);
         snowEdgeRenderer??=new SnowEdgeRenderer();snowEdgeRenderer.Begin();
         if(!legacy){
             for(int slot=0;slot<slots;slot++)if(SnowMaterial(slot))for(int i=archive!.First(slot);i>=0;i=archive.Next(i))if(archive.IsGroundStrip(i)){

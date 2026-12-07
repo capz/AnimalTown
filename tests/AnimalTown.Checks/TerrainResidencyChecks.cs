@@ -39,7 +39,11 @@ namespace AnimalTown.GameCube
         internal static void Collect(){Collections++;}
     }
 }
-internal static class FrameProfile {internal static int RecycledSections;}
+internal static class FrameProfile {
+    internal static int RecycledSections;
+    internal static long Start()=>0;
+    internal static void SlowUpdate(string scope,long start,int tick=0,int threshold=5000){}
+}
 internal sealed partial class TerrainRenderer
 {
     internal bool Ready=true;

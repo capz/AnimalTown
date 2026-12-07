@@ -202,7 +202,7 @@ var transparent=new byte[4*4*4];for(int i=0;i<16;i++){transparent[i*4+2]=255;if(
 var alphaPackage=Package(6,4,4,TexturePixels.Encode(transparent,4,4,6));var filtered=new byte[4];TexturePixels.Resample(alphaPackage,0,0,4,4,filtered,1,1);
 Check(filtered[0]==255&&filtered[2]==0&&filtered[3]==127,"resampling avoids transparent colour fringes");
 Check(TexturePixels.FitWidth(1024,256)==256&&TexturePixels.FitHeight(1024,256)==64,"resampling preserves aspect ratio");
-foreach(var resolution in new[]{TextureResolution.Size128,TextureResolution.Size256,TextureResolution.Size512,TextureResolution.Size1024}){
+foreach(var resolution in new[]{TextureResolution.Size128,TextureResolution.Size256}){
     int edge=TexturePolicy.Edge(resolution);
     Check(TexturePixels.FitWidth(1024,512,resolution)==edge&&TexturePixels.FitHeight(1024,512,resolution)==edge/2,"selected texture limit preserves aspect");
     Check(TexturePixels.FitWidth(64,32,resolution)==64,"texture policy never upscales");
@@ -211,7 +211,7 @@ foreach(var resolution in new[]{TextureResolution.Size128,TextureResolution.Size
 foreach(string species in VillagerAppearance.Models){
     Check(TexturePolicy.ModelPath(species)=="dvd:/"+species+"-tex128.dndmodel"&&TexturePolicy.DefaultForModel(species)==TextureResolution.Size128,"player and NPC species default to the 128px gameplay package");
     Check(TexturePolicy.ModelPath(species,TextureResolution.Size256)=="dvd:/"+species+".dndmodel","256px remains an explicit supported villager option");
-    foreach(var resolution in new[]{TextureResolution.Size512,TextureResolution.Size1024}){
+    foreach(var resolution in new[]{(TextureResolution)512,(TextureResolution)1024}){
         bool refused=false;try{TexturePolicy.ModelPath(species,resolution);}catch(ArgumentOutOfRangeException){refused=true;}
         Check(refused,"high-resolution villager loads fail before opening or allocating a model");
     }
@@ -226,6 +226,10 @@ foreach(var policy in new[]{(TextureResolution.Size256Wide,512,256),(TextureReso
     Check(TexturePixels.Width(floor)==Math.Min(width,height*2)&&TexturePixels.Height(floor)==Math.Min(width/2,height)&&TexturePixels.Int(floor,24)==2,"floor conversion honors both bounds and keeps native mips");
     bool unavailable=false;try{TexturePolicy.ModelPath("building",resolution);}catch(ArgumentOutOfRangeException){unavailable=true;}
     Check(unavailable,"standalone-only policies cannot resolve nonexistent cooked model variants");
+}
+foreach(int edge in new[]{512,1024,2048}){
+    bool refused=false;try{TexturePolicy.ModelPath("building",(TextureResolution)edge);}catch(ArgumentOutOfRangeException){refused=true;}
+    Check(refused,"removed model variants fail before opening or allocating a model");
 }
 Check(TexturePolicy.DefaultForModel("building")==TextureResolution.Size256,"the lower villager default does not lower other asset defaults");
 bool invalidResolution=false;try{TexturePolicy.Edge((TextureResolution)192);}catch(ArgumentOutOfRangeException){invalidResolution=true;}Check(invalidResolution,"invalid texture resolution rejected");

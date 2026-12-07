@@ -113,8 +113,11 @@ internal sealed partial class TerrainRenderer
                 focus=tileZ*Town.Width+tileX;elapsedMs=unchecked((int)(now/1000));
             }
             snowMaskPrepared=true;
-            if(NativeShadows.Snow(snow.Packed,town.Tiles,snowEdges?.Levels??town.Elevation,preview?snow.RecoveryStamps:null,
-                snow.Revision,snowEdges?.Revision??town.TerrainVersion,1,focus,elapsedMs,snow.SnowfallTicks,minZ,maxZ)!=1)
+            long maskAt=FrameProfile.Start();
+            int restored=NativeShadows.Snow(snow.Packed,town.Tiles,snowEdges?.Levels??town.Elevation,preview?snow.RecoveryStamps:null,
+                snow.Revision,snowEdges?.Revision??town.TerrainVersion,1,focus,elapsedMs,snow.SnowfallTicks,minZ,maxZ);
+            FrameProfile.SlowUpdate("snow_mask",maskAt,threshold:15000);
+            if(restored!=1)
                 throw new InvalidOperationException("Native snow coverage allocation or publication rejected");
             // A dent elsewhere in town can make the conservative request
             // unnecessary for these streamed rows. Avoid forcing a new system

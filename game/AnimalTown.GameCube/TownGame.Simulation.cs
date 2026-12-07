@@ -23,13 +23,17 @@ internal sealed partial class TownGame
         moveClip=-1; // UI focus must not leave the player walking in place.
         bool simulateWorld=session.Draft==null;
         tick++;
+        long updateAt=FrameProfile.Start();
         if(tick%30==0||simulateWorld&&!weatherClockStarted)ReadWeatherClock();
         if(tick%900==0&&simulateWorld){ReadCalendarDate();state.Rollover(day,month);}
+        FrameProfile.SlowUpdate("calendar",updateAt,tick);
+        updateAt=FrameProfile.Start();
         if(simulateWorld){
             UpdateWeather();
             // Outdoor snowfall continues while the player is inside.
             if(state.Town.Traffic.Snow!=null)state.Town.Traffic.Snow.TickSnowfall(weather.Snowing(0));
         }
+        FrameProfile.SlowUpdate("snowfall",updateAt,tick);
         if(screen=="dialogue"&&typeAt<message.Length){
             typeAt++;
             if(typeAt==message.Length)dialogueVoice.Stop();
@@ -52,15 +56,21 @@ internal sealed partial class TownGame
         if(simulateWorld){
             RefreshResidencyDemand(Clock.Timestamp);
             if(villagers.Doors.Busy(0)&&!villagers.Doors.ResourcesReady[0])modelResidency.WaitForPortal();
+            updateAt=FrameProfile.Start();
             int oldRoom=room;villagers.Tick(state);
+            FrameProfile.SlowUpdate("villagers",updateAt,tick);
             if(room!=oldRoom){facingYaw=state.Facing;faceX=0;faceZ=room==0?1:-1;indoorCamera.Reset();}
         }
         if(villagers.Doors.Busy(0)){
             facingYaw=state.Facing;
             if(villagers.Doors.Moving(0)){moveClip=0;desiredPlayerSpeed=1;}
         }
+        updateAt=FrameProfile.Start();
         if(simulateWorld)state.Town.Traffic.Tick(state.Town);
+        FrameProfile.SlowUpdate("traffic",updateAt,tick);
+        updateAt=FrameProfile.Start();
         if(simulateWorld&&state.Town.Jobs.Initialized&&state.ResidentJobs.Enabled)state.ResidentJobs.TickWorld(beforeX,beforeZ);
+        FrameProfile.SlowUpdate("jobs",updateAt,tick);
         if(simulateWorld){
             // The town always runs behind overlays. Only the job cooldown's
             // separate active clock excludes menus, dialogue and loading.
