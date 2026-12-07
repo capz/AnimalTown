@@ -779,6 +779,33 @@
         "Verify the HTTPS route reaches the disposable test backend before running gameplay checks.",
         "Keep automatic pull request checks on a disposable Quick Tunnel."
       ]
+    },
+    {
+      "id": "online-visit-recovery-and-capacity-20261205",
+      "lines": [
+        "Improve online visit recovery and hosted town activities.",
+        "Preserve pending actions on reconnect, free failed arrivals and show actual guest capacity.",
+        "Manage friends, blocks and chat on the console and recover an unavailable hosted service.",
+        "Let visiting NPCs buy goods and exchange gifts when a player is in town."
+      ]
+    },
+    {
+      "id": "hosted-guest-tools-and-town-edits-20261205",
+      "lines": [
+        "Use tools and plant in friends' online towns.",
+        "Use the normal Backpack with tools unlocked by residents of the host town.",
+        "Take catches, wild harvests and generated finds home.",
+        "Review plant and tree removals with a ghost outline of the original object."
+      ]
+    },
+    {
+      "id": "online-control-session-renewal-20261206",
+      "lines": [
+        "Recover interrupted online town reviews and show who requested a removal.",
+        "Renew the saved connection and retry the interrupted request once.",
+        "Give reviews more time between heartbeats and reload pending changes after an interruption.",
+        "Show the guest account name on requests to remove trees or plants."
+      ]
     }
   ]
 }

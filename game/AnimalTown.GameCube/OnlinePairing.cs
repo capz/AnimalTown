@@ -28,7 +28,7 @@ internal sealed class OnlinePairing
     private string secret="",displayedStatus="",display="";
     private long expires,nextPoll;
     private int interval;
-    private bool finished,renewing,relinkOffered,cardWriteFailed;
+    private bool finished,renewing,relinkOffered,cardWriteFailed,serviceUnavailable;
     private OnlineCredentialStore.Snapshot? remembered;
 
     private OnlinePairing(TownSession session)
@@ -37,13 +37,13 @@ internal sealed class OnlinePairing
         town=TownIdentity(session.State.Town.Jobs.TownId);
     }
 
-    internal static void Run(TownSession session)
+    internal static bool Run(TownSession session)
     {
         LoadingScreen.Finish();
         TextureCache.TrimUnused();
         AnimalTown.GameCube.NativeTexturePages.Collect();
         var font=UiFont.LoadSystem();
-        try{new OnlinePairing(session).Show(font);}
+        try{var pairing=new OnlinePairing(session);pairing.Show(font);return pairing.serviceUnavailable;}
         finally{LoadingScreen.Finish();font.Release();}
     }
 
@@ -104,6 +104,8 @@ internal sealed class OnlinePairing
                         string kind=error is OperationCanceledException?"cancelled":error is TimeoutException?(error.Message=="DNS lookup timed out."?"dns-timeout":"timeout"):error is FormatException?"reply":error is OutOfMemoryException?"memory":error is IOException?"io":"runtime";
                         DebugOverlay.WriteLine("ANIMALTOWN ONLINE LINK FAILED "+kind);
                         DebugOverlay.WriteLine(OnlinePairingFailure.Describe(error));
+                        if(!leaving&&!cardWriteFailed&&error is not OutOfMemoryException&&error is not OperationCanceledException)
+                            serviceUnavailable=true;
                         if(!leaving)Complete(cardWriteFailed?"Could not save the online link. Check the memory card and retry.":
                             "Could not link. Check the adapter, network and console clock.");
                     }

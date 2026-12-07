@@ -24,6 +24,9 @@ CREATE TABLE IF NOT EXISTS friends (
  sender uuid NOT NULL REFERENCES players(id), recipient uuid NOT NULL REFERENCES players(id),
  PRIMARY KEY(sender,recipient), CHECK(sender<>recipient)
 );
+CREATE TABLE IF NOT EXISTS online_friend_codes (
+ player uuid PRIMARY KEY REFERENCES players(id), code varchar(8) NOT NULL UNIQUE
+);
 CREATE TABLE IF NOT EXISTS blocks (
  blocker uuid NOT NULL REFERENCES players(id), blocked uuid NOT NULL REFERENCES players(id),
  PRIMARY KEY(blocker,blocked), CHECK(blocker<>blocked)
@@ -115,6 +118,27 @@ CREATE TABLE IF NOT EXISTS offline_town_checkpoints (
  save_records bytea[] NOT NULL CHECK(cardinality(save_records)=7)
 );
 CREATE INDEX IF NOT EXISTS checkpoint_uploads_expiry ON checkpoint_uploads(expires);
+CREATE TABLE IF NOT EXISTS hosted_ground_changes (
+ host uuid NOT NULL REFERENCES initial_town_imports(player) ON DELETE CASCADE,
+ cell integer NOT NULL CHECK(cell BETWEEN 0 AND 15359),
+ PRIMARY KEY(host,cell)
+);
+CREATE TABLE IF NOT EXISTS hosted_ground_removals (
+ host uuid NOT NULL REFERENCES initial_town_imports(player) ON DELETE CASCADE,
+ id uuid NOT NULL,
+ guest uuid NOT NULL REFERENCES players(id),
+ villager text NOT NULL,
+ cell integer NOT NULL CHECK(cell BETWEEN 0 AND 15359),
+ before integer[] NOT NULL CHECK(cardinality(before)=4),
+ PRIMARY KEY(host,id), UNIQUE(host,cell)
+);
+CREATE TABLE IF NOT EXISTS hosted_tool_yields (
+ host uuid NOT NULL REFERENCES initial_town_imports(player) ON DELETE CASCADE,
+ resource integer NOT NULL,
+ cell integer NOT NULL CHECK(cell BETWEEN 0 AND 15359),
+ yield_bucket bigint NOT NULL,
+ PRIMARY KEY(host,resource,cell)
+);
 CREATE TABLE IF NOT EXISTS checkpoint_upload_chunks (
  upload uuid NOT NULL REFERENCES checkpoint_uploads(id) ON DELETE CASCADE,
  position integer NOT NULL CHECK(position >= 0),
@@ -159,6 +183,8 @@ CREATE TABLE IF NOT EXISTS hosted_towns (
  cursor bigint NOT NULL DEFAULT 0 CHECK(cursor>=0),
  simulated_at bigint NOT NULL DEFAULT 0
 );
+ALTER TABLE hosted_towns ADD COLUMN IF NOT EXISTS world_cursor bigint NOT NULL DEFAULT 0;
+ALTER TABLE hosted_towns ADD COLUMN IF NOT EXISTS ground_day integer NOT NULL DEFAULT -1;
 CREATE TABLE IF NOT EXISTS hosted_actors (
  host uuid NOT NULL REFERENCES hosted_towns(host), player uuid NOT NULL REFERENCES players(id),
  slot integer NOT NULL CHECK(slot BETWEEN 0 AND 2), visit uuid NOT NULL,
@@ -202,6 +228,14 @@ CREATE TABLE IF NOT EXISTS offline_resident_reviews (
  approved integer NOT NULL DEFAULT 0 CHECK(approved BETWEEN 0 AND 1023),
  recipients text[] NOT NULL DEFAULT ARRAY['','','',''] CHECK(cardinality(recipients)=4),
  version integer NOT NULL DEFAULT 1 CHECK(version>0)
+);
+CREATE TABLE IF NOT EXISTS offline_ground_choices (
+ player uuid NOT NULL REFERENCES offline_resident_reviews(player) ON DELETE CASCADE,
+ review uuid NOT NULL,
+ cell integer NOT NULL CHECK(cell BETWEEN 0 AND 15359),
+ stamp text NOT NULL CHECK(length(stamp)=64),
+ keep_online boolean NOT NULL,
+ PRIMARY KEY(player,cell)
 );
 ALTER TABLE town_review_leases ADD COLUMN IF NOT EXISTS scene bytea CHECK(scene IS NULL OR octet_length(scene)<=98304);
 CREATE TABLE IF NOT EXISTS online_town_closures (
@@ -330,6 +364,7 @@ CREATE TABLE IF NOT EXISTS hosted_npc_visits (
  CHECK((ended_at IS NULL)=(ending_reason IS NULL))
 );
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_npc_visit_per_home ON hosted_npc_visits(home) WHERE ended_at IS NULL;
+ALTER TABLE hosted_npc_visits ADD COLUMN IF NOT EXISTS commerce_progress integer[] CHECK(cardinality(commerce_progress)=8);
 CREATE INDEX IF NOT EXISTS active_hosted_npc_visits ON hosted_npc_visits(host,return_at) WHERE ended_at IS NULL;
 CREATE INDEX IF NOT EXISTS hosted_npc_return_notices ON hosted_npc_visits(ended_at,id)
  WHERE ended_at IS NOT NULL AND NOT return_notified;

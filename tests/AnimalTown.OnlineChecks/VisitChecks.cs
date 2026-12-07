@@ -32,8 +32,18 @@ static class VisitChecks
             state.Rollover((int)(DateTimeOffset.UtcNow.ToUnixTimeSeconds()/86400),DateTime.UtcNow.Year*12+DateTime.UtcNow.Month-1);
             state.Pockets[2]=Catalog.WritingPaper;state.Pockets[3]=10;
             state.Pockets[4]=Catalog.Apple;state.Pockets[5]=Catalog.Pear;
+            if(role=="GuestA")
+            {
+                state.BackpackTier=1;
+                state.Tool=Catalog.Shovel;
+                state.Pockets[6]=Catalog.Axe;state.Pockets[7]=Catalog.BugNet;state.Pockets[8]=Catalog.FishingRod;
+            }
             if(role=="Owner"){
                 if(!state.PlaceHouse(12,22,false,true))throw new Exception("Fixture home plot is blocked");
+                state.SelectProfile(1);
+                state.Owned[Catalog.Shovel]=state.Owned[Catalog.Axe]=state.Owned[Catalog.FishingRod]=1;
+                state.SelectProfile(0);
+                HostedVisitChecks.PrepareToolTown(state);
                 state.X=32.5f;state.Z=28.5f;
                 if(!HelipadSite.TryArrival(state,out float arrivalX,out float arrivalZ))throw new Exception("Fixture arrival is blocked");
                 for(int npc=0;npc<3;npc++)
@@ -66,15 +76,33 @@ static class VisitChecks
             return new Player(id,browser,device,Convert.ToHexString(SHA256.HashData(checkpoint)));
         }
         Player owner=await Create("Owner",1838),first=await Create("GuestA",1860),second=await Create("GuestB",1861);
-        foreach(var guest in new[]{first,second})
-        {
-            await Request(HttpMethod.Post,$"/v1/friends/{guest.Id}",new{},owner.Account);
-            await Request(HttpMethod.Post,$"/v1/friends/{owner.Id}",new{},guest.Account);
-        }
+        const string social="/v1/online/social";
+        string code=(await Request(HttpMethod.Get,$"{social}/code",token:first.Device)).GetProperty("code").GetString()!;
+        var exactCode=await Request(HttpMethod.Get,$"{social}/code",token:first.Device);
+        check(code.Length==8&&exactCode.GetProperty("code").GetString()==code,"The linked console has one stable shareable friend code");
+        var found=await Request(HttpMethod.Post,$"{social}/lookup",new{code=code.Insert(4,"-").ToLowerInvariant()},owner.Device);
+        string foundId=found.GetProperty("id").GetString()!;
+        check(foundId==first.Id,"Friend code lookup resolves the same account from the displayed format");
+        await Request(HttpMethod.Put,$"{social}/friends/{foundId}",token:owner.Device);
+        var invitations=(await Request(HttpMethod.Get,$"{social}/friends",token:first.Device)).GetProperty("friends");
+        check(invitations.GetArrayLength()==1&&invitations[0].GetProperty("id").GetString()==owner.Id&&
+            !invitations[0].GetProperty("sent").GetBoolean()&&invitations[0].GetProperty("received").GetBoolean(),
+            "A linked console can see an invitation without treating it as mutual");
+        await Request(HttpMethod.Put,$"{social}/friends/{owner.Id}",token:first.Device);
+        await Request(HttpMethod.Post,$"/v1/friends/{second.Id}",new{},owner.Account);
+        await Request(HttpMethod.Post,$"/v1/friends/{owner.Id}",new{},second.Account);
         await Request(HttpMethod.Post,"/v1/online/gate/open",new{},owner.Device);
         var friends=await Request(HttpMethod.Get,"/v1/online/friends?page=0",token:first.Device);
-        check(friends.GetProperty("friends").EnumerateArray().Any(f=>f.GetProperty("id").GetString()==owner.Id),"Open-towns UI discovers only admitted mutual friends");
+        var openTown=friends.GetProperty("friends").EnumerateArray().SingleOrDefault(f=>f.GetProperty("id").GetString()==owner.Id);
+        check(openTown.ValueKind!=JsonValueKind.Undefined&&openTown.GetProperty("capacity").GetInt32()==2&&
+            openTown.GetProperty("guests").GetInt32()==0,"Open-towns UI discovers the mutual friend with its authoritative empty guest capacity");
+        var revoked=await Request(HttpMethod.Post,"/v1/online/visits",new{host=owner.Id},first.Device);
+        await Request(HttpMethod.Delete,$"{social}/friends/{first.Id}",token:owner.Device);
+        var open=(await Request(HttpMethod.Get,"/v1/online/gate",token:owner.Device)).GetProperty("guests");
+        check(open.GetArrayLength()==0,"Removing a friendship immediately frees the former friend's reserved seat");
+        await Request(HttpMethod.Put,$"{social}/friends/{first.Id}",token:owner.Device);
         var visitA=await Request(HttpMethod.Post,"/v1/online/visits",new{host=owner.Id},first.Device);
+        check(visitA.GetProperty("id").GetGuid()!=revoked.GetProperty("id").GetGuid(),"Restoring a friendship requires a fresh visit");
         var visitB=await Request(HttpMethod.Post,"/v1/online/visits",new{host=owner.Id},second.Device);
         string reservationA=Guid.NewGuid().ToString();
         foreach(var entry in new[]{(owner,Guid.Empty.ToString(),Guid.NewGuid().ToString()),(first,visitA.GetProperty("id").GetString()!,reservationA),(second,visitB.GetProperty("id").GetString()!,Guid.NewGuid().ToString())})
@@ -97,9 +125,14 @@ static class VisitChecks
                 return socket;
             }catch{socket.Dispose();throw;}
         }
+        bool priorMute=false;
         async Task<byte[]> Ticket(Player player,string visit)
         {
             var result=await Request(HttpMethod.Post,"/v1/gameplay/tickets",new{host=owner.Id,visit},player.Device);
+            var mutes=result.GetProperty("mutes");
+            if(priorMute&&player==first)check(mutes.GetArrayLength()==1&&mutes[0].GetString()==second.Id,
+                "A fresh gameplay ticket restores the guest's own saved mute status.");
+            else check(mutes.GetArrayLength()==0,"Gameplay tickets keep another player's mute list private.");
             return Convert.FromHexString(result.GetProperty("ticket").GetString()!);
         }
         byte[] ownerTicket=await Ticket(owner,Guid.Empty.ToString());
@@ -120,8 +153,10 @@ static class VisitChecks
         }
         check(moved,"The authoritative movement result reaches another human through WSS");
         uint activeEpoch=hostHello.Header.Epoch;
-        var restartProof=await HostedVisitChecks.Run(host,guestA,guestB,activeEpoch,check,
-            (lease,preview)=>Request(HttpMethod.Get,$"/v1/review/{lease}/placements"+(preview?"?preview=true":""),token:owner.Device));
+        var restartProof=await HostedVisitChecks.Run(host,guestA,guestB,activeEpoch,"GuestA"+suffix,check,
+            (lease,preview)=>Request(HttpMethod.Get,$"/v1/review/{lease}/placements"+(preview?"?preview=true":""),token:owner.Device),
+            (path,body)=>Request(body==null?HttpMethod.Get:HttpMethod.Post,$"/v1/review/{path}",body,owner.Device));
+        priorMute=true;
         if(await BackendRestartChecks.Restart(check))
         {
             async Task<(ClientWebSocket Socket,OnlineFrameHeader Header)> Resume(Player player,string membership)
@@ -185,6 +220,8 @@ static class VisitChecks
             var saved=SplitSaveCodec.DecodeCommitted(commit,parts);
             returnedHome=saved;
             check(saved.Name=="GuestA"&&saved.Wallet==expectedWallet&&!saved.Pockets.Contains(Catalog.WritingPaper),"Return exports the correct home economy and consumes successful mail stationery once");
+            check(saved.Pockets.Count(item=>item==16)==1&&saved.Pockets.Count(item=>item==14)==1&&saved.Tool==Catalog.Axe,
+                "The checkpoint carries the guest's equipped tool, verified catch and exactly one generated find home");
         }
         var acknowledged=await Request(HttpMethod.Post,$"/v1/online/reservations/{reservationA}/published",new{fingerprint=publication.GetProperty("sha256").GetString()},first.Device);
         var retriedAck=await Request(HttpMethod.Post,$"/v1/online/reservations/{reservationA}/published",new{fingerprint=publication.GetProperty("sha256").GetString()},first.Device);
@@ -209,6 +246,22 @@ static class VisitChecks
         }
         var afterOffline=await Request(HttpMethod.Get,"/v1/me",token:first.Device);
         check(afterOffline.GetProperty("wallet").GetInt32()==expectedWallet+17,"Online purchases and independent offline earnings survive the next synchronization");
+        await Request(HttpMethod.Put,$"{social}/blocks/{owner.Id}",token:first.Device);
+        var blocks=(await Request(HttpMethod.Get,$"{social}/blocks",token:first.Device)).GetProperty("blocks");
+        check(blocks.GetArrayLength()==1&&blocks[0].GetProperty("id").GetString()==owner.Id,"A linked console can block and list a player");
+        var ownerFriends=(await Request(HttpMethod.Get,$"{social}/friends",token:owner.Device)).GetProperty("friends");
+        check(ownerFriends.GetArrayLength()==1&&ownerFriends[0].GetProperty("id").GetString()==second.Id,
+            "The blocked player cannot see the previous friendship");
+        using(var lookup=new HttpRequestMessage(HttpMethod.Post,$"{social}/lookup"))
+        {
+            lookup.Headers.Authorization=new AuthenticationHeaderValue("Bearer",owner.Device);
+            lookup.Content=JsonContent.Create(new{code});
+            using var refused=await api.SendAsync(lookup);
+            check((int)refused.StatusCode==404,"Friend code lookup preserves an account block");
+        }
+        await Request(HttpMethod.Delete,$"{social}/blocks/{owner.Id}",token:first.Device);
+        var unblocked=(await Request(HttpMethod.Get,$"{social}/blocks",token:first.Device)).GetProperty("blocks");
+        check(unblocked.GetArrayLength()==0,"A linked console can remove a block");
     }
     static async Task<(OnlineFrameHeader Header,byte[] Frame)> Read(ClientWebSocket socket)
     {

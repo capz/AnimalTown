@@ -14,6 +14,9 @@ public static class HelipadSite
 
     public static bool AtGate(int x,int z)=>x>=X-2&&x<=X+Width+2&&z<=Z+Depth+2;
 
+    public static bool ArrivalLaneContains(int x,int z)
+        =>x>=X-1&&x<=X+Width&&z>=Z+Depth&&z<=Z+Depth+3;
+
     public static bool TryArrival(GameState state,out float x,out float z)
     {
         if(Exists(state.Town)&&BuildingWorld.CanStand(state,0,DoorX,StepZ,0,true)){

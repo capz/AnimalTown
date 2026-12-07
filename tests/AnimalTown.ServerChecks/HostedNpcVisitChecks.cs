@@ -1,11 +1,13 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using AnimalTown;
 using AnimalTown.Jobs;
+using AnimalTown.Online;
 using Npgsql;
 
 internal static class HostedNpcVisitChecks
@@ -54,6 +56,7 @@ internal static class HostedNpcVisitChecks
         Guid seat = (await Send(http, firstGuest, HttpMethod.Post, "/v1/online/visits", HttpStatusCode.OK, new { host = host.Id }))
             .GetProperty("id").GetGuid();
         await Send(http, nextGuest, HttpMethod.Post, "/v1/online/visits", HttpStatusCode.Conflict, new { host = host.Id });
+        await CheckCommerce(connection, http, host, source, visit, arrival.GetProperty("slot").GetInt32());
 
         await Execute(connection, """
             UPDATE hosted_npc_visits SET departure=clock_timestamp()-interval '2 hours',
@@ -67,6 +70,7 @@ internal static class HostedNpcVisitChecks
             await using var read = Sql(connection, "SELECT ending_reason FROM hosted_npc_visits WHERE id=$1 AND return_notified", visit);
             return await read.ExecuteScalarAsync() is string reason && reason == "scheduled" ? JsonSerializer.SerializeToElement(reason) : default;
         }, "Scheduled return was not durably recorded and announced");
+        await CheckReturnedCheckpoint(http, source, arrival.GetProperty("slot").GetInt32());
         await Send(http, firstGuest, HttpMethod.Post, $"/v1/online/visits/{seat}/end", HttpStatusCode.OK, new { });
         await Send(http, nextGuest, HttpMethod.Post, $"/v1/online/visits/{freed.GetProperty("id").GetGuid()}/end", HttpStatusCode.OK, new { });
 
@@ -99,7 +103,176 @@ internal static class HostedNpcVisitChecks
         Check(abandonedReceipt.GetProperty("status").GetString() == "released", "An unmarked prepare blocked closure or lost its exact terminal receipt");
         await Send(http, nextGuest, HttpMethod.Post, "/v1/online/retire", HttpStatusCode.OK, new { id = Guid.NewGuid() });
         await Send(http, host, HttpMethod.Delete, "/v1/online/gate", HttpStatusCode.OK);
-        Console.WriteLine("Hosted NPC checks passed: verified card authority, unattended destination-only-gate departure, shared seats, expiry, recall and terminal retry.");
+        Console.WriteLine("Hosted NPC checks passed: authority, shared seats, attended purchases and gifts, card return, recall and terminal retry.");
+    }
+
+    private static async Task CheckReturnedCheckpoint(HttpClient http, Player source, int slot)
+    {
+        var head = await Send(http, source, HttpMethod.Get, "/v1/online/card", HttpStatusCode.OK);
+        Guid reservation = Guid.NewGuid();
+        const string reservations = "/v1/online/reservations";
+        string path = $"{reservations}/{reservation}";
+        await Send(http, source, HttpMethod.Post, reservations, HttpStatusCode.OK, new
+        {
+            id = reservation, host = source.Id, visit = Guid.Empty, profile = 0,
+            revision = head.GetProperty("revision").GetInt64(), fingerprint = head.GetProperty("sha256").GetString()
+        });
+        await Send(http, source, HttpMethod.Post, path + "/activate", HttpStatusCode.OK, new { });
+        var staged = await Send(http, source, HttpMethod.Post, path + "/settlement", HttpStatusCode.OK, new { });
+        using var checkpoint = new MemoryStream();
+        int length = staged.GetProperty("length").GetInt32();
+        while (checkpoint.Length < length)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"{path}/checkpoint?offset={checkpoint.Length}&count=16384");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", source.Token);
+            using var response = await http.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            byte[] page = await response.Content.ReadAsByteArrayAsync();
+            Check(page.Length > 0 && checkpoint.Length + page.Length <= length, "The return checkpoint page is unbounded");
+            checkpoint.Write(page);
+        }
+        string fingerprint = Convert.ToHexString(SHA256.HashData(checkpoint.ToArray()));
+        Check(fingerprint == staged.GetProperty("sha256").GetString(), "The returned checkpoint does not match the published receipt");
+        checkpoint.Position = 0;
+        using var reader = new BinaryReader(checkpoint);
+        byte[] commit = reader.ReadBytes(reader.ReadInt32());
+        var records = new byte[7][];
+        for (int i = 0; i < records.Length; i++) records[i] = reader.ReadBytes(reader.ReadInt32());
+        var returned = SplitSaveCodec.DecodeCommitted(commit, records);
+        Check(returned.Town.Shop.NpcCount[slot] == 1 && returned.Town.Shop.NpcItems[slot * TownShop.NpcCapacity] == Catalog.Pear,
+            "The published home card did not contain the visiting NPC's returned possession");
+        await Send(http, source, HttpMethod.Post, path + "/published", HttpStatusCode.OK, new { fingerprint });
+    }
+
+    private static async Task CheckCommerce(NpgsqlConnection connection, HttpClient http, Player host, Player source,
+        Guid visit, int slot)
+    {
+        const int displaySlot = 0, purchase = Catalog.Apple;
+        int price = Catalog.Items[purchase].Buy;
+        var archive = await ReadTown(connection, source.Id);
+        int originalBells = archive.Town.Shop.NpcWallet[slot];
+        int originalCount = archive.Town.Shop.NpcCount[slot];
+        ulong origin = archive.Town.Jobs.TownId;
+        long departure = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 1;
+        while (OfflineJobLedger.VisitDraw(origin, (ulong)departure, 71) % 3 == 0 ||
+            OfflineJobLedger.VisitDraw(origin, (ulong)departure, 94) % 3 == 0) departure--;
+        await Execute(connection, "UPDATE hosted_npc_visits SET departure=to_timestamp($2) WHERE id=$1", visit, (double)departure);
+        int[] pose = [TownShop.Room, 2 * 65536, 2 * 65536, 0, 7, 3, 60, -1, -1];
+        int[] selection = [0, 0, 0, 0, 0, 0, displaySlot, purchase];
+
+        await StageDisplay();
+        await WaitUntil(async () =>
+        {
+            await using var check = Sql(connection, "SELECT actor_pose FROM hosted_npc_visits WHERE id=$1", visit);
+            return await check.ExecuteScalarAsync() is int[] advanced && advanced[6] < 60
+                ? JsonSerializer.SerializeToElement(true) : default;
+        }, "The unattended actor did not continue its routine");
+        var unattended = await ReadTown(connection, source.Id);
+        Check(unattended.Town.Shop.NpcWallet[slot] == originalBells &&
+            unattended.Town.Shop.NpcCount[slot] == originalCount && (await ReadTown(connection, host.Id)).Town.Stock[displaySlot] == purchase,
+            "An admitted player without a live connection enabled NPC commerce");
+
+        using (var socket = await ConnectOwner(http, host))
+        {
+            await StageDisplay();
+            await WaitUntil(async () =>
+            {
+                await using var check = Sql(connection, "SELECT commerce_progress FROM hosted_npc_visits WHERE id=$1", visit);
+                return await check.ExecuteScalarAsync() is int[] progress && (progress[0] & 1) != 0
+                    ? JsonSerializer.SerializeToElement(true) : default;
+            }, "A live player did not enable the simulated NPC purchase");
+            var home = await ReadTown(connection, source.Id);
+            Check(home.Town.Shop.NpcWallet[slot] == originalBells - price &&
+                home.Town.Shop.NpcCount[slot] == originalCount + 1 &&
+                home.Town.Shop.NpcItems[slot * TownShop.NpcCapacity + originalCount] == purchase &&
+                (await ReadTown(connection, host.Id)).Town.Stock[displaySlot] == 0,
+                "A hosted shop purchase did not transfer ordinary stock once using the visiting NPC's own wallet");
+
+            await StageMeetup();
+            await WaitUntil(async () =>
+            {
+                await using var check = Sql(connection, "SELECT commerce_progress FROM hosted_npc_visits WHERE id=$1", visit);
+                return await check.ExecuteScalarAsync() is int[] progress && progress[0] == 7
+                    ? JsonSerializer.SerializeToElement(true) : default;
+            }, "A nearby local villager did not exchange gifts during the attended visit");
+            var afterGifts = await ReadTown(connection, source.Id);
+            var destination = await ReadTown(connection, host.Id);
+            Check(afterGifts.Town.Shop.NpcWallet[slot] == originalBells - price &&
+                afterGifts.Town.Shop.NpcCount[slot] == originalCount + 1 &&
+                afterGifts.Town.Shop.NpcItems[slot * TownShop.NpcCapacity + originalCount] == Catalog.Pear &&
+                destination.Town.Shop.NpcCount[0] == 1 && destination.Town.Shop.NpcItems[0] == purchase,
+                "Gift exchange did not transfer each NPC's own item to the other town exactly once");
+        }
+
+        async Task StageDisplay()
+        {
+            await using var transaction = await connection.BeginTransactionAsync();
+            await using (var locked = Sql(connection, "SELECT id FROM players WHERE id=$1 FOR UPDATE", host.Id))
+                await locked.ExecuteScalarAsync();
+            var destination = await ReadTown(connection, host.Id);
+            destination.Town.Stock[displaySlot] = purchase;
+            var records = SplitSaveCodec.Encode(destination);
+            await Execute(connection, "UPDATE players SET town_data=$2,shop_states=$3 WHERE id=$1", host.Id, records[0], records[2]);
+            await Execute(connection, "UPDATE hosted_npc_visits SET actor_pose=$2,commerce_progress=$3 WHERE id=$1", visit, pose, selection);
+            await transaction.CommitAsync();
+        }
+
+        async Task StageMeetup()
+        {
+            await using var transaction = await connection.BeginTransactionAsync();
+            await using (var locked = Sql(connection, "SELECT id FROM players WHERE id=$1 FOR UPDATE", host.Id))
+                await locked.ExecuteScalarAsync();
+            var destination = await ReadTown(connection, host.Id);
+            var resident = destination.Town.Residents[0];
+            resident.Space = 0;
+            resident.Dwell = 300;
+            resident.JourneyPhase = 0;
+            resident.JourneyBuilding = -1;
+            destination.Town.Shop.NpcCount[0] = 1;
+            Array.Clear(destination.Town.Shop.NpcItems, 0, TownShop.NpcCapacity);
+            destination.Town.Shop.NpcItems[0] = Catalog.Pear;
+            var records = SplitSaveCodec.Encode(destination);
+            int[] meetup = [0, (int)(resident.PosX * 65536), (int)(resident.PosZ * 65536), 0, -1, 0, 300, -1, -1];
+            await Execute(connection, "UPDATE players SET town_data=$2,shop_states=$3 WHERE id=$1", host.Id, records[0], records[2]);
+            await Execute(connection, "UPDATE hosted_npc_visits SET actor_pose=$2 WHERE id=$1", visit, meetup);
+            await transaction.CommitAsync();
+        }
+    }
+
+    private static async Task<ClientWebSocket> ConnectOwner(HttpClient http, Player host)
+    {
+        var ticket = await Send(http, host, HttpMethod.Post, "/v1/gameplay/tickets", HttpStatusCode.OK,
+            new { host = host.Id, visit = Guid.Empty });
+        var uri = new UriBuilder(http.BaseAddress!) { Scheme = "ws", Path = "/v1/gameplay" }.Uri;
+        var socket = new ClientWebSocket();
+        socket.Options.AddSubProtocol("animaltown.v1");
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await socket.ConnectAsync(uri, timeout.Token);
+            var frame = new byte[OnlineWire.HeaderSize + 32];
+            Check(OnlineWire.TryWriteHeader(frame, 0, frame.Length, new(OnlineFrameType.GameplayTicket, 32, 0, 0)), "Could not write the gameplay ticket");
+            Convert.FromHexString(ticket.GetProperty("ticket").GetString()!).CopyTo(frame, OnlineWire.HeaderSize);
+            await socket.SendAsync(frame.AsMemory(), WebSocketMessageType.Binary, true, timeout.Token);
+            var greeting = await socket.ReceiveAsync(frame.AsMemory(), timeout.Token);
+            Check(greeting.EndOfMessage && OnlineWire.TryReadHeader(frame, 0, greeting.Count, out var hello) &&
+                hello.Type == OnlineFrameType.Pong && hello.Sequence == 0, "The owner did not enter the destination over the gameplay transport");
+            return socket;
+        }
+        catch { socket.Dispose(); throw; }
+    }
+
+    private static async Task<GameState> ReadTown(NpgsqlConnection connection, Guid player)
+    {
+        await using var command = Sql(connection, """
+            SELECT town_data,house_positions,shop_states,player_villager,player_villager2,player_villager3,player_villager4
+            FROM players WHERE id=$1
+            """, player);
+        await using var row = await command.ExecuteReaderAsync();
+        Check(await row.ReadAsync(), "The test town archive is missing");
+        var records = new byte[7][];
+        for (int i = 0; i < records.Length; i++) records[i] = row.GetFieldValue<byte[]>(i);
+        return SplitSaveCodec.Decode(records);
     }
 
     private static async Task<Guid> Activate(HttpClient http, Player owner)

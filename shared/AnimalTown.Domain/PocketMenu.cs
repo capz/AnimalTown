@@ -31,6 +31,12 @@ public static class PocketMenu
         if((uint)slot>=state.Capacity)return action==PocketAction.Quit;
         if(state.IsJobItem(slot))return action==PocketAction.Read||action==PocketAction.Quit;
         int item=state.Pockets[slot];
+        if(state.IsOnlineProjection)
+        {
+            if(action==PocketAction.WriteLetter)return Catalog.Has(item,ItemFlags.Stationery);
+            return (action is PocketAction.Equip or PocketAction.Place or PocketAction.Plant or PocketAction.Eat or
+                PocketAction.Wear or PocketAction.OpenMoneyBag or PocketAction.Read or PocketAction.Quit)&&HasAction(item,room,action);
+        }
         if(action==PocketAction.WriteLetter||action==PocketAction.AttachToLetter)
             return state.Town.Jobs.Initialized&&state.ResidentJobs.Enabled&&!state.Visiting&&
                 (action==PocketAction.WriteLetter?Catalog.Has(item,ItemFlags.Stationery):CanAttach(state,slot));

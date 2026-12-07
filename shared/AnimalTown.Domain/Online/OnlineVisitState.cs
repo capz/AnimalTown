@@ -10,8 +10,10 @@ public sealed class OnlineHuman
 public readonly struct OnlineChatMessage
 {
     public readonly OnlineId Sender;
+    public readonly long Cursor;
     public readonly string Name, Text;
-    public OnlineChatMessage(OnlineId sender, string name, string text) { Sender = sender; Name = name; Text = text; }
+    public OnlineChatMessage(OnlineId sender, string name, string text, long cursor)
+    { Sender = sender; Name = name; Text = text; Cursor = cursor; }
 }
 
 // One recipient's state, separate from the selected home GameState. The same
@@ -21,6 +23,7 @@ public sealed class OnlineVisitState : IOnlineMessageSink, IDisposable
     public const int SnapshotLimit = OnlineTownProjection.MaximumBytes + 8192;
     public GameState? World { get; private set; }
     public long Cursor { get; private set; }
+    public long WorldCursor { get; private set; }
     public bool NeedsSnapshot { get; private set; } = true;
     public bool ReplayGap {get;private set;}
     public readonly OnlineHuman[] Humans = { new(), new(), new() };
@@ -86,7 +89,7 @@ public sealed class OnlineVisitState : IOnlineMessageSink, IDisposable
             else if (eventKind == 2) Inventory(r);
             else if (eventKind == 4)
             {
-                var message = new OnlineChatMessage(r.Id(), r.Text(32), r.Text(TownChat.MaximumLength));
+                var message = new OnlineChatMessage(r.Id(), r.Text(32), r.Text(TownChat.MaximumLength), cursor);
                 if (message.Sender.IsEmpty || !TownChat.Supported(message.Text)) return false;
                 int at = (chatStart + chatCount) % chat.Length;
                 if (chatCount == chat.Length) { at = chatStart; chatStart = (chatStart + 1) % chat.Length; } else chatCount++;
@@ -139,7 +142,7 @@ public sealed class OnlineVisitState : IOnlineMessageSink, IDisposable
         for (int i = placements; i < Placements.Length; i++) { Placements[i] = default; PlacementOwners[i] = default; PlacementVersions[i] = 0; }
         decoded.End(); PlacementCount = placements;
         if(World==null)World=world;else OnlineTownProjection.Update(World,world);
-        Cursor = cursor; NeedsSnapshot = false;ReplayGap=false;
+        Cursor = WorldCursor = cursor; NeedsSnapshot = false;ReplayGap=false;
         Array.Clear(snapshot, 0, snapshot.Length); snapshot = null; return true;
     }
 

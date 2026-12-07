@@ -14,8 +14,9 @@ static partial class HostedVisitChecks
         check(current.State.ChatCount==0,"A new membership cannot read chat sent before it joined, even with a forged replay cursor");
     }
     internal sealed record RestartProof(OnlineCommand Receipt,byte Winner,int Wallet,int[] Pockets,long SellerSavings);
-    public static async Task<RestartProof> Run(ClientWebSocket owner,ClientWebSocket first,ClientWebSocket second,uint epoch,
-        Action<bool,string> check, Func<string,bool,Task<JsonElement>> placements)
+    public static async Task<RestartProof> Run(ClientWebSocket owner,ClientWebSocket first,ClientWebSocket second,uint epoch,string firstGuestName,
+        Action<bool,string> check, Func<string,bool,Task<JsonElement>> placements,
+        Func<string,object?,Task<JsonElement>> groundReview)
     {
         using var host=new Client(owner,epoch,0,0);using var guest=new Client(first,epoch,1,1);using var other=new Client(second,epoch,0,2);
         host.StartHeartbeat();guest.StartHeartbeat();other.StartHeartbeat();
@@ -46,7 +47,9 @@ static partial class HostedVisitChecks
         check((await other.Command(new(){Kind=OnlineCommandKind.Mute,Entity=speaker,A=0})).Status==200,"Unmuting restores ordinary chat delivery");
         check((await other.Command(new(){Kind=OnlineCommandKind.Report,Entity=speaker,Revision=hidden.Revision})).Status==404,
             "Unmuting cannot make a previously hidden message available as report evidence");
-        var report=new OnlineCommand{Kind=OnlineCommandKind.Report,Entity=speaker,Revision=sent.Revision};
+        var delivered=host.State.ChatAt(0);
+        check(delivered.Cursor==sent.Revision&&delivered.Sender.Same(speaker),"The console parser attaches the report cursor to the displayed message");
+        var report=new OnlineCommand{Kind=OnlineCommandKind.Report,Entity=delivered.Sender,Revision=delivered.Cursor};
         check((await host.Command(report)).Status==200&&(await host.Command(report)).Status==200,"A report uses delivered evidence and retries the same durable operation");
         check((await host.Command(new(){Kind=OnlineCommandKind.Report,Entity=speaker,Revision=0})).Status==404,"Guessed chat evidence cannot create a report");
         var resident=guest.State.World!.Town.Jobs.Npc(0);
@@ -112,6 +115,9 @@ static partial class HostedVisitChecks
         var purchase=await Commerce(host,guest,other,check);
         await OwnerPlacement(host,guest,other,placements,check);
         await JobFamilies(host,guest,other,check);
+        await Tools(host,guest,firstGuestName,groundReview,check);
+        check((await guest.Command(new(){Kind=OnlineCommandKind.Mute,Entity=guest.State.Humans[2].Id,A=1})).Status==200,
+            "A muted player is stored for the guest's next connection.");
         await purchase.Winner.Snapshot();await host.Snapshot();
         return new(purchase.Receipt,(byte)(ReferenceEquals(purchase.Winner,guest)?1:2),purchase.Winner.State.Wallet,(int[])purchase.Winner.State.Pockets.Clone(),host.State.Savings);
     }

@@ -30,6 +30,14 @@ static class PlacementReviewRoutes
             db.ListPlacementReview(Device(c), lease, after, preview == true)).WithMetadata(ApiAccess.DeviceOnly);
         app.MapPost("/v1/review/{lease:guid}/placements/ops", (HttpContext c, Guid lease, PlacementReviewOperation op) =>
             db.DecidePlacementReview(Device(c), lease, op)).WithMetadata(ApiAccess.DeviceOnly);
+        app.MapGet("/v1/review/{lease:guid}/ground", (HttpContext c, Guid lease) =>
+            db.ListGroundReview(Device(c), lease)).WithMetadata(ApiAccess.DeviceOnly);
+        app.MapPost("/v1/review/{lease:guid}/ground/ops", (HttpContext c, Guid lease, GroundReviewOperation op) =>
+            db.DecideGroundReview(Device(c), lease, op)).WithMetadata(ApiAccess.DeviceOnly);
+        app.MapGet("/v1/review/{lease:guid}/ground-conflicts", (HttpContext c, Guid lease) =>
+            db.ListGroundConflict(Device(c), lease)).WithMetadata(ApiAccess.DeviceOnly);
+        app.MapPost("/v1/review/{lease:guid}/ground-conflicts/ops", (HttpContext c, Guid lease, GroundConflictOperation op) =>
+            db.DecideGroundConflict(Device(c), lease, op)).WithMetadata(ApiAccess.DeviceOnly);
         app.MapGet("/v1/review/{lease:guid}/residents", (HttpContext c, Guid lease) =>
             db.ListResidentReview(Device(c),lease)).WithMetadata(ApiAccess.DeviceOnly);
         app.MapPost("/v1/review/{lease:guid}/residents/ops", (HttpContext c, Guid lease, ResidentReviewOperation op) =>
@@ -46,7 +54,7 @@ static class PlacementReviewRoutes
 sealed partial class GameDatabase
 {
     // Responses and the live placement overlay have independently bounded sizes.
-    const int PlacementLimit = 64, PlacementPageSize = 16, ReviewLeaseSeconds = 10;
+    const int PlacementLimit = 64, PlacementPageSize = 16, ReviewLeaseSeconds = 30;
     static readonly JsonSerializerOptions PlacementJson = new(JsonSerializerDefaults.Web);
 
     readonly record struct PlacementLocation(int X, int Z, int Rotation, int Room);
@@ -342,7 +350,11 @@ sealed partial class GameDatabase
         await RequireImportedPlacementTown(c, t, host);
         var state = (await Load(c, t, host, false)).State;
         string villager = ReviewDeviceVillager(state, device);
-        await using (var pending = Cmd(c, t, "SELECT EXISTS (SELECT 1 FROM guest_placements WHERE host=$1) OR EXISTS(SELECT 1 FROM offline_resident_reviews WHERE player=$1)", host))
+        await using (var pending = Cmd(c, t, """
+            SELECT EXISTS (SELECT 1 FROM guest_placements WHERE host=$1)
+                OR EXISTS (SELECT 1 FROM offline_resident_reviews WHERE player=$1)
+                OR EXISTS (SELECT 1 FROM hosted_ground_removals WHERE host=$1)
+            """, host))
             if (await pending.ExecuteScalarAsync() is not true)
                 throw new GameError(409, "review-empty");
 
@@ -351,10 +363,11 @@ sealed partial class GameDatabase
             INSERT INTO town_review_leases(host,id,device,generation,villager,expires)
             VALUES($1,$2,$3,$4,$5,clock_timestamp()+make_interval(secs=>$6))
             ON CONFLICT(host) DO UPDATE SET
-                id=CASE WHEN town_review_leases.expires>clock_timestamp() THEN town_review_leases.id ELSE excluded.id END,
+                id=CASE WHEN town_review_leases.expires>clock_timestamp() AND town_review_leases.generation=excluded.generation
+                        THEN town_review_leases.id ELSE excluded.id END,
                 device=excluded.device,generation=excluded.generation,villager=excluded.villager,expires=excluded.expires
             WHERE town_review_leases.expires<=clock_timestamp()
-               OR (town_review_leases.device=excluded.device AND town_review_leases.generation=excluded.generation
+               OR (town_review_leases.device=excluded.device AND town_review_leases.generation<=excluded.generation
                    AND town_review_leases.villager=excluded.villager)
             RETURNING id
             """, host, lease, device.Id, device.Generation, villager, (double)ReviewLeaseSeconds);

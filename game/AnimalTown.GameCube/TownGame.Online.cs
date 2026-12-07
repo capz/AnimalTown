@@ -14,7 +14,7 @@ internal sealed partial class TownGame
         internal OnlineId Id;internal int Requester,Target,Template,Item,Phase,Version,Pocket;internal long Due;
         internal static OnlineJobRow Read(OnlinePacketReader r)=>new OnlineJobRow{Id=r.Id(),Requester=r.Int(),Target=r.Int(),Template=r.Int(),Item=r.Int(),Phase=r.Int(),Version=r.Int(),Due=r.Long(),Pocket=r.Int()};
     }
-    readonly string[] onlineLabels=new string[40];int onlineRows,onlineSelected,onlineMode,onlineReply,onlinePage,onlinePocket,onlineRotation;
+    readonly string[] onlineLabels=new string[40];int onlineRows,onlineSelected,onlineMode,onlineReply,onlinePage,onlinePocket;
     readonly WrappedText onlineDescription=new WrappedText(48),onlineStatusText=new WrappedText(60);
     readonly TextPages[] onlineChatText={new TextPages(54),new TextPages(54),new TextPages(54)};
     readonly string[] onlineChatBodies=new string[3],onlineChatSpeakers=new string[3];
@@ -34,18 +34,20 @@ internal sealed partial class TownGame
     {
         var visit=session.Online;if(visit==null)return;
         visit.Tick(screen=="world"?onlineMovement:default);
-        if(visit.Reviewing&&screen!="online-wait"){onlinePausedScreen=screen;screen="online-wait";}
         if(!visit.Reviewing&&screen=="online-wait")screen=onlinePausedScreen;
         if(visit.ReplySerial!=onlineReply){onlineReply=visit.ReplySerial;OnlineReply(visit);}
+        if(visit.Reviewing&&screen!="online-wait"){onlinePausedScreen=screen;screen="online-wait";}
     }
     void OnlineReply(OnlinePlayVisit visit)
     {
-        var kind=visit.RepliedKind;if(kind==OnlineCommandKind.Snapshot||kind==OnlineCommandKind.Replay)return;
+        var kind=visit.RepliedKind;if(kind==OnlineCommandKind.Snapshot||kind==OnlineCommandKind.Replay||kind==OnlineCommandKind.ToolStatus)return;
         bool ok=visit.Status>=200&&visit.Status<300;
-        if(!ok&&(visit.Error=="shop-changed"||visit.Error=="visitor-inventory-changed"||visit.Error=="placement-changed"||visit.Error=="guest-placement-not-found"))visit.State.ExpectSnapshot();
+        if(!ok&&(visit.Error=="shop-changed"||visit.Error=="visitor-inventory-changed"||visit.Error=="placement-changed"||visit.Error=="guest-placement-not-found"||visit.Error=="tool-target-changed"))visit.State.ExpectSnapshot();
         string failure=visit.Error=="visitor-pockets-full"||visit.Error=="job-capacity-required"?"Make a free pocket, then try again.":
             visit.Error=="shop-changed"?"The display changed. Please check it again.":visit.Error=="resident-out-of-reach"||visit.Error=="start-resident-conversation"?"Speak to that resident nearby first.":
             visit.Error=="chat-too-fast"?"Please wait a moment before sending another message.":visit.Error=="town-in-review"?"The owner is reviewing the town. Please wait.":visit.Error=="placement-occupied-by-player"?"Choose a spot clear of players.":"That action could not be confirmed. Check the town and try again.";
+        if(kind is OnlineCommandKind.EquipTool or OnlineCommandKind.UseTool or OnlineCommandKind.Plant or OnlineCommandKind.UsePocketItem)
+        {OnlineToolReply(visit,ok,failure);return;}
         if(kind==OnlineCommandKind.Chat)
         {
             if(ok){visit.ChatDraft="";ReleaseChatEntry();screen="world";}
@@ -57,6 +59,8 @@ internal sealed partial class TownGame
             else if(letterEntry!=null){letterEntry.Status="Send failed. Your draft is still here. "+failure;screen="online-letter";}
             return;
         }
+        if(kind==OnlineCommandKind.Mute||kind==OnlineCommandKind.Report){ModerationReply(visit,ok,failure);return;}
+        if(!ok&&kind==OnlineCommandKind.Place&&screen=="item"){OnlineToolMessage("Backpack",failure);return;}
         if(!ok){onlineStatus=failure;return;}
         var r=new OnlinePacketReader(visit.Extra,0,visit.ExtraCount);
         if(kind==OnlineCommandKind.Jobs)
@@ -69,7 +73,7 @@ internal sealed partial class TownGame
         if(kind==OnlineCommandKind.CollectReward)
         {
             int outcome=r.Int();r.Int();r.Int();r.End();
-            OnlineNotice(outcome==(int)JobResult.Ok?"Your reward is in your travel pockets or balance.":"The reward is still owed. Make room and try again.");return;
+            OnlineNotice(outcome==(int)JobResult.Ok?"Your reward is in your pockets or balance.":"The reward is still owed. Make room and try again.");return;
         }
         if(kind==OnlineCommandKind.AbandonJob){OnlineNotice("The request has ended.");return;}
         if(kind==OnlineCommandKind.AskJob||kind==OnlineCommandKind.AcceptJob||kind==OnlineCommandKind.CompleteJob)
@@ -98,10 +102,10 @@ internal sealed partial class TownGame
         onlineLabels[1]=job.Phase==0?"Not now":"Abandon request";onlineLabels[2]="Back";
     }
     void OpenOnlineMenu()
-    {OnlineList(1,"Online play","Your accepted purchases and earnings stay yours.",4);onlineLabels[0]="Town jobs";onlineLabels[1]="Write a letter";onlineLabels[2]=session.Online!.Owner?"Gate / guests":"Continue playing";onlineLabels[3]="Return home";}
-    void OpenOnlinePockets()
+    {OnlineList(1,"Online play","Your accepted purchases and earnings stay yours.",4);onlineLabels[0]="Town jobs";onlineLabels[1]="Write a letter";onlineLabels[2]="People / gate";onlineLabels[3]="Return home";}
+    void OpenOnlineSaleItems()
     {
-        OnlineList(2,"Travel pockets","Choose furniture to place or paper to write a letter.",state.Capacity);
+        OnlineList(10,"List an item","Choose an ordinary item to offer for sale.",state.Capacity);
         for(int i=0;i<state.Capacity;i++){onlineValues[i]=i;onlineLabels[i]=state.Pockets[i]==0?"Empty pocket":Catalog.Items[state.Pockets[i]].Name;}
     }
     bool IsOnlineJobResident(int npc) => state.NpcPresent(npc) && !state.NpcVisitor(npc).HasValue;
@@ -156,6 +160,9 @@ internal sealed partial class TownGame
         }
         if(screen=="map"){if(p.B.WasPressed||p.Y.WasPressed)screen="world";return;}
         int direction=menuNavigation.Read(screen,onlineMode,p.Stick.X,p.Stick.Y,(int)p.PressedButtons,Clock.Timestamp,screen!="world");
+        if(screen=="menu"||screen=="item"){OnlineBackpackInput(visit,p,direction);return;}
+        if(screen=="dialogue")
+        {if(p.A.WasPressed||p.B.WasPressed){dialogueVoice.Stop();ClearChatPresentation();screen="world";}return;}
         if(screen=="online-price")
         {
             if(p.B.WasPressed){screen="world";return;}
@@ -166,7 +173,7 @@ internal sealed partial class TownGame
         }
         if(screen=="online-list")
         {
-            if(p.B.WasPressed){screen="world";return;}
+            if(p.B.WasPressed){if(onlineMode>=PeopleMenu)ModerationBack();else screen="world";return;}
             if(onlineRows>0){if(direction==MenuNavigation.Up)onlineSelected=(onlineSelected+onlineRows-1)%onlineRows;if(direction==MenuNavigation.Down)onlineSelected=(onlineSelected+1)%onlineRows;}
             if(!p.A.WasPressed||onlineRows==0)return;
             int choice=onlineSelected;
@@ -175,15 +182,8 @@ internal sealed partial class TownGame
             {
                 if(choice==0){onlinePage=0;OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.Jobs});}
                 else if(choice==1){visit.MailPaper=PocketMenu.WritingPaper(state,-1);if(visit.MailPaper<0)OnlineNotice("You need writing paper. The shop cabinet sells it.");else OpenOnlineRecipients();}
-                else if(choice==2&&visit.Owner){OnlineList(11,"Your gate","The backend and tunnel keep the town running.",4);onlineLabels[0]="Review town";onlineLabels[1]="Remove a guest";onlineLabels[2]="Close gate";onlineLabels[3]="Continue playing";}
+                else if(choice==2)OpenPeople();
                 else if(choice==3)visit.ReturnRequested=true;else screen="world";return;
-            }
-            if(onlineMode==2)
-            {
-                onlinePocket=onlineValues[choice];int item=state.Pockets[onlinePocket];
-                if(Catalog.Has(item,ItemFlags.Stationery)){visit.MailPaper=onlinePocket;OpenOnlineRecipients();}
-                else if(Catalog.Has(item,ItemFlags.Place)){onlineRotation=0;OnlineList(8,"Place "+Catalog.Items[item].Name,"Place just ahead of you. Your item stays yours until review.",2);onlineLabels[0]="Place here";onlineLabels[1]="Rotate";}
-                else onlineStatus="This item has no supported action during the visit.";return;
             }
             if(onlineMode==3)
             {
@@ -219,15 +219,10 @@ internal sealed partial class TownGame
                 if(item==0)
                 {
                     if(!visit.Owner){screen="world";return;}
-                    OpenOnlinePockets();onlineMode=10;onlineTitle="List an item";onlineDetail="Choose an ordinary item to offer for sale.";return;
+                    OpenOnlineSaleItems();return;
                 }
                 if(own&&choice==0){onlinePrice=state.Town.Shop.SalePrices[slot];onlineReprice=true;screen="online-price";return;}
                 OnlineSend(new OnlineCommand{Kind=own?OnlineCommandKind.CancelListing:OnlineCommandKind.Buy,Revision=state.Town.Shop.Revision,A=onlineShopSource,B=slot});return;
-            }
-            if(onlineMode==8)
-            {
-                if(choice==1){onlineRotation=(onlineRotation+1)%4;onlineDetail="Rotation: "+(onlineRotation*90)+" degrees. Place just ahead of you.";return;}
-                OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.Place,Revision=visit.State.InventoryRevision,A=0,B=onlinePocket,C=(int)state.X+faceX,D=(int)state.Z+faceZ,E=onlineRotation,F=room});return;
             }
             if(onlineMode==9)
             {
@@ -245,12 +240,13 @@ internal sealed partial class TownGame
                 onlinePrice=Math.Max(1,Catalog.Items[item].Buy);onlineReprice=false;screen="online-price";return;
             }
             if(onlineMode==11){if(choice<3)visit.ControlRequested=choice+1;else screen="world";return;}
+            if(onlineMode>=PeopleMenu)ChooseModeration(choice);
             return;
         }
         if(screen!="world"){screen="world";return;}
         if(p.Start.WasPressed||p.Z.WasPressed){OpenOnlineMenu();return;}
         if(p.R.WasPressed){OpenChat();chatEntry!.RestoreDraft(visit.ChatDraft);return;}
-        if(p.X.WasPressed){OpenOnlinePockets();return;}
+        if(p.X.WasPressed){menuTab=0;selected=0;screen="menu";visit.RefreshTools();return;}
         if(p.Y.WasPressed){screen="map";return;}
         if(!p.A.WasPressed)return;
         if(room==TownShop.Room){int fixture=ShopLayout.Near(state,state.X,state.Z);if(fixture>=0&&fixture!=ShopLayout.Counter){OpenOnlineShop(fixture);return;}}
@@ -271,7 +267,9 @@ internal sealed partial class TownGame
         {
             var identity=state.Town.Jobs.Npc(onlineNpc);
             OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.AskJob,A=onlineNpc,Entity=new OnlineId(identity.Town,identity.Serial)});
+            return;
         }
+        TryOnlineTool(visit);
     }
     void OnlineStep(ControllerState pad)
     {
@@ -298,6 +296,8 @@ internal sealed partial class TownGame
     bool DrawOnlineUi(Color32 ink)
     {
         var visit=session.Online;if(visit==null)return false;
+        if(screen=="menu"||screen=="item"){DrawBackpack();return true;}
+        if(screen=="dialogue"){SpeechBubble();return true;}
         if(screen==ChatEntry.Screen){DrawChat(ink);return true;}
         if(screen=="online-letter")
         {var entry=letterEntry!;DrawTextEntry(entry,"Letter to "+visit.MailRecipientName,"Residents of this town · no presents",letterPreview,"What would you like to write?",entry.Status.Length==0?"Your draft stays here if sending fails.":entry.Status,entry.Status.Length>0,ink);return true;}
@@ -311,6 +311,7 @@ internal sealed partial class TownGame
         {Panel(44,24,552,432);Heading("Choose a price",74,48,ink,1.1f);Text(UiFont.Money(onlinePrice),76,170,ink,1.5f);Text(onlineStatus,76,300,ink,1);Text("Left/Right: digit   Up/Down: amount\nA: confirm   B: back",76,380,ink,1);return true;}
         if(screen=="online-list")
         {
+            if(onlineMode>=PeopleMenu){DrawModeration(ink);return true;}
             Panel(44,24,552,432);Heading(onlineTitle,74,48,ink,1.05f);Text(onlineDescription.Get(onlineDetail),76,105,ink,1);
             int first=onlineSelected/4*4;
             for(int row=0;row<4&&first+row<onlineRows;row++)
@@ -319,14 +320,15 @@ internal sealed partial class TownGame
         }
         if(screen=="world")
         {
-            int first=Math.Max(0,visit.State.ChatCount-3);
-            int y=60;
+            int first=visit.State.ChatCount,shown=0;
+            while(first>0&&shown<3){first--;if(!visit.IsMuted(visit.State.ChatAt(first).Sender))shown++;}
+            int y=60,at=0;
             for(int i=first;i<visit.State.ChatCount;i++)
             {
-                var line=visit.State.ChatAt(i);int at=i-first;var wrapped=onlineChatText[at];
+                var line=visit.State.ChatAt(i);if(visit.IsMuted(line.Sender))continue;var wrapped=onlineChatText[at];
                 if(onlineChatBodies[at]!=line.Text||onlineChatSpeakers[at]!=line.Name)
                 {onlineChatBodies[at]=line.Text;onlineChatSpeakers[at]=line.Name;wrapped.Set(line.Name+": "+line.Text);}
-                int lines=Math.Min(3,wrapped.Lines);Text(wrapped.Window(0,lines),25,y,ink,.85f);y+=lines*22+4;
+                int lines=Math.Min(3,wrapped.Lines);Text(wrapped.Window(0,lines),25,y,ink,.85f);y+=lines*22+4;at++;
             }
             Text("R: chat   X: pockets   Z: online",25,443,ink,.85f);return true;
         }

@@ -29,11 +29,13 @@ sealed partial class GameDatabase
             """,owner))
             if(await active.ExecuteScalarAsync(cancellation) is true)throw new GameError(409,"finish-online-return-first");
         var current=await Load(connection,transaction,owner,false);
-        if(OnlineResidentDecisions.Changes(upload.State,baseline)!=0)
+        var ground=await ReadHostedGroundDifferences(connection,transaction,owner,upload.State,baseline,current.State);
+        if(OnlineResidentDecisions.Changes(upload.State,baseline)!=0||ground.Any(change=>change.Conflict))
         {
             await StageResidentReview(connection,transaction,owner,parent,upload);
             return new(town,head);
         }
+        MergeHostedGround(upload.State,ground);
         try { OnlineTownMerge.Apply(upload.State,baseline,current.State,DateTimeOffset.UtcNow.ToUnixTimeSeconds()); }
         catch(InvalidOperationException){throw new GameError(409,"offline-reconciliation-required");}
         await AcceptOfflineCheckpoint(connection,transaction,owner,parent,upload,cancellation);

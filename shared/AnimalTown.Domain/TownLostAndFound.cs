@@ -79,6 +79,14 @@ public sealed class TownLostAndFound
         if(town.GroundCount==town.Ground.Length||!Catalog.Valid(item)||!town.Inside(x,z)||(uint)owner>=GameState.ProfileCount)return false;
         int index=town.GroundCount++;var g=town.Ground[index];g.Item=item;g.X=x;g.Z=z;g.Owner=owner;g.Day=day;g.Kind=4;g.Wrapped=wrapped;ClearRecovery(index);custody=g;return true;
     }
+    public bool HoldDisplacedGround(GroundItem ground)
+    {
+        if(ground.IsHole)return true;
+        if(!CanRecord||!Add(ground.Item,ground.X,ground.Z,ground.Owner,ground.Day,ground.Wrapped,out var custody))return false;
+        Record(town.GroundCount-1,new TownRecoveryRecord(++sequence,TownRecoverySource.Ground,ground.Item,ground.X,ground.Z,
+            ground.Kind,ground.Owner,ground.Day,0,0,ground.Wrapped,custody!.Owner));
+        return true;
+    }
     internal void MergeHostedAdditions(Town baseline,Town hosted)
     {
         // Entries without visitor provenance are matched as a multiset. Real

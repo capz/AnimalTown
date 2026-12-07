@@ -57,6 +57,7 @@ long baseline=GC.GetAllocatedBytesForCurrentThread();
 for(int i=0;i<10000;i++)idleSocket.TryRead(idleBytes,0,32);
 Check(GC.GetAllocatedBytesForCurrentThread()==baseline,"Steady-state nonblocking WebSocket polling allocates nothing");
 CodecChecks.Run(Check);
+ReconnectChecks.Run(Check);
 foreach(string? invalid in new string?[]{null,"","0","61","99999999999999999","-1","1.5","1e2","tomorrow","60\r\n"," 1","１"})
 {
     var retry=new OnlineHttpRetry();Check(!retry.TryWait(429,invalid,out _),"Malformed or unbounded HTTP retry delays are rejected");

@@ -169,6 +169,7 @@ public sealed partial class GameState
     public bool Pickup(int x,int z)
     {
         int index=Town.FindGround(x,z,0);
+        if(index>=0&&(HostedCommerceLocked||Visiting)&&Town.Ground[index].IsHostedFind)return false;
         var actor=TownItemActor.ForActivePlayer(this);
         if(Visiting)return TownItemActions.RemoveGround(this,this,actor,index);
         if(!actor.CanClaim(this,this))return false;
@@ -186,7 +187,7 @@ public sealed partial class GameState
             if(dx*dx+dz*dz<distance*distance||tx/Town.ScreenTileSize==x/Town.ScreenTileSize&&tz/Town.ScreenTileSize==z/Town.ScreenTileSize)continue;
             if(item.Item==17&&Town.At(tx,tz)!=(int)Terrain.Beach)continue;
             if(AnyGardenContains(tx,tz)||!CanWalk(tx+.5f,tz+.5f,0)||Town.FindGround(tx,tz)>=0)continue;
-            item.X=tx;item.Z=tz;item.Day=Town.Day;item.Wrapped=false;
+            item.X=tx;item.Z=tz;if(!item.IsGenerated)item.Day=Town.Day;item.Wrapped=false;
             Town.NotifyCastersChanged();
             return true;
         }
@@ -238,7 +239,7 @@ public sealed partial class GameState
         // Old same-day stock can contain the retired tool. Preserve every item ID
         // in saves, but never offer a watering can as a new purchase.
         for(int i=0;i<Town.StockCount;i++)if(Town.Stock[i]==Catalog.LegacyWateringCan)Town.Stock[i]=10+(Math.Max(Town.Day,0)%4+i)%4;
-        if(day<=Town.Day)return;
+        if(day<=Town.Day){GrowPlants(Town.Day);return;}
         CaptureProfile();
         for(int p=0;p<ProfileCount;p++)if(Profiles[p].Created){CompleteGardenExpansion(p,day);Profiles[p].Rollover(day,month,Town.Month);}
         RestoreProfile(ActiveProfile);Town.Month=month;Town.Day=day;
@@ -251,11 +252,23 @@ public sealed partial class GameState
         for(int i=Town.GroundCount-1;i>=0;i--)
         {
             var g=Town.Ground[i];
-            if(g.Kind==0&&!AnyGardenContains(g.X,g.Z)){g.Kind=4;g.Day=day;}
-            else if(g.Kind==2&&g.Item!=2&&day-g.Day>=3){g.Kind=3;Town.NotifyCastersChanged();}
+            if(g.Kind==0&&!g.IsGenerated&&!AnyGardenContains(g.X,g.Z)){g.Kind=4;g.Day=day;}
         }
-        Town.AddGround(16,8+day%20,45,1,day);Town.AddGround(12,55+day%15,42,1,day);
+        GrowPlants(day);
+        Town.AddGeneratedGround(16,8+day%20,45,1);Town.AddGeneratedGround(12,55+day%15,42,1);
         if(saleSlots!=TownShop.SaleSlots(this))NormalizeBuildingLocations();
+    }
+    public bool GrowPlants(int day)
+    {
+        bool grown=false;
+        for(int i=0;i<Town.GroundCount;i++)
+        {
+            var plant=Town.Ground[i];
+            if(plant.Kind!=2||plant.Item==2||(long)day-plant.Day<3)continue;
+            plant.Kind=3;grown=true;
+        }
+        if(grown){Town.NotifyCastersChanged();Town.NotifyObjectsChanged();}
+        return grown;
     }
     public bool ClaimLost(int index,int actor)
         =>actor==ActiveProfile&&TownItemActions.ClaimLost(this,this,TownItemActor.ForActivePlayer(this),index);
