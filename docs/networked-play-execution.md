@@ -14,10 +14,11 @@ emulator and host results cannot stand in for them.
 
 Current CI uses the host, native, backend and package checks from main.
 The Dolphin runs and qualification gates below document earlier candidates.
-The corresponding harness remains archived in AnimalTown.Validation.
+Their historical harness revisions remain in AnimalTown.Validation; the current
+external payload is reconciled separately below.
 Physical GameCube qualification remains pending.
 
-## Current reconciliation against main `60886d0`
+## Current reconciliation against main `00d7bb6`
 
 PR [#176](https://github.com/capz/AnimalTown/pull/176) merged as `ba96c8f`, and
 PR [#181](https://github.com/capz/AnimalTown/pull/181) merged as `d9cf1a4`.
@@ -27,6 +28,9 @@ in [#196](https://github.com/capz/AnimalTown/pull/196). The earlier candidate
 failures below remain historical evidence; they do not describe the current
 merge state. Current main's expanded tools, NPCs, review recovery, authoritative
 mute loading and disabled-by-default online builds remain authoritative.
+The named-tunnel hosting follow-up in
+[#195](https://github.com/capz/AnimalTown/pull/195) is also preserved, with its
+updated launcher checks copied byte-for-byte into the external payload.
 
 The follow-up implementation and review plan is:
 
@@ -426,8 +430,10 @@ chat and resident text mail. Extend existing backend and fault fixtures for the
 same actions. Verify retry/restart behavior, full pockets/mail/custody, preserved
 drafts, committed review decisions and permanent purchases. Keep unsupported
 guest actions rejected and preserve offline gameplay. Reuse approved screens.
-Completed-job actions still need to distinguish rewards actually owed from
-already delivered or absent rewards before this phase can close.
+Completed-job actions must demonstrate that rewards actually owed remain
+distinct from already delivered or absent rewards before this phase can close.
+Preserve the current main implementation; earlier candidate failures are not
+evidence that the newer implementation has the same defect.
 The People/chat moderation board was approved on 30 November 2026 and is stored
 at `docs/concepts/online-poc/people-and-chat.svg`.
 
