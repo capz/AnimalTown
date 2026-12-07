@@ -61,8 +61,7 @@ actual backend restart. These are host/compiler results, not console execution.
 Validation [PR #53](https://github.com/capz/AnimalTown.Validation/pull/53) published
 revision `22b0e07ea810d42b0a768e373adce3265b8d2ef0` after all four Windows/Linux
 push and PR jobs passed for reviewed head `e02bea2`. Its published tree matches
-that head and contains 315 verified payload files. This source pins the actual
-published revision through its single owning `validation.lock.json` reference.
+that head and contains 315 verified payload files.
 Earlier Windows CI exposed a checksum newline conversion; the writer now emits
 canonical ASCII bytes and the strict 65-byte reader remains unchanged.
 
@@ -74,6 +73,28 @@ passed. Source commit `989a610` makes the 24 bundle and 12 coupled publisher
 checks mandatory through the existing selected group or its named policy
 fallback. Both real paths passed; forced publisher failures failed both paths,
 and the selected-group fallback skipped without duplicate test execution.
+
+Source PR #197 then exposed two fixture-only integration failures: unattended
+visit and resident-review setup exhausted the unchanged 90-request service
+window and did not honor its HTTP 429 `Retry-After` response. Fresh imports
+proved the original save bytes valid; isolated preloaded requests reproduced
+the refusal. Validation
+[PR #54](https://github.com/capz/AnimalTown.Validation/pull/54) reuses the actual
+production retry policy in those two fixtures only: one raw numeric 1–60 second
+header, at most two waits, identical request bytes/identity and cancellation.
+The 15/20-second send bounds, earlier 480-second aggregate deadline, actual
+65-second owner absence, service limits and domain/SQL/reward assertions remain.
+
+This source now pins the published follow-up
+`3b35f7bee4e08ff8f3282e75f33dbe44decd3e24` through its single owning
+`validation.lock.json`. All four Windows/Linux push/PR jobs passed for reviewed
+head `9d1c06e`, whose tree equals the published 317-file payload. A fresh normal
+source clone with only its explicit test pin changed installed and finally
+verified all 317 files. SDK 10.0.404 compilation, 53 retry and 5,302 ordinary
+checks passed. Resident review passed 128 checks with real service backoff;
+the complete 5,797-check backend sequence passed in 325.218 seconds within the
+unchanged 480-second bound, including the actual 65-second absence. These are
+managed/backend results and do not establish console or physical acceptance.
 
 After the source integration checks pass, run the exact-identity development
 People owner capture first. Review its eight original screens and require its
