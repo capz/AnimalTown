@@ -797,6 +797,15 @@
         "Give reviews more time between heartbeats and reload pending changes after an interruption.",
         "Show the guest account name on requests to remove trees or plants."
       ]
+    },
+    {
+      "id": "chat-history-validated-event-20261207",
+      "lines": [
+        "Keep received chat history intact when an invalid message is rejected.",
+        "Validate the complete reliable chat payload before adding it to history.",
+        "Preserve accepted messages and their original report identities.",
+        "Cover ring eviction, rejected trailing data and valid retries with external checks."
+      ]
     }
   ]
 }
