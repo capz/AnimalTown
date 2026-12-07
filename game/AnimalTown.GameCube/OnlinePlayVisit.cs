@@ -10,6 +10,7 @@ internal sealed class OnlinePlayVisit:IDisposable
 {
     internal readonly OnlineVisitState State=new OnlineVisitState();
     internal readonly OnlineId Self;
+    internal readonly OnlineModerationContext Moderation;
     internal readonly string Host,Visit;
     internal readonly bool Owner;
     internal readonly int Profile;
@@ -60,7 +61,7 @@ internal sealed class OnlinePlayVisit:IDisposable
         if(muted&&confirmedMuteCount<confirmedMutes.Length)confirmedMutes[confirmedMuteCount++]=player;
     }
     internal OnlinePlayVisit(string self,string host,string visit,int profile)
-    {Self=OnlineIdentifiers.Parse(self);Host=host;Visit=visit;Owner=self==host;Profile=profile;}
+    {Self=OnlineIdentifiers.Parse(self);Moderation=new OnlineModerationContext(Self);Host=host;Visit=visit;Owner=self==host;Profile=profile;}
     internal void SetToolSupport(bool supported)
     {
         SupportsTools=supported;ToolsKnown=false;EquippedTool=0;unlockedTools=0;refreshTools=supported;
@@ -97,6 +98,7 @@ internal sealed class OnlinePlayVisit:IDisposable
             if(Pending!=null&&Pending.Id.Same(id))
             {
                 RepliedKind=Pending.Kind;Status=status;Revision=revision;Error=error;ExtraCount=read.Remaining;
+                Moderation.ApplyReply(id,Pending.Kind,status,error);
                 if(Pending.Kind==OnlineCommandKind.Mute&&status==200)ConfirmMute(Pending.Entity,Pending.A==1);
                 read.Bytes(Extra,0,ExtraCount);Pending=null;queued=false;ReplySerial++;
                 if(status==200&&(RepliedKind==OnlineCommandKind.ToolStatus||RepliedKind==OnlineCommandKind.EquipTool))

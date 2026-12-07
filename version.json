@@ -815,6 +815,15 @@
         "Restore and verify the source-pinned checks before existing test commands run.",
         "Keep workflow names, feature defaults and production behavior unchanged."
       ]
+    },
+    {
+      "id": "online-moderation-context-reconnect-20261207",
+      "lines": [
+        "Keep selected chat settings and reports when reconnecting to a town.",
+        "Restore the current People panel with the same copied person and received message.",
+        "Retry unconfirmed moderation with its original command identity and body.",
+        "Show matching results after reconnect without changing the saved mute list or town actions."
+      ]
     }
   ]
 }
