@@ -108,6 +108,6 @@ internal static class TextureAudit
         if(models!=expected)throw new InvalidDataException("Expected all appearance texture variants, the original species' geometric LODs and two resolutions for other models");
         string originals=Path.Combine(root,"out/floor-sources.json");if(File.Exists(originals))records.Add(new{floorSourceProvenance=JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(originals))});
         File.WriteAllText(Path.Combine(root,"out/texture-audit.json"),JsonSerializer.Serialize(records,new JsonSerializerOptions{WriteIndented=true}));
-        Console.WriteLine($"Texture audit: {models} imported variants; villager maps capped at 128px in both package variants and geometry LODs, other models use 128/256px; generated trees share {LowPolyTree.DetailBytes} native texture bytes");
+        Console.WriteLine($"Texture audit: {models} imported variants; coarse runtime maps and exact optional mip chains, villager ceiling 128px, other variants 128/256px; generated trees share {LowPolyTree.DetailBytes} native texture bytes");
     }
 }

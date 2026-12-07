@@ -1,7 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using Dolphin.Threading.Tasks;
+using Scheduler = Dolphin.Threading.Tasks.Scheduler;
 
 // Same cooperative file executor as SDK async file reads, with one exact-size
 // buffer instead of a growing MemoryStream and final duplicate array.
