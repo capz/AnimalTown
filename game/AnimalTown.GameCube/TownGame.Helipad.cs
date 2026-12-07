@@ -11,7 +11,7 @@ internal sealed partial class TownGame
     {
         state.Space=0;state.X=x;state.Z=z;faceX=0;faceZ=-1;
         facingYaw=state.Facing=(float)System.Math.PI;
-        moveClip=0;desiredPlayerSpeed=.85f;playerRunning=false;animationClock.Reset(0);
+        walkingTicks=0;moveClip=0;desiredPlayerSpeed=.85f;playerRunning=false;animationClock.Reset(0);
         screen="world";
         session.Flight.Board(SaveCards.Device==4?1:-1);
         DebugOverlay.WriteLine("ANIMALTOWN FLIGHT BOARD "+state.Town.Seed);
@@ -21,6 +21,7 @@ internal sealed partial class TownGame
     {
         var flight=session.Flight;
         if(!flight.Active)return false;
+        walkingTicks=0;
         // The terrain can be presentable while the destination player model
         // is still cold. Cruise keeps rendering until ReleaseIntro admits it.
         if(!resourcesReady||!terrain.Ready||flight.Phase==FlightPhase.Cruise)return true;

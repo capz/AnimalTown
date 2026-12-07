@@ -724,6 +724,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private bool Press(ControllerState p)=>p.A.WasPressed;
     internal void Input(ControllerState p)
     {
+        // Input can open and close a UI between 30 Hz movement ticks.
+        if(screen!="world"&&screen!="plot"||p.L.IsHeld&&p.R.IsHeld||villagers.Doors.Busy(0))walkingTicks=0;
         if(FrameProfile.Controls(p))
         {
             debugConfig.SelectProfilingMode(FrameProfile.Mode);
@@ -736,7 +738,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(session.Online!=null){OnlineInput(p);return;}
 #endif
         if(session.Flight.Active){if(loadingFailed&&p.B.WasPressed){session.Flight.Cancel();ExitToTitle=true;}return;}
-        if(!resourcesReady||!modelSceneReady||room==0&&!terrain.Ready){if(loadingFailed&&session.Draft!=null&&p.B.WasPressed)ExitToTitle=true;return;}
+        if(!resourcesReady||!modelSceneReady||room==0&&!terrain.Ready){walkingTicks=0;if(loadingFailed&&session.Draft!=null&&p.B.WasPressed)ExitToTitle=true;return;}
         if(DebugMenuSettings.Read(p)){
             if(!DebugMenuSettings.Visible){
                 if(screen==VillagerVisualScreen){screen="menu";menuTab=SettingsTab;selected=0;}
@@ -957,7 +959,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(selected==DaylightSettingsRow){daylightMenu.Open(state.Town.DaylightLocation);screen=DaylightLocationMenu.Screen;return;}
         if(selected==0){SaveFromMenu();}
         else if(selected==1){screen="save-quit";selected=0;}
-        else if(selected==2){Say("Controls","Stick / D-pad: walk / menus. L/R: tabs. R: chat while playing. B: run / back. A: interact / select. X: backpack. Y: map. Z: tool. START: settings. Choose Save Now to save.");}
+        else if(selected==2){Say("Controls","Stick / D-pad: move / menus. Walk for 3 seconds to run. L/R: tabs. R: chat while playing. B: run / back. A: interact / select. X: backpack. Y: map. Z: tool. START: settings. Choose Save Now to save.");}
         else if(selected==3)Say("About","AnimalTown / "+BuildInfo.Version+" / hypercube-engine. Original homebrew for Nintendo GameCube.");
         else if(selected==4){Say("Calendar","Console RTC / day "+day+". New days begin at 06:00.");}
         else OpenChat();

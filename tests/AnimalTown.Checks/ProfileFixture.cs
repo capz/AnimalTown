@@ -9,7 +9,7 @@ internal static class ProfileFixture
         public byte[] Read(string name)=>Files[name];
         public void Write(string name,byte[] data)=>Files[name]=(byte[])data.Clone();
     }
-    internal static void Write(string output,bool money=false,bool shop=false,int shopTier=0,bool chat=false,bool collision=false)
+    internal static void Write(string output,bool money=false,bool shop=false,int shopTier=0,bool chat=false,bool collision=false,bool automaticRun=false)
     {
         Directory.CreateDirectory(output);var s=new GameState(7319);
         if(shop)s.Town.Spending=shopTier==2?100000:shopTier==1?25000:0;
@@ -42,6 +42,12 @@ internal static class ProfileFixture
             foreach(var resident in s.Town.Residents){resident.Space=TownShop.Room;resident.JourneyPhase=3;resident.Dwell=36000;}
             var npc=s.Town.Residents[0];npc.Space=s.Space;npc.PosX=3;npc.PosZ=3.5f;npc.JourneyPhase=3;npc.Dwell=36000;
             if(!BuildingWorld.CanStand(s,s.Space,s.X,s.Z,0,true)||!BuildingWorld.CanStand(s,s.Space,npc.PosX,npc.PosZ,1,true))throw new Exception("Collision fixture must begin with clear separated cylinders");
+        }
+        if(automaticRun){
+            s.Space=0;s.X=45.5f;s.Z=80.5f;
+            Array.Fill(s.Town.Tiles,(byte)Terrain.Grass);Array.Clear(s.Town.Elevation);s.Town.GroundCount=s.Town.PlacedCount=0;
+            foreach(var resident in s.Town.Residents){resident.Space=TownShop.Room;resident.JourneyPhase=3;resident.Dwell=36000;}
+            if(!s.CanWalk(s.X,s.Z,0))throw new Exception("Automatic-run fixture needs a clear outdoor lane");
         }
         var disk=new Storage();var repository=new SaveRepository(disk);repository.Save(s);repository.Save(s);
         foreach(var file in disk.Files)File.WriteAllBytes(Path.Combine(output,file.Key),file.Value);
