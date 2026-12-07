@@ -833,6 +833,15 @@
         "Print the game address after the Cloudflare route passes a health check.",
         "Keep the connector token private and retain temporary tunnels for standalone testing."
       ]
+    },
+    {
+      "id": "resource-publication-console-guest-inputs-20261207",
+      "lines": [
+        "Keep guest visits covered by resource release checks.",
+        "Bind all six console guest cases to the same build and image.",
+        "Attach only declared guest reports and original preview captures.",
+        "Preserve ordinary offline packaging and online opt-in settings."
+      ]
     }
   ]
 }
