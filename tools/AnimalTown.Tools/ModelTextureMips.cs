@@ -2,13 +2,13 @@ using System.Buffers.Binary;
 using AnimalTown;
 
 // Keep geometry once. The normal runtime package contains only the coarsest
-// authored mip; optional DNTX companions contain the original exact chain.
+// authored mip; optional AMIP companions contain only the missing base level.
 internal static class ModelTextureMips
 {
-    internal const int Marker=0x41544d31; // ATM1 in the DNMD reserved header.
+    internal const int Marker=0x41544d32; // ATM2 in the DNMD reserved header.
     private static int Int(byte[] b,int at)=>BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(at,4));
     private static void Put(byte[] b,int at,int n)=>BinaryPrimitives.WriteInt32BigEndian(b.AsSpan(at,4),n);
-    internal static string PageName(string stem,int texture)=>stem.Replace("-lod1-tex128","-tex128",StringComparison.Ordinal)+"-mip"+texture+".dndtex";
+    internal static string PageName(string stem,int texture)=>stem.Replace("-lod1-tex128","-tex128",StringComparison.Ordinal)+"-mip"+texture+".bin";
     internal static uint Mask(byte[] b)=>b.Length>=160&&Int(b,112)==Marker?unchecked((uint)Int(b,116)):0;
     private static byte[][] Sections(byte[] b)
     {
@@ -23,10 +23,11 @@ internal static class ModelTextureMips
     }
     private static byte[] Page(byte[] textures,int at)
     {
-        int size=Int(textures,at+24);var result=new byte[32+size];
-        void Write(int p,int n)=>BinaryPrimitives.WriteInt32LittleEndian(result.AsSpan(p,4),n);
-        Write(0,0x58544e44);Write(4,2);Write(8,6);Write(12,Int(textures,at));Write(16,Int(textures,at+4));Write(20,size);Write(24,Int(textures,at+8));
-        textures.AsSpan(at+28,size).CopyTo(result.AsSpan(32));TexturePixels.Validate(result);return result;
+        int width=Int(textures,at),height=Int(textures,at+4),size=width*height*4,coarse=size/4;var result=new byte[32+size];
+        Put(result,0,0x414d4950);Put(result,4,1);Put(result,8,width);Put(result,12,height);Put(result,16,size);
+        Put(result,20,unchecked((int)ModelMemoryPlan.Hash(textures,at+28+size,coarse)));
+        Put(result,24,unchecked((int)ModelMemoryPlan.Hash(textures,at+28,size)));
+        textures.AsSpan(at+28,size).CopyTo(result.AsSpan(32));return result;
     }
     internal static byte[] Split(byte[] original,Action<int,byte[]> writePage,float renderScale=1)
     {
@@ -64,13 +65,14 @@ internal static class ModelTextureMips
         for(int i=0;i<count;i++){
             int size=Int(tx,at+24);
             if((mask&(1u<<i))!=0){
-                byte[] page=readPage(i);TexturePixels.Validate(page);
-                int width=TexturePixels.Width(page),height=TexturePixels.Height(page);
-                if(TexturePixels.Int(page,8)!=6||TexturePixels.Int(page,24)!=2||width!=Int(tx,at)*2||height!=Int(tx,at+4)*2||
-                   Int(tx,at+8)!=1||page.Length!=32+size*5||!page.AsSpan(32+width*height*4,size).SequenceEqual(tx.AsSpan(at+28,size)))
+                byte[] page=readPage(i);if(page.Length<32)throw new InvalidDataException("Truncated fine mip");
+                int width=Int(page,8),height=Int(page,12);
+                if(Int(page,0)!=0x414d4950||Int(page,4)!=1||Int(page,28)!=0||width!=Int(tx,at)*2||height!=Int(tx,at+4)*2||
+                   Int(tx,at+8)!=1||page.Length!=32+size*4||Int(page,16)!=size*4||
+                   unchecked((uint)Int(page,20))!=ModelMemoryPlan.Hash(tx,at+28,size)||unchecked((uint)Int(page,24))!=ModelMemoryPlan.Hash(page,32,size*4))
                     throw new InvalidDataException("Fine mip does not match its coarse owner");
-                byte[] header=tx.AsSpan(at,28).ToArray();Put(header,0,width);Put(header,4,height);Put(header,8,2);Put(header,24,page.Length-32);
-                output.Write(header);output.Write(page,32,page.Length-32);
+                byte[] header=tx.AsSpan(at,28).ToArray();Put(header,0,width);Put(header,4,height);Put(header,8,2);Put(header,24,size*5);
+                output.Write(header);output.Write(page,32,page.Length-32);output.Write(tx,at+28,size);
             }else output.Write(tx,at,28+size);
             at+=28+size;
         }
@@ -99,7 +101,7 @@ internal static class ModelTextureMips
             if(!restore)result=Split(result,(i,page)=>{string name=PageName(stem,i);expected.Add(name);File.WriteAllBytes(Path.Combine(directory,name),page);pages++;},TexturePolicy.IsVillagerModel(model)?VillagerLod.ModelHeight:1);
             File.WriteAllBytes(path,result);after+=result.Length;
         }
-        if(!restore)foreach(string path in Directory.GetFiles(directory,"*-tex128-mip*.dndtex"))if(!expected.Contains(Path.GetFileName(path)))File.Delete(path);
+        if(!restore)foreach(string path in Directory.GetFiles(directory,"*-tex128-mip*"))if(!expected.Contains(Path.GetFileName(path)))File.Delete(path);
         Console.WriteLine($"Progressive textures: {(restore?"restored for cooking":"coarse runtime packages")}, {before} -> {after} package bytes; {pages} optional exact mip chains");
     }
     internal static void AddPayload(string directory,ISet<string> files)

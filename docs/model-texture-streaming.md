@@ -6,8 +6,9 @@ mip only: 64px for 128px villager maps, 32px for 64px cottage maps, and 16px for
 maps stay unchanged. Full geometry, skin, animation and material bytes are kept
 once; changing texture detail never reloads a model or creates replacement actors.
 
-The cooker writes each original, byte-exact two-level chain to an optional DNTX
-companion. Mesh LODs share their species' identical companions. A reserved DNMD
+The cooker writes only each missing base level to an optional AMIP companion,
+bound by hashes to its exact coarse owner. Refinement never rereads coarse
+pixels. Mesh LODs share their species' identical companions. A reserved DNMD
 header marker/mask identifies progressive maps. Eight per-texture density
 thresholds and a conservative fallback occupy the remaining reserved bytes.
 Density is cooked from transformed bind geometry and UVs, including the 1.8m
@@ -22,16 +23,18 @@ in loading screens, doorway readiness or simulation readiness. Shared model
 demand uses the closest visible instance. Rooms refine only their drawn parts.
 
 One cancellable read can be in flight. Its file length must exactly match the
-admitted size before allocating a single result buffer. Reads yield every 4 KiB;
-the cached continuation avoids per-chunk delegate allocation. Publication handles
-one texture (at most 81,952 source bytes) between frames. The existing physical
+admitted size before allocating a single result buffer. Reads use the SDK's
+shared background executor and check cancellation every 4 KiB, without per-chunk
+task/delegate allocation. Publication handles
+one texture (at most 65,568 source bytes) between frames. The existing physical
 memory controller reserves both the input and GPU allocation plus a 16 KiB guard.
 Required terrain/model/building work prevents/cancels optional reads. Obsolete
 results drain without native adoption; allocation failures back off, and an
 immutable missing/corrupt companion remains coarse until its model is replaced.
 
-Fine images use the existing shared native texture cache and keep their original
-samplers and mip chain. Canonical texture descriptors/packages never change.
+Fine images assemble their original mip chain directly in the shared native
+texture cache from the missing base and resident coarse mip. They keep the
+original sampler. Canonical texture descriptors/packages never change.
 Both ordinary disposal and sliced ARAM offload retire detail leases; every ARAM
 restore therefore begins coarse again, without restoring higher-resolution bytes.
 Building accounting includes detail and retains the 768 KiB component ceiling.

@@ -21,7 +21,7 @@ internal sealed class ModelTextureResidency : IDisposable
     private readonly Model?[] models=new Model?[Capacity];
     private readonly string?[] names=new string?[Capacity];
     private readonly float[] pixels=new float[Capacity];
-    private readonly int[] generation=new int[Capacity],detailBytes=new int[Capacity],info=new int[3];
+    private readonly int[] generation=new int[Capacity],detailBytes=new int[Capacity],info=new int[4];
     private readonly long[] retryAt=new long[Capacity];
     private Task<byte[]>? pending;
     private CancellationTokenSource? cancellation;
@@ -33,7 +33,10 @@ internal sealed class ModelTextureResidency : IDisposable
     internal int Reads,Upgrades,Cancellations,Failures;
     internal int PendingSlot=>active;
     private void Detail(int slot,int bytes)
-    {int delta=bytes-detailBytes[slot];detailBytes[slot]=bytes;if(delta!=0)ComponentBudget?.DetailChanged(slot,delta);}
+    {
+        int delta=bytes-detailBytes[slot];detailBytes[slot]=bytes;if(delta!=0)ComponentBudget?.DetailChanged(slot,delta);
+        if(delta<0)DebugOverlay.WriteLine("ANIMALTOWN MODEL MIP RETIRE slot "+slot+" bytes "+(-delta));
+    }
     internal void Demand(int slot,Model? model,string? name,float projectedPixels)
     {
         if(models[slot]!=model){generation[slot]++;models[slot]=model;names[slot]=name;retryAt[slot]=0;Detail(slot,0);}
@@ -83,8 +86,8 @@ internal sealed class ModelTextureResidency : IDisposable
             reservedPeak=info[0];
             active=slot;readingGeneration=generation[slot];readingTexture=texture;readingModel=models[slot];cancellation=new CancellationTokenSource();
             try{
-                string path=ContentPaths.Root+names[slot]+"-tex128-mip"+texture+".dndtex";
-                pending=ModelMipRead.ReadAsync(path,info[2],cancellation.Token);Reads++;
+                string path=ContentPaths.Root+names[slot]+"-tex128-mip"+texture+".bin";
+                pending=ModelMipRead.ReadAsync(path,info[3],cancellation.Token);Reads++;
                 DebugOverlay.WriteLine("ANIMALTOWN MODEL MIP BEGIN slot "+slot+" texture "+texture+" source "+path);
             }catch(Exception error){
                 Failures++;retryAt[slot]=now+1000000;Memory?.Cancel(ticket);ticket=0;cancellation.Dispose();cancellation=null;readingModel=null;active=-1;
