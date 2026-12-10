@@ -48,12 +48,20 @@ internal sealed partial class TerrainRenderer
 {
     internal bool Ready=true;
     private TerrainArchive? archive;
+    private GameState? archiveState;
+    private FloorStrips staging=null!;
+    private byte[] data=Array.Empty<byte>();
+    private bool legacy=false;
+    internal VisualMemoryPressure? Memory {get;set;}
+    private bool RestoreFloorTextures(long deadline)=>true;
     internal int BuiltThisFrame {get;private set;}
     internal readonly CylinderRows Rows=new CylinderRows();
     internal TerrainSection CreateSection()=>new TerrainSection();
     internal TerrainSection CreateArchiveSection()=>new TerrainSection(true);
     internal void RecordRegionStage(){BuiltThisFrame++;}
     internal int SeasonAt(int month,int preview)=>TerrainTiles.Season(month,preview);
+    internal void ConfigureArchiveResidency(TerrainArchive source,GameState state,FloorStrips strips,byte[] geometry)
+    {archive=source;archiveState=state;staging=strips;data=geometry;}
     internal void PumpBake(TerrainArchive source,GameState state,FloorStrips staging,byte[] data)
     {archive=source;BuiltThisFrame=0;BakeArchive(state,staging,data);}
 }
@@ -72,7 +80,7 @@ internal sealed class TerrainSection
 internal static class NativeTerrain
 {
     internal static int CacheBytes,AramBytes,CreatedViews,ReleasedViews,BindCalls,StepCalls,ResumeCalls,ResetCalls;
-    internal static int PollsPerTransfer=2;
+    internal static int PollsPerTransfer=2,BindStepCostUs;
     internal static bool FailResume,FailStep,Empty,PauseTransfers,FailReset,ThrowResume;
     private static readonly int[] entries=new int[4096];
     private static readonly bool[] regions=new bool[4096];
@@ -104,6 +112,7 @@ internal static class NativeTerrain
     internal static int BindStep(int token,int value)
     {
         if(regional&&!regions[value/2])throw new Exception("Unpublished region read");
+        Clock.Timestamp+=BindStepCostUs;
         StepCalls++;
         if(PauseTransfers)return 0;
         if(FailStep){FailStep=false;pending=0;return -3;}

@@ -71,6 +71,15 @@ internal sealed class ModelResidency
     internal void WaitForPortal()=>PortalWaits++;
     internal bool Required(int species)=>demand.Required[species];
     internal int RequiredActors=>demand.RequiredActors;
+    internal int ImminentInstanceActors=>demand.RequiredActors|(Memory?.WaitingPeakBytes>0||ImminentActors<0?0:ImminentActors);
+    internal int InstanceActorsForLoad(GameState state,int species,int rank)
+    {
+        int mask=demand.RequiredActors;if(rank!=1)return mask;
+        int upcoming=ImminentInstanceActors&~mask;
+        for(int npc=0;npc<Town.NpcActorCount;npc++)if((upcoming&(1<<(npc+1)))!=0&&state.NpcPresent(npc)&&state.NpcSpecies(npc)==species)
+            return mask|(1<<(npc+1)); // At most one extra skin owner per cold adoption.
+        return mask;
+    }
     internal bool ReadyForDemand {get{for(int i=0;i<models.Length;i++)if(demand.Required[i]&&!Ready(i))return false;return true;}}
     internal bool ReadyForScene {get{for(int i=0;i<models.Length;i++)if((demand.SceneRequired(i)||(OnlineSpeciesMask&(1<<i))!=0)&&!Ready(i))return false;return true;}}
     internal int Priority(int species)=>priority[species];

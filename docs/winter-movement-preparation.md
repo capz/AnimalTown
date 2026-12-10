@@ -54,3 +54,24 @@ cache size and per-opportunity budget.
 Profiler-only scene-state markers distinguish generic model/building loading
 from missing landscape. They add no per-frame clock reads or formatting in
 normal play and keep the existing pixel telemetry protocol unchanged.
+
+Imminent actors can prepare one existing skin-instance slot before reveal.
+A cold package includes at most one extra imminent instance in its reserved
+peak; resident packages prepare at most one optional instance per grant.
+Current actors win, outer guards never speculate on skins, and an essential
+headroom wait suppresses this work.
+
+The after-draw outdoor residency opportunity runs region generation before
+DMA selection, while the before-draw opportunity retains DMA-first ordering.
+Both consume the same original deadlines and shared credit. Snow allocations
+can reconcile completed ownership immediately before admission, including
+between published edge pages, through one coordinator callback. In-flight
+reservations remain charged and failed physical observations release nothing.
+
+Outdoor presentation waits for the player, terrain and required building
+parts. Ordinary outdoor NPC restores continue behind the live world; unready
+actors use the existing render omission and appear after their model and skin
+instance publish. Simulation and collision keep their authoritative state.
+Initial startup, rooms, portal readiness and explicit model inspection keep
+their strict gates. This avoids spending additional resident memory to make
+every view transition wait-free; a late villager can briefly appear after reveal.

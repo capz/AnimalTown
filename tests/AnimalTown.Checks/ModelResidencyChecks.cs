@@ -657,6 +657,7 @@ internal static class ModelResidencyChecks
         waiting.Stop();
         VisibilityLookahead(check);
         ColdLookaheadAdmission(check);
+        ImminentInstancePreparationChecks.Run(check);
         AramLookaheadAdmission(check);
     }
     private static void VisibilityLookahead(Action<bool,string> check)

@@ -73,18 +73,6 @@ internal sealed partial class TerrainRenderer : IDisposable
         if(!legacy&&archive!=null&&!archive.Suspend())return false;
         SuspendFloorTextures();return SuspendSnowMask();
     }
-    // A not-yet-baked landscape follows the existing initial loading path.
-    // Floor sources and the cache must both be ready before a door can commit.
-    internal bool PrepareOutdoorResidency(float x,float z,long deadline,bool refreshSelection=false)
-    {
-        if(archive!=null)archive.Memory=Memory;
-        if(!RestoreFloorTextures(deadline))return false;
-        if(legacy||archive==null||!archive.Ready)return true;
-        archive.WarmPrefetch=WarmTerrainPrefetch;
-        bool ready=archive.PrepareAsync(x,z,Rows,deadline);
-        if(archive.Regional&&archiveState!=null){archive.PumpRegions(archiveState,this,staging,data,deadline);return archive.InitialReady;}
-        return ready;
-    }
     internal int LoadingRemaining=>legacy?stream.MissingWanted:archive?.Remaining??TerrainArchivePlan.Count;
     internal int LoadingTotal=>legacy?stream.WantedCount:TerrainArchivePlan.Count;
     internal int MissingVisible=>legacy?stream.MissingVisible:Ready?0:1;
@@ -394,7 +382,7 @@ internal sealed partial class TerrainRenderer : IDisposable
     {
         if(snowEdges==null){
             int ticket=0,bytes=Town.Cells*2+TerrainArchivePlan.Count+512;
-            if(Memory!=null&&!Memory.TryReserve(bytes,Clock.Timestamp,true,out ticket))return false;
+            if(!ReserveSnowMemory(bytes,Clock.Timestamp,out ticket))return false;
             try{snowEdges=new SnowEdges();CompleteSnowTicket(ticket);ticket=0;}
             catch(OutOfMemoryException){Memory?.AllocationFailed(bytes,Clock.Timestamp);return false;}
             finally{if(ticket!=0)Memory?.Cancel(ticket);}
@@ -414,7 +402,7 @@ internal sealed partial class TerrainRenderer : IDisposable
             int section=archive.GuardSection(i);if(archive.DrawableRegion(section)||snowEdges.EdgeRegions[section]==0)continue;
             snowEdgeRenderer.Include(TerrainArchivePlan.X(section),TerrainArchivePlan.Z(section),TerrainArchivePlan.Height,false,i+1);guardPages++;
         }
-        bool ready=snowEdgeRenderer.Prepare(state,snowEdges,Memory,snowCompleted!,long.MaxValue,guardBudgetUs);snowHasEdges=snowEdgeRenderer.HasGeometry;return ready;
+        bool ready=snowEdgeRenderer.Prepare(state,snowEdges,Memory,snowCompleted!,long.MaxValue,guardBudgetUs,ReconcileMemory);snowHasEdges=snowEdgeRenderer.HasGeometry;return ready;
     }
     private void Add(Renderer renderer,Material material,Mesh? mesh,bool snow=false)
     {

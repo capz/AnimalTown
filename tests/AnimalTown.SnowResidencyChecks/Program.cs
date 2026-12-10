@@ -108,6 +108,7 @@ Check(seasonal.Prepare(seasonalTown)&&NativeShadows.Bytes==0&&NativeShadows.Prev
 int summerCalls=NativeShadows.Calls;
 for(int i=0;i<100;i++)seasonal.Prepare(seasonalTown);
 Check(NativeShadows.Calls==summerCalls&&seasonalTown.Traffic.Snow==null,"steady nonwinter frames make no snow bridge call and acquire no snow owner");
+SnowObservationChecks.Run(Check);
 Console.WriteLine(checks+" snow residency checks passed using production admission/retirement code");
 
 internal sealed partial class TerrainRenderer
@@ -124,6 +125,7 @@ internal sealed partial class TerrainRenderer
     internal bool PrepareFull(Town town)=>PrepareSnowMask(town,20,30,0,Town.Height);
     internal bool PrepareRows(Town town,int minZ,int maxZ)=>PrepareSnowMask(town,20,30,minZ,maxZ);
     internal bool Suspend()=>SuspendSnowMask();
+    internal bool ReserveOwner(int bytes,out int ticket)=>ReserveSnowMemory(bytes,Clock.Timestamp,out ticket);
     internal void SetExitReady(bool ready)=>archive=new TerrainArchive{Presentable=ready};
 }
 internal sealed class TerrainArchive
@@ -140,7 +142,8 @@ internal static class NativeShadows
     internal static int Snow(byte[]? packed,byte[]? tiles,byte[]? elevation,ushort[]? recovery,int revision,int terrainRevision,int winter,int focus,int elapsedMs,int snowfallTicks,int minZ,int maxZ)
     {
         Calls++;LastRecovery=recovery;
-        if(winter==0||packed!.All(value=>value==0)){Bytes=PreviewBytes=0;return 1;}
+        bool empty=true;if(packed!=null)for(int i=0;i<packed.Length;i++)if(packed[i]!=0){empty=false;break;}
+        if(winter==0||empty){Bytes=PreviewBytes=0;return 1;}
         int near=Math.Max(0,minZ-1),far=maxZ+1,desired=(far-near<=63?128:256)*1024;
         if(Bytes!=desired){if(FailNext){FailNext=false;return 0;}Bytes=desired;Allocations++;}
         PreviewBytes=focus>=0?5400:0;

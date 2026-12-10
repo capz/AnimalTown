@@ -58,7 +58,7 @@ internal sealed partial class SnowEdgeRenderer : IDisposable
         while(lookup[at]!=null)at=(at+1)&LookupMask;
         lookup[at]=added;
     }
-    internal bool Prepare(GameState state,SnowEdges coverage,VisualMemoryPressure? memory,Action<int> completed,long deadline=long.MaxValue,int guardBudgetUs=0)
+    internal bool Prepare(GameState state,SnowEdges coverage,VisualMemoryPressure? memory,Action<int> completed,long deadline=long.MaxValue,int guardBudgetUs=0,Action? reconcileMemory=null)
     {
         HasGeometry=false;
         for(int i=0;i<partCount;)if(!parts[i]!.Wanted)Retire(i);else i++;
@@ -99,6 +99,10 @@ internal sealed partial class SnowEdgeRenderer : IDisposable
             int payload=quads*(4*36+6*2)+corners*3*38;
             if(!p.Drawable&&payload>GuardBytes-guardBytes+p.NativeBytes)continue;
             int ticket=0,peak=payload*3+4096;
+            // A preceding terrain/page publication may have completed after
+            // the draw's first sample. Settle only requested observations;
+            // still-running owners and failed reads retain their full debt.
+            if(memory?.RequiresObservation==true)reconcileMemory?.Invoke();
             if(memory!=null&&!memory.TryReserve(peak,Clock.Timestamp,true,out ticket)){
                 if(p.Drawable)Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN SNOW EDGE WAIT x "+p.X+" z "+p.Z+" peak "+peak+" free "+memory.FreeBytes+" reserved "+memory.ReservedBytes);
                 return !p.Drawable;

@@ -939,7 +939,7 @@
         "Reduce intermittent pauses while walking through winter snow.",
         "Skip unchanged traffic and snow-border work, and prioritize visible terrain over speculative preparation.",
         "Rasterize empty snow blocks directly while preserving exact dents, joins, recovery and cutout pixels.",
-        "Prepare imminent models and building exteriors before reveal using the existing reservations and memory limits."
+        "Keep outdoor play moving during villager restores and prepare imminent assets within existing memory limits."
       ]
     }
   ]
