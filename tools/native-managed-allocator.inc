@@ -19,14 +19,30 @@ static void rebuild_free_list(DndManagedHeap *heap) {
     heap->free_list=NULL;heap->allocation_tail=NULL;
     size_t occupied=0;
     DndHeapBlock *previous=NULL;
-    for(DndHeapBlock *b=first_block(heap);b;b=b->next){
+    uint8_t *end=heap->start+heap->used;
+    // The pinned SDK borrows each marked block's next pointer for its mark
+    // worklist. Recover physical successors from the contiguous heap while
+    // rebuilding the free list, rather than following those stale links.
+    for(uint8_t *at=heap->start;at<end;){
+        DndHeapBlock *b=(DndHeapBlock*)at;
+        uint8_t *next=at+block_header_size()+b->size;
         if(b->free){
-            while(b->next&&b->next->free&&(uint8_t*)b+block_header_size()+b->size==(uint8_t*)b->next){
-                b->size+=(uint32_t)(block_header_size()+b->next->size);b->next=b->next->next;
+            while(next<end&&((DndHeapBlock*)next)->free){
+                size_t span=block_header_size()+((DndHeapBlock*)next)->size;
+                b->size+=(uint32_t)span;next+=span;
+            }
+            if(next==end){
+                // A free suffix is bump space again, not a linked hole. The
+                // reserved save range can expose it again on demand.
+                heap->used=(size_t)(at-heap->start);
+                if(heap->allocation_tail)((DndHeapBlock*)heap->allocation_tail)->next=NULL;
+                else heap->blocks=NULL;
+                break;
             }
             free_link(b,NULL);if(previous)free_link(previous,b);else heap->free_list=b;previous=b;
         }else occupied+=block_header_size()+b->size;
-        heap->allocation_tail=b;
+        b->next=next<end?(DndHeapBlock*)next:NULL;
+        heap->allocation_tail=b;at=next;
     }
     heap->qualification_occupied=occupied;
 }

@@ -1040,6 +1040,51 @@
         "Keep checking the expected AnimalTown response before accepting a rollout.",
         "Report whether local or public health failed before application rollback."
       ]
+    },
+    {
+      "id": "azure-staging-hostname-20261210",
+      "lines": [
+        "Use the correct staging address for Azure online tests.",
+        "Start the Azure tunnel and check public health at animaltown-dev.dolphindotnet.dev.",
+        "Leave the separate Codex test hostname and Azure deployment window unchanged.",
+        "Verify both the launcher argument and public health URL in deployment tests."
+      ]
+    },
+    {
+      "id": "title-online-channel-and-build-20261210",
+      "lines": [
+        "Show the online channel and exact build version on the title screen.",
+        "Let online-enabled builds choose Prod or Staging in the title debug menu.",
+        "Save the selected address on the test card while preserving existing online town data.",
+        "Keep offline builds offline and preserve custom development origins and TLS verification."
+      ]
+    },
+    {
+      "id": "dolphindotnet-sdk-395-20261210",
+      "lines": [
+        "Build AnimalTown with the latest complete DolphinDotNet preview.",
+        "Pin the SDK, GameCube runtime, and Assets/Imaging tools to preview 395.1.",
+        "Update locked package hashes and retain the explicit Hypercube runtime compatibility check.",
+        "Verify locked restores and compile both the online and offline GameCube clients."
+      ]
+    },
+    {
+      "id": "dolphindotnet-sdk-398-heap-chain-20261210",
+      "lines": [
+        "Keep town saves and memory checks working with the updated DolphinDotNet SDK.",
+        "Pin the SDK, GameCube runtime, and Assets/Imaging tools to preview 398.1.",
+        "Rebuild physical heap links while sweeping after the SDK borrows them for marking.",
+        "Preserve the existing heap size, save reserve, and collection qualification checks."
+      ]
+    },
+    {
+      "id": "dolphindotnet-bound-model-peak-20261210",
+      "lines": [
+        "Keep model loading within AnimalTown's existing startup memory budget.",
+        "Disable only the new SDK's optional second-package compaction allocation.",
+        "Retain the original package layout expected by AnimalTown's building model code.",
+        "Apply the same model-loading policy to release builds and their host admission checks."
+      ]
     }
   ]
 }

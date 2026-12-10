@@ -66,7 +66,7 @@ assert aligned=='''static ssize_t aligned_read(int fd, void *data, size_t count)
 }''', 'Detached read must touch only its fd, stack and owned native destination'
 
 step=function(model,'int dnd_model_step(int token) {')
-assert step=='''int dnd_model_step(int token) {
+legacy_step='''int dnd_model_step(int token) {
   DndModel *m = dnd_model_find(token, false);
   if (!m || m->ready || !m->file)
     return -1;
@@ -87,7 +87,23 @@ assert step=='''int dnd_model_step(int token) {
   m->hash = dnd_model_hash(m->package, m->length);
   m->ready = true;
   return 1;
-}''', 'Pinned DNMD owner/publication sequence changed'
+}'''
+compaction_step=legacy_step.replace(
+    '  m->ready = true;',
+    '  model_compact_package(m,&m->package);\n  m->ready = true;')
+assert step in (legacy_step, compaction_step), 'Pinned DNMD owner/publication sequence changed'
+if step==compaction_step:
+    # SDK 398 adds this call before publication, outside the detached read.
+    # AnimalTown's model policy must have disabled the extra package allocation.
+    allocate=function(model,'static unsigned char *model_compact_allocate(DndModel *m) {')
+    assert allocate=='''static unsigned char *model_compact_allocate(DndModel *m) {
+  unsigned length=model_compact_length(m);
+  /* Compaction is optional: keep the original representation when transient
+   * admission pressure cannot fit its replacement alongside the source. */
+  /* Tiny payloads do not repay the reconstruction/DMA workspace overhead. */
+  (void)length;
+  return NULL;
+}''', 'Pinned model compaction allocation must remain disabled'
 
 helper='''extern int animaltown_model_io_can_detach(void);
 /* Only the hidden, pending DNMD load owns this native package pointer.

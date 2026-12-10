@@ -9,6 +9,9 @@ $sdkRoot=$packageRoot
 $sdkNative=Join-Path (Split-Path $PSScriptRoot -Parent) 'out/sdk-native'
 New-Item -ItemType Directory -Force -Path $sdkNative|Out-Null
 foreach($folder in @('include','source')){Copy-Item -LiteralPath "$sdkRoot/tools/compiler/native/$folder" -Destination $sdkNative -Recurse -Force}
+# The host model admission audit must use the same policy as the shipped bundle.
+& python3 (Join-Path $PSScriptRoot 'sdk_model_policy.py') $sdkNative
+if($LASTEXITCODE){throw 'Pinned SDK model package policy patch failed'}
 
 $packageCache=(& dotnet msbuild $packageProject -nologo -getProperty:NuGetPackageRoot).Trim()
 if($LASTEXITCODE){throw 'NuGet cache resolution failed'}
@@ -31,7 +34,7 @@ if([string]$runtimeDependency.version -ne "[$sdkVersion]"){
     # The reviewed SDK adds TlsStream, client-owned HTTP response closure and
     # numeric TLS diagnostics without changing Hypercube 55's graphics/native ABI.
     # Keep the compiler, assets and additive runtime override explicitly pinned.
-    $onlineOverride=$engineVersion -eq '0.1.0-preview.55.1' -and [string]$runtimeDependency.version -eq '[0.1.0-preview.379.1]' -and $sdkVersion -eq '0.1.0-preview.392.1'
+    $onlineOverride=$engineVersion -eq '0.1.0-preview.55.1' -and [string]$runtimeDependency.version -eq '[0.1.0-preview.379.1]' -and $sdkVersion -eq '0.1.0-preview.398.1'
     if((!$legacyOverride -and !$onlineOverride) -or
        [string]$runtimeOverride.Version -ne "[$sdkVersion]"){
         throw 'Engine/runtime mismatch without a verified explicit override'

@@ -142,6 +142,21 @@ until the first verified deployment is healthy. Each later rollout checks that
 the running backend was started from the marked current release. If the check
 reports a different Compose source, inspect the running stack before retrying.
 
+## Select the staging channel on a test console
+
+In an online-enabled build, reveal the title-screen debug menus, then open
+**Debug configuration → Online channel**. Press A or either horizontal
+direction to switch between **Prod** (`https://animaltown.dolphindotnet.dev`)
+and **Staging** (`https://animaltown-dev.dolphindotnet.dev`). The title screen
+shows the active channel and exact build version.
+
+The choice is saved on the selected memory card. Use a separate test card and
+link that town to staging; the switch refuses to rewrite the address on a card
+with online credentials or recovery data. To return to a linked production
+town, use its original card. Existing custom HTTPS origins still work and are
+shown as **Custom**. Changing channel does not update the client build or
+modify the certificate trust bundle.
+
 ## Enable and verify
 
 Once the identity, VM prerequisites and existing staging stack are ready, add the **repository Actions variable**
