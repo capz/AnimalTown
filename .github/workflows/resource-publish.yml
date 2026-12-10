@@ -242,13 +242,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RESOURCE_INPUTS: ${{ steps.restore.outputs.resource_inputs }}
+          GUEST_INPUTS: ${{ steps.restore.outputs.guest_inputs }}
           RESOURCE_PUBLICATION_BINDING: ${{ steps.restore.outputs.publication_binding }}
           FROZEN_MAIN: ${{ inputs.main-sha }}
           VERIFIER_IMAGE_ID: ${{ steps.restore.outputs.verifier_image_id }}
           VERIFIER_SECONDS: ${{ steps.request.outputs.verifier_seconds }}
         run: |
           $ErrorActionPreference='Stop'
-          ./tools/publish-release.ps1 -Root $env:SOURCE_ROOT -Repository $env:GITHUB_REPOSITORY -PublishOnly -ResourceInputs $env:RESOURCE_INPUTS -ResourceMainCommit $env:FROZEN_MAIN -ResourceVerifierImage $env:VERIFIER_IMAGE_ID -ResourceVerifierSeconds ([int]$env:VERIFIER_SECONDS) -ResourcePublicationBinding $env:RESOURCE_PUBLICATION_BINDING
+          ./tools/publish-release.ps1 -Root $env:SOURCE_ROOT -Repository $env:GITHUB_REPOSITORY -PublishOnly -ResourceInputs $env:RESOURCE_INPUTS -GuestInputs $env:GUEST_INPUTS -ResourceMainCommit $env:FROZEN_MAIN -ResourceVerifierImage $env:VERIFIER_IMAGE_ID -ResourceVerifierSeconds ([int]$env:VERIFIER_SECONDS) -ResourcePublicationBinding $env:RESOURCE_PUBLICATION_BINDING
           if($LASTEXITCODE){throw 'Strict resource publication failed'}
           Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value 'published=true'
   result:

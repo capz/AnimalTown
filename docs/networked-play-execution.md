@@ -1,9 +1,10 @@
 # Networked play execution and evidence
 
 The current scope is [the agreed online PoC](online-play-poc.md), which takes
-precedence over the older P0–P7 networking brief. Keep one local player and two
-guests. Guest tools, cloned-card merging, mail attachments, peer hosting and
-NAT traversal remain outside that agreement. Reuse its approved UI layouts.
+precedence over the older P0–P7 networking brief. Preserve its current hosted
+tools, NPC visits and approved UI alongside the one-local-player/two-guest
+capacity. Cloned-card merging, online mail attachments, peer hosting and NAT
+traversal remain outside that agreement.
 
 This execution record separates implementation from evidence. PR #176 already
 contains the core PoC services and console flows. Completing a phase means
@@ -13,10 +14,106 @@ emulator and host results cannot stand in for them.
 
 Current CI uses the host, native, backend and package checks from main.
 The Dolphin runs and qualification gates below document earlier candidates.
-The corresponding harness remains archived in AnimalTown.Validation.
+Their historical harness revisions remain in AnimalTown.Validation; the current
+external payload is reconciled separately below.
 Physical GameCube qualification remains pending.
 
-## Merge prerequisite
+## Current reconciliation against main `00d7bb6`
+
+PR [#176](https://github.com/capz/AnimalTown/pull/176) merged as `ba96c8f`, and
+PR [#181](https://github.com/capz/AnimalTown/pull/181) merged as `d9cf1a4`.
+The later main includes online completion in
+[#192](https://github.com/capz/AnimalTown/pull/192) and interrupted-review recovery
+in [#196](https://github.com/capz/AnimalTown/pull/196). The earlier candidate
+failures below remain historical evidence; they do not describe the current
+merge state. Current main's expanded tools, NPCs, review recovery, authoritative
+mute loading and disabled-by-default online builds remain authoritative.
+The named-tunnel hosting follow-up in
+[#195](https://github.com/capz/AnimalTown/pull/195) is also preserved, with its
+updated launcher checks copied byte-for-byte into the external payload.
+
+The follow-up implementation and review plan is:
+
+1. Reconcile all current tests and diagnostic readers into the external harness
+   without dropping newer coverage. Install and verify the source-pinned payload
+   at each actual check/build entry point. Empty check selections remain offline.
+2. Reject trailing chat bytes before mutating received-message state. Retain the
+   selected People participant/message and original command across reconnect,
+   including authoritative mute-list changes and matched command receipts.
+3. Restore the explicit six-case guest-evidence input at final resource
+   publication. Keep private preparation optional and ordinary offline packaging
+   unchanged. A missing or failed guest case cannot establish acceptance.
+4. Publish and pin the reviewed harness, then use a separate development request
+   to capture the approved People screens through the existing owner fixture.
+   Bind exact source/main/harness/build identities; retain clean-exit and raw-card
+   checks. Screenshots alone never establish gameplay or release qualification.
+5. Complete each phase's remaining exact-candidate target scenarios and review
+   their evidence before closing that phase. Physical DOL-015 timing, memory and
+   transport acceptance still requires results from the user's hardware.
+
+Reviewed production components are `8d927ad` (chat parse ordering), `336c123`
+(People reconnect context), `98d18de` (current-test extraction) and `a11c478`
+(actual-entry-point validation). The combined source `f5ce794` passed managed
+online/offline builds and complete SDK 392 C emission. The current external
+candidate passed 83 focused context checks and 5,249 ordinary online checks;
+the unchanged server/chat scope also passed 52 real-database checks with an
+actual backend restart. These are host/compiler results, not console execution.
+Validation [PR #53](https://github.com/capz/AnimalTown.Validation/pull/53) published
+revision `22b0e07ea810d42b0a768e373adce3265b8d2ef0` after all four Windows/Linux
+push and PR jobs passed for reviewed head `e02bea2`. Its published tree matches
+that head and contains 315 verified payload files.
+Earlier Windows CI exposed a checksum newline conversion; the writer now emits
+canonical ASCII bytes and the strict 65-byte reader remains unchanged.
+
+The composed payload passed actual source-pinned installation and final hash
+verification, 84 publisher/dispatch, 52 target-entry, 6 controller, 11 exporter,
+34 recording-report, 19 guest and 28 resource-publication checks. One encoder
+capability case skipped in the builder; the separate existing PNG encoder check
+passed. Source commit `989a610` makes the 24 bundle and 12 coupled publisher
+checks mandatory through the existing selected group or its named policy
+fallback. Both real paths passed; forced publisher failures failed both paths,
+and the selected-group fallback skipped without duplicate test execution.
+
+Source PR #197 then exposed two fixture-only integration failures: unattended
+visit and resident-review setup exhausted the unchanged 90-request service
+window and did not honor its HTTP 429 `Retry-After` response. Fresh imports
+proved the original save bytes valid; isolated preloaded requests reproduced
+the refusal. Validation
+[PR #54](https://github.com/capz/AnimalTown.Validation/pull/54) reuses the actual
+production retry policy in those two fixtures only: one raw numeric 1–60 second
+header, at most two waits, identical request bytes/identity and cancellation.
+The 15/20-second send bounds, earlier 480-second aggregate deadline, actual
+65-second owner absence, service limits and domain/SQL/reward assertions remain.
+
+This source now pins the published follow-up
+`3b35f7bee4e08ff8f3282e75f33dbe44decd3e24` through its single owning
+`validation.lock.json`. All four Windows/Linux push/PR jobs passed for reviewed
+head `9d1c06e`, whose tree equals the published 317-file payload. A fresh normal
+source clone with only its explicit test pin changed installed and finally
+verified all 317 files. SDK 10.0.404 compilation, 53 retry and 5,302 ordinary
+checks passed. Resident review passed 128 checks with real service backoff;
+the complete 5,797-check backend sequence passed in 325.218 seconds within the
+unchanged 480-second bound, including the actual 65-second absence. These are
+managed/backend results and do not establish console or physical acceptance.
+
+After the source integration checks pass, run the exact-identity development
+People owner capture first. Review its eight original screens and require its
+existing transport, three-human, return, clean-exit and private-card checks.
+Then run one changed-source dense resource pilot with the same adopted source
+and harness. Current main already corrected the ten-species startup mask; this
+justifies testing changed source without establishing the old failure's cause.
+Keep the full measurement plan, resource budgets and physical acceptance open.
+
+The first development resource pilot failed during startup admission before
+either measured online role began. Its bounded evidence does not identify a
+memory/allocator cause, establish a full-run budget or close any target gate.
+Do not repeat that unchanged pilot or enlarge its limits on this evidence.
+
+Dockerfile and additional diagnostic-script work remain set aside. The excluded
+low-level adapter regression remains untouched. Report any actual OpenAI block
+with the blocked action rather than silently deleting or weakening that logic.
+
+## Historical merge prerequisites and candidate evidence
 
 1. Integrate current main without losing its terrain/cache and partial-card
    read fixes. Move their changed tests into the external validation payload.
@@ -376,8 +473,10 @@ chat and resident text mail. Extend existing backend and fault fixtures for the
 same actions. Verify retry/restart behavior, full pockets/mail/custody, preserved
 drafts, committed review decisions and permanent purchases. Keep unsupported
 guest actions rejected and preserve offline gameplay. Reuse approved screens.
-Completed-job actions still need to distinguish rewards actually owed from
-already delivered or absent rewards before this phase can close.
+Completed-job actions must demonstrate that rewards actually owed remain
+distinct from already delivered or absent rewards before this phase can close.
+Preserve the current main implementation; earlier candidate failures are not
+evidence that the newer implementation has the same defect.
 The People/chat moderation board was approved on 30 November 2026 and is stored
 at `docs/concepts/online-poc/people-and-chat.svg`.
 
@@ -393,3 +492,24 @@ For each phase, show the technical plan before implementation, push completed
 logical commits, and record the implementing commits and checks here. If an
 OpenAI content/security block occurs, report the blocked action to the user;
 do not silently remove or weaken the affected logic.
+
+## Resource publication guest inputs
+
+Resource publication requires `-ResourceInputs` and `-GuestInputs` for the same
+source, main snapshot, pinned harness and ISO. The guest catalog contains all
+three console guest modes in both card slots. The checked immutable artifact's
+restore operation supplies `guest_inputs` to the publication workflow; callers
+must also pass `--guest-inputs` to the existing external export operation.
+
+Private `-PrepareOnly` preparation may omit guest inputs. When supplied, it adds
+the nonqualifying guest summary, eighteen declared original JSON files and
+thirty-two original settled PNG previews before the final Depot and receipt.
+Only actual strict verification can accept the final immutable package.
+The coupled source-publisher regressions run with the existing release-bundle
+check group, or its policy fallback when that group is not selected.
+
+`build-linux -PrepareResources` remains the explicit preparation opt-in.
+Ordinary offline package/publication and the disabled-by-default `-OnlinePlay`
+switch retain their current behavior. No full-collection timing or storage
+bounds are selected here, and development captures do not establish hardware
+qualification.
