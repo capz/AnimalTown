@@ -75,3 +75,10 @@ instance publish. Simulation and collision keep their authoritative state.
 Initial startup, rooms, portal readiness and explicit model inspection keep
 their strict gates. This avoids spending additional resident memory to make
 every view transition wait-free; a late villager can briefly appear after reveal.
+
+Generated-code size policy keeps the small Koban footprint getters/containment
+test and live path queries eligible for normal gameplay optimization. They run
+inside town tile, collision, traffic and AI queries. Save, migration, custody,
+path routing and tessellation retain their compact policy; compiler flags and
+resource budgets stay unchanged. A fixture and generated-source assertions
+check the exact hot-method exclusions, including similarly named cold methods.

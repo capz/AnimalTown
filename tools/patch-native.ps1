@@ -329,6 +329,8 @@ if($IsLinux -and !$SkipTests){
 & python3 (Join-Path $Root 'tools/patch-managed-allocator.py') $nativeRoot
 if($LASTEXITCODE){throw 'Pinned allocation/frame profiling patch failed'}
 if($IsLinux -and !$SkipTests){
+    & python3 (Join-Path $Root 'tests/managed-compile-policy.py')
+    if($LASTEXITCODE){throw 'Managed live-query compile policy fixture failed'}
     foreach($fixture in @('managed-allocator','mesh-allocation','terrain-recycle','terrain-archive','terrain-reset','profile')){
         $check=Join-Path $Root "out/native-$fixture-check"
         [string[]]$extra=@()

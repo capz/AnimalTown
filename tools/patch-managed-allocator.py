@@ -264,25 +264,31 @@ extern int animaltown_terrain_stat(int);
     console_cold=r'(?m)^(intptr_t dnd_value_AnimalTown_GameCube_(?:CardArchive|TownCardRecords|CardSaveStorage|SaveCards|ProfilePicker|ProfilePickerUi|OnboardingFlow|OnboardingUi|TownSession|OfflineTravelCards|OfflineTravelRecovery|DevConfigStorage|UserOptionsStorage|TitleScreen|TownGame_(?:InitializeJobs|JobNpcName|JobPlayerName|JobTitle|JobDescription|JobSay|ResetJobConversation|CloseJobDialogue|TryJobConversation|ShowJobOffer|JobInput|OpenJobLog|RefreshJobRows|OpenJobSelection|JobItemName|FindBoundJob|DrawJobUi|DrawMailUi|DrawTravelUi|MailUiInput|OpenMail|RefreshMail|Compose|Send|ReadJobMail|TakeMail|DiscardMail|OpenNotice|RefreshNotice|OpenTravel|RefreshTravel|ExecuteTravel|TravelInput|SaveFromMenu)_)[^;\n]*\) \{)'
     text,console_count=re.subn(console_cold,r'__attribute__((noinline,optimize("Os"))) \1',text)
     assert console_count>=60, 'Cold console transaction boundaries changed'
-    # Custody and text entry run only on explicit interactions. Keep their
-    # generated value-copy code compact too: code occupies the same MEM1 as
-    # animated vertex buffers. No simulation, drawing or residency loop changes.
-    custody=r'(?m)^(intptr_t dnd_value_AnimalTown_Domain_AnimalTown_(?:TownItemActions|TownItemActor|TownLostAndFound|TownRecoveryRecord|KobanSite)_[^;\n]*\) \{)'
+    # Custody transactions and text entry run on explicit interactions. Koban's
+    # footprint queries also run through Town.At during movement and AI: leave
+    # those tiny helpers eligible for normal gameplay optimization/inlining.
+    custody=r'(?m)^(intptr_t dnd_value_AnimalTown_Domain_AnimalTown_(?:(?:TownItemActions|TownItemActor|TownLostAndFound|TownRecoveryRecord)_|KobanSite_(?!(?:Contains|get_X|get_Z|get_Enabled)_))[^;\n]*\) \{)'
     text,custody_count=re.subn(custody,r'__attribute__((noinline,optimize("Os"))) \1',text)
+    koban_queries=r'dnd_value_AnimalTown_Domain_AnimalTown_KobanSite_(?:Contains|get_X|get_Z|get_Enabled)_[^;\n]*\) \{'
+    assert not re.search(r'(?m)^__attribute__[^\n]*? intptr_t '+koban_queries,text), 'Live Koban query received cold attributes'
+    koban_query_count=len(re.findall(r'(?m)^intptr_t '+koban_queries,text))
     if 'dnd_type_AnimalTown_TownLostAndFound' in text:
-        assert custody_count>=30, 'Cold custody function boundaries changed'
+        assert custody_count+koban_query_count>=30, 'Custody function boundaries changed'
     entry=r'(?m)^(intptr_t dnd_value_AnimalTown_GameCube_TownGame_(?:KeyboardInput|DrawTextEntry)_[^;\n]*\) \{)'
     text,entry_count=re.subn(entry,r'__attribute__((noinline,optimize("Os"))) \1',text)
     print('Custody/text entry: '+str(custody_count+entry_count)+' interaction functions compiled for size')
-    # Path routing/tessellation runs at generation or terrain bake, not during
-    # normal travel. Compact its AOT text instead of spending scarce MEM1 on O3
-    # unrolling. The residency pump and drawing retain gameplay optimization.
-    paths=r'(?m)^(intptr_t dnd_value_(?:AnimalTown_Domain_AnimalTown_(?:TownPaths|TownPathPlanner|PathShape)_|AnimalTown_GameCube_(?:TerrainSection__?AppendPath_|PathProfile_))[^;\n]*\) \{)'
+    # Compact routing/tessellation and explicit path-profile captures. TownPaths
+    # also contains live tile/coverage queries used by traffic, AI and rendering;
+    # those helpers retain gameplay optimization alongside residency/drawing.
+    paths=r'(?m)^(intptr_t dnd_value_(?:AnimalTown_Domain_AnimalTown_(?:TownPaths_(?!(?:At|Surface|Painted|Any)_)|(?:TownPathPlanner|PathShape)_)|AnimalTown_GameCube_(?:TerrainSection__?AppendPath_|PathProfile_))[^;\n]*\) \{)'
     text,path_count=re.subn(paths,r'__attribute__((noinline,optimize("Os"))) \1',text)
+    path_queries=r'dnd_value_AnimalTown_Domain_AnimalTown_TownPaths_(?:At|Surface|Painted|Any)_[^;\n]*\) \{'
+    assert not re.search(r'(?m)^__attribute__[^\n]*? intptr_t '+path_queries,text), 'Live path query received cold attributes'
+    path_query_count=len(re.findall(r'(?m)^intptr_t '+path_queries,text))
     # The script also patches older fixture programs without the path feature.
     if 'dnd_type_AnimalTown_TownPaths' in text:
-        assert path_count>=12, 'Cold path AOT boundaries changed'
-        print('Paths: '+str(path_count)+' cold AOT functions compiled for size; residency/drawing retain O3')
+        assert path_count+path_query_count>=12, 'Path AOT boundaries changed'
+        print('Paths: '+str(path_count)+' cold AOT functions compiled for size; live queries/residency/drawing retain O3')
     generated.write_text(text)
     print('Persistence: '+str(compact_count)+' cold AOT functions compiled for size; gameplay optimization retained')
     print('Resident jobs: '+str(job_count)+' event/transaction functions compiled for size; physical world and availability retain O3')
