@@ -1,0 +1,130 @@
+name: Azure test deployment
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/azure-test-deploy.yml'
+      - 'tools/azure/**'
+      - 'tools/deploy-azure-vm.sh'
+      - 'tests/azure-*.py'
+  workflow_run:
+    workflows: ['Build and release']
+    types: [completed]
+    branches: [main]
+  # Include both CET and CEST; Python applies the Amsterdam window after DST.
+  schedule:
+    - cron: '7,22,37,52 0-1,19-23 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: azure-animaltown-test
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check deployment selection and VM update behavior
+        run: |
+          python3 tests/azure-deployment.py
+          python3 tests/azure-vm-deploy.py
+          bash -n tools/deploy-azure-vm.sh
+
+  select:
+    needs: validate
+    if: >-
+      github.event_name != 'pull_request' &&
+      vars.AZURE_TEST_DEPLOY_ENABLED == 'true' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      ready: ${{ steps.release.outputs.ready }}
+      commit: ${{ steps.release.outputs.commit }}
+      version: ${{ steps.release.outputs.version }}
+      asset_url: ${{ steps.release.outputs.asset_url }}
+      digest: ${{ steps.release.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Select the newest passing published main build in the test window
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/azure/select-release.py
+
+  deploy:
+    needs: select
+    if: needs.select.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: azure-animaltown-test
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_VM_ID: /subscriptions/dba813c9-e444-43b5-b14b-06ea20be81d3/resourceGroups/rg-animaltown-dev/providers/Microsoft.Compute/virtualMachines/vm-animaltown-dev
+      RELEASE_COMMIT: ${{ needs.select.outputs.commit }}
+      RELEASE_VERSION: ${{ needs.select.outputs.version }}
+      RELEASE_URL: ${{ needs.select.outputs.asset_url }}
+      RELEASE_DIGEST: ${{ needs.select.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Check Azure identity configuration
+        env:
+          CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+        run: |
+          test -n "$CLIENT_ID" || { echo 'Set AZURE_CLIENT_ID on the azure-animaltown-test environment.'; exit 1; }
+          test -n "$TENANT_ID" || { echo 'Set AZURE_TENANT_ID on the azure-animaltown-test environment.'; exit 1; }
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: dba813c9-e444-43b5-b14b-06ea20be81d3
+      - name: Keep the VM on demand
+        id: vm
+        run: |
+          state=$(az vm get-instance-view --ids "$AZURE_VM_ID" --query "instanceView.statuses[?starts_with(code, 'PowerState/')].code | [0]" -o tsv)
+          if [[ "$state" == PowerState/running ]]; then
+            echo 'running=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'VM is not running. The newest passing build remains queued for the next running test window.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Update the running VM from the verified release bundle
+        if: steps.vm.outputs.running == 'true'
+        run: |
+          az vm run-command invoke --ids "$AZURE_VM_ID" --command-id RunShellScript \
+            --scripts @tools/deploy-azure-vm.sh \
+            --parameters "$RELEASE_URL" "$RELEASE_DIGEST" "$RELEASE_COMMIT" "$RELEASE_VERSION" \
+            --output json > "$RUNNER_TEMP/azure-deploy-result.json"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          result = json.loads((Path(os.environ['RUNNER_TEMP']) / 'azure-deploy-result.json').read_text())
+          message = '\n'.join(item.get('message', '') for item in result.get('value', []))
+          print(message)
+          success = 'ANIMALTOWN_DEPLOY_SUCCESS ' + os.environ['RELEASE_COMMIT']
+          deferred = 'ANIMALTOWN_DEPLOY_DEFERRED'
+          # Run Command can report provisioning success even when the script fails.
+          if success not in message and deferred not in message:
+              raise SystemExit('VM update did not report a verified successful deployment.')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              if success in message:
+                  summary.write(f"Deployed {os.environ['RELEASE_VERSION']} ({os.environ['RELEASE_COMMIT']}) to the running test VM.\n")
+              else:
+                  summary.write('Window closed before the update; the release remains queued.\n')
+          PY
