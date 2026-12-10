@@ -93,3 +93,16 @@ inside town tile, collision, traffic and AI queries. Save, migration, custody,
 path routing and tessellation retain their compact policy; compiler flags and
 resource budgets stay unchanged. A fixture and generated-source assertions
 check the exact hot-method exclusions, including similarly named cold methods.
+
+Cold DNMD model reads previously held the managed executor gate during each
+blocking 4 KiB file read. The next gameplay safepoint therefore waited for disc
+I/O, even when the visible scene did not need that model. The game-owned native
+patch releases that gate only around the existing bounded native read. The
+package destination remains privately owned until the pending task drains.
+Existing storage exclusion protects close, seek, unmount and shutdown; error
+handling, model validation and publication run after gate reacquisition.
+Application-thread, manual-scheduler and class-initialization calls keep their
+original synchronous path. No new read buffer, file handle or persistent owner
+is introduced. A native concurrency fixture exercises the actual patched read,
+scheduler predicate and exclusion loop, including blocked reads, cancellation,
+short reads, interrupted reads, EOF, failures and shutdown.
