@@ -9,18 +9,28 @@ on:
       - 'tests/AnimalTown.OnlineChecks/**'
       - 'tests/server-integration.ps1'
   workflow_dispatch:
+    inputs:
+      register_only:
+        description: Register the named connector for configuring its public hostname
+        type: boolean
+        default: false
+      tunnel_origin:
+        description: HTTPS origin for named tunnel backend tests
+        type: string
 
 permissions:
   contents: read
   pull-requests: read
 
 concurrency:
-  group: online-public-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: online-public-${{ (inputs.register_only || inputs.tunnel_origin != '') && 'named-tunnel' || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ !inputs.register_only && inputs.tunnel_origin == '' }}
 
 jobs:
   public-route:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: |
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+      !inputs.register_only && inputs.tunnel_origin == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -55,3 +65,40 @@ jobs:
             out/server-test-error.log
             out/online-tunnel-test.log
           retention-days: 3
+
+  register-named-tunnel:
+    if: github.event_name == 'workflow_dispatch' && inputs.register_only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: animaltown-named-tunnel-test
+    steps:
+      - name: Register the Cloudflare connector
+        env:
+          TUNNEL_TOKEN: ${{ secrets.ANIMALTOWN_CLOUDFLARE_TUNNEL_TOKEN }}
+        run: |
+          if [[ -z "$TUNNEL_TOKEN" ]]; then
+            echo 'The named tunnel environment needs ANIMALTOWN_CLOUDFLARE_TUNNEL_TOKEN.' >&2
+            exit 1
+          fi
+          docker run -d --name animaltown-named-tunnel --network host --env TUNNEL_TOKEN \
+            cloudflare/cloudflared:latest tunnel --no-autoupdate run >/dev/null
+          for attempt in {1..60}; do
+            if [[ "$(docker logs animaltown-named-tunnel 2>&1)" == *'Registered tunnel connection'* ]]; then
+              echo 'The named connector is registered with Cloudflare.'
+              exit 0
+            fi
+            if [[ "$(docker inspect --format '{{.State.Running}}' animaltown-named-tunnel)" != true ]]; then
+              break
+            fi
+            sleep 1
+          done
+          echo 'Cloudflare did not register the named connector.' >&2
+          exit 1
+      - name: Keep the connector online for route configuration
+        run: sleep 900
+      - name: Stop the connector
+        if: always()
+        run: |
+          if docker container inspect animaltown-named-tunnel >/dev/null 2>&1; then
+            docker rm -f animaltown-named-tunnel >/dev/null
+          fi
