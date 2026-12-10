@@ -660,6 +660,7 @@ internal static class ModelResidencyChecks
         ColdPackagePressureAdmission(check);
         ImminentInstancePreparationChecks.Run(check);
         AramLookaheadAdmission(check);
+        BackgroundLandscapeHeadroom(check);
     }
     private static void VisibilityLookahead(Action<bool,string> check)
     {
@@ -778,6 +779,62 @@ internal static class ModelResidencyChecks
         Drain(manager);memory.Observe(free,0,0,Clock.Timestamp);
         check(manager.Ready(1)&&manager.Cancellations==0&&manager.Failures==0&&memory.ReservedBytes==0&&memory.WaitingPeakBytes==0,
             "successful deferred guard restoration retains cancellation/failure semantics and settles its real reservation");
+        manager.Stop();
+    }
+    private static void BackgroundLandscapeHeadroom(Action<bool,string> check)
+    {
+        var manager=Setup(out var models,out var state,out var doors);
+        const int peak=481680,terrainPeak=8192;
+        models[1].PackageBytes=(peak-ModelMemoryPlan.LoadGuardBytes)/2;manager.RecordWarmPeak(1,0);
+        models[2].PackageBytes=128*1024;
+        Pump(manager,true);Drain(manager);
+        check(manager.RestorePeak(1)==peak&&!manager.Ready(1),"background fixture retains the recorded Bunny restore bound on a cold model");
+        var memory=new VisualMemoryPressure();manager.Memory=memory;manager.BackgroundNpcRestores=true;
+        manager.VisibleActors=1;manager.ImminentActors=manager.LookaheadActors=1|4;
+        memory.Observe(750312,0,0,Clock.Timestamp);
+        check(memory.TryReserve(terrainPeak,Clock.Timestamp,true,out int terrain),"recorded terrain work retains its independent in-flight reservation");
+        manager.Require(state,doors,Clock.Timestamp);
+        check(!manager.CanAdmitBackgroundPackage(1,peak,1,Clock.Timestamp)&&memory.WaitingPeakBytes==0&&memory.ReservedBytes==terrainPeak,
+            "a guard cannot start the recorded Bunny overlap against 750312 free bytes without disturbing essential headroom");
+        memory.Observe(650088,0,0,Clock.Timestamp);
+        check(!manager.CanAdmitBackgroundPackage(1,peak,1,Clock.Timestamp)&&memory.WaitingPeakBytes==0&&memory.RetryAt==0&&memory.FailureCount==0,
+            "lower recorded free memory also skips background guards without creating failure or reclamation demand");
+        check(manager.CanAdmitBackgroundPackage(state.Species,peak,0,Clock.Timestamp),"the selected player retains its strict ordinary admission rather than a background overlap bound");
+        manager.BackgroundNpcRestores=false;
+        check(manager.CanAdmitBackgroundPackage(1,peak,0,Clock.Timestamp),"room, portal and inspection policy can retain strict foreground admission");
+        manager.BackgroundNpcRestores=true;
+        manager.VisibleActors=manager.ImminentActors=manager.LookaheadActors=1|4;
+        manager.Require(state,doors,Clock.Timestamp);
+        int physicalBefore=models.Sum(model=>model.NativeBytes),starts=models[1].Starts;
+        Pump(manager);
+        check(manager.PendingSpecies==2&&memory.WaitingPeakBytes==ModelResidency.BackgroundPackageHeadroom(peak)&&
+            memory.ReservedBytes==terrainPeak&&models[1].Starts==starts&&memory.RetryAt==0&&memory.FailureCount==0,
+            "visible background denial requests the larger real headroom and starts bounded eligible reclamation without a phantom ticket or failure");
+        bool observedOverlap=false;
+        for(int frame=0;frame<100&&!manager.Ready(1);frame++){
+            Clock.Timestamp+=33333;
+            int free=650088+physicalBefore-models.Sum(model=>model.NativeBytes);
+            memory.Observe(free,0,0,Clock.Timestamp);manager.Require(state,doors,Clock.Timestamp);Pump(manager);
+            if(!observedOverlap&&manager.PendingSpecies==1){
+                check(memory.UnderPressure&&memory.ReservedBytes==peak+terrainPeak,
+                    "background restoration can progress before pressure hysteresis clears while reserving only its normal model peak");
+                int worstFree=memory.FreeBytes-peak;
+                memory.Observe(worstFree,0,0,Clock.Timestamp);
+                int liveDebt=memory.ReservedBytes;
+                bool sceneAdmitted=memory.TryReserve(ModelResidency.BackgroundSceneHeadroom,Clock.Timestamp,true,out int nextScene);
+                check(memory.HasReservation(terrain)&&liveDebt==peak+terrainPeak&&sceneAdmitted,
+                    "even worst-case fully sampled model growth leaves 64KiB for required landscape work while both original reservations remain live");
+                memory.Cancel(nextScene);observedOverlap=true;
+            }
+        }
+        check(observedOverlap&&manager.Ready(1)&&manager.Failures==0&&memory.RetryAt==0,
+            "eligible owners retire and the visible background model eventually restores without permanent under-pressure starvation");
+        memory.Observe(2*1024*1024,0,0,Clock.Timestamp);memory.Cancel(terrain);
+        check(memory.ReservedBytes==0,"completed background restore debt settles through the ordinary physical observation");
+        bool rejected=false;try{ModelResidency.BackgroundPackageHeadroom(int.MaxValue);}catch(InvalidOperationException){rejected=true;}
+        check(rejected,"background overlap planning rejects overflow instead of wrapping a reservation bound");
+        rejected=false;try{ModelResidency.BackgroundPackageHeadroom(-1);}catch(InvalidOperationException){rejected=true;}
+        check(rejected,"background overlap planning rejects negative allocation estimates");
         manager.Stop();
     }
 }
