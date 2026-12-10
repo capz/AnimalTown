@@ -24,6 +24,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     private const int OnlineChannelRow=-1;
     private readonly int[] rows=new int[DevConfig.SettingCount+1];
     private string onlineOrigin="",onlineChannel="Unavailable",channelStatus="";
+    private readonly OnlineServiceStatus onlineStatus=new OnlineServiceStatus();
 #else
     private readonly int[] rows=new int[DevConfig.SettingCount];
 #endif
@@ -68,6 +69,9 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         DebugOverlay.WriteLine("ANIMALTOWN TITLE LOGO "+title.logo.SourceWidth+"x"+title.logo.SourceHeight+" bytes "+title.logo.Bytes);
         while(true){
             title.Draw();RuntimeOptions.Wait();Controller.Update();var p=Controller.GetState(0);
+#if ANIMALTOWN_ONLINE_PAIRING
+            title.onlineStatus.Update(title.onlineOrigin,Clock.Timestamp);
+#endif
             if(!title.cardOpen&&DebugMenuSettings.Read(p)){
                 if(!options.ShowDebugMenus){title.Save();title.debugOpen=false;title.selected=Math.Min(title.selected,title.MenuCount-1);}
                 title.status=UserOptionsStorage.Status;continue;
@@ -124,6 +128,9 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     }
     private bool StartTown()
     {
+#if ANIMALTOWN_ONLINE_PAIRING
+        RefreshOnlineChannel();
+#endif
         if(TownDataStorage.Pending()){status="Finish town deletion in Options before starting.";return false;}
         DevConfigStorage.ApplyGlobal(config);LoadingScreen.Draw();Save();return true;
     }
@@ -169,11 +176,24 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         else{
             if(showStatus)DrawStatus(status,TitleColumnX,402,TitleColumnWidth,true);
             float badgeY=showStatus?451:menuY+TitleRowStep*(MenuCount-1)+TitleRowHeight+4;
-            CenteredText(buildBadge,new RectF(TitleColumnX,badgeY,TitleColumnWidth,14),TitleArt.Ink,.72f);
+            DrawBuildBadge(badgeY);
         }
         ui.End();
     }
     private RectF ScreenBounds()=>new RectF(-canvasMargin,0,640+2*canvasMargin,480);
+    private void DrawBuildBadge(float y)
+    {
+        const float scale=.72f;
+        var ink=font.GlyphBounds(buildBadge,scale);
+        // Center the dot and text together; keep the existing footer height.
+        float x=TitleColumnX+(TitleColumnWidth-ink.Width-16)*.5f;
+        bool reachable=false;
+#if ANIMALTOWN_ONLINE_PAIRING
+        reachable=onlineStatus.Reachable;
+#endif
+        TitleArt.Ellipse(ui,x+4,y+7,4,4,reachable?new Color32(75,155,97):new Color32(72,76,74));
+        font.Draw(ui,buildBadge,x+16-ink.X,y+(14-ink.Height)*.5f-ink.Y,TitleArt.Ink,scale);
+    }
     private void MenuRow(int index,string label,float y)
     {
         bool focus=index==selected;
@@ -362,6 +382,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         catch(FormatException){onlineOrigin="";onlineChannel="Unavailable";}
         catch(InvalidOperationException){onlineOrigin="";onlineChannel="Unavailable";}
         buildBadge=OnlineServiceChannel.BuildLabel(onlineChannel,BuildInfo.Version);
+        onlineStatus.Select(onlineOrigin);
     }
     private void SwitchOnlineChannel()
     {
@@ -379,5 +400,10 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         channelStatus="Selected "+onlineChannel+" on "+SaveCards.Slot+".";
     }
 #endif
-    public void Dispose(){cardHeading?.Release();optionsHeading?.Release();background.Dispose();TextureCache.Release(logo);font.Release();ui.Dispose();TextureCache.TrimUnused();}
+    public void Dispose(){
+#if ANIMALTOWN_ONLINE_PAIRING
+        onlineStatus.Dispose();
+#endif
+        cardHeading?.Release();optionsHeading?.Release();background.Dispose();TextureCache.Release(logo);font.Release();ui.Dispose();TextureCache.TrimUnused();
+    }
 }
