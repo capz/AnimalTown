@@ -1013,6 +1013,15 @@
         "Attach only declared guest reports and original preview captures.",
         "Preserve ordinary offline packaging and online opt-in settings."
       ]
+    },
+    {
+      "id": "azure-test-oidc-and-latest-release-20261210",
+      "lines": [
+        "Keep Azure testing on the newest passing online release.",
+        "Check completed main build results directly when selecting the published server bundle.",
+        "Use the GitHub identity subject with owner and repository IDs in the Azure setup guide.",
+        "Document how to update the existing federated credential if sign-in reports a subject mismatch."
+      ]
     }
   ]
 }

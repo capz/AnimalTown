@@ -59,7 +59,7 @@ az identity federated-credential create \
   --identity-name id-animaltown-github \
   --name github-animaltown-test \
   --issuer https://token.actions.githubusercontent.com \
-  --subject repo:capz/AnimalTown:environment:azure-animaltown-test \
+  --subject 'repo:capz@345101/AnimalTown@1442982904:environment:azure-animaltown-test' \
   --audiences api://AzureADTokenExchange
 
 animaltown_principal_id=$(az identity show \
@@ -74,6 +74,11 @@ az role assignment create \
 az identity show --resource-group rg-animaltown-dev --name id-animaltown-github \
   --query '{clientId:clientId,tenantId:tenantId}' -o json
 ```
+
+If Azure sign-in reports `AADSTS700213`, compare the subject shown in the
+workflow's `azure/login` log with the credential's subject. To correct an
+existing `github-animaltown-test` credential in place, use the same resource
+group, identity and subject with `az identity federated-credential update`.
 
 The VM role permits reading power state and executing Azure Run Command. It is
 scoped to this VM; the workflow needs no subscription-wide contributor grant.
