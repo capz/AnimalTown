@@ -313,6 +313,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
             case DevConfig.GroundMipBandsIndex:return "Ground mip bands: "+toggle;
             case DevConfig.SnowDarknessIndex:return "Snow darkness: "+value+"%";
             case DevConfig.SnowRimStrengthIndex:return "Snow rim strength: "+(value*25)+"%";
+            case DevConfig.SnowRimSpreadIndex:return "Snow rim spread: "+(value*25)+"%";
             case DevConfig.ProfilingModeIndex:return "Profiling: "+FrameProfile.Status+" (session)";
             case 24:return "Freeze landscape motion: "+toggle;case 25:return "Recreate terrain meshes: "+toggle;
             case 26:return "Legacy ground ring: "+toggle;

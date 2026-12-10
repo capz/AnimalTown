@@ -356,14 +356,14 @@ internal sealed partial class TerrainRenderer : IDisposable
         if(!FreezeMotion){waterMaterial.Animate(seconds);waterBump.Animate(seconds);oceanWaves.Update(seconds);}
         FrameProfile.DetailEnd(3,at);
     }
-    internal void PrepareWaterOptics(float focusZ,int sunlight,int environmentRgb,bool outdoors,float playerHeight=0,int snowDarkness=11,int snowRimStrength=100)
+    internal void PrepareWaterOptics(float focusZ,int sunlight,int environmentRgb,bool outdoors,float playerHeight=0,int snowDarkness=11,int snowRimStrength=100,int snowRimSpread=100)
     {
         // The player is upright at focusZ in the already scrolled cylinder.
         // Publish scalars without another terrain/edge pass or staging array;
         // the native angular response ignores the retained camera arguments.
         if(season==3&&!mipBands.Enabled&&outdoors)
             NativeShadows.SnowView((int)(focusZ*1000),(int)((CylinderWorld.CameraHeight+playerHeight)*1000),
-                (int)(CylinderWorld.Radius*1000),(int)(CylinderWorld.CameraBack*1000),(int)(SnowHeight*1000),(int)(TerrainElevation.Height*1000),snowDarkness,snowRimStrength);
+                (int)(CylinderWorld.Radius*1000),(int)(CylinderWorld.CameraBack*1000),(int)(SnowHeight*1000),(int)(TerrainElevation.Height*1000),snowDarkness,snowRimStrength,snowRimSpread);
         bool visible=false;
         if(outdoors&&Ready){
             if(!legacy)visible=archive!.First(104)>=0;

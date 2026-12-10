@@ -12,12 +12,19 @@ static void native_snow_rim_checks(void){
     float world[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
     for(int eye=5400;eye<=7400;eye+=1000)for(int step=0;step<128;step++){
         int focus_mm=step*937+125;float focus=focus_mm*.001f;
-        su_snow_rim_view(&test_snow_rim,focus_mm,eye,radius_mm,7200,200,2000);
+        su_snow_rim_view(&test_snow_rim,focus_mm,eye,radius_mm,7200,200,2000,100);
         assert(test_snow_rim.active);
         float angle=-focus/radius,c=cosf(angle),s=sinf(angle),scale=(radius+snow)/radius;
         world[5]=world[10]=c*scale;world[6]=s*scale;world[9]=-s*scale;
         world[13]=radius*(c-1)+c*snow;world[14]=focus+radius*s+s*snow;
         float uv[3][4];su_snow_rim_matrix(&test_snow_rim,world,uv);
+        float original[3][4],original_scale=(31.f/64)/SU_SNOW_RIM_MAX_TAN;
+        for(int column=0;column<4;column++){
+            float y=world[column*4+1],z=world[column*4+2];
+            if(column==3){y+=test_snow_rim.radius;z-=test_snow_rim.focus;}
+            original[0][column]=y*.5f+z*original_scale;original[1][column]=y*.5f;original[2][column]=y;
+        }
+        assert(!memcmp(uv,original,sizeof uv)); /* Default remains bit-identical. */
         for(int terrace=0;terrace<=2;terrace+=2){
             float previous=-1;
             for(int degrees=0;degrees<=45;degrees++){
@@ -48,7 +55,34 @@ static void native_snow_rim_checks(void){
         for(int y=1;y<4;y++)assert(animaltown_snow_rim_pixels[x/8*32+y*8+x%8]==value);
     }
     assert(animaltown_snow_rim_pixels[0]==255&&previous==0&&snow_rim_sample(.5f)==0);
-    su_snow_rim_view(&test_snow_rim,64000,5400,radius_mm,7200,200,2000);
+    float identity[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
+    float previous_reach=1000,previous_at_ten=-1;
+    for(int spread=0;spread<=500;spread+=25){
+        su_snow_rim_view(&test_snow_rim,64000,5400,radius_mm,7200,200,2000,spread);
+        assert(test_snow_rim.active&&test_snow_rim.body==SU_SNOW_BODY&&test_snow_rim.gain==255-SU_SNOW_BODY);
+        assert(su_snow_rim_page(&test_snow_rim,64,0)==(spread>0));
+        float uv[3][4];su_snow_rim_matrix(&test_snow_rim,identity,uv);
+        for(int height=0;height<=6;height+=2)for(int degrees=0;degrees<=75;degrees++){
+            float angle=degrees*3.14159265359f/180;
+            float y=(radius+height)*cosf(angle)-radius,z=(radius+height)*sinf(angle);
+            float positive=snow_rim_u(uv,y,64+z),negative=snow_rim_u(uv,y,64-z);
+            float expected=.5f+tanf(angle)*(31.f/64)/tanf(3.14159265359f/6)*(spread/100.f);
+            assert(fabsf(positive-expected)<.0001f&&fabsf(negative-(1-expected))<.0001f);
+            assert(fabsf(snow_rim_sample(positive)-snow_rim_sample(negative))<.01f);
+            if(!spread)assert(snow_rim_sample(positive)==0);
+            if(degrees==10&&height==0){
+                float value=snow_rim_sample(positive);assert(value+.01f>=previous_at_ten);previous_at_ten=value;
+            }
+        }
+        if(spread){
+            float angle=atanf(tanf(3.14159265359f/6)/(spread/100.f));
+            float reach=radius*angle;
+            assert(reach<previous_reach);previous_reach=reach;
+            float u=snow_rim_u(uv,radius*cosf(angle)-radius,64+radius*sinf(angle));
+            assert(snow_rim_sample(u)>254.9f);
+        }
+    }
+    su_snow_rim_view(&test_snow_rim,64000,5400,radius_mm,7200,200,2000,100);
     DndDrawMaterial material={0};
     const DndDrawVertex near[]={{0,32,254},{1,32,254},{0,33,254}};
     const DndDrawVertex far[]={{0,20,254},{1,20,254},{0,21,254}};
@@ -77,13 +111,17 @@ static void native_snow_rim_checks(void){
     assert(texgens<8&&konst_colors[2].r==SU_SNOW_BODY&&alpha_command_count==4);
     test_snow_rim.body=128;
     reset_shadow_recording();town_shadow_ground(far,NULL,3,NULL,&material,world,&off_bindings);assert(konst_colors[2].r==128);
+    test_snow_rim.gain=127;test_snow_rim.spread=0;
+    reset_shadow_recording();town_shadow_ground(far,NULL,3,NULL,&material,world,&off_bindings);
+    assert(texgens<8&&konst_colors[2].r==128&&alpha_command_count==4);
+    test_snow_rim.spread=1;
     test_snow_rim.body=SU_SNOW_BODY;test_snow_rim.gain=255-SU_SNOW_BODY;
     /* Other receiver scopes do not pay for snow even while the view is active. */
     for(int mode=0;mode<=3;mode++){
         shadow_test_mode=mode;unsigned bindings=0;reset_shadow_recording();
         town_shadow_ground(far,NULL,3,NULL,&material,world,&bindings);assert(texgens<8);
     }
-    su_snow_rim_view(&test_snow_rim,0,0,0,0,0,0);assert(!test_snow_rim.active);
+    su_snow_rim_view(&test_snow_rim,0,0,0,0,0,0,100);assert(!test_snow_rim.active);
     snow_test_ready=path_test_ready=path_test_alpha=0;shadow_test_mode=3;
     puts("Snow angle GX: player-relative monotonic/symmetric lighting, height/camera independence, 128-byte lookup, strength bypass and unchanged cutouts passed");
 }
