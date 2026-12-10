@@ -946,9 +946,9 @@
       "id": "winter-movement-freezes-20261210",
       "lines": [
         "Reduce intermittent pauses while walking through winter snow.",
-        "Skip unchanged traffic cells and snow-border rescans when existing paths only become more opaque.",
+        "Skip unchanged traffic and snow-border work, and prioritize visible terrain over speculative preparation.",
         "Rasterize empty snow blocks directly while preserving exact dents, joins, recovery and cutout pixels.",
-        "Reconcile completed model reservations before required snow preparation without raising memory budgets."
+        "Prepare imminent models and building exteriors before reveal using the existing reservations and memory limits."
       ]
     }
   ]

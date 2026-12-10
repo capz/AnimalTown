@@ -547,6 +547,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     }
     private void DrawLoading(bool landscape=false)
     {
+        FrameProfile.SceneState(landscape?2:1);
 #if ANIMALTOWN_ONLINE_PLAY
         if(reviewUi!=null){reviewUi.DrawReviewLoading();return;}
 #endif
@@ -631,7 +632,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         // Outdoor resources are requested by an explicit crossing, never proximity.
         outdoorModelLookahead=false;
         modelResidency.RequireForView(state,villagers.Doors,now,waterInspection,uvDebug!=0||requestedUv>=0,outdoorModelLookahead?0:-1);
-        modelLod.Paused=uvDebug!=0||loadingModel!=null||!modelResidency.ReadyForDemand;
+        modelLod.Paused=uvDebug!=0||loadingModel!=null&&modelResidency.Priority(loadingSpecies)==0||!modelResidency.ReadyForScene;
         modelLod.Require(state,actorVisibility,uvDebug!=0||requestedUv>=0,villagers.Doors);
         modelSceneReady=room==0||NeededVillagersReady&&buildings.ReadyForSpace(state,room)&&modelLod.FullForSpace(state,villagers.Doors,room);
         UpdatePortalReadiness();
@@ -1273,6 +1274,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         modelUsed=0;FrameProfile.End(8,phase);
         if(JobsLive||state.IsOnlineProjection)jobScene.Prepare();
         UiNoise.Prepare();preparedSubmitMicroseconds=0;preparedEnvironmentTint=environmentTint;preparedLampStrength=lampStrength;preparedShadowStrength=sunlight;
+        FrameProfile.SceneState(0);
         phase=FrameProfile.Start();Hypercube.GameCube.FrameRenderer.Draw(device,room==0?TownLights.Tint(weather.Raining(room)?new Color32(112,143,151):new Color32(149,198,186),environmentTint):new Color32(32,40,39),this);FrameProfile.End(9,phase+preparedSubmitMicroseconds);
     }
     private int preparedEnvironmentTint,preparedLampStrength,preparedShadowStrength,tracedLightingMinute=-1;private long preparedSubmitMicroseconds;

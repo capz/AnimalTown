@@ -83,35 +83,52 @@ public sealed class TileTraffic
     }
     public void Refresh(Town town)
     {
-        Array.Clear(histogram,0,histogram.Length);int count=0;
-        for(int i=0;i<Visits.Length;i++)if(Visits[i]!=0&&Eligible(town,i)){histogram[Visits[i]]++;count++;}
+        var visits=Visits;int length=visits.Length;var bins=histogram;
+        Array.Clear(bins,0,bins.Length);int count=0;bool qualified=false;
+        for(int i=0;i<length;i++){
+            int value=visits[i];
+            if(value!=0&&Eligible(town,i)){bins[value]++;count++;if(value>=MinimumVisits)qualified=true;}
+        }
         EligibleVisited=count;HighOutliers=0;Cutoff=0;
         if(count>0){
             int q1=Quantile(count,25),q3=Quantile(count,75),fence=q3+(q3-q1)*3/2;
-            for(int i=Math.Min(255,fence)+1;i<256;i++)HighOutliers+=histogram[i];
+            for(int i=Math.Min(255,fence)+1;i<256;i++)HighOutliers+=bins[i];
             int quota=(count-HighOutliers+4)/5,above=0;
-            for(int i=Math.Min(255,fence);i>0;i--){if(above+histogram[i]>=quota){Cutoff=i;break;}above+=histogram[i];}
-            int ties=quota-above,oldTies=0;
-            var packed=town.Paths.Packed;
-            // Ties below the visibility gate cannot produce painted pixels.
-            // Keep their ranking statistics without a second town-wide scan.
-            if(Cutoff>=MinimumVisits)
-                for(int i=0;i<Visits.Length;i++)if(Visits[i]==Cutoff&&((packed[i>>2]>>((i&3)*2))&3)!=0&&Eligible(town,i))oldTies++;
-            int keep=Math.Min(ties,oldTies),add=ties-keep;
-            for(int i=0;i<Visits.Length;i++){
-                int old=(packed[i>>2]>>((i&3)*2))&3,visits=Visits[i];
-                bool paint=false;
-                if(visits>=MinimumVisits){
-                    if(visits>Cutoff)paint=Eligible(town,i);
-                    else if(visits==Cutoff&&Eligible(town,i)){
-                        if(old!=0&&keep>0){paint=true;keep--;}
-                        else if(old==0&&add>0){paint=true;add--;}
+            for(int i=Math.Min(255,fence);i>0;i--){if(above+bins[i]>=quota){Cutoff=i;break;}above+=bins[i];}
+            var paths=town.Paths;var packed=paths.Packed;
+            if(!qualified){
+                // Ordinary new traffic cannot paint a path yet. Inspect four
+                // saved styles per packed byte, clearing only actual old bits.
+                // Clear() would change the revision/Unconnected semantics.
+                int packedLength=packed.Length;
+                for(int at=0;at<packedLength;at++){
+                    int old=packed[at];if(old==0)continue;
+                    for(int offset=0;offset<4;offset++)if(((old>>(offset*2))&3)!=0){
+                        int cell=(at<<2)+offset;paths.Set(cell%Town.Width,cell/Town.Width,0);
                     }
                 }
-                // Most cells remain unpainted. Avoid the coordinate checks,
-                // packed lookup and revision dispatch of Set for those cells.
-                int next=paint?1:0;
-                if(old!=next)town.Paths.Set(i%Town.Width,i/Town.Width,next);
+            }else{
+                int cutoff=Cutoff,ties=quota-above,oldTies=0;
+                // Ties below the visibility gate cannot produce painted pixels.
+                // Keep their ranking statistics without a second town-wide scan.
+                if(cutoff>=MinimumVisits)
+                    for(int i=0;i<length;i++)if(visits[i]==cutoff&&((packed[i>>2]>>((i&3)*2))&3)!=0&&Eligible(town,i))oldTies++;
+                int keep=Math.Min(ties,oldTies),add=ties-keep;
+                for(int i=0;i<length;i++){
+                    int old=(packed[i>>2]>>((i&3)*2))&3,value=visits[i];
+                    bool paint=false;
+                    if(value>=MinimumVisits){
+                        if(value>cutoff)paint=Eligible(town,i);
+                        else if(value==cutoff&&Eligible(town,i)){
+                            if(old!=0&&keep>0){paint=true;keep--;}
+                            else if(old==0&&add>0){paint=true;add--;}
+                        }
+                    }
+                    // Most cells remain unpainted. Avoid the coordinate checks,
+                    // packed lookup and revision dispatch of Set for those cells.
+                    int next=paint?1:0;
+                    if(old!=next)paths.Set(i%Town.Width,i/Town.Width,next);
+                }
             }
         }else town.Paths.Clear();
         // Paths have their own revision. A footstep never invalidates the

@@ -31,3 +31,26 @@ These changes remove redundant work without adding texture files, render
 passes or persistent rasters. Classification and dense snow rasterization are
 still synchronous; emulator movement captures must verify their actual cost.
 Physical GameCube frame-time qualification is separate.
+
+Actual drawable actors remain separate from imminent model package demand.
+The existing actor visibility pass also publishes expanded 12/24 metre masks,
+including conservative occlusion bounds. Pressure reduces the guard and an
+essential headroom wait suppresses it. Foreground restores take precedence;
+lookahead packages cannot hold scene or required LOD readiness. Cold outer
+lookahead requires spare physical headroom and never requests reclamation.
+
+Building exteriors use a separate four-metre guard for shell and door parts.
+It never requests an interior or changes the actual drawing/occlusion mask.
+Guard starts fit the existing component cap and physical safety reservation;
+essential pending work wins. Already completed guard loads drain normally so
+their reservation cannot block foreground work.
+
+When required terrain overtakes speculative preparation, the current
+unpublished guard bake cancels before the next stage. Its existing phase field
+retains the cancellation latch across asynchronous drains and camera reversals.
+The builder then selects missing visible terrain first, with the same scratch,
+cache size and per-opportunity budget.
+
+Profiler-only scene-state markers distinguish generic model/building loading
+from missing landscape. They add no per-frame clock reads or formatting in
+normal play and keep the existing pixel telemetry protocol unchanged.

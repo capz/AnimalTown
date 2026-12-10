@@ -10,6 +10,7 @@ internal sealed partial class TerrainArchive
     private readonly uint[] regionUse=new uint[TerrainArchivePlan.Count];
     private uint useStamp;
     private int region=-1,regionPhase,archiveCursor,regionTicket;
+    private const int CancelRegionPhase=-1;
     private bool initialReady,regionBudgetBlocked;
     internal const int RegionPeakBytes=384*1024;
     internal int RegionsBuilt {get;private set;}
@@ -27,6 +28,10 @@ internal sealed partial class TerrainArchive
     private bool CancelRegion()
     {
         if(!Regional)return true;
+        // A cancelled DMA must finish draining even if a later camera change
+        // wants this unpublished region again. Reuse the phase field as the
+        // latch; no extra owner or preparation buffer is needed.
+        if(region>=0)regionPhase=CancelRegionPhase;
         int rc=NativeTerrain.CancelRegion();if(rc==0){Aram.WakeTransfers();return false;}
         if(rc<0)throw new InvalidOperationException("Regional terrain cancellation: "+rc);
         // The reusable workspace survives cancellation. Retain its allocation
@@ -54,7 +59,7 @@ internal sealed partial class TerrainArchive
     private bool BakeRegion(GameState state,TerrainRenderer owner,FloorStrips staging,byte[] data)
     {
         if(!TryInitialize()||CacheSuspended)return false;
-        if(region>=0&&!regionWanted[region]){if(!CancelRegion())return false;return true;}
+        if(region>=0&&(regionPhase==CancelRegionPhase||!regionWanted[region])){if(!CancelRegion())return false;return true;}
         if(region<0){
             int next=NextRegion();if(next<0)return false;
             long now=Clock.Timestamp;if(now<retryAt)return false;
