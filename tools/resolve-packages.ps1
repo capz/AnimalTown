@@ -31,7 +31,7 @@ if([string]$runtimeDependency.version -ne "[$sdkVersion]"){
     # The reviewed SDK adds TlsStream, client-owned HTTP response closure and
     # numeric TLS diagnostics without changing Hypercube 55's graphics/native ABI.
     # Keep the compiler, assets and additive runtime override explicitly pinned.
-    $onlineOverride=$engineVersion -eq '0.1.0-preview.55.1' -and [string]$runtimeDependency.version -eq '[0.1.0-preview.379.1]' -and $sdkVersion -eq '0.1.0-preview.392.1'
+    $onlineOverride=$engineVersion -eq '0.1.0-preview.55.1' -and [string]$runtimeDependency.version -eq '[0.1.0-preview.379.1]' -and $sdkVersion -eq '0.1.0-preview.395.1'
     if((!$legacyOverride -and !$onlineOverride) -or
        [string]$runtimeOverride.Version -ne "[$sdkVersion]"){
         throw 'Engine/runtime mismatch without a verified explicit override'

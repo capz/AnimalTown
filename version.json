@@ -1058,6 +1058,15 @@
         "Save the selected address on the test card while preserving existing online town data.",
         "Keep offline builds offline and preserve custom development origins and TLS verification."
       ]
+    },
+    {
+      "id": "dolphindotnet-sdk-395-20261210",
+      "lines": [
+        "Build AnimalTown with the latest complete DolphinDotNet preview.",
+        "Pin the SDK, GameCube runtime, and Assets/Imaging tools to preview 395.1.",
+        "Update locked package hashes and retain the explicit Hypercube runtime compatibility check.",
+        "Verify locked restores and compile both the online and offline GameCube clients."
+      ]
     }
   ]
 }
