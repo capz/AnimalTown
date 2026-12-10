@@ -6,10 +6,27 @@ internal static class ModelTextureMipChecks
     private static int Int(byte[] b,int at)=>BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(at,4));
     private static void Put(byte[] b,int at,int n)=>BinaryPrimitives.WriteInt32BigEndian(b.AsSpan(at,4),n);
     private static void Check(bool value,string message){if(!value)throw new InvalidDataException("Model mips: "+message);}
+    private static void CompanionChecks()
+    {
+        string directory=Path.Combine(Path.GetTempPath(),"animaltown-model-mip-checks-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try{
+            ModelTextureMips.AssertNoCompanions(directory);
+            foreach(string name in new[]{"fox-tex128.dndmodel","villager-memory.bin","fox-tex128-mip.bin","fox-tex128-mipX.bin","fox-tex128-mip0.bin.bak","fox-tex256-mip0.bin","fox-tex128-mip0.dndtex.backup"})
+                File.WriteAllBytes(Path.Combine(directory,name),Array.Empty<byte>());
+            ModelTextureMips.AssertNoCompanions(directory);
+            foreach(string name in new[]{"fox-tex128-mip0.bin","fox-tex128-mip12.dndtex"}){
+                string path=Path.Combine(directory,name);File.WriteAllBytes(path,Array.Empty<byte>());
+                bool rejected=false;try{ModelTextureMips.AssertNoCompanions(directory);}catch(InvalidDataException){rejected=true;}
+                Check(rejected,"packaging rejects an orphan generated companion: "+name);File.Delete(path);
+            }
+        }finally{Directory.Delete(directory,true);}
+    }
     internal static void Run()
     {
         bool disabled=false;try{ModelTextureMips.Run("",false);}catch(InvalidOperationException){disabled=true;}
         Check(disabled&&!ModelTextureMips.Enabled,"experimental split cooking is disabled pending memory and frame-time qualification");
+        CompanionChecks();
         byte[] grid=ModelLodChecks.Grid();byte[][] sections=Enumerable.Range(0,6).Select(i=>grid.AsSpan(Int(grid,20+i*16),Int(grid,24+i*16)).ToArray()).ToArray();
         using var tx=new MemoryStream();var count=new byte[4];Put(count,0,3);tx.Write(count);
         foreach(var shape in new[]{(128,128,2),(64,32,2),(4,4,1)}){
