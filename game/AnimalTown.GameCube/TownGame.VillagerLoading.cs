@@ -12,6 +12,7 @@ internal sealed partial class TownGame
 
     private void PrepareActorDemand()
     {
+        modelResidency.BackgroundNpcRestores=room==0&&screen!=VillagerVisualScreen&&uvDebug==0&&requestedUv<0&&!villagers.Doors.Busy(0);
         cachedPlayerHeight=PlayerHeight();
         if(room!=0)indoorCamera.Configure(BuildingWorld.Definition(state,BuildingWorld.Building(room)));
         int opaque=0;
@@ -77,6 +78,7 @@ internal sealed partial class TownGame
             int actorMask=modelResidency.InstanceActorsForLoad(state,species,rank);
             int count=StartupInstanceCount(species,actorMask);
             int peak=startupAdmission.Peak(species,count);
+            if(!modelResidency.CanAdmitBackgroundPackage(species,peak,rank,Clock.Timestamp)){if(rank==0)return false;continue;}
             if(rank==0){if(!PrepareStartupResidency(peak)||Clock.Timestamp>=deadline)return false;}
             else if(modelResidency.PendingSpecies>=0||!ModelResidency.CanAdmitColdLookahead(visualMemory.Pressure,rank,peak,Clock.Timestamp))continue;
             if(!startupAdmission.Begin(species,count,Clock.Timestamp)){

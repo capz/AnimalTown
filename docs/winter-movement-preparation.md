@@ -47,6 +47,8 @@ It never requests an interior or changes the actual drawing/occlusion mask.
 Guard starts fit the existing component cap and physical safety reservation;
 essential pending work wins. Already completed guard loads drain normally so
 their reservation cannot block foreground work.
+The exterior opportunity precedes model restoration within the same shared
+grant, so an indivisible NPC step cannot consume all of its remaining credit.
 
 When required terrain overtakes speculative preparation, the current
 unpublished guard bake cancels before the next stage. Its existing phase field
@@ -75,6 +77,12 @@ Outdoor presentation waits for the player, terrain and required building
 parts. Ordinary outdoor NPC restores continue behind the live world; unready
 actors use the existing render omission and appear after their model and skin
 instance publish. Simulation and collision keep their authoritative state.
+Background NPC package admission leaves room for its full physical overlap,
+its still-charged peak reservation and 64 KiB of entering scenery. The normal
+ticket remains the package's original peak; this adds no resident allocation.
+Visible NPC demand can request reclamation for that headroom, while speculative
+demand skips it without raising an essential wait. Player and portal work keep
+their original admission, and already active restores drain normally.
 Initial startup, rooms, portal readiness and explicit model inspection keep
 their strict gates. This avoids spending additional resident memory to make
 every view transition wait-free; a late villager can briefly appear after reveal.

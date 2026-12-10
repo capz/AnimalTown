@@ -605,6 +605,11 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(afterDraw&&room!=0&&state.Town.Traffic.Winter&&!villagers.Doors.Busy(0))terrain.ReleaseSnowMask(state.Town);
         bool allowDemotion=session.Draft==null&&(terrain.ArchiveReady||visualMemory.Pressure.UnderPressure)&&(room==0||at-playerStillSince>=ModelResidency.IdleDelayUs)&&
             !villagers.Doors.Busy(0)&&requestedUv<0&&uvDebug==0;
+        // Required scenery wins over an NPC that may appear after restoration.
+        // Share the same grant, but offer exterior guards their opportunity
+        // before an indivisible model step can consume the remaining credit.
+        visualMemory.PrepareOptionalBuildings(state,villagers.Doors,buildings,Clock.Timestamp,deadline,
+            !terrainExitReady||!ForegroundVillagersReady||!modelLod.FullForSpace(state,villagers.Doors,room));
         try{PumpVillagerAssets(deadline);}
         catch(Exception error){loadingFailed=true;resourcesReady=false;loadingLabel="Could not load town assets. Restart with a valid disc.";DebugOverlay.WriteLine("ANIMALTOWN ASSET LOAD FAILED "+error.Message);return;}
         modelResidency.Pump(at,allowDemotion,deadline);
@@ -615,9 +620,6 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         PrepareOnlineActors(Clock.Timestamp,true);
 #endif
         for(int actor=1;actor<actors.Length;actor++)if((changedActors&(1<<actor))!=0){restartClips[actor]=true;appliedClips[actor]=-2;if(actors[actor]!=null)attention.Register(actor-1,actors[actor]!);}
-        long optionalAt=Clock.Timestamp;
-        visualMemory.PrepareOptionalBuildings(state,villagers.Doors,buildings,optionalAt,deadline,
-            !terrainExitReady||!ForegroundVillagersReady||!modelLod.FullForSpace(state,villagers.Doors,room));
         residencyBudget.End();
         if(modelResidency.Failures!=residencyFailures){residencyFailures=modelResidency.Failures;TextureCache.TrimUnused();}
         if(requestedUv>=0&&modelResidency.AllReady&&modelLod.FullReady){int next=requestedUv;requestedUv=-1;ApplyUv(next);}

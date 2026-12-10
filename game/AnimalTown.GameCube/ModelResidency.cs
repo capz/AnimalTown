@@ -96,7 +96,7 @@ internal sealed class ModelResidency
         =>AddBytes(AddBytes(peak,peak),BackgroundSceneHeadroom);
     internal bool CanAdmitBackgroundPackage(int species,int peak,int rank,long now)
     {
-        if(!BackgroundNpcRestores||species==playerSpecies||Memory==null)return true;
+        if(!BackgroundNpcRestores||species==playerSpecies||(OnlineSpeciesMask&(1<<species))!=0||Memory==null)return true;
         int headroom=BackgroundPackageHeadroom(peak);
         if(!Memory.Available)return false;
         if(rank>0)return CanAdmitLookahead(Memory,rank,headroom,now);
