@@ -18,6 +18,7 @@ internal static class FrameProfile
     internal static string Status="Off";
     private static ProfileCapture? capture;
     private static uint session,sequence,memorySequence,memoryWireSequence;
+    private static int sceneState,sceneWaitCalls;
     private static readonly int[] identity=new int[16],memoryPacket=new int[16],memory=new int[32],memoryWire=new int[32];
     private static readonly int[] heap=new int[16],network=new int[16],qualificationPacket=new int[16],onlineCounters=new int[8],serviceCounters=new int[8];
     private static readonly uint[] sourceIdentity=new uint[5];
@@ -35,9 +36,11 @@ internal static class FrameProfile
     {
         if(mode==Mode)return;
         bool starting=Mode==0;
-        if(capture!=null){NativeFrame.NetworkWindow(0);NativeFrame.AllocationWindow(0);}
+        bool releasing=capture!=null;
+        if(releasing){NativeFrame.NetworkWindow(0);NativeFrame.AllocationWindow(0);}
         capture=null;Mode=mode;previous=0;capturePhase=0;
-        if(starting){session=unchecked((uint)Clock.Timestamp+(session+1)*2654435761u);sequence=0;memoryAt=0;memoryPart=memoryHold=0;Array.Clear(current,0,current.Length);Array.Clear(detailTime,0,detailTime.Length);Array.Clear(currentSubmissions,0,currentSubmissions.Length);}
+        if(releasing)AnimalTown.GameCube.NativeTexturePages.Collect();
+        if(starting){session=unchecked((uint)Clock.Timestamp+(session+1)*2654435761u);sequence=0;sceneState=sceneWaitCalls=0;memoryAt=0;memoryPart=memoryHold=0;Array.Clear(current,0,current.Length);Array.Clear(detailTime,0,detailTime.Length);Array.Clear(currentSubmissions,0,currentSubmissions.Length);}
         if(mode!=0){
             SampleMemory(true);
             if(mode==3){
@@ -191,6 +194,28 @@ internal static class FrameProfile
     internal static void SubmissionEnd(int slot,int start){if(Enabled)currentSubmissions[slot+3]+=GpuProfiler.Snapshot().DrawSubmissions-start;}
     private static long previous;
     internal static long Start()=>Enabled?Clock.Timestamp:0;
+    // The pixel protocol identifies missing terrain; model/building waits can
+    // otherwise look like ordinary world frames. Trace only state changes,
+    // without clock reads or per-frame formatting in normal play.
+    internal static void SceneState(int state)
+    {
+        if(!Enabled)return;
+        if(sceneState!=state){
+            sceneState=state;
+            DebugOverlay.WriteLine("ANIMALTOWN SCENE STATE session="+session+" frame="+(sequence+1)+" kind="+state+" waits="+sceneWaitCalls);
+        }
+        // Loading presentations can repeat the previous pixel sequence. Count
+        // them explicitly so a readiness pause cannot disappear as video repeats.
+        if(state!=0)sceneWaitCalls++;
+    }
+    // Slow-update provenance complements the pixel phases without extending
+    // their wire format. Normal play performs no clock reads or formatting.
+    internal static void SlowUpdate(string scope,long start,int tick=0,int threshold=5000)
+    {
+        if(!Enabled||start==0)return;
+        long elapsed=Clock.Timestamp-start;
+        if(elapsed>=threshold)DebugOverlay.WriteLine("ANIMALTOWN SLOW UPDATE "+scope+" session="+session+" frame="+(sequence+1)+" tick="+tick+" us="+elapsed);
+    }
     internal static void Add(int slot,long microseconds){if(Enabled)current[slot]+=microseconds;}
     internal static void End(int slot,long start){if(Enabled&&start!=0)current[slot]+=Clock.Timestamp-start;}
     internal static void Begin()

@@ -78,7 +78,7 @@ internal static class DepotPackage
             foreach(string name in new[]{d.Exterior,d.Exterior+"-closed",d.Door,d.Floor,d.North,d.East,d.South,d.West})models.Add(name);
         }
         foreach(string model in models){
-            var limits=TexturePolicy.IsVillagerModel(model)?new[]{128,256}:new[]{128,256,512,1024};
+            var limits=new[]{128,256};
             foreach(int limit in limits)files.Add(model+(limit==256?"":"-tex"+limit)+".dndmodel");
         }
         foreach(string season in new[]{"spring","summer","fall","winter"}){
@@ -90,7 +90,10 @@ internal static class DepotPackage
                 else files.Add(name+"-"+source+".dndtex");
             }
         }
-        foreach(string name in files)if(name.IndexOfAny(new[]{'/','\\',':'})>=0||name is "." or "..")throw new InvalidDataException("Unsafe runtime asset name");
+        foreach(string name in files){
+            if(name.IndexOfAny(new[]{'/','\\',':'})>=0||name is "." or "..")throw new InvalidDataException("Unsafe runtime asset name");
+            if(name.EndsWith(".dndmodel",StringComparison.Ordinal))ModelTextureMips.AssertNotSplit(At(directory,name));
+        }
         return files.ToArray();
     }
     private static string[] NetworkingNoticesIn(string directory)

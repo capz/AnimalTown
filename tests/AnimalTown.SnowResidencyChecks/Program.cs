@@ -173,6 +173,7 @@ Check(!ReferenceEquals(previousOwner,replacementOwner)&&replacementOwner.Revisio
 Check(replacement.Prepare(replacementTown)&&NativeShadows.Bytes==128*1024&&NativeShadows.Allocations==1&&
     NativeShadows.LastChangeCount==-1&&NativeShadows.LastBaseRevision==-1&&replacementOwner.MaskChangeCount==0,
     "same-town owner replacement invalidates cached no-wear demand before publishing a visible dent at the same revision");
+SnowObservationChecks.Run(Check);
 Console.WriteLine(checks+" snow residency checks passed using production admission/retirement code");
 
 internal sealed partial class TerrainRenderer
@@ -189,6 +190,7 @@ internal sealed partial class TerrainRenderer
     internal bool PrepareFull(Town town)=>PrepareSnowMask(town,20,30,0,Town.Height);
     internal bool PrepareRows(Town town,int minZ,int maxZ)=>PrepareSnowMask(town,20,30,minZ,maxZ);
     internal bool Suspend()=>SuspendSnowMask();
+    internal bool ReserveOwner(int bytes,out int ticket)=>ReserveSnowMemory(bytes,Clock.Timestamp,out ticket);
     internal void SetExitReady(bool ready)=>archive=new TerrainArchive{Presentable=ready};
 }
 internal sealed class TerrainArchive
@@ -209,7 +211,8 @@ internal static class NativeShadows
         Calls++;LastRecovery=recovery;LastPacked=packed;LastChangeCount=changeCount;LastBaseRevision=changeBaseRevision;
         LastChanges=changes!=null&&changeCount>=0?changes.Take(changeCount).ToArray():null;
         if(FailNext){FailNext=false;return 0;}
-        if(winter==0||packed!.All(value=>value==0)){Bytes=PreviewBytes=0;Retirements++;return 1;}
+        bool empty=true;if(packed!=null)for(int i=0;i<packed.Length;i++)if(packed[i]!=0){empty=false;break;}
+        if(winter==0||empty){Bytes=PreviewBytes=0;Retirements++;return 1;}
         int near=Math.Max(0,minZ-1),far=maxZ+1,desired=(far-near<=63?128:256)*1024;
         if(Bytes!=desired){Bytes=desired;Allocations++;}
         PreviewBytes=focus>=0?5400:0;

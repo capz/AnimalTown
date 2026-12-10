@@ -6,6 +6,8 @@ using Dolphin.Timing;
 internal sealed partial class TownGame
 {
     internal const int IdleClip=2;
+    internal const int AutomaticRunTicks=3*30;
+    private int walkingTicks;
     private readonly TownDaylight daylight=new TownDaylight();
     private readonly DebugWeather weather=new DebugWeather();
     private bool weatherClockStarted;
@@ -18,18 +20,22 @@ internal sealed partial class TownGame
         if(session.Online!=null){OnlineStep(pad);return;}
 #endif
         if(resourcesReady)RefreshResidencyDemand(Clock.Timestamp);
-        if(!resourcesReady||room==0&&!terrain.Ready){playerRunning=false;runningMinimap.Update(Clock.Timestamp,false,false);return;}
-        bool running=false;float beforeX=state.X,beforeZ=state.Z;
+        if(!resourcesReady||room==0&&!terrain.Ready){walkingTicks=0;playerRunning=false;runningMinimap.Update(Clock.Timestamp,false,false);return;}
+        bool running=false,movedByInput=false;float beforeX=state.X,beforeZ=state.Z;
         moveClip=-1; // UI focus must not leave the player walking in place.
         bool simulateWorld=session.Draft==null;
         tick++;
+        long updateAt=FrameProfile.Start();
         if(tick%30==0||simulateWorld&&!weatherClockStarted)ReadWeatherClock();
         if(tick%900==0&&simulateWorld){ReadCalendarDate();state.Rollover(day,month);}
+        FrameProfile.SlowUpdate("calendar",updateAt,tick);
+        updateAt=FrameProfile.Start();
         if(simulateWorld){
             UpdateWeather();
             // Outdoor snowfall continues while the player is inside.
             if(state.Town.Traffic.Snow!=null)state.Town.Traffic.Snow.TickSnowfall(weather.Snowing(0));
         }
+        FrameProfile.SlowUpdate("snowfall",updateAt,tick);
         if(screen=="dialogue"&&typeAt<message.Length){
             typeAt++;
             if(typeAt==message.Length)dialogueVoice.Stop();
@@ -40,27 +46,41 @@ internal sealed partial class TownGame
             float inputX=pad.Stick.X,inputY=pad.Stick.Y;
             if(room!=0&&inputX*inputX+inputY*inputY<PlayerMovement.DeadZone*PlayerMovement.DeadZone){int held=(int)pad.HeldButtons;inputX=((held&2)!=0?1:0)-((held&1)!=0?1:0);inputY=((held&8)!=0?1:0)-((held&4)!=0?1:0);}
             if(room!=0){indoorCamera.Configure(BuildingWorld.Definition(state,BuildingWorld.Building(room)));indoorCamera.Tick(pad.L.IsHeld&&pad.R.IsHeld?0:pad.CStick.X,pad.L.WasPressed&&!pad.R.IsHeld);indoorCamera.Movement(inputX,inputY,out inputX,out inputY);}
-            if(!villagers.Doors.Busy(0)&&!(pad.L.IsHeld&&pad.R.IsHeld)&&PlayerMovement.Move(state,room,inputX,inputY,room==0?(int)pad.HeldButtons:0,pad.B.IsHeld,out float dx,out float dz,simulateWorld))
+            bool run=pad.B.IsHeld||walkingTicks>=AutomaticRunTicks;
+            if(!villagers.Doors.Busy(0)&&!(pad.L.IsHeld&&pad.R.IsHeld)&&PlayerMovement.Move(state,room,inputX,inputY,room==0?(int)pad.HeldButtons:0,run,out float dx,out float dz,simulateWorld))
             {
                 facingYaw=PlayerMovement.Yaw(dx,dz);PlayerMovement.Target(dx,dz,out faceX,out faceZ);
-                int clip=pad.B.IsHeld?1:0;moveClip=clip;running=clip==1&&(state.X!=beforeX||state.Z!=beforeZ);desiredPlayerSpeed=1.05f;
+                movedByInput=state.X!=beforeX||state.Z!=beforeZ;
+                int clip=run?1:0;moveClip=clip;running=run&&movedByInput;desiredPlayerSpeed=1.05f;
                 RecordFallFootstep(beforeX,beforeZ);
             }
         }
+        // Count completed movement steps, independent of render rate. The
+        // first 90 steps walk; the next uses the existing B-run path. Saturate
+        // one counter without clock reads, timers, allocations or save fields.
+        if(movedByInput){if(walkingTicks<AutomaticRunTicks)walkingTicks++;}
+        else walkingTicks=0;
         // Menus own player input, never the live town simulation. Only the
         // uncommitted onboarding preview stays frozen.
         if(simulateWorld){
             RefreshResidencyDemand(Clock.Timestamp);
             if(villagers.Doors.Busy(0)&&!villagers.Doors.ResourcesReady[0])modelResidency.WaitForPortal();
+            updateAt=FrameProfile.Start();
             int oldRoom=room;villagers.Tick(state);
-            if(room!=oldRoom){facingYaw=state.Facing;faceX=0;faceZ=room==0?1:-1;indoorCamera.Reset();}
+            FrameProfile.SlowUpdate("villagers",updateAt,tick);
+            if(room!=oldRoom){walkingTicks=0;facingYaw=state.Facing;faceX=0;faceZ=room==0?1:-1;indoorCamera.Reset();}
         }
         if(villagers.Doors.Busy(0)){
+            walkingTicks=0;
             facingYaw=state.Facing;
             if(villagers.Doors.Moving(0)){moveClip=0;desiredPlayerSpeed=1;}
         }
+        updateAt=FrameProfile.Start();
         if(simulateWorld)state.Town.Traffic.Tick(state.Town);
+        FrameProfile.SlowUpdate("traffic",updateAt,tick);
+        updateAt=FrameProfile.Start();
         if(simulateWorld&&state.Town.Jobs.Initialized&&state.ResidentJobs.Enabled)state.ResidentJobs.TickWorld(beforeX,beforeZ);
+        FrameProfile.SlowUpdate("jobs",updateAt,tick);
         if(simulateWorld){
             // The town always runs behind overlays. Only the job cooldown's
             // separate active clock excludes menus, dialogue and loading.
@@ -86,7 +106,7 @@ internal sealed partial class TownGame
     {
         bool idle=visualOverrides[actor]?visualIdle[actor]:hasIdleClip[species];
         int clip=movementClip<0&&idle?IdleClip:movementClip;
-        animationClock.Step(actor,clip,visualOverrides[actor]?visualAnimated[actor]:models[species].Animations.Count>0);
+        animationClock.Step(actor,clip,visualOverrides[actor]?visualAnimated[actor]:models[species]?.Animations.Count>0);
     }
     private int weatherDay;
     private int EnvironmentMinute=>renderDebug.EffectiveMinute(townClock.MinuteOfDay);

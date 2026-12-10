@@ -11,18 +11,15 @@ public static class VillagerAppearance
 
 public sealed class VillagerAppearanceSelection
 {
-    private readonly int[] overrides=new int[BuildingWorld.Actors];
-    public VillagerAppearanceSelection(){for(int i=0;i<overrides.Length;i++)overrides[i]=-1;}
     public int Current(GameState state,int actor)
     {
-        if((uint)actor>=overrides.Length)throw new ArgumentOutOfRangeException(nameof(actor));
-        return overrides[actor]>=0?overrides[actor]:VillagerSpecies.Appearance(actor==0?state.Species:state.NpcSpecies(actor-1));
+        return state.ActorAppearance(actor);
     }
     public static bool Present(GameState state,int actor)=>(uint)actor<BuildingWorld.Actors&&(actor==0||state.NpcPresent(actor-1));
     public bool Used(GameState state,int appearance)
     {
         if(!VillagerAppearance.Valid(appearance))return true;
-        for(int actor=0;actor<overrides.Length;actor++)if(Present(state,actor)&&Current(state,actor)==appearance)return true;
+        for(int actor=0;actor<BuildingWorld.Actors;actor++)if(Present(state,actor)&&Current(state,actor)==appearance)return true;
         return false;
     }
     public int NextUnused(GameState state,int appearance,int direction)
@@ -36,6 +33,6 @@ public sealed class VillagerAppearanceSelection
     public bool Apply(GameState state,int actor,int appearance)
     {
         if(!Present(state,actor)||Used(state,appearance))return false;
-        overrides[actor]=appearance;return true;
+        state.SetActorAppearance(actor,appearance);return true;
     }
 }

@@ -2,18 +2,35 @@
 
 ![Raised white snow and its textured openings rendered in Dolphin](raised-layer.png)
 
-Regular winter grass gets a solid white layer
+Regular winter grass gets a slightly darker snow layer with a white horizon rim
 about 20 cm above the original tile. That includes level grass on upper
 terraces. Roads, water, white building pads, ramps, cliff lips and interiors
 use their usual surfaces. Select **Winter** in **Season preview** to see the
 effect year-round in a console build.
 
-At boundaries with uncovered ground, a white ramp tapers from the raised
+At boundaries with uncovered ground, a matching snow ramp tapers from the raised
 snow to the original ground over 25 cm on the snowy side. This includes
 object footprints, visible paths and authored clear-ground patches, including
 patches whose collision tile remains grass. Adjacent ramps meet at corners.
 Only selected terrain pages hold ramp meshes; unchanged pages reuse their
 indexed buffers. The existing depth mask clips the raised cap above each ramp.
+
+The default body reflectance is 227/255. A camera-dependent grazing band restores white
+at the cylinder horizon, before daylight, shadows and lamps. Its projection
+meets the lower and upper terrace horizons and follows fractional scrolling.
+Only existing snow batches whose 8 m page can intersect the band bind the
+shared 32x4 I8 lookup and add one TEV stage/sample. Foreground batches skip it.
+The full-view diagnostic ground ring conservatively retains that single stage.
+The ramp meshes use the same snow treatment through their own receiver scope.
+
+There are no new geometry, normal streams, draw calls, scene collection passes,
+depth-mask pixels or per-frame allocations. GX derives the grazing coordinate
+from existing indexed positions and their world matrix. Eight scalar camera, tuning and
+cylinder values publish once per winter outdoor preparation; the basis changes
+only when camera height or cylinder parameters change. Storage is one immutable
+128-byte lookup, a 60-byte view and a four-byte publication flag, plus linker
+alignment and code. The lookup is flushed once; walking does not upload it.
+This narrow cylinder approximation does not add view-dependent footprint normals.
 
 The renderer draws the textured floor and then reuses the indexed grass
 mesh for the white layer. Tile entries use the same movement path as road
@@ -222,3 +239,11 @@ under memory pressure. Winter coverage uses two one-byte-per-tile arrays.
 Boundary geometry is bounded by the selected terrain pages and admitted through
 the shared memory policy. None of these snow working buffers or their
 reservations survive winter exit.
+
+Snow tuning is available in Debug / testing: darkness 0-50% (1% steps,
+default 11%) and rim strength 0-500% (25% steps, default 100%). Left/Right
+updates the next frame, A resets the selected value, and B saves and closes.
+The title debug menu exposes the same saved controls. The 44-byte settings
+record is unchanged in size; older records receive the defaults. Zero rim
+strength skips its texture binding and TEV stage. Tuning changes constants,
+without regenerating or uploading the fixed 128-byte mask.

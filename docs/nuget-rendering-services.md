@@ -58,7 +58,7 @@ application references prevent eviction. Loading/eviction occurs between frames,
 after synchronous EndFrame has completed GPU work. Cloud and water own their
 private effects/textures separately, so resources never have two owners. The
 application cache is 256 source entries / 4 MiB; default textures are 256 pixels,
-with 128/256/512/1024 choices and lossless 128-pixel UI/IPL pages.
+with 128/256 world/model choices and lossless 128-pixel UI/IPL pages.
 
 Frame state caches player elevation and the camera/horizon constants. Wallet,
 debt, creation rows and keyboard glyphs rebuild only when their values change.

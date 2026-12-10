@@ -71,7 +71,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
                 if(direction==MenuNavigation.Down)title.debugSelected=(title.debugSelected+1)%title.rows.Length;
                 if(p.A.WasPressed||direction==MenuNavigation.Left||direction==MenuNavigation.Right||p.X.WasPressed){
                     int row=title.rows[title.debugSelected];
-                    if(p.X.WasPressed&&DevConfig.IsSlider(row))config.Reset(row);
+                    if((p.X.WasPressed&&DevConfig.IsSlider(row))||(p.A.WasPressed&&DevConfig.IsSnowSlider(row)))config.Reset(row);
                     else if(!p.X.WasPressed)config.Adjust(row,direction==MenuNavigation.Left?-1:1);
                     else continue;
                     if(!DevConfig.SessionOnly(row))title.dirty=true;
@@ -257,7 +257,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         }
         string page=(first+1)+"-"+Math.Min(rows.Length,first+DebugPageSize)+" / "+rows.Length;
         font.Draw(ui,page,558-font.Measure(page,HelpScale),90,TitleArt.Ink,HelpScale);
-        font.Draw(ui,"A / Left / Right: change",74,342,TitleArt.Ink,HelpScale);
+        font.Draw(ui,DevConfig.IsSnowSlider(rows[debugSelected])?"Left/Right: change   A: reset":"A / Left / Right: change",74,342,TitleArt.Ink,HelpScale);
         font.Draw(ui,"X: reset slider   B: save and close",74,371,TitleArt.Ink,HelpScale);
         DrawStatus(DevConfig.SessionOnly(rows[debugSelected])?"Session only. Resets on restart.":dirty?"Changes will be saved to dev config.":DevConfigStorage.Status,74,404,492);
     }
@@ -311,6 +311,9 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
             case 22:return "Ground mipmaps: "+toggle;
             case 23:return "Ground mip switch: "+RenderDebugOptions.GroundMipDistanceLabel(value);
             case DevConfig.GroundMipBandsIndex:return "Ground mip bands: "+toggle;
+            case DevConfig.SnowDarknessIndex:return "Snow darkness: "+value+"%";
+            case DevConfig.SnowRimStrengthIndex:return "Snow rim strength: "+(value*25)+"%";
+            case DevConfig.SnowRimSpreadIndex:return "Snow rim spread: "+(value*25)+"%";
             case DevConfig.ProfilingModeIndex:return "Profiling: "+FrameProfile.Status+" (session)";
             case 24:return "Freeze landscape motion: "+toggle;case 25:return "Recreate terrain meshes: "+toggle;
             case 26:return "Legacy ground ring: "+toggle;

@@ -14,6 +14,10 @@ if(args.Length==2&&(args[0]=="--profile-fixture"||args[0]=="--money-fixture"||ar
 
 if(args.Length==2&&args[0]=="--path-fixture"){PathFixture.Write(args[1]);return;}
 if(args.Length==2&&args[0]=="--chat-fixture"){ProfileFixture.Write(args[1],chat:true);return;}
+if(args.Length==2&&args[0]=="--collision-fixture"){ProfileFixture.Write(args[1],collision:true);return;}
+if(args.Length==3&&args[0]=="--collision-report"){ProfileFixture.CollisionReport(args[1],args[2]);return;}
+if(args.Length==2&&args[0]=="--automatic-run-fixture"){ProfileFixture.Write(args[1],automaticRun:true);return;}
+if(args.Length==2&&args[0]=="--texture-streaming-fixture"){ProfileFixture.Write(args[1],textureStreaming:true);return;}
 
 int checks=0;
 void Check(bool value,string message){checks++;if(!value)throw new Exception(message);}
@@ -26,13 +30,13 @@ if(Wants("ui")){UiShapePlanChecks.Run(Check);}
 if(Wants("menu")){MenuNavigationChecks.Run(Check);PocketMenuChecks.Run(Check);TownGame.CheckMailControls(Check);VillagerVisualSwapChecks.Run(Check);}
 if(Wants("trim"))TownTrimChecks.Run(Check);
 if(Wants("text")){WrappedTextChecks.Run(Check);TownChatChecks.Layout(Check);}
-if(Wants("terrain")){TerrainEdgeChecks.Run(Check);TerrainResidencyChecks.Run(Check);WorldObjectCandidateChecks.Run(Check);}
+if(Wants("terrain")){TerrainEdgeChecks.Run(Check);TerrainResidencyChecks.Run(Check);TerrainRegionChecks.Run(Check);WorldObjectCandidateChecks.Run(Check);}
 if(Wants("movement")){PlayerMovementChecks.Run(Check);OnlineWireChecks.Run(Check);OnlinePosePumpChecks.Run(Check);}
 if(Wants("dialogue")){DialogueVoiceChecks.Run(Check);TownChatChecks.Run(Check);}
 if(Wants("generation")){TownGenerationChecks.Run(Check);PathChecks.Run(Check);}
 if(Wants("life"))TerrainLifeChecks.Run(Check);
 if(Wants("saves")){CheckpointExportChecks.Run(Check);SplitSaveChecks.Run(Check);DevConfigChecks.Run(Check);UserOptionsChecks.Run(Check);ProfileChecks.Run(Check);ProfileCaptureChecks.Run(Check);SaveFormatCompatibilityChecks.Run(Check);}
-if(Wants("buildings")){BuildingChecks.Run(Check);BuildingKobanChecks.Run(Check);HelipadFlightChecks.Run(Check);ModelResidencyDemandChecks.Run(Check);ModelResidencyChecks.Run(Check);VillagerModelLodChecks.Run(Check);}
+if(Wants("buildings")){BuildingChecks.Run(Check);BuildingGraphicsDemandChecks.Run(Check);BuildingKobanChecks.Run(Check);HelipadFlightChecks.Run(Check);ModelResidencyDemandChecks.Run(Check);ModelResidencyChecks.Run(Check);VillagerModelLodChecks.Run(Check);ModelTextureResidencyChecks.Run(Check);}
 if(Wants("saves"))OnlineCredentialChecks.Run(Check);
 if(Wants("core")||Wants("saves"))TownItemPermissionChecks.Run(Check);
 if(!Wants("core")){if(Wants("content"))ContentChecks.Run(Check);Console.WriteLine(checks+" checks passed; suites: "+string.Join(",",selected));return;}
@@ -202,7 +206,7 @@ var transparent=new byte[4*4*4];for(int i=0;i<16;i++){transparent[i*4+2]=255;if(
 var alphaPackage=Package(6,4,4,TexturePixels.Encode(transparent,4,4,6));var filtered=new byte[4];TexturePixels.Resample(alphaPackage,0,0,4,4,filtered,1,1);
 Check(filtered[0]==255&&filtered[2]==0&&filtered[3]==127,"resampling avoids transparent colour fringes");
 Check(TexturePixels.FitWidth(1024,256)==256&&TexturePixels.FitHeight(1024,256)==64,"resampling preserves aspect ratio");
-foreach(var resolution in new[]{TextureResolution.Size128,TextureResolution.Size256,TextureResolution.Size512,TextureResolution.Size1024}){
+foreach(var resolution in new[]{TextureResolution.Size128,TextureResolution.Size256}){
     int edge=TexturePolicy.Edge(resolution);
     Check(TexturePixels.FitWidth(1024,512,resolution)==edge&&TexturePixels.FitHeight(1024,512,resolution)==edge/2,"selected texture limit preserves aspect");
     Check(TexturePixels.FitWidth(64,32,resolution)==64,"texture policy never upscales");
@@ -211,7 +215,7 @@ foreach(var resolution in new[]{TextureResolution.Size128,TextureResolution.Size
 foreach(string species in VillagerAppearance.Models){
     Check(TexturePolicy.ModelPath(species)=="dvd:/"+species+"-tex128.dndmodel"&&TexturePolicy.DefaultForModel(species)==TextureResolution.Size128,"player and NPC species default to the 128px gameplay package");
     Check(TexturePolicy.ModelPath(species,TextureResolution.Size256)=="dvd:/"+species+".dndmodel","256px remains an explicit supported villager option");
-    foreach(var resolution in new[]{TextureResolution.Size512,TextureResolution.Size1024}){
+    foreach(var resolution in new[]{(TextureResolution)512,(TextureResolution)1024}){
         bool refused=false;try{TexturePolicy.ModelPath(species,resolution);}catch(ArgumentOutOfRangeException){refused=true;}
         Check(refused,"high-resolution villager loads fail before opening or allocating a model");
     }
@@ -226,6 +230,10 @@ foreach(var policy in new[]{(TextureResolution.Size256Wide,512,256),(TextureReso
     Check(TexturePixels.Width(floor)==Math.Min(width,height*2)&&TexturePixels.Height(floor)==Math.Min(width/2,height)&&TexturePixels.Int(floor,24)==2,"floor conversion honors both bounds and keeps native mips");
     bool unavailable=false;try{TexturePolicy.ModelPath("building",resolution);}catch(ArgumentOutOfRangeException){unavailable=true;}
     Check(unavailable,"standalone-only policies cannot resolve nonexistent cooked model variants");
+}
+foreach(int edge in new[]{512,1024,2048}){
+    bool refused=false;try{TexturePolicy.ModelPath("building",(TextureResolution)edge);}catch(ArgumentOutOfRangeException){refused=true;}
+    Check(refused,"removed model variants fail before opening or allocating a model");
 }
 Check(TexturePolicy.DefaultForModel("building")==TextureResolution.Size256,"the lower villager default does not lower other asset defaults");
 bool invalidResolution=false;try{TexturePolicy.Edge((TextureResolution)192);}catch(ArgumentOutOfRangeException){invalidResolution=true;}Check(invalidResolution,"invalid texture resolution rejected");

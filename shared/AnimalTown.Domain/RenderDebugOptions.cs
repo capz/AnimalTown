@@ -12,6 +12,8 @@ public sealed class RenderDebugOptions
     public const int DefaultGroundMipDistance=4,MaximumGroundMipDistance=24;
     public bool GroundMipmaps=true;
     public bool ShowGroundMipBands;
+    public const int DefaultSnowDarkness=11,DefaultSnowRimStrength=4,DefaultSnowRimSpread=4;
+    public int SnowDarkness=DefaultSnowDarkness,SnowRimStrength=DefaultSnowRimStrength,SnowRimSpread=DefaultSnowRimSpread; // Rim units are 25 percent.
     public bool ShowWorldRim,ShowObstructedEdges,ShowVisitEdges;
     public int GroundMipDistance {get;private set;} // 0 = default radius.
     public static float AttentionHeight(float highestJoint)=>float.IsFinite(highestJoint)?Math.Max(2.35f,Math.Min(5,highestJoint*1.8f+.7f)):3.6f;

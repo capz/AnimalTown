@@ -43,6 +43,11 @@ internal static class ModelLodChecks
     }
     internal static void Run()
     {
+        foreach(byte[] fixture in new[]{Grid(),Grid(scale:2),Grid(splitSkin:true,scale:2)}){
+            var bounds=ModelLodCooker.BindBounds(fixture);
+            Check(bounds.Minimum.Length()<.000001f&&Math.Abs(bounds.Maximum.X-.024f)<.000001f&&Math.Abs(bounds.Maximum.Y-.024f)<.000001f&&bounds.Maximum.Z==0,
+                "collision bounds include rigid node scale and skin palettes in normalized model space");
+        }
         byte[] source=Grid(),lod=ModelLodCooker.Simplify(source,out var report,out int[][] map),repeat=ModelLodCooker.Simplify(source,out _,out _);
         Check(lod.SequenceEqual(repeat),"deterministic result");Check(report.Collapses>0&&report.Triangles<report.SourceTriangles&&report.Vertices<report.SourceVertices,"actual vertex and triangle reduction");
         Check(report.MaximumNormalizedBindError<=ModelLodCooker.MaximumBindError,"bounded cumulative displacement");Check(report.MaximumSkinWeightDelta<=ModelLodCooker.MaximumWeightDelta,"bounded cumulative skin change");

@@ -22,12 +22,9 @@ Ordinary pressure keeps an optional species warm for at least one second after
 it leaves required demand and preserves the three-second grace after a restore.
 An actual waiting essential request can bypass those timers for an optional
 species outside demand; current scene, doorway and player pins remain intact.
-While an essential allocation is waiting, model lookahead narrows to complete
-drawable bounds and transition endpoints. Optional imminent models can retire,
-and their pending restores cancel and drain before releasing admission tickets.
-This prevents smaller prefetch requests from starving a required terrain cache
-or room restore. Ordinary low-watermark pressure retains the 12 m imminent
-lookahead and admits its restores before actors become visible.
+Model package demand follows the final draw mask, including conservative opaque
+occlusion. Only demanded actor instances are created; the selected player stays
+pinned. An obsolete read cancels and drains before its reservation is returned.
 
 The coordinator retires one unused owner per grant. Candidates include released
 texture leases, unused dropped-item buffers, outdoor tree resources and unused
@@ -42,10 +39,10 @@ before optional reclamation scans. Before/after-draw opportunities spend only
 the same unused CPU credit; drawing does not replenish it. Preparation telemetry
 still counts the entire demand, sampling and work cost.
 
-Building startup loads exterior/door parts and only the saved current
-interior. Other interiors restore near an entrance or during a doorway crossing.
-Closed composites remain comparison assets rather than runtime resident parts.
-Unseen NPC interiors do not create graphical demand.
+Building shells/doors follow their draw mask. Current-room drawn parts and
+explicit player crossings request interiors; proximity and offscreen NPC
+journeys do not. Closed composites remain comparison assets. Indoor saves defer
+outdoor region/cache preparation until an explicit exit.
 
 Villager startup keeps the selected player first, then prepares species outside
 the initial view before the required cohort. Each unused package reaches ARAM
@@ -91,18 +88,73 @@ from 30 to 15 Hz. The selected player's shared species and indoor scenes retain
 full geometry. Variants below 12.5% triangle reduction avoid replacement I/O. Shared NPC
 cohorts restore and replace atomically, with all instances included in admission.
 
-Terrain prefetch uses a six-metre guard in two-metre buckets. A four-metre guard
-failed the injected slow-DMA route, so it was increased. Tests cover 3,600
-full-speed movement/reversal frames at 2, 8 and 16 polls per transfer, plus
-teleports, cancellation and indoor restoration, with no missing terrain.
-Prefetch is bounded inside the existing view/cache pools and is never drawn.
-It is automatic; the obsolete warm-prefetch debug row and saved setting no
-longer control ordinary travel.
+Terrain uses independently published 8x8 m regions. Only the current camera
+window and a six-metre guard in two-metre buckets create construction demand.
+Startup waits for this local window, not all 972 map/envelope regions. Nearby
+work is prioritized at the entering edge; already prepared distant regions are
+cached up to 2 MiB of ARAM and 192 region records, then reclaimed oldest first.
+ARAM owners are acquired lazily in 256 KiB blocks, with independently recycled
+1 KiB region ranges. At most eight owners avoid per-region broker and memory
+sampling costs; empty blocks are returned. The cap includes alignment/slack.
+Current/pending draw aliases and owned DMA transfers veto eviction.
+
+One reusable CPU builder constructs two half-sections. Its arrays feed the same
+SDK vertex conversion directly into private native staging, without temporary
+GPU meshes or scratch uploads. Identical part classes are coalesced within their
+original shadow page, preserving vertices, UVs, colors/receiver alpha and index
+rebasing. Asynchronous writes publish the region only after every byte lands.
+Neither writes nor the ordinary cache binds busy-wait during movement.
+
+The MEM1 draw cache stays at 1 MiB. Reusable native build workspace is about
+272 KiB. Nearby DMA may use all otherwise idle aliases in the existing fixed
+256-view pool; a separate 128-prefetch cap must not leave the margin incomplete.
+The workspace is created only when construction is needed and released with the cache
+indoors. First allocation reserves 384 KiB including metadata/guards; warm work
+reserves only its 8 KiB metadata allowance and continues despite larger waiting
+model demand. Cancellation retains workspace debt
+until physical sampling. Region metadata and CPU arrays remain bounded.
+
+Movement uses the shared residency deadline and a dedicated 0.5 ms draw-time
+construction grant, so selection cannot starve region jobs. Individual stages may exceed a remaining grant;
+no additional stage is knowingly started after its deadline. Initial loads,
+explicit distant view changes, edits and season resets may use the existing
+loading screen. Ordinary movement/reversal checks inject slow construction and
+2/8/16-poll read/write DMA; native fixtures cover exact payloads, hard limits,
+protected eviction, cancellation, suspension and repeated region reuse.
+
+Priority calculation reuses occupied row intervals collected with draw demand;
+one exact nearest candidate per row replaces the all-page search.
+Resident entry membership uses a fixed 2 KiB index instead of scanning all
+256 aliases for each missing part or readiness check. Completed speculative
+transfers do not republish unchanged drawable chains. Suspension, eviction and
+reset remove the corresponding membership without per-frame allocation.
+
+Derived snow edges reuse that nearby selection and its entering-edge priority.
+An edge-presence map is filled by the existing coverage pass, so only the
+nearest eight offscreen pages containing edges enter lookahead.
+The same map omits current pages with no edges. A fixed 2 KiB page index finds
+cached edge owners directly; retirement, sorting and drawing visit active pages
+rather than the entire spare pool. Neither index enlarges geometry caches.
+Only current pages draw; offscreen edge payloads are capped at 64 KiB, with at
+most one guard mesh upload under a dedicated 0.2 ms grant that begins after
+current-page preparation and bookkeeping, so an exhausted shared deadline cannot
+starve snow lookahead. Coverage
+counts/signatures are cached per revision, including deferred pages, so admission
+retries do not recollect terrain. Unadmitted guards do not block the current
+view; becoming visible reuses an already prepared mesh.
 
 Host geometry and native allocation tests establish policy bounds, ownership
 and failure behavior. They do not establish physical GameCube frame-rate gains.
 Native cooked-asset memory/error reports and emulator acceptance supplement
 these tests; hardware measurements remain a separate qualification.
+
+Snow rim brightness follows the angle between the cylinder surface's upright
+direction and the player's upright at the current focus. A projective GX
+position lookup recovers the angle independently of terrace/snow height and
+camera pose, increasing symmetrically to white at thirty degrees. It reuses
+the 128-byte lookup and existing snow draw; no vertex normals, mesh rebuild,
+additional collection pass or per-frame texture upload is needed. The live
+darkness/strength controls and zero-strength stage bypass retain their record.
 
 ## Idle work and optional effects
 

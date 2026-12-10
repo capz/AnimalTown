@@ -8,6 +8,8 @@
     <DefineConstants>$(DefineConstants);ANIMALTOWN_ONLINE_PLAY</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Keep experimental model texture splitting offline until its memory and frame-time gates pass. -->
+    <Compile Remove="ModelMipRead.cs;ModelTextureResidency.cs;NativeModelTextures.cs" />
     <Compile Remove="BuildInfo.cs" Condition="Exists('../../out/BuildInfo.cs')" />
     <Compile Include="../../out/BuildInfo.cs" Condition="Exists('../../out/BuildInfo.cs')" />
     <ProjectReference Include="../../shared/AnimalTown.Domain/AnimalTown.Domain.csproj" />

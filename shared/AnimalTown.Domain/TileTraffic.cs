@@ -25,6 +25,7 @@ public sealed class TileTraffic
     public int Cutoff {get;private set;}
     public int Normalizations {get;private set;}
     public int OpacityRevision {get;private set;}
+    public int CoverageRevision {get;private set;}
     public static int OpacityLevel(int visits)=>visits<MinimumVisits?0:visits>=FullOpacityVisits?15:2+(visits-MinimumVisits)*13/(FullOpacityVisits-MinimumVisits);
     public static int VisitEdgeLevel(int visits)=>visits<=0?0:visits<10?1:visits<MinimumVisits?2:visits<FullOpacityVisits?3:4;
     public void Enter(Town town,int x,int z)
@@ -39,7 +40,12 @@ public sealed class TileTraffic
             Normalizations++;
         }
         Visits[cell]++;dirty=true;
-        if(town.Paths.At(x,z)!=0&&OpacityLevel(before)!=OpacityLevel(Visits[cell]))OpacityRevision++;
+        if(town.Paths.At(x,z)!=0){
+            if(OpacityLevel(before)!=OpacityLevel(Visits[cell]))OpacityRevision++;
+            // Snow coverage only distinguishes hidden from visible paths;
+            // increasing an already-visible path's alpha leaves it intact.
+            if((before<MinimumVisits)!=(Visits[cell]<MinimumVisits))CoverageRevision++;
+        }
     }
     // Movement callers pass only successful steps, never spawn/portal/debug
     // relocations. DDA also records intermediate cells if a step spans a tile.
@@ -62,7 +68,13 @@ public sealed class TileTraffic
     }
     public void Tick(Town town)
     {if(dirty&&++ticks>=RefreshTicks)Refresh(town);}
-    private static bool Eligible(Town town,int cell)=>TownPaths.Surface(town,cell%Town.Width,cell/Town.Width)&&!TerrainElevation.IsCorner(town.Elevation[cell]);
+    private static bool Eligible(Town town,int cell)
+    {
+        // Town.At also applies the service-building overlay. Reading Tiles
+        // directly would let traffic beneath that footprint become a path.
+        int terrain=town.At(cell%Town.Width,cell/Town.Width);
+        return (terrain==(int)Terrain.Grass||terrain==(int)Terrain.Camp)&&!TerrainElevation.IsCorner(town.Elevation[cell]);
+    }
     private int Quantile(int population,int percent)
     {
         int rank=(population*percent+99)/100,seen=0;
@@ -71,25 +83,52 @@ public sealed class TileTraffic
     }
     public void Refresh(Town town)
     {
-        Array.Clear(histogram,0,histogram.Length);int count=0;
-        for(int i=0;i<Visits.Length;i++)if(Visits[i]!=0&&Eligible(town,i)){histogram[Visits[i]]++;count++;}
+        var visits=Visits;int length=visits.Length;var bins=histogram;
+        Array.Clear(bins,0,bins.Length);int count=0;bool qualified=false;
+        for(int i=0;i<length;i++){
+            int value=visits[i];
+            if(value!=0&&Eligible(town,i)){bins[value]++;count++;if(value>=MinimumVisits)qualified=true;}
+        }
         EligibleVisited=count;HighOutliers=0;Cutoff=0;
         if(count>0){
             int q1=Quantile(count,25),q3=Quantile(count,75),fence=q3+(q3-q1)*3/2;
-            for(int i=Math.Min(255,fence)+1;i<256;i++)HighOutliers+=histogram[i];
+            for(int i=Math.Min(255,fence)+1;i<256;i++)HighOutliers+=bins[i];
             int quota=(count-HighOutliers+4)/5,above=0;
-            for(int i=Math.Min(255,fence);i>0;i--){if(above+histogram[i]>=quota){Cutoff=i;break;}above+=histogram[i];}
-            int ties=quota-above,oldTies=0;
-            for(int i=0;i<Visits.Length;i++)if(Visits[i]==Cutoff&&Eligible(town,i)&&town.Paths.At(i%Town.Width,i/Town.Width)!=0)oldTies++;
-            int keep=Math.Min(ties,oldTies),add=ties-keep;
-            for(int i=0;i<Visits.Length;i++){
-                bool paint=Visits[i]>Cutoff&&Eligible(town,i);
-                if(Visits[i]==Cutoff&&Eligible(town,i)){
-                    bool old=town.Paths.At(i%Town.Width,i/Town.Width)!=0;
-                    if(old&&keep>0){paint=true;keep--;}
-                    else if(!old&&add>0){paint=true;add--;}
+            for(int i=Math.Min(255,fence);i>0;i--){if(above+bins[i]>=quota){Cutoff=i;break;}above+=bins[i];}
+            var paths=town.Paths;var packed=paths.Packed;
+            if(!qualified){
+                // Ordinary new traffic cannot paint a path yet. Inspect four
+                // saved styles per packed byte, clearing only actual old bits.
+                // Clear() would change the revision/Unconnected semantics.
+                int packedLength=packed.Length;
+                for(int at=0;at<packedLength;at++){
+                    int old=packed[at];if(old==0)continue;
+                    for(int offset=0;offset<4;offset++)if(((old>>(offset*2))&3)!=0){
+                        int cell=(at<<2)+offset;paths.Set(cell%Town.Width,cell/Town.Width,0);
+                    }
                 }
-                town.Paths.Set(i%Town.Width,i/Town.Width,paint&&Visits[i]>=MinimumVisits?1:0);
+            }else{
+                int cutoff=Cutoff,ties=quota-above,oldTies=0;
+                // Ties below the visibility gate cannot produce painted pixels.
+                // Keep their ranking statistics without a second town-wide scan.
+                if(cutoff>=MinimumVisits)
+                    for(int i=0;i<length;i++)if(visits[i]==cutoff&&((packed[i>>2]>>((i&3)*2))&3)!=0&&Eligible(town,i))oldTies++;
+                int keep=Math.Min(ties,oldTies),add=ties-keep;
+                for(int i=0;i<length;i++){
+                    int old=(packed[i>>2]>>((i&3)*2))&3,value=visits[i];
+                    bool paint=false;
+                    if(value>=MinimumVisits){
+                        if(value>cutoff)paint=Eligible(town,i);
+                        else if(value==cutoff&&Eligible(town,i)){
+                            if(old!=0&&keep>0){paint=true;keep--;}
+                            else if(old==0&&add>0){paint=true;add--;}
+                        }
+                    }
+                    // Most cells remain unpainted. Avoid the coordinate checks,
+                    // packed lookup and revision dispatch of Set for those cells.
+                    int next=paint?1:0;
+                    if(old!=next)paths.Set(i%Town.Width,i/Town.Width,next);
+                }
             }
         }else town.Paths.Clear();
         // Paths have their own revision. A footstep never invalidates the

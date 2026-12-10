@@ -55,18 +55,28 @@ internal static class DepotPackageChecks
             using(var image=WaterTextureArtChecks.Fixture(1))File.WriteAllBytes(Path.Combine(disc,WaterTextureCatalog.DiscName(1)),WaterTextureArt.Encode(image,1));
             Check(DepotPackage.Payload(disc).Contains(WaterTextureCatalog.DiscName(1)),"valid optional water artwork enters the closed payload");
             foreach(string unwanted in new[]{"animal-town-updater.dol","roots.pem","entropy.bin","sunshine-water.dndtex","water-unknown.dndtex","source.glb","other.DOL"})File.WriteAllText(Path.Combine(disc,unwanted),"must not ship");
-            foreach(string species in new[]{"fox","bunny","giraffe","cat","hamster","spaniel"})foreach(int edge in new[]{512,1024}){
-                string name=species+"-tex"+edge+".dndmodel";
+            string[] models=DepotPackage.Payload(disc).Where(n=>n.EndsWith(".dndmodel",StringComparison.Ordinal)&&!n.Contains("-tex",StringComparison.Ordinal)).Select(n=>Path.GetFileNameWithoutExtension(n)!).ToArray();
+            foreach(string model in models)foreach(int edge in new[]{512,1024,2048}){
+                string name=model+"-tex"+edge+".dndmodel";
                 File.WriteAllText(Path.Combine(disc,name),"stale oversized model");File.WriteAllText(Path.Combine(disc,name+".deps.json"),"stale cooking receipt");
-                Check(!DepotPackage.Payload(disc).Contains(name),"oversized villagers are outside the runtime whitelist: "+name);
+                Check(!DepotPackage.Payload(disc).Contains(name),"oversized world/model variants are outside the runtime whitelist: "+name);
             }
-            string otherVariant=Path.Combine(disc,"building-tex1024.dndmodel"),otherHash=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(otherVariant)));
-            Check(ModelVariants.Prune(root)==12&&ModelVariants.Prune(root)==0,"incremental/SkipAssets staging removes all twelve oversized villager packages and is idempotent");
-            Check(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(otherVariant)))==otherHash,"villager pruning preserves other model variants byte-for-byte");
+            string otherVariant=Path.Combine(disc,"building-tex128.dndmodel"),otherHash=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(otherVariant)));
+            string uiSheet=Path.Combine(disc,"item-icons.dndtex"),uiHash=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(uiSheet)));
+            Check(ModelVariants.Prune(root)==models.Length*3&&ModelVariants.Prune(root)==0,"incremental/SkipAssets staging removes every oversized world/model package and is idempotent");
+            Check(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(otherVariant)))==otherHash,"pruning preserves supported model variants byte-for-byte");
+            Check(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(uiSheet)))==uiHash,"pruning preserves UI texture sheets byte-for-byte");
             Check(File.Exists(Path.Combine(disc,"source.glb")),"pruning never deletes artist source files");
-            foreach(string species in new[]{"fox","bunny","giraffe","cat","hamster","spaniel"})foreach(int edge in new[]{512,1024})
-                Check(!File.Exists(Path.Combine(disc,species+"-tex"+edge+".dndmodel.deps.json")),"obsolete villager cooking receipts retire with their generated models");
+            foreach(string model in models)foreach(int edge in new[]{512,1024,2048})
+                Check(!File.Exists(Path.Combine(disc,model+"-tex"+edge+".dndmodel.deps.json")),"obsolete cooking receipts retire with their generated models");
             string zip=Path.Combine(root,"AnimalTown-1.2.3-depot.zip");DepotPackage.Build(root,zip);
+            string splitCandidate=Path.Combine(disc,"fox-tex128.dndmodel");byte[] originalCandidate=File.ReadAllBytes(splitCandidate);
+            try{
+                foreach(int marker in new[]{0x41544d31,0x41544d32}){
+                    var marked=(byte[])originalCandidate.Clone();BinaryPrimitives.WriteInt32BigEndian(marked.AsSpan(112,4),marker);File.WriteAllBytes(splitCandidate,marked);
+                    Reject(()=>DepotPackage.Payload(disc),"direct Depot packaging rejects cached experimental split-model markers");
+                }
+            }finally{File.WriteAllBytes(splitCandidate,originalCandidate);}
             using(var archive=ZipFile.OpenRead(zip)){
                 Check(archive.Entries.All(e=>e.FullName.StartsWith("apps/animaltown/",StringComparison.Ordinal)),"exact installed app directory");
                 Check(archive.Entries.Count(e=>e.FullName.EndsWith(".dol",StringComparison.OrdinalIgnoreCase))==1,"exactly one playable executable");
@@ -77,8 +87,8 @@ internal static class DepotPackageChecks
                 foreach(string species in new[]{"fox","bunny","giraffe","cat","hamster","spaniel"}){
                     Check(archive.GetEntry("apps/animaltown/"+species+"-tex128.dndmodel")!=null,"gameplay villager package is included: "+species);
                     Check(archive.GetEntry("apps/animaltown/"+species+"-lod1-tex128.dndmodel")!=null,"coarse villager package is included: "+species);
-                    Check(!archive.Entries.Any(e=>e.FullName=="apps/animaltown/"+species+"-tex512.dndmodel"||e.FullName=="apps/animaltown/"+species+"-tex1024.dndmodel"),"oversized villager packages are excluded: "+species);
                 }
+                Check(!archive.Entries.Any(e=>ModelVariants.Oversized(e.FullName)),"all oversized world/model variants are excluded from the standalone package");
                 var memoryEntry=archive.GetEntry("apps/animaltown/"+ModelMemoryCooker.DiscName);Check(memoryEntry!=null&&memoryEntry.Length==16+ModelMemoryCatalog.Count*ModelMemoryCatalog.Stride,"package-bound startup memory catalog is included");
             }
             File.WriteAllText(Path.Combine(disc,"mbedTLS-LICENSE.txt"),"mbedTLS fixture");
@@ -128,7 +138,7 @@ internal static class DepotPackageChecks
                 using var output=archive.CreateEntry("apps/animaltown/depot-package.json").Open();output.Write(Encoding.UTF8.GetBytes(manifest.ToJsonString()));
             }
             Reject(()=>DepotPackage.Verify(root,withoutWater),"manifested missing optional art still rejects ISO/Depot mismatch");
-            foreach(string species in new[]{"fox","bunny","giraffe","cat","hamster","spaniel"})foreach(int edge in new[]{512,1024})Mutated("apps/animaltown/"+species+"-tex"+edge+".dndmodel");
+            foreach(string model in models)foreach(int edge in new[]{512,1024,2048})Mutated("apps/animaltown/"+model+"-tex"+edge+".dndmodel");
             Mutated("apps/animaltown/link",attributes:unchecked((int)0xa1ff0000));
             Mutated("apps/animaltown/opening.bnr",new byte[6496]);Mutated("apps/animaltown/depot-package.json",Encoding.ASCII.GetBytes("{}"));
             string runtimeZip=zip;zip=Path.Combine(root,"with-reports.zip");File.Copy(runtimeZip,zip);

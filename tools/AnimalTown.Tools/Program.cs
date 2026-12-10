@@ -26,8 +26,12 @@ static class Program
             else if(args[0]=="model-lod")ModelLodCooker.CookAll(Root,args.Length>2?float.Parse(args[2],System.Globalization.CultureInfo.InvariantCulture):ModelLodCooker.MaximumBindError);
             else if(args[0]=="model-lod-probe")ModelLodCooker.CookAll(Root,args.Length>2?float.Parse(args[2],System.Globalization.CultureInfo.InvariantCulture):ModelLodCooker.MaximumBindError,enforceEligibility:false);
             else if(args[0]=="model-lod-check")ModelLodChecks.Run();
+            else if(args[0]=="model-mips")ModelTextureMips.Run(Root,false);
+            else if(args[0]=="model-mips-restore")ModelTextureMips.Run(Root,true);
+            else if(args[0]=="model-mips-check")ModelTextureMipChecks.Run();
             else if(args[0]=="model-memory")ModelMemoryCooker.Cook(Root);
             else if(args[0]=="model-memory-check")ModelMemoryCooker.Check();
+            else if(args[0]=="model-body-audit")VillagerBodyAudit.Run(Root);
             else if(args[0]=="texture-audit")TextureAudit.Run(Root);
             else if(args[0]=="building-check")BuildingAssets.Check(Root);
             else if(args[0]=="repack-textures")TextureRepacker.Command(args);
@@ -44,7 +48,8 @@ static class Program
             else if(args[0]=="splash-check")SplashAssets.Check(Root);
             else if(args[0]=="splash-import-engine")SplashAssets.ImportEngine(Root,args[2]);
             else if(args[0]=="path-import")PathAssets.Import(Root,args[2]);
-            else if(args[0]=="path-assets"||args[0]=="path-check")PathAssets.Build(Root);
+            else if(args[0]=="path-assets")PathAssets.Build(Root);
+            else if(args[0]=="path-check")PathAssetsChecks.Run(Root);
             else if(args[0]=="water-assets")WaterTextureArt.Build(Root);
             else if(args[0]=="water-check")WaterTextureArtChecks.Run(Root);
             else if(args[0]=="terrain"){RepeatFloorAssets.Build(Root);PathAssets.Build(Root);}
@@ -269,8 +274,8 @@ static class Program
         if(!seen.Contains("villager-appearance-memory.bin"))throw new InvalidDataException("Missing appearance memory plan");
         foreach(string model in VillagerAppearance.Models){
             if(!seen.Contains(model+"-tex128.dndmodel"))throw new InvalidDataException("Missing gameplay villager model "+model);
-            foreach(int edge in new[]{512,1024})if(seen.Contains(model+"-tex"+edge+".dndmodel"))throw new InvalidDataException("Oversized villager model must not ship: "+model);
         }
+        foreach(string name in seen)if(ModelVariants.Oversized(name))throw new InvalidDataException("Oversized world/model variant must not ship: "+name);
         if(seen.Contains("deciduous.dndmodel")||seen.Contains("palm.dndmodel")||seen.Contains("pine.dndmodel"))throw new InvalidDataException("Retired high-poly trees must not ship");
         if(!seen.Contains("tent.dndmodel"))throw new InvalidDataException("Missing supplied tent model");
         foreach(string season in new[]{"spring","summer","fall","winter"})foreach(string extension in new[]{"bin","dndtex"})if(!seen.Contains(extension=="bin"?"floor-"+season+".bin":"floor-"+season+(seen.Contains("floor-outdoor-neutral.dndtex")?"-1.dndtex":"-0.dndtex")))throw new InvalidDataException("Missing seasonal terrain asset");

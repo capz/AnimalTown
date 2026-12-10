@@ -7,8 +7,8 @@ using AnimalTown;
 using Dolphin.Graphics;
 using Hypercube.GameCube;
 
-// Ordinary play draws immutable sections baked once at town/season load.
-// The old rolling builder remains available only for explicit profiler controls.
+// Ordinary play streams immutable, independently prepared regions. The CPU
+// builder has no temporary GPU meshes; visible draws retain a fixed view pool.
 internal sealed partial class TerrainRenderer : IDisposable
 {
     private readonly PathTextureResidency paths=new PathTextureResidency();
@@ -29,6 +29,9 @@ internal sealed partial class TerrainRenderer : IDisposable
     internal bool SuspendForSave(){waterBump.Suspend();return !legacy&&archive!=null&&archive.SuspendForSave();}
     internal void ResumeAfterSave(){archive?.ResumeAfterSave();}
     internal TerrainSection CreateSection()=>new TerrainSection(soil,waterMaterial);
+    internal TerrainSection CreateArchiveSection()=>new TerrainSection(soil,waterMaterial,true);
+    private GameState? archiveState;
+    internal void RecordRegionStage(){BuiltThisFrame++;}
     private readonly TerrainStream stream=new TerrainStream();
     private readonly TerrainSection?[] sections=new TerrainSection?[TerrainStream.Capacity];
     private readonly FloorStrips staging=new FloorStrips(TerrainStream.Width*TerrainStream.Height);
@@ -56,7 +59,7 @@ internal sealed partial class TerrainRenderer : IDisposable
     private ulong visibleGroundMask,snowGroundMask;
     private long geometryRevision;
     internal long GeometryRevision=>geometryRevision;
-    internal bool Ready=>!resetting&&!floorTexturesSuspended&&snowMaskReady&&snowEdgeReady&&(legacy?stream.Presentable:archive?.Presentable??false);
+    internal bool Ready=>!resetting&&!floorTexturesSuspended&&snowMaskReady&&snowEdgeReady&&(legacy?stream.Presentable:archive?.InitialReady??false);
     internal bool ArchiveReady=>archive?.Ready??false;
     internal bool CacheSuspended=>archive?.CacheSuspended??false;
     internal int CacheResidencyError=>archive?.ResidencyError??0;
@@ -69,16 +72,6 @@ internal sealed partial class TerrainRenderer : IDisposable
         waterBump.Suspend();
         if(!legacy&&archive!=null&&!archive.Suspend())return false;
         SuspendFloorTextures();return SuspendSnowMask();
-    }
-    // A not-yet-baked landscape follows the existing initial loading path.
-    // Floor sources and the cache must both be ready before a door can commit.
-    internal bool PrepareOutdoorResidency(float x,float z,long deadline,bool refreshSelection=false)
-    {
-        if(archive!=null)archive.Memory=Memory;
-        if(!RestoreFloorTextures(deadline))return false;
-        if(legacy||archive==null||!archive.Ready)return true;
-        archive.WarmPrefetch=WarmTerrainPrefetch;
-        return (!WarmTerrainPrefetch&&!archive.WarmActive&&!refreshSelection&&archive.Presentable)||archive.PrepareAsync(x,z,Rows,deadline);
     }
     internal int LoadingRemaining=>legacy?stream.MissingWanted:archive?.Remaining??TerrainArchivePlan.Count;
     internal int LoadingTotal=>legacy?stream.WantedCount:TerrainArchivePlan.Count;
@@ -146,6 +139,7 @@ internal sealed partial class TerrainRenderer : IDisposable
     }
     internal void Prepare(GameState state,int room,int month,VillagerShadows movingShadows,long deadline,bool cliffPreview=false)
     {
+        archiveState=state;
         if(archive!=null)archive.Memory=Memory;
         BuiltThisFrame=UrgentStages=0;
         waterMaterial.PrepareRoughOcean();
@@ -227,7 +221,7 @@ internal sealed partial class TerrainRenderer : IDisposable
             }
             for(int i=0;i<sections.Length;i++){sections[i]?.Dispose();sections[i]=null;}
             stream.Reset();legacy=nextLegacy;
-            if(!legacy&&archive==null){archive=new TerrainArchive{Memory=Memory};archive.Reset();}
+            if(!legacy&&archive==null){archive=new TerrainArchive{Memory=Memory,Regional=true};archive.Reset();}
             if(cachedTown!=state.Town)ReleasePaths();
             cachedTown=state.Town;cachedTerrainVersion=state.Town.TerrainVersion;
             floorGeometrySeason=season;
@@ -238,13 +232,16 @@ internal sealed partial class TerrainRenderer : IDisposable
         ScrollTransform.LocalPosition=new Vector3(0,scroll.Y,scroll.Z);
         ScrollTransform.LocalRotation=new Quaternion(scroll.HalfSin,0,0,scroll.HalfCos);
         if(!legacy){
-            // Initial loading can spend 12ms/256 small stages per frame. Walking
-            // never runs a build stage, mutates geometry or uploads a mesh.
-            if(!archive!.Ready)BakeArchive(state,staging,data);
-            archive.WarmPrefetch=WarmTerrainPrefetch;
+            // Initial preparation may spend 12ms. Movement builds only nearby
+            // regions under bounded grants, without uploading scratch meshes.
+            archive!.WarmPrefetch=WarmTerrainPrefetch;
             long at=FrameProfile.Start();archive.Prepare(state.X,state.Z,Rows);FrameProfile.DetailEnd(0,at);
+            if(archive.Regional){
+                long buildDeadline=archive.InitialPrepared?Clock.Timestamp+500:BakeWorkDeadline>0?BakeWorkDeadline:Clock.Timestamp+12000;
+                archive.PumpRegions(state,this,staging,data,buildDeadline,archive.InitialPrepared?32:256);
+            }else if(!archive.Ready)BakeArchive(state,staging,data);
             if(drawSnow&&archive.Presentable){
-                if(!PrepareSnowEdges(state)){snowEdgeReady=false;return;}
+                if(!PrepareSnowEdges(state,200)){snowEdgeReady=false;return;}
                 snowEdgeReady=true;
                 archive.GroundBounds(snowGroundMask,out int minZ,out int maxZ);
                 snowMaskReady=PrepareSnowMask(state.Town,state.X,state.Z,minZ,maxZ);
@@ -359,8 +356,14 @@ internal sealed partial class TerrainRenderer : IDisposable
         if(!FreezeMotion){waterMaterial.Animate(seconds);waterBump.Animate(seconds);oceanWaves.Update(seconds);}
         FrameProfile.DetailEnd(3,at);
     }
-    internal void PrepareWaterOptics(float focusZ,int sunlight,int environmentRgb,bool outdoors)
+    internal void PrepareWaterOptics(float focusZ,int sunlight,int environmentRgb,bool outdoors,float playerHeight=0,int snowDarkness=11,int snowRimStrength=100,int snowRimSpread=100)
     {
+        // The player is upright at focusZ in the already scrolled cylinder.
+        // Publish scalars without another terrain/edge pass or staging array;
+        // the native angular response ignores the retained camera arguments.
+        if(season==3&&!mipBands.Enabled&&outdoors)
+            NativeShadows.SnowView((int)(focusZ*1000),(int)((CylinderWorld.CameraHeight+playerHeight)*1000),
+                (int)(CylinderWorld.Radius*1000),(int)(CylinderWorld.CameraBack*1000),(int)(SnowHeight*1000),(int)(TerrainElevation.Height*1000),snowDarkness,snowRimStrength,snowRimSpread);
         bool visible=false;
         if(outdoors&&Ready){
             if(!legacy)visible=archive!.First(104)>=0;
@@ -375,23 +378,31 @@ internal sealed partial class TerrainRenderer : IDisposable
     }
     // Called before essential residency pumps, including while Draw is loading.
     internal bool ReclaimWaterOptics()=>waterBump.ReclaimForPressure();
-    private bool PrepareSnowEdges(GameState state)
+    private bool PrepareSnowEdges(GameState state,int guardBudgetUs=0)
     {
         if(snowEdges==null){
-            int ticket=0,bytes=Town.Cells*2+512;
-            if(Memory!=null&&!Memory.TryReserve(bytes,Clock.Timestamp,true,out ticket))return false;
+            int ticket=0,bytes=Town.Cells*2+TerrainArchivePlan.Count+512;
+            if(!ReserveSnowMemory(bytes,Clock.Timestamp,out ticket))return false;
             try{snowEdges=new SnowEdges();CompleteSnowTicket(ticket);ticket=0;}
             catch(OutOfMemoryException){Memory?.AllocationFailed(bytes,Clock.Timestamp);return false;}
             finally{if(ticket!=0)Memory?.Cancel(ticket);}
         }
+        long edgeAt=FrameProfile.Start();
         snowEdges.Prepare(state,data,snowGroundMask);
+        FrameProfile.SlowUpdate("snow_edges",edgeAt);
         snowEdgeRenderer??=new SnowEdgeRenderer();snowEdgeRenderer.Begin();
         if(!legacy){
             for(int slot=0;slot<slots;slot++)if(SnowMaterial(slot))for(int i=archive!.First(slot);i>=0;i=archive.Next(i))if(archive.IsGroundStrip(i)){
-                int section=archive.Section(i);snowEdgeRenderer.Include(TerrainArchivePlan.X(section),TerrainArchivePlan.Z(section),TerrainArchivePlan.Height);
+                int section=archive.Section(i);
+                if(snowEdges.EdgeRegions[section]!=0)snowEdgeRenderer.Include(TerrainArchivePlan.X(section),TerrainArchivePlan.Z(section),TerrainArchivePlan.Height);
             }
         }else for(int i=0;i<stream.Count;i++)if(stream.Visible[i])snowEdgeRenderer.Include(stream.X[i],stream.Z[i],TerrainStream.Height);
-        bool ready=snowEdgeRenderer.Prepare(state,snowEdges,Memory,snowCompleted!);snowHasEdges=snowEdgeRenderer.HasGeometry;return ready;
+        int guardPages=0;
+        if(!legacy&&archive!.Regional)for(int i=0;i<archive.GuardCount&&guardPages<SnowEdgeRenderer.GuardPages;i++){
+            int section=archive.GuardSection(i);if(archive.DrawableRegion(section)||snowEdges.EdgeRegions[section]==0)continue;
+            snowEdgeRenderer.Include(TerrainArchivePlan.X(section),TerrainArchivePlan.Z(section),TerrainArchivePlan.Height,false,i+1);guardPages++;
+        }
+        bool ready=snowEdgeRenderer.Prepare(state,snowEdges,Memory,snowCompleted!,long.MaxValue,guardBudgetUs,ReconcileMemory);snowHasEdges=snowEdgeRenderer.HasGeometry;return ready;
     }
     private void Add(Renderer renderer,Material material,Mesh? mesh,bool snow=false)
     {
@@ -506,7 +517,7 @@ internal sealed partial class TerrainRenderer : IDisposable
                 NativeShadows.Scope(5); // The ring spans multiple detailed shadow pages.
                 groundRing!.Draw(renderer,GroundMaterial(SharedFlatMaterial),snowTransform!);
             }
-            if(season==3&&!mipBands.Enabled&&snowEdgeReady&&snowEdgeRenderer!=null){NativeShadows.Scope(1);snowEdgeRenderer.Draw(renderer,ScrollTransform);}
+            if(season==3&&!mipBands.Enabled&&snowEdgeReady&&snowEdgeRenderer!=null){NativeShadows.Scope(7);snowEdgeRenderer.Draw(renderer,ScrollTransform);}
         }finally{NativeShadows.Scope(0);}
         gallery.Draw(renderer,ScrollTransform,this);
     }

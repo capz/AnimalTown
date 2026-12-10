@@ -21,6 +21,12 @@
 #define TA_CACHE_CHUNK (TA_CACHE/4)
 #define TA_BLOCK 1024
 typedef struct {int offset,vertices,indices,kind,format;uint32_t color;int uniform,cache,users;} TaPart;
+static bool tr_mode;
+static TaPart *tr_part(int index);
+static int tr_cleanup(void),tr_suspend(void),tr_complete(int section),tr_info(int section,int kind);
+static int tr_transfer(int entry,int offset,int buffer,int destination,int bytes);
+static int tr_bytes_stat(void);
+static int tr_stat(int kind);
 static int ta_meta[TA_PARTS/TA_META_PARTS],ta_first[TA_SECTIONS+1],ta_triangles[TA_SECTIONS];
 static unsigned char ta_used[TA_CACHE/TA_BLOCK];
 /* During baking ta_stage is one hold on ta_cache, not another allocation.
@@ -40,6 +46,7 @@ extern uint32_t animaltown_profile_clock(void);
  * cache/ARAM transfer holds; a separate view hold prevents handle reuse. */
 static int ta_request,ta_pending_view,ta_pending_entry=-1,ta_pending_block,ta_pending_blocks,ta_pending_bytes;
 static TaPart *ta_part(int index){
+    if(tr_mode)return tr_part(index);
     if(index<0||index>=ta_parts)return NULL;
     Resource *r=find(ta_meta[index/TA_META_PARTS],BUFFER);return r?(TaPart*)r->data+index%TA_META_PARTS:NULL;
 }
@@ -142,7 +149,7 @@ int animaltown_terrain_suspend(void){
     if(dnd_device_active()||dnd_raw_depth()||!ta_sealed)return -1;
     int drained=animaltown_terrain_cancel_bind();if(drained!=1)return drained;
     if(!ta_cache)return 1;
-    if(!ta_cache_idle())return -1;
+    if(!ta_cache_idle()||(tr_mode&&tr_suspend()!=1))return -1;
     ta_cache_release();ta_live=0;memset(ta_used,0,sizeof(ta_used));return 1;
 }
 int animaltown_terrain_resume(void){
@@ -171,6 +178,7 @@ static int ta_reset_failure(const char *reason,int bytes,int result){
 int animaltown_terrain_reset(int count){
     if(dnd_device_active()||dnd_raw_depth()||count<0||count>TA_SECTIONS||ta_pending_view)return -1;
     for(int i=0;i<SLOTS;i++)if(slots[i].terrain_parent)return -1;
+    if(tr_mode){if(tr_cleanup()!=1)return -1;tr_mode=false;}
     if(ta_stage){(void)dnd_buffer_unhold(ta_stage);ta_stage=0;}
     int reusable=0;
     if(ta_cache){
@@ -271,6 +279,7 @@ static int ta_coalesce(int section){
     ta_tail=start+end;ta_parts=first+group_count;return 1;
 }
 int animaltown_terrain_complete(int section){
+    if(tr_mode)return tr_complete(section);
     if(dnd_device_active()||dnd_raw_depth()||ta_sealed||section<0||section!=ta_completed||section>=ta_sections)return -1;
     int rc=ta_coalesce(section);if(rc!=1)return rc;
     ta_first[++ta_completed]=ta_parts;
@@ -282,6 +291,7 @@ int animaltown_terrain_complete(int section){
     return 1;
 }
 int animaltown_terrain_info(int section,int kind){
+    if(tr_mode)return tr_info(section,kind);
     if(!ta_sealed||section<0||section>=ta_sections)return -1;
     return kind==0?ta_first[section]:kind==1?ta_first[section+1]-ta_first[section]:kind==2?ta_triangles[section]:-1;
 }
@@ -321,6 +331,7 @@ static int ta_free_block(int blocks){
     return -1;
 }
 int animaltown_terrain_bind(int token,int index){
+    if(tr_mode)return -1; /* Regional travel never performs a blocking read. */
     Resource *r=find(token,MESH);TaPart *p=ta_part(index);Resource *cache=find(ta_cache,BUFFER);
     if(dnd_device_active()||dnd_raw_depth()||!ta_sealed||ta_pending_view||!r||r->holds||r->geometry||r->commands||r->allocation||r->bytes!=1||!p||!cache)return -1;
     if(r->terrain_entry==index+1)return 1;
@@ -338,10 +349,11 @@ static int ta_advance_bind(int token,int index,TaPart *p){
     int size=ta_size(p);
     while(ta_pending_bytes<size){
         int offset=p->offset+ta_pending_bytes;
-        int bytes=ta_transfer_size(offset,size-ta_pending_bytes);
+        int bytes=tr_mode?size-ta_pending_bytes:ta_transfer_size(offset,size-ta_pending_bytes);
+        if(tr_mode&&bytes>8192)bytes=8192;
         if(!ta_request){
             int dest=ta_pending_block*TA_BLOCK+ta_pending_bytes;
-            int request=ta_transfer(offset,ta_cache_token(dest),ta_cache_offset(dest),bytes,0);
+            int request=tr_mode?tr_transfer(index,offset,ta_cache_token(dest),ta_cache_offset(dest),bytes):ta_transfer(offset,ta_cache_token(dest),ta_cache_offset(dest),bytes,0);
             if(request==-EAGAIN)return 0;
             if(request<1){ta_clear_pending(false);return -3;}
             ta_request=request;
@@ -381,7 +393,11 @@ int animaltown_terrain_bind_step(int token,int index){
     return ta_advance_bind(token,index,p);
 }
 int animaltown_terrain_stat(int kind){
+    if(tr_mode&&kind>=16&&kind<=18)return tr_stat(kind);
+    if(tr_mode&&kind==5)return tr_bytes_stat();
+    if(tr_mode&&kind==15)return tr_stat(kind);
     if(kind==11){int largest=0,run=0;for(unsigned i=0;i<sizeof(ta_used);i++){if((i&(ta_cache_span/TA_BLOCK-1))==0)run=0;run=ta_used[i]?0:run+TA_BLOCK;if(run>largest)largest=run;}return ta_cache?largest:0;}
     if(kind==15)return ta_store_count*TA_ARAM_BLOCK;
     return kind==0?ta_bytes:kind==1?ta_parts:kind==2?ta_meta_count:kind==3?ta_completed:kind==4?(int)ta_bindings:kind==5?ta_tail:kind==6?(int)ta_reads:kind==7?ta_peak:kind==8?(ta_cache?TA_CACHE:0):kind==9?(ta_pending_view?1:0):kind==10?ta_live:kind==12?(int)ta_sync_reads:kind==13?(int)ta_sync_us:kind==14?(int)ta_sync_bytes:-1;
 }
+#include "native-terrain-regions.inc"

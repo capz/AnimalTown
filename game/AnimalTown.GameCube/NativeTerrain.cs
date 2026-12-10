@@ -2,6 +2,12 @@ using Dolphin.Graphics;
 internal static class NativeTerrain
 {
     internal static int Reset(int sections)=>throw new System.PlatformNotSupportedException();
+    internal static int Regions(int sections)=>throw new System.PlatformNotSupportedException();
+    internal static int BeginRegion(int section)=>throw new System.PlatformNotSupportedException();
+    internal static int CancelRegion()=>throw new System.PlatformNotSupportedException();
+    internal static int DropRegion(int section)=>throw new System.PlatformNotSupportedException();
+    internal static int AppendIndexed(int section,int kind,VertexPositionNormalColorTexture[] vertices,int count,ushort[] indices,int indexCount)=>throw new System.PlatformNotSupportedException();
+    internal static int AppendColor(int section,int kind,VertexPositionColorTexture[] vertices,int count)=>throw new System.PlatformNotSupportedException();
     internal static int Append(int section,int kind,Mesh mesh,int used)=>throw new System.PlatformNotSupportedException();
     internal static int Complete(int section)=>throw new System.PlatformNotSupportedException();
     internal static int Info(int section,int kind)=>throw new System.PlatformNotSupportedException();

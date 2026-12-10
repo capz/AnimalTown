@@ -58,9 +58,10 @@ internal sealed class ModelResidency
     private CancellationTokenSource? cancellation;
     private int active=-1;
     private bool restoring,cancelRequested,hadBacking,stopped;
-    private bool outdoors;
+    private bool outdoors,startupWaiting;
     internal bool Enabled=true;
     internal int OnlineSpeciesMask=0;
+    internal int VisibleActors=-1,ImminentActors=-1,LookaheadActors=-1;
     internal int Demotions,Restores,Cancellations,Failures,BackingReleases;
     internal int WorkSteps,MaxAdvanceUs,MaxAdmissionUs,ReadinessWaits,PortalWaits;
     internal long AdvanceUs,AdmissionUs,SnapshotBytes,RestoredBytes;
@@ -69,6 +70,31 @@ internal sealed class ModelResidency
     internal void WaitForScene()=>ReadinessWaits++;
     internal void WaitForPortal()=>PortalWaits++;
     internal bool Required(int species)=>demand.Required[species];
+    internal int RequiredActors=>demand.RequiredActors;
+    internal int ImminentInstanceActors=>demand.RequiredActors|(Memory?.WaitingPeakBytes>0||ImminentActors<0?0:ImminentActors);
+    internal int InstanceActorsForLoad(GameState state,int species,int rank)
+    {
+        int mask=demand.RequiredActors;if(rank!=1)return mask;
+        int upcoming=ImminentInstanceActors&~mask;
+        for(int npc=0;npc<Town.NpcActorCount;npc++)if((upcoming&(1<<(npc+1)))!=0&&state.NpcPresent(npc)&&state.NpcSpecies(npc)==species)
+            return mask|(1<<(npc+1)); // At most one extra skin owner per cold adoption.
+        return mask;
+    }
+    internal bool ReadyForDemand {get{for(int i=0;i<models.Length;i++)if(demand.Required[i]&&!Ready(i))return false;return true;}}
+    internal bool ReadyForScene {get{for(int i=0;i<models.Length;i++)if((demand.SceneRequired(i)||(OnlineSpeciesMask&(1<<i))!=0)&&!Ready(i))return false;return true;}}
+    internal int Priority(int species)=>priority[species];
+    internal bool HigherPriorityMissing(int rank){for(int i=0;i<models.Length;i++)if(demand.Required[i]&&priority[i]<rank&&!Ready(i))return true;return false;}
+    // Admission preflight must not start reclamation or raise an essential
+    // waiting hint for speculative work. An imminent arrival may use real
+    // headroom below the low watermark; outer lookahead remains optional.
+    internal static bool CanAdmitLookahead(VisualMemoryPressure memory,int rank,int peak,long now)
+        =>rank>=1&&rank<=2&&memory.Available&&memory.WaitingPeakBytes==0&&memory.CanAdmit(peak,now,rank==1);
+    // A cold file load overlaps package reading/parsing with its full peak
+    // reservation. Under pressure that can starve essential snow work, cancel
+    // the guard and repeatedly restart it. Keep sliced ARAM and small warm
+    // skin preflights separate; only never-loaded speculation needs this gate.
+    internal static bool CanAdmitColdLookahead(VisualMemoryPressure memory,int rank,int peak,long now)
+        =>!memory.UnderPressure&&CanAdmitLookahead(memory,rank,peak,now);
     internal int ColdBytes {get{int bytes=0;for(int i=0;i<models.Length;i++)if(models[i]!=null)bytes+=Round(models[i]!.AramBytes);return bytes;}}
     internal bool AllReady {get{for(int i=0;i<models.Length;i++)if(!Ready(i))return false;return true;}}
     internal void Register(int species,Model model,long now)
@@ -110,12 +136,12 @@ internal sealed class ModelResidency
         try{WaterInspection.Focus(state,waterInspection);Require(state,doors,now,pinAll,targetSpace);}
         finally{state.X=x;state.Z=z;}
     }
-    internal void Require(GameState state,PortalSystem doors,long now,bool pinAll=false,int targetSpace=-1)
+    internal void Require(GameState state,PortalSystem doors,long now,bool pinAll=false,int targetSpace=-1,bool waitingForStartupHeadroom=false)
     {
         if(stopped)return;
         outdoors=state.Space==0;
-        bool urgent=Memory?.WaitingPeakBytes>0;
-        demand.Prepare(state,doors,pinAll||!Enabled,targetSpace,Memory?.UnderPressure==true,urgent);
+        bool urgent=waitingForStartupHeadroom||Memory?.WaitingPeakBytes>0;
+        demand.Prepare(state,doors,pinAll||!Enabled,targetSpace,Memory?.UnderPressure==true,urgent,VisibleActors,ImminentActors,LookaheadActors);
         for(int i=0;i<models.Length;i++)if((OnlineSpeciesMask&(1<<i))!=0)demand.Required[i]=true;
         byte otherPriority=3;
         for(int i=0;i<models.Length;i++){
@@ -124,6 +150,7 @@ internal sealed class ModelResidency
             if(demand.Required[i]&&!Ready(i)){
                 // Nearby humans need their shared model even when no NPC of
                 // that species is visible. They are foreground demand too.
+                if(VisibleActors>=0||pinAll||!Enabled){priority[i]=(byte)((OnlineSpeciesMask&(1<<i))!=0?0:demand.Priority(i));if(i!=active&&priority[i]<otherPriority)otherPriority=priority[i];continue;}
                 bool visible=(OnlineSpeciesMask&(1<<i))!=0||ModelResidencyDemand.DrawableUsesSpace(state,doors,i,state.Space)||
                     demand.DestinationSpace>=0&&ModelResidencyDemand.DrawableUsesSpace(state,doors,i,demand.DestinationSpace);
                 bool imminent=visible||ModelResidencyDemand.ImminentUsesSpace(state,doors,i,state.Space)||
@@ -161,11 +188,15 @@ internal sealed class ModelResidency
     // Loading remains visible, but work still yields between bounded grants.
     // A checkpoint owns no disc load; it must settle its DMA before another
     // large package is admitted. Only startup bypasses the idle/grace timers.
-    internal bool PrepareStartup(GameState state,PortalSystem doors,int checkpoint,long now,long deadline,bool pinAll=false)
+    internal bool PrepareStartup(GameState state,PortalSystem doors,int checkpoint,long now,long deadline,bool pinAll=false,int nextLoadPeak=0)
     {
         if(stopped)return false;
-        if(startupCheckpoint!=checkpoint){Array.Clear(startupAttempted,0,startupAttempted.Length);startupCheckpoint=checkpoint;}
-        Require(state,doors,now,pinAll);
+        if(startupCheckpoint!=checkpoint){Array.Clear(startupAttempted,0,startupAttempted.Length);startupCheckpoint=checkpoint;startupWaiting=false;}
+        // The global waiting hint can expire during a long ARAM snapshot, or
+        // clear as soon as its bytes become available. Keep this checkpoint's
+        // actual load ahead of invisible lookahead until it has been admitted.
+        if(nextLoadPeak>0&&Memory!=null&&(Memory.UnderPressure||!Memory.CanAdmit(nextLoadPeak,now,true)))startupWaiting=true;
+        Require(state,doors,now,pinAll,-1,startupWaiting);
         if(Clock.Timestamp>=deadline||!CompletePending(now,deadline))return false;
         if(RestoreRequired(now)){
             if(pending==null&&Memory?.UnderPressure==true){int release=Candidate(now,true);if(release>=0){startupAttempted[release]=true;TryDemote(release,now);}}
@@ -221,8 +252,12 @@ internal sealed class ModelResidency
         // Demand always precedes optional demotion, including a disable request.
         bool missing=false;
         for(int rank=0;rank<3;rank++)for(int i=0;i<models.Length;i++)if(models[i]!=null&&demand.Required[i]&&!Ready(i)&&priority[i]==rank){
-            missing=true;
-            if(now>=retryAt[i]&&!models[i]!.IsTransitioning){Start(i,true,now);return true;}
+            // Lookahead is not a waiting foreground allocation. Its admission
+            // failure must not create pressure/reclamation demand, or prevent
+            // an unrelated idle owner from progressing through the normal pump.
+            if(rank>0&&(HigherPriorityMissing(rank)||Memory!=null&&!CanAdmitLookahead(Memory,rank,warmPeak[i],now)))continue;
+            if(rank==0)missing=true;
+            if(now>=retryAt[i]&&!models[i]!.IsTransitioning){Start(i,true,now);return pending!=null||rank==0;}
         }
         return missing;
     }

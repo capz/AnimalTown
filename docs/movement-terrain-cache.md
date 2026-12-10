@@ -11,6 +11,13 @@ not establish walking performance.
 
 ## Streamed sections and camera motion
 
+Player movement walks for the first 90 completed 30 Hz movement updates, then
+uses the existing B-run speed and animation until movement stops. B still runs
+immediately. Analog speed remains proportional, and turns preserve the streak.
+Blocked movement, UI focus, loading, doorways and flights reset the counter.
+This uses one runtime integer, no new clock reads or allocations, and no saved
+state. The running HUD/minimap use the same effective running flag.
+
 The active renderer uses 8×4-cell sections in 256 bounded slots. Floor, water,
 foam, river banks, soil and cliff caps share the existing materials and texture
 ownership. A shared cylinder rotation and translation move cached geometry;

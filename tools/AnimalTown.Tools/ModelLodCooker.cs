@@ -94,6 +94,74 @@ internal static class ModelLodCooker
         }
         if(at!=skins.Length)throw new InvalidDataException("LOD skin trailing bytes");return matrices;
     }
+    // Measure the cooked, node/skin-transformed bind pose without loading a
+    // renderer or resampling animation during gameplay.
+    internal static (Vector3 Minimum,Vector3 Maximum) BindBounds(byte[] original)
+    {
+        var sections=Sections(original);var nodes=NodeMatrices(sections[0]);var skins=SkinMatrices(sections[4],nodes);
+        byte[] source=sections[1];int count=Int(source,0),at=4;
+        if(count<1||count>4096)throw new InvalidDataException("Invalid collision mesh count");
+        var minimum=new Vector3(float.PositiveInfinity);var maximum=new Vector3(float.NegativeInfinity);
+        for(int mesh=0;mesh<count;mesh++){
+            if(at>source.Length-44)throw new InvalidDataException("Truncated collision mesh");
+            int node=Int(source,at),skin=Int(source,at+4),nv=Int(source,at+12),ni=Int(source,at+16);
+            if((uint)node>=nodes.Length||skin< -1||skin>=skins.Length||nv<1||nv>65535||ni<3||ni>196605||at>source.Length-44-(long)nv*80-(long)ni*4)throw new InvalidDataException("Invalid collision mesh range");
+            for(int i=0;i<nv;i++){
+                int v=at+44+i*80;Vector3 local=Vector(source,v),position=Vector3.Zero;
+                if(skin<0)position=Vector3.Transform(local,nodes[node]);
+                else for(int j=0;j<4;j++){
+                    int joint=Int(source,v+48+j*4);float weight=Float(source,v+64+j*4);
+                    if((uint)joint>=skins[skin].Length||weight<0)throw new InvalidDataException("Invalid collision skin");
+                    position+=Vector3.Transform(local,skins[skin][joint])*weight;
+                }
+                if(!float.IsFinite(position.X)||!float.IsFinite(position.Y)||!float.IsFinite(position.Z))throw new InvalidDataException("Invalid collision position");
+                minimum=Vector3.Min(minimum,position);maximum=Vector3.Max(maximum,position);
+            }
+            at+=44+nv*80+ni*4;
+        }
+        if(at!=source.Length)throw new InvalidDataException("Collision mesh trailing bytes");
+        return (minimum,maximum);
+    }
+    // Conservative bind-pose texel density, cooked once. Runtime compares the
+    // already projected world scale against these scalar thresholds; it never
+    // walks meshes/UVs to decide whether to read a finer texture.
+    internal static float[] CoarseTextureDensity(byte[] original,float renderScale)
+    {
+        var sections=Sections(original);var nodes=NodeMatrices(sections[0]);var skins=SkinMatrices(sections[4],nodes);
+        byte[] tx=sections[3],source=sections[1],materials=sections[2];int count=Int(tx,0),cursor=4;
+        var width=new float[count];var height=new float[count];var density=Enumerable.Repeat(float.PositiveInfinity,count).ToArray();
+        for(int i=0;i<count;i++){width[i]=Int(tx,cursor)/(Int(tx,cursor+8)>1?2f:1f);height[i]=Int(tx,cursor+4)/(Int(tx,cursor+8)>1?2f:1f);cursor+=28+Int(tx,cursor+24);}
+        var bounds=BindBounds(original);Vector3 size=(bounds.Maximum-bounds.Minimum)*renderScale;float span=Math.Max(.001f,Math.Max(size.X,Math.Max(size.Y,size.Z)));
+        int at=4,materialStride=Int(original,4)==2?40:32;
+        for(int mesh=0;mesh<Int(source,0);mesh++){
+            int node=Int(source,at),skin=Int(source,at+4),material=Int(source,at+8),nv=Int(source,at+12),ni=Int(source,at+16),vertices=at+44,indices=vertices+nv*80;
+            var positions=new Vector3[nv];var uv=new Vector2[nv];
+            for(int i=0;i<nv;i++){
+                int v=vertices+i*80;Vector3 local=Vector(source,v);
+                if(skin<0)positions[i]=Vector3.Transform(local,nodes[node]);
+                else for(int j=0;j<4;j++)positions[i]+=Vector3.Transform(local,skins[skin][Int(source,v+48+j*4)])*Float(source,v+64+j*4);
+                positions[i]*=renderScale;uv[i]=new Vector2(Float(source,v+24),Float(source,v+28));
+            }
+            int materialAt=4+material*materialStride;
+            foreach(int texture in new[]{Int(materials,materialAt+16),materialStride==40?Int(materials,materialAt+32):-1}){
+                if(texture<0)continue;if(texture>=count)throw new InvalidDataException("Invalid texture-density material");
+                for(int index=0;index<ni;index+=3){
+                    int a=Int(source,indices+index*4),b=Int(source,indices+(index+1)*4),c=Int(source,indices+(index+2)*4);
+                    Vector3 e1=positions[b]-positions[a],e2=positions[c]-positions[a];Vector2 t1=uv[b]-uv[a],t2=uv[c]-uv[a];
+                    double aa=Vector3.Dot(e1,e1),ab=Vector3.Dot(e1,e2),bb=Vector3.Dot(e2,e2),det=aa*bb-ab*ab;
+                    if(det<=1e-20)continue;
+                    Vector3 Gradient(double v1,double v2)=>e1*(float)((v1*bb-v2*ab)/det)+e2*(float)((v2*aa-v1*ab)/det);
+                    Vector3 u=Gradient(t1.X*width[texture],t2.X*width[texture]),v=Gradient(t1.Y*height[texture],t2.Y*height[texture]);
+                    double uu=Vector3.Dot(u,u),vv=Vector3.Dot(v,v),uvDot=Vector3.Dot(u,v);
+                    float rate=(float)Math.Sqrt((uu+vv+Math.Sqrt((uu-vv)*(uu-vv)+4*uvDot*uvDot))*.5);
+                    if(float.IsFinite(rate)&&rate>.0001f)density[texture]=Math.Min(density[texture],rate);
+                }
+            }
+            at=indices+ni*4;
+        }
+        for(int i=0;i<count;i++)if(!float.IsFinite(density[i]))density[i]=Math.Min(width[i],height[i])/span;
+        return density;
+    }
     internal static byte[] Simplify(byte[] original,out Result result,out int[][] correspondence,float maximumBindError=MaximumBindError)
     {
         if(!float.IsFinite(maximumBindError)||maximumBindError<=0||maximumBindError>.05f)throw new ArgumentOutOfRangeException(nameof(maximumBindError));

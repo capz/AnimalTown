@@ -7,6 +7,15 @@
   "baseCommit": "7e3dd9599709f553d13d538a320a13f3d410e861",
   "requestSummaries": [
     {
+      "id": "snow-rim-spread-setting-20261210",
+      "lines": [
+        "Adjust how far the snow rim light reaches toward the player from Debug / testing.",
+        "Tune spread live from 0 to 500 percent, reset to 100 percent with A, and save console preferences.",
+        "Keep the original angular response at the default and preserve snow darkness when the rim is disabled.",
+        "Migrate older preference records with the original spread and reuse the fixed native rim lookup."
+      ]
+    },
+    {
       "id": "new-villagers-and-session-visual-swaps-20261126",
       "lines": [
         "Try six new animated villager appearances, including a grumpy police officer.",
@@ -823,6 +832,132 @@
         "Send changed snow cells to the renderer with a bounded journal and safe full refreshes.",
         "Reuse precomputed footprint samples for the existing I8 depth mask and joined tracks.",
         "Preserve snow recovery, saved wear, terrain edges and retry behavior."
+      ]
+    },
+    {
+      "id": "snow-horizon-rim-20261203",
+      "lines": [
+        "Give winter snow a softer body color and a white rim at the horizon.",
+        "Project the camera-dependent grazing band from existing cylinder positions.",
+        "Reuse shadow page selection and a 128-byte lookup without extra geometry or collection passes.",
+        "Keep foreground shading, snow cutouts, shadows and lamps on their existing paths."
+      ]
+    },
+    {
+      "id": "snow-live-controls-20261204",
+      "lines": [
+        "Tune snow darkness and the white horizon rim from the Testing menu.",
+        "Adjust both controls live with Left/Right and restore defaults with A.",
+        "Reuse the fixed lookup and existing draw; zero strength bypasses the rim stage.",
+        "Persist tuning in the same 44-byte debug record and preserve older card defaults."
+      ]
+    },
+    {
+      "id": "startup-villager-headroom-20261204",
+      "lines": [
+        "Finish loading villagers when startup needs to reclaim memory.",
+        "Keep the next package ahead of invisible lookahead for its complete startup checkpoint.",
+        "Preserve bounded ARAM work, drawable actors, safety margins and normal gameplay lookahead.",
+        "Regress slow reclamation beyond the waiting-hint lifetime and verify startup with the affected card."
+      ]
+    },
+    {
+      "id": "visible-asset-demand-20261204",
+      "lines": [
+        "Load town graphics only when the view or an explicit action needs them.",
+        "Reuse final actor, building and tree culling for package, part and instance admission.",
+        "Defer unrelated interiors, outdoor startup for indoor saves, icon art and unseen tree kinds.",
+        "Keep shared memory tickets, bounded preparation and conservative occlusion; wait safely on first reveal."
+      ]
+    },
+    {
+      "id": "regional-terrain-archive-20261204",
+      "lines": [
+        "Prepare terrain only around the camera and its small movement margin.",
+        "Build reusable CPU staging directly into independently published ARAM regions.",
+        "Bound lazy ARAM blocks to 2 MiB and 192 regions with the existing 1 MiB visible cache.",
+        "Reuse the same guard for at most 64 KiB of snow edges while preserving asynchronous ownership and saving."
+      ]
+    },
+    {
+      "id": "snow-player-angle-20261207",
+      "lines": [
+        "Brighten snow as its cylinder surface tilts away from the player's upright direction.",
+        "Recover the relative angle from existing positions with one projective GX lookup.",
+        "Reuse the 128-byte texture and live snow darkness and rim-strength controls.",
+        "Keep height and camera position independent without adding normals or collection passes."
+      ]
+    },
+    {
+      "id": "terrain-preparation-cost-20261207",
+      "lines": [
+        "Reduce repeated terrain residency and snow-edge preparation work during movement.",
+        "Index resident entries and snow pages with fixed 2 KiB lookups and visit only active pages.",
+        "Reuse edge-presence data and avoid publishing unchanged drawable chains for lookahead transfers.",
+        "Preserve the 6 m movement margin, 2 MiB ARAM bound, 1 MiB draw cache and asynchronous ownership."
+      ]
+    },
+    {
+      "id": "world-texture-ceiling-20261207",
+      "lines": [
+        "Use compact world and model textures capped at 256 pixels per edge.",
+        "Cook and ship only 128px and 256px packages while retaining the 128px villager map ceiling.",
+        "Prune stale oversized packages and receipts, reject unsupported loads, and retire their large loading budgets.",
+        "Preserve title, splash, font and icon sheets and the original artist reference files."
+      ]
+    },
+    {
+      "id": "snow-movement-stall-diagnostics-20261207",
+      "lines": [
+        "Track periodic movement stalls without adding clock reads during normal play.",
+        "Correlate slow calendar, snowfall, villager, traffic and job updates with the recorded frame sequence.",
+        "Time slow snow-edge and native snow-mask preparation only while profiling is enabled.",
+        "Keep the existing telemetry format, terrain budgets and live snow-strength controls."
+      ]
+    },
+    {
+      "id": "villager-cylinder-collision-20261207",
+      "lines": [
+        "Give villagers cylindrical collision sized to their current appearance.",
+        "Use the full rendered model width as diameter and the normalized model height for vertical contact.",
+        "Share swept contact across player movement, villager navigation and doorways while allowing overlapping saves to separate.",
+        "Validate an 88-byte width table against cooked models and keep movement allocation-free without loading unseen art."
+      ]
+    },
+    {
+      "id": "automatic-player-running-20261207",
+      "lines": [
+        "Automatically run after three seconds of continuous player movement.",
+        "Reuse the existing B-run speed, animation, HUD and proportional analog controls.",
+        "Reset on stopping, blocked movement, menus, loading, doors and flights while B still runs immediately.",
+        "Count ninety fixed movement updates with one saturating runtime integer and no extra clock reads or allocations."
+      ]
+    },
+    {
+      "id": "coarse-first-model-textures-20261207",
+      "lines": [
+        "Keep experimental model texture splitting disabled pending memory and frame-time qualification.",
+        "Build the original villager and building mip chains without split runtime buffers or control tables.",
+        "Restore old experimental staging packages and remove their optional mip files before packaging.",
+        "Retain offline qualification fixtures and require memory and frame-time gates before enabling splitting."
+      ]
+    },
+    {
+      "id": "ground-path-runtime-mips-20261210",
+      "lines": [
+        "Cook ground and path textures with only the mip levels already used in game.",
+        "Preserve exact ground preview filtering, native pixel bytes, samplers and shared texture ownership.",
+        "Avoid discarded source tails and temporary runtime trimming arrays on texture reloads.",
+        "Keep model splitting disabled and preserve loading fallback, memory admission and gameplay behavior."
+      ]
+    },
+    {
+      "id": "winter-movement-freezes-20261210",
+      "lines": [
+        "Reduce intermittent pauses while walking through winter snow.",
+        "Skip unchanged traffic and snow-border work, and prioritize visible terrain over speculative preparation.",
+        "Rasterize empty snow blocks directly while preserving exact dents, joins, recovery and cutout pixels.",
+        "Keep outdoor play moving during villager restores and prepare imminent assets within existing memory limits."
       ]
     }
   ]

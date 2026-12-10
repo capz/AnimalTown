@@ -5,6 +5,13 @@ using Dolphin.Timing;
 
 internal sealed partial class TerrainRenderer
 {
+    internal Action? ReconcileMemory;
+    private bool ReserveSnowMemory(int bytes,long now,out int ticket)
+    {
+        ticket=0;if(Memory==null)return true;
+        if(bytes>0&&Memory.RequiresObservation)ReconcileMemory?.Invoke();
+        return Memory.TryReserve(bytes,now,true,out ticket);
+    }
     private const int SnowMaskBytes=256*1024,SnowMaskPeakBytes=SnowMaskBytes+16*1024;
     private bool snowMaskPrepared,snowMaskReady=true,snowHasWear;
     private SnowWear? snowMaskOwner;
@@ -112,9 +119,10 @@ internal sealed partial class TerrainRenderer
         int requestedBytes=desiredBytes!=currentBytes?Math.Max(0,desiredBytes-currentBytes)+guard:0;
         if(preview&&NativeShadows.Stats(15)==0)requestedBytes=Math.Max(requestedBytes,guard);
         int ticket=0;
-        if(requestedBytes>0&&Memory!=null&&!Memory.TryReserve(requestedBytes,now,true,out ticket)){
+        if(requestedBytes>0&&!ReserveSnowMemory(requestedBytes,now,out ticket)){
             snowMaskReady=false;return false;
         }
+        if(requestedBytes>0)preview=Memory?.UnderPressure!=true;
         try{
             int focus=-1,elapsedMs=0;
             if(!preview)snow.ReleaseRecoveryStamps();
@@ -125,9 +133,12 @@ internal sealed partial class TerrainRenderer
             }
             snowMaskPrepared=true;
             int revision=snow.Revision;
-            if(NativeShadows.Snow(snow.Packed,town.Tiles,snowEdges?.Levels??town.Elevation,preview?snow.RecoveryStamps:null,
+            long maskAt=FrameProfile.Start();
+            int restored=NativeShadows.Snow(snow.Packed,town.Tiles,snowEdges?.Levels??town.Elevation,preview?snow.RecoveryStamps:null,
                 snow.MaskChanges,revision,snowEdges?.Revision??town.TerrainVersion,1,focus,elapsedMs,snow.SnowfallTicks,minZ,maxZ,
-                snow.MaskChangeBaseRevision,snow.MaskChangeCount)!=1)
+                snow.MaskChangeBaseRevision,snow.MaskChangeCount);
+            FrameProfile.SlowUpdate("snow_mask",maskAt,threshold:15000);
+            if(restored!=1)
                 throw new InvalidOperationException("Native snow coverage allocation or publication rejected");
             // Rejections/backoff retain the complete journal. Acknowledgement
             // only follows a published snapshot, including offscreen changes.

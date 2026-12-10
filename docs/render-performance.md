@@ -47,7 +47,12 @@ capture horizontal, vertical and diagonal camera movement in the released ISO.
 ## Texture policy
 
 The default maximum model/world texture edge is 256 pixels. Explicit per-asset
-128/256/512/1024 variants are imported from original sources with two mip levels.
+128/256 variants are imported from original sources with two mip levels.
+Larger world/model variants are neither cooked nor shipped. Incremental builds
+prune obsolete generated packages and their cooking receipts before assembly;
+the loading policy rejects resolutions above 256 before opening a file. Gameplay
+villager textures retain their 128px ceiling. Title, splash, font and icon sheets
+keep their existing budgets.
 Only the selected variant enters RAM. The ISO audit records package and texture
 fingerprints; UI/IPL atlases remain lossless 128-pixel pages. SDK model resources
 share identical native payloads; their residency is outside the application cache.

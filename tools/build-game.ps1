@@ -91,7 +91,7 @@ if (!$SkipAssets) {
             if($assetMap[$name].StartsWith('villagers/')){$prepare+='--villager-runtime'}
             Run dotnet $prepare
         }
-        $textureEdges=if($assetMap[$name].StartsWith('villagers/')){@(128,256)}else{@(128,256,512,1024)}
+        $textureEdges=@(128,256)
         foreach($textureEdge in $textureEdges){
         $suffix=if($textureEdge -eq 256){''}else{"-tex$textureEdge"}
         # DNMD retains its package and charges a decoded RGBA8 copy of each
@@ -112,10 +112,12 @@ if (!$SkipAssets) {
 }
 # Rebuild geometric LODs from the selected normalized packages even with
 # SkipAssets, so a reused staging directory cannot ship a stale LOD cohort.
+Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-mips-restore',$projectRoot)
 if($testModels){Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-lod-check',$projectRoot)}
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-lod',$projectRoot)
 if($testModels){Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-memory-check',$projectRoot)}
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-memory',$projectRoot)
+Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-body-audit',$projectRoot)
 if($testBuildings){
     $buildingNativeParts=@((Get-Content out/building-assets.json -Raw|ConvertFrom-Json -AsHashtable).Keys|Sort-Object|ForEach-Object{"out/disc/$($_)-tex128.dndmodel"})
     # Closed composites remain cooked comparison assets. Runtime reuses the seven

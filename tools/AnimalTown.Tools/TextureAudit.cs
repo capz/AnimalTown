@@ -7,10 +7,12 @@ internal static class TextureAudit
 {
     internal static void Run(string root)
     {
+        ModelTextureMips.AssertNoCompanions(Path.Combine(root,"out/disc"));
         ModelMemoryCooker.Validate(root);
         var records=new List<object>();int models=0;
         foreach(string path in Directory.GetFiles(Path.Combine(root,"out/disc"),"*.dndmodel").Order())
         {
+            ModelTextureMips.AssertNotSplit(path);
             byte[] bytes=File.ReadAllBytes(path);int Read(int at)=>checked((int)BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(at,4)));
             if(Read(0)!=0x444e444d||Read(8)!=bytes.Length||Read(12)!=6)throw new InvalidDataException("Invalid model texture audit header");
             string stem=Path.GetFileNameWithoutExtension(path);int marker=stem.LastIndexOf("-tex",StringComparison.Ordinal);int limit=marker<0?256:int.Parse(stem.Substring(marker+4));
@@ -36,6 +38,7 @@ internal static class TextureAudit
         foreach(string path in Directory.GetFiles(Path.Combine(root,"out/disc"),"*.dndtex").Order())
         {
             byte[] bytes=File.ReadAllBytes(path);TexturePixels.Validate(bytes);int width=TexturePixels.Width(bytes),height=TexturePixels.Height(bytes);
+            string filename=Path.GetFileName(path);
             int waterRole=WaterTextureCatalog.IndexOfDiscName(Path.GetFileName(path));
             if(waterRole>=0){
                 WaterTextureCatalog.Validate(bytes,waterRole);
@@ -60,7 +63,11 @@ internal static class TextureAudit
                     "cliff-soil.dndtex"=>"cliff-soil-mip2-repeat-clamp-v1",
                     _=>"floor256-mip2-mirror-v7"
                 };
-                byte[] native=FloorTexture.Prepare(bytes);records.Add(new{source="dvd:/"+Path.GetFileName(path),sourceSha=Convert.ToHexString(SHA256.HashData(bytes)),width,height,runtimeWidth=TexturePixels.Width(native),runtimeHeight=TexturePixels.Height(native),format=TexturePixels.Int(native,8),levels=TexturePixels.Int(native,24),residentBytes=native.Length-32,policy});continue;
+                byte[] native=FloorTexture.Prepare(bytes);
+                if(filename is NeutralFloorAssets.FullTexture or NeutralFloorAssets.PreviewTexture or PathAssets.DiscName){
+                    if(TexturePixels.Int(bytes,24)!=2||!ReferenceEquals(bytes,native))throw new InvalidDataException("Ground/path package must match its two-level runtime upload without trimming: "+filename);
+                }
+                records.Add(new{source="dvd:/"+Path.GetFileName(path),sourceSha=Convert.ToHexString(SHA256.HashData(bytes)),width,height,runtimeWidth=TexturePixels.Width(native),runtimeHeight=TexturePixels.Height(native),format=TexturePixels.Int(native,8),levels=TexturePixels.Int(native,24),residentBytes=native.Length-32,policy});continue;
             }
             if(Path.GetFileName(path).StartsWith("dropped-",StringComparison.Ordinal)){
                 string stem=Path.GetFileNameWithoutExtension(path);
@@ -99,10 +106,10 @@ internal static class TextureAudit
         records.Add(new{source="generated:tree-detail-noise-v1",sourceSha=Convert.ToHexString(SHA256.HashData(treeDetail)),width=TexturePixels.Width(treeDetail),height=TexturePixels.Height(treeDetail),format=TexturePixels.Int(treeDetail,8),levels=TexturePixels.Int(treeDetail,24),residentBytes=treeDetail.Length-32,policy="shared-all-tree-species-seasons-repeat-trilinear"});
         byte[] uiGrain=LowPolyTree.DetailTexture(UiNoiseSettings.DefaultPercent,uniform:true);
         records.Add(new{source="generated:ui-bubble-noise-v2",sourceSha=Convert.ToHexString(SHA256.HashData(uiGrain)),width=TexturePixels.Width(uiGrain),height=TexturePixels.Height(uiGrain),format=TexturePixels.Int(uiGrain,8),levels=TexturePixels.Int(uiGrain,24),residentBytes=uiGrain.Length-32,policy="shared-ui-uniform-position-repeat-rgb-only-session-intensity"});
-        int expected=VillagerAppearance.Count*2+ModelLodCooker.Species.Length+2*4+BuildingCatalog.Count*8*4;
-        if(models!=expected)throw new InvalidDataException("Expected all appearance texture variants, the original species' geometric LODs and four resolutions for other models");
+        int expected=VillagerAppearance.Count*2+ModelLodCooker.Species.Length+2*2+BuildingCatalog.Count*8*2;
+        if(models!=expected)throw new InvalidDataException("Expected all appearance texture variants, the original species' geometric LODs and two resolutions for other models");
         string originals=Path.Combine(root,"out/floor-sources.json");if(File.Exists(originals))records.Add(new{floorSourceProvenance=JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(originals))});
         File.WriteAllText(Path.Combine(root,"out/texture-audit.json"),JsonSerializer.Serialize(records,new JsonSerializerOptions{WriteIndented=true}));
-        Console.WriteLine($"Texture audit: {models} imported variants; villager maps capped at 128px in both package variants and geometry LODs, other models use 128/256/512/1024px; generated trees share {LowPolyTree.DetailBytes} native texture bytes");
+        Console.WriteLine($"Texture audit: {models} imported variants; villager maps capped at 128px in both package variants and geometry LODs, other models use 128/256px; generated trees share {LowPolyTree.DetailBytes} native texture bytes");
     }
 }
