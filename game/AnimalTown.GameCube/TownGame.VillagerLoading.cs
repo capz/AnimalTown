@@ -108,7 +108,7 @@ internal sealed partial class TownGame
             if((instanceMask&(1<<actor))==0||ActorAssetsReady(actor))continue;
             int species=actor==0?state.Species:state.NpcSpecies(actor-1);
             if(!modelResidency.Ready(species)){if(rank==0)return false;continue;}
-            if(rank==1&&!ModelResidency.CanAdmitLookahead(visualMemory.Pressure,1,startupAdmission.InstancePeak(species),Clock.Timestamp))continue;
+            if(rank==1&&!ModelResidency.CanAdmitLookahead(visualMemory.Pressure,1,startupAdmission.GuardedInstancePeak(species),Clock.Timestamp))continue;
             if(!modelResidency.TryLockReplacement(species)){if(rank==0)return false;continue;}
             try{
                 if(!startupAdmission.BeginInstance(species,Clock.Timestamp))return false;

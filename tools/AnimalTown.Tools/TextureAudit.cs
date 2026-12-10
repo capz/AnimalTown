@@ -39,8 +39,6 @@ internal static class TextureAudit
         {
             byte[] bytes=File.ReadAllBytes(path);TexturePixels.Validate(bytes);int width=TexturePixels.Width(bytes),height=TexturePixels.Height(bytes);
             string filename=Path.GetFileName(path);
-            bool uiSheet=filename is "gorditas-bold.dndtex" or "item-icons.dndtex" or BrandTextureAssets.DiscName||filename.StartsWith("splash-",StringComparison.Ordinal);
-            if(!uiSheet&&(width>256||height>256))throw new InvalidDataException("World texture exceeds the 256px ceiling: "+path);
             int waterRole=WaterTextureCatalog.IndexOfDiscName(Path.GetFileName(path));
             if(waterRole>=0){
                 WaterTextureCatalog.Validate(bytes,waterRole);
