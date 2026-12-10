@@ -3,6 +3,7 @@ param(
     [switch]$OnlinePlay,
     [switch]$PrepareResources,
     [string]$ResourceInputs,
+    [string]$GuestInputs,
     [string]$ResourceMainCommit,
     [string]$ResourceVerifierImage,
     [int]$ResourceVerifierSeconds=0,
@@ -29,16 +30,16 @@ if($Target -in @('all','release','tests','checks','game')){
 if($Target -in @('all','release','build','server')){& ./tools/build-server.ps1}
 if($Target -in @('all','release','build','package')){
     if($PrepareResources){
-        & ./tools/publish-release.ps1 -PrepareOnly -ResourceMainCommit $ResourceMainCommit -ResourceInputs $ResourceInputs
+        & ./tools/publish-release.ps1 -PrepareOnly -ResourceMainCommit $ResourceMainCommit -ResourceInputs $ResourceInputs -GuestInputs $GuestInputs
     }else{
         & ./tools/publish-release.ps1 -PackageOnly
     }
 }
 if($Target -in @('publish','release')){
     $resource=@{}
-    if($ResourceInputs -or $ResourceMainCommit -or $ResourceVerifierImage -or $ResourceVerifierSeconds -or $ResourcePublicationBinding){
+    if($ResourceInputs -or $GuestInputs -or $ResourceMainCommit -or $ResourceVerifierImage -or $ResourceVerifierSeconds -or $ResourcePublicationBinding){
         $resource=@{
-            ResourceInputs=$ResourceInputs;ResourceMainCommit=$ResourceMainCommit
+            ResourceInputs=$ResourceInputs;GuestInputs=$GuestInputs;ResourceMainCommit=$ResourceMainCommit
             ResourceVerifierImage=$ResourceVerifierImage;ResourceVerifierSeconds=$ResourceVerifierSeconds
             ResourcePublicationBinding=$ResourcePublicationBinding
         }

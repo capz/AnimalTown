@@ -22,6 +22,10 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Restore and verify pinned validation
+      if: inputs.policy == 'true' || inputs.host-checks == 'true' || inputs.full-pipeline == 'true'
+      shell: pwsh
+      run: ./tools/restore-validation.ps1
     - name: Check version and validation policy
       if: inputs.policy == 'true'
       shell: pwsh
@@ -40,6 +44,7 @@ runs:
           exit 0
         fi
         python3 tests/release-bundle.py
+        python3 tests/resource-release-publish.py
     - name: Check helipad art matches the game's polygons
       if: inputs.policy == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
       shell: bash

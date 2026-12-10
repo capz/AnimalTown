@@ -36,6 +36,7 @@ internal sealed partial class TownGame
         visit.Tick(screen=="world"?onlineMovement:default);
         if(!visit.Reviewing&&screen=="online-wait")screen=onlinePausedScreen;
         if(visit.ReplySerial!=onlineReply){onlineReply=visit.ReplySerial;OnlineReply(visit);}
+        RestoreModeration();
         if(visit.Reviewing&&screen!="online-wait"){onlinePausedScreen=screen;screen="online-wait";}
     }
     void OnlineReply(OnlinePlayVisit visit)
@@ -59,7 +60,7 @@ internal sealed partial class TownGame
             else if(letterEntry!=null){letterEntry.Status="Send failed. Your draft is still here. "+failure;screen="online-letter";}
             return;
         }
-        if(kind==OnlineCommandKind.Mute||kind==OnlineCommandKind.Report){ModerationReply(visit,ok,failure);return;}
+        if(kind==OnlineCommandKind.Mute||kind==OnlineCommandKind.Report)return;
         if(!ok&&kind==OnlineCommandKind.Place&&screen=="item"){OnlineToolMessage("Backpack",failure);return;}
         if(!ok){onlineStatus=failure;return;}
         var r=new OnlinePacketReader(visit.Extra,0,visit.ExtraCount);
@@ -139,6 +140,7 @@ internal sealed partial class TownGame
     void OnlineInput(ControllerState p)
     {
         var visit=session.Online!;
+        RestoreModeration();
         if(visit.Recovering)return;
         if(visit.Reviewing){if(p.A.WasPressed)visit.ReturnRequested=true;return;}
         if(OnlineBusy)return;
@@ -174,7 +176,8 @@ internal sealed partial class TownGame
         if(screen=="online-list")
         {
             if(p.B.WasPressed){if(onlineMode>=PeopleMenu)ModerationBack();else screen="world";return;}
-            if(onlineRows>0){if(direction==MenuNavigation.Up)onlineSelected=(onlineSelected+onlineRows-1)%onlineRows;if(direction==MenuNavigation.Down)onlineSelected=(onlineSelected+1)%onlineRows;}
+            if(onlineRows>0&&(onlineMode<PeopleMenu||Moderation.Operation==null)){if(direction==MenuNavigation.Up)onlineSelected=(onlineSelected+onlineRows-1)%onlineRows;if(direction==MenuNavigation.Down)onlineSelected=(onlineSelected+1)%onlineRows;}
+            if(onlineMode>=PeopleMenu)SaveModerationPanel();
             if(!p.A.WasPressed||onlineRows==0)return;
             int choice=onlineSelected;
             if(onlineMode==0){screen="world";return;}
@@ -240,7 +243,7 @@ internal sealed partial class TownGame
                 onlinePrice=Math.Max(1,Catalog.Items[item].Buy);onlineReprice=false;screen="online-price";return;
             }
             if(onlineMode==11){if(choice<3)visit.ControlRequested=choice+1;else screen="world";return;}
-            if(onlineMode>=PeopleMenu)ChooseModeration(choice);
+            if(onlineMode>=PeopleMenu){ChooseModeration(choice);SaveModerationPanel();}
             return;
         }
         if(screen!="world"){screen="world";return;}
