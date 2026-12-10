@@ -4,13 +4,15 @@ namespace AnimalTown;
 // parts are requested by the player's actual room or an explicit door crossing.
 public sealed class BuildingGraphicsDemand
 {
+    public const float ExteriorLookahead=4;
     public readonly byte[] Parts=new byte[BuildingCatalog.MaximumDefinitions];
     public int VisibleBuildings {get;private set;}
+    public int LookaheadTypes {get;private set;}
     private readonly OpaqueActorOcclusion occlusion;
     public BuildingGraphicsDemand(OpaqueActorOcclusion? shared=null){occlusion=shared??new OpaqueActorOcclusion();}
     public void Prepare(GameState state,PortalSystem? doors,InteriorCamera? camera,int opaqueTypes,bool terrain,bool preview)
     {
-        Array.Clear(Parts,0,Parts.Length);VisibleBuildings=0;
+        Array.Clear(Parts,0,Parts.Length);VisibleBuildings=LookaheadTypes=0;
         if(state.Space==0){
             float eye=TerrainElevation.At(state.Town,state.X,state.Z);
             occlusion.Prepare(state,eye,opaqueTypes,terrain);
@@ -20,9 +22,18 @@ public sealed class BuildingGraphicsDemand
                 float height=TerrainElevation.At(state.Town,x+1.5f,z+1.5f);
                 var p=CylinderWorld.Surface(z,state.Z,height);
                 float cy=p.Y+1.6f,cz=p.Z+1.5f;
-                if(!RenderView.Sphere(x+1.5f,cy,cz,3.5f,state.X,state.Z,eye)||
-                   !RenderView.AboveHorizon(cy,cz,3.5f,state.Z,eye)||occlusion.Hidden(x+1.5f,cy,cz,3.5f))continue;
-                VisibleBuildings|=1<<building;Parts[state.BuildingTypes[building]]|=3;
+                if(RenderView.Sphere(x+1.5f,cy,cz,3.5f,state.X,state.Z,eye)&&
+                   RenderView.AboveHorizon(cy,cz,3.5f,state.Z,eye)&&!occlusion.Hidden(x+1.5f,cy,cz,3.5f)){
+                    VisibleBuildings|=1<<building;Parts[state.BuildingTypes[building]]|=3;
+                }else{
+                    // Reuse this projection and the existing opaque proxies.
+                    // Nearby shells/doors may load before reveal without
+                    // entering the current draw or scene-readiness masks.
+                    const float guard=3.5f+ExteriorLookahead;
+                    if(RenderView.Sphere(x+1.5f,cy,cz,guard,state.X,state.Z,eye)&&
+                       RenderView.AboveHorizon(cy,cz,guard,state.Z,eye)&&!occlusion.Hidden(x+1.5f,cy,cz,guard))
+                        LookaheadTypes|=1<<state.BuildingTypes[building];
+                }
             }
         }else DemandRoom(state,state.Space,doors,camera,false);
         if(preview)Parts[0]|=3;

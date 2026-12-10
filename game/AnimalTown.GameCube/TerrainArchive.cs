@@ -239,13 +239,18 @@ internal sealed partial class TerrainArchive
             }
             Array.Clear(drawable,0,drawable.Length);
             prefetchRowCount=0;for(int row=0;row<prefetchMinX.Length;row++)prefetchMinX[row]=int.MaxValue;
-            int requiredParts=0;
+            int requiredParts=0;bool requiredUnprepared=false;
             for(int i=0;i<drawSelection.Count;i++){
                 int section=drawSelection.Sections[i];visible[section]=drawable[section]=true;requiredParts+=count[section];
+                if(Regional&&!prepared[section])requiredUnprepared=true;
                 int row=section/TerrainArchivePlan.Columns,x0=TerrainArchivePlan.X(section);
                 if(prefetchMinX[row]==int.MaxValue){prefetchRows[prefetchRowCount++]=row;prefetchMinX[row]=prefetchMaxX[row]=x0;}
                 else{prefetchMinX[row]=Math.Min(prefetchMinX[row],x0);prefetchMaxX[row]=Math.Max(prefetchMaxX[row],x0);}
             }
+            // A newly exposed page takes the one reusable builder immediately.
+            // Only unpublished guard work can be preempted; live draw aliases
+            // remain intact, and cancellation retains its asynchronous latch.
+            if(Regional&&region>=0&&!drawable[region]&&requiredUnprepared)regionPhase=CancelRegionPhase;
             if(WarmPrefetch&&(priorityRevision!=selection.Revision||priorityDrawRevision!=drawSelection.Revision)){
                 PrioritizePrefetch();priorityRevision=selection.Revision;priorityDrawRevision=drawSelection.Revision;
             }

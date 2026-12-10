@@ -145,7 +145,9 @@ internal static class ModelResidencyChecks
         Clock.Timestamp+=ModelResidency.IdleDelayUs+1;
         Pump(manager,true);Drain(manager);
         check(!manager.Ready(1)&&manager.ColdBytes==65536&&manager.SnapshotBytes==131072,"a later demotion creates a fresh complete ARAM snapshot");
-        manager.Enabled=false;manager.Require(state,doors,Clock.Timestamp);Pump(manager);
+        manager.Enabled=false;manager.Require(state,doors,Clock.Timestamp);
+        check(Enumerable.Range(0,ModelResidencyDemand.SpeciesCount).Where(x=>!manager.Ready(x)).All(x=>manager.Priority(x)==0),"disabling paging preserves foreground restore priority for every missing species, including absent roster entries");
+        Pump(manager);
         Drain(manager);check(manager.ColdBytes==0&&manager.BackingReleases==2,"disabling paging restores the model and reclaims its second snapshot");
         manager.Require(state,doors,Clock.Timestamp);Pump(manager);long allocated=GC.GetAllocatedBytesForCurrentThread();
         for(int i=0;i<10000;i++){manager.Require(state,doors,Clock.Timestamp);Pump(manager);}
@@ -653,5 +655,52 @@ internal static class ModelResidencyChecks
         waiting.PrepareStartup(waitingState,waitingDoors,6,Clock.Timestamp,Clock.Timestamp+1000);
         check(waiting.Required(1)&&waiting.PendingSpecies==1,"the next checkpoint restores normal lookahead after startup admission");
         waiting.Stop();
+        VisibilityLookahead(check);
+        ColdLookaheadAdmission(check);
+    }
+    private static void VisibilityLookahead(Action<bool,string> check)
+    {
+        var manager=Setup(out var models,out var state,out var doors);
+        Pump(manager,true);Drain(manager);Pump(manager,true);Drain(manager);
+        check(!manager.Ready(1)&&!manager.Ready(2),"visibility-driven lookahead fixture starts with two complete cold packages");
+        manager.VisibleActors=1;manager.ImminentActors=1;manager.LookaheadActors=1|4;
+        manager.Require(state,doors,Clock.Timestamp);Pump(manager);
+        check(manager.PendingSpecies==1&&manager.Priority(1)==2&&manager.RequiredActors==1&&manager.ReadyForScene&&!manager.ReadyForDemand,
+            "an invisible guarded package restores through the single owner without gating current drawing or requesting an instance");
+        manager.VisibleActors=1|8;manager.ImminentActors=1|8;manager.LookaheadActors=1|4|8;
+        manager.Require(state,doors,Clock.Timestamp);Pump(manager);Pump(manager);
+        check(manager.PendingSpecies==2&&manager.Priority(2)==0&&manager.Cancellations==1&&!manager.ReadyForScene,
+            "exact newly drawable demand cancels outer prefetch and takes the existing restore owner first");
+        for(int i=0;i<10&&!manager.Ready(2);i++)Pump(manager);
+        check(manager.Ready(2)&&manager.ReadyForScene&&!manager.ReadyForDemand&&manager.RequiredActors==(1|8),
+            "completed foreground restoration opens the scene while a separate guard package is still pending");
+        manager.LookaheadActors=manager.ImminentActors=manager.VisibleActors;
+        manager.Require(state,doors,Clock.Timestamp);manager.Stop();
+        check(!manager.Ready(1)&&manager.Cancellations==2,"departed guard demand cancels its pending restore without warming a permanently offscreen package");
+    }
+    private static void ColdLookaheadAdmission(Action<bool,string> check)
+    {
+        var memory=new VisualMemoryPressure();
+        const int peak=800*1024;const long now=1000;
+        check(!ModelResidency.CanAdmitLookahead(memory,1,peak,now)&&!ModelResidency.CanAdmitLookahead(memory,2,peak,now),
+            "speculative cold packages require an available physical-memory observation before either lookahead rank can admit");
+        memory.Observe(1400*1024,0,0,now);
+        check(memory.UnderPressure&&ModelResidency.CanAdmitLookahead(memory,1,peak,now),
+            "an imminent cold package can use sufficient real headroom below the ordinary low watermark");
+        check(!ModelResidency.CanAdmitLookahead(memory,2,peak,now),
+            "outer cold-package lookahead remains optional while memory pressure is active");
+        memory.Observe(900*1024,0,0,now);
+        check(!ModelResidency.CanAdmitLookahead(memory,1,peak,now)&&memory.WaitingPeakBytes==0&&memory.ReservedBytes==0,
+            "insufficient imminent preflight preserves the safety reserve without requesting reclamation or charging a ticket");
+        memory.Observe(1400*1024,0,0,now);
+        int ticket;
+        check(!memory.TryReserve(2*1024*1024,now,true,out ticket)&&memory.WaitingPeakBytes>0,
+            "cold-package fixture has a genuine essential allocation waiting for headroom");
+        int waiting=memory.WaitingPeakBytes;
+        check(!ModelResidency.CanAdmitLookahead(memory,1,peak,now)&&!ModelResidency.CanAdmitLookahead(memory,2,peak,now)&&memory.WaitingPeakBytes==waiting&&memory.ReservedBytes==0,
+            "an essential headroom wait suppresses both cold lookahead ranks without consuming or changing its reservation state");
+        memory.Observe(8*1024*1024,0,0,4000000);memory.Observe(8*1024*1024,0,0,8000000);
+        check(!memory.UnderPressure&&ModelResidency.CanAdmitLookahead(memory,2,peak,8000000),
+            "outer cold-package admission resumes after physical pressure and the essential wait have cleared");
     }
 }

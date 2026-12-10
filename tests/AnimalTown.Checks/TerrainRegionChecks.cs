@@ -45,8 +45,77 @@ internal static class TerrainRegionChecks
         NativeTerrain.PollsPerTransfer=NativeTerrain.WritePolls=2;
         MemoryAdmission(check,state,owner,strips,data);
         GuardPriority(check,owner,strips,data);
+        GuardPreemption(check,false);
+        GuardPreemption(check,true);
         PriorityOracle(check,owner.Rows);
         Console.WriteLine("Regional terrain: partial startup, stationary reuse, bounded archive, delayed construction/DMA running coverage and cold resume passed");
+    }
+    private static void GuardPreemption(Action<bool,string> check,bool pendingWrite)
+    {
+        var state=new GameState(91){X=31,Z=51};var owner=new TerrainRenderer();
+        var archive=new TerrainArchive{Regional=true};var strips=new FloorStrips(64);var data=Array.Empty<byte>();
+        var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+        object Read(string name)=>typeof(TerrainArchive).GetField(name,flags)!.GetValue(archive)!;
+        int previousWritePolls=NativeTerrain.WritePolls;NativeTerrain.WritePolls=8;
+        archive.Reset();
+        try{
+            for(int frame=0;frame<10000&&!archive.InitialReady;frame++){
+                archive.Prepare(state.X,state.Z,owner.Rows);
+                archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+12000,256);
+                archive.PrepareAsync(state.X,state.Z,owner.Rows,Clock.Timestamp+500);Clock.Timestamp+=16667;
+            }
+            check(archive.InitialReady,"guard preemption starts with complete visible and nearby terrain");
+            state.X+=2;float startX=state.X,startZ=state.Z;
+            archive.Prepare(state.X,state.Z,owner.Rows);
+            archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+1000,1);
+            int guard=(int)Read("region");
+            check(guard>=0&&!archive.DrawableRegion(guard),"a small camera advance begins unpublished guard construction");
+            if(pendingWrite){
+                for(int step=0;step<100&&(int)Read("regionPhase")!=2;step++)
+                    archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+1000,1);
+                check((int)Read("regionPhase")==2,"the guard reaches its asynchronous ARAM publication stage");
+                archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+1000,1);
+                check((int)Read("region")==guard,"the incomplete write keeps its original region owner");
+            }
+            var prepared=(bool[])Read("prepared");var drawn=new TerrainArchiveView();var requested=new TerrainArchiveView();
+            bool found=false;float targetX=0,targetZ=0;
+            bool Contains(TerrainArchiveView view,int section){for(int i=0;i<view.Count;i++)if(view.Sections[i]==section)return true;return false;}
+            // Find a competing camera view without mutating production state:
+            // its missing draw page must retain the current guard as wanted.
+            for(int radius=1;radius<=TerrainStream.Width&&!found;radius++)for(int dz=-radius;dz<=radius&&!found;dz++)for(int dx=-radius;dx<=radius&&!found;dx++){
+                if(Math.Abs(dx)!=radius&&Math.Abs(dz)!=radius)continue;
+                float x=startX+dx,z=startZ+dz;
+                drawn.Prepare(x,z,owner.Rows);
+                requested.Prepare((float)Math.Floor(x/TerrainArchive.PrefetchBucket)*TerrainArchive.PrefetchBucket+TerrainArchive.PrefetchBucket*.5f,
+                    (float)Math.Floor(z/TerrainArchive.PrefetchBucket)*TerrainArchive.PrefetchBucket+TerrainArchive.PrefetchBucket*.5f,owner.Rows,TerrainArchive.PrefetchGuard);
+                if(Contains(drawn,guard)||!Contains(requested,guard))continue;
+                for(int i=0;i<drawn.Count;i++)if(!prepared[drawn.Sections[i]]){found=true;targetX=x;targetZ=z;break;}
+            }
+            check(found,"the preemption fixture exposes a missing draw page while the active guard remains requested");
+            state.X=targetX;state.Z=targetZ;archive.Prepare(state.X,state.Z,owner.Rows);
+            int built=archive.RegionsBuilt,regions=NativeTerrain.ResidentRegions,views=NativeTerrain.BoundViews,cache=NativeTerrain.CacheBytes,aram=NativeTerrain.AramBytes;
+            long allocated=GC.GetAllocatedBytesForCurrentThread();
+            archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+1000,1);
+            check(GC.GetAllocatedBytesForCurrentThread()==allocated,"preempting a guard allocates no new managed state or buffers");
+            if(pendingWrite){
+                check((int)Read("region")==guard&&archive.RegionsBuilt==built,"an in-flight guard cancellation waits without publishing partial terrain");
+                // A reversal must not resume a DMA whose cancellation started.
+                archive.Prepare(startX,startZ,owner.Rows);
+                archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+1000,1);
+            }
+            check((int)Read("region")==-1&&archive.RegionsBuilt==built&&NativeTerrain.ResidentRegions==regions,
+                "the required page preempts unpublished guard work, including a cancellation that spans a camera reversal");
+            check(NativeTerrain.CacheBytes==cache&&NativeTerrain.AramBytes==aram,
+                "guard preemption preserves fixed cache and prepared archive ownership");
+            if(!pendingWrite)check(NativeTerrain.BoundViews==views,"preemption never removes a published draw alias");
+            state.X=targetX;state.Z=targetZ;archive.Prepare(state.X,state.Z,owner.Rows);
+            archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+1000,1);
+            int required=(int)Read("region");
+            check(required>=0&&archive.DrawableRegion(required),"the next construction grant serves missing drawable terrain before another guard");
+        }finally{
+            while(!archive.TryDispose()){}
+            NativeTerrain.WritePolls=previousWritePolls;
+        }
     }
     private static void EntryIndex(Action<bool,string> check)
     {

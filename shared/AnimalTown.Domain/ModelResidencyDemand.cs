@@ -13,29 +13,44 @@ public sealed class ModelResidencyDemand
     public readonly bool[] Required=new bool[SpeciesCount];
     public int DestinationSpace {get;private set;}=-1;
     public int RequiredActors {get;private set;}=1;
-    public void Prepare(GameState state,PortalSystem doors,bool pinAll=false,int targetSpace=-1,bool underMemoryPressure=false,bool waitingForHeadroom=false,int visibleActors=-1)
+    private int sceneSpecies,imminentSpecies;
+    public bool SceneRequired(int species)=>(sceneSpecies&(1<<species))!=0;
+    public int Priority(int species)=>SceneRequired(species)?0:(imminentSpecies&(1<<species))!=0?1:2;
+    public void Prepare(GameState state,PortalSystem doors,bool pinAll=false,int targetSpace=-1,bool underMemoryPressure=false,bool waitingForHeadroom=false,int visibleActors=-1,int imminentActors=-1,int lookaheadActors=-1)
     {
         DestinationSpace=doors.Busy(0)?doors.Actors[0].Destination.Space.Value:targetSpace;
         if(visibleActors>=0){
             RequiredActors=visibleActors|1;Array.Clear(Required,0,Required.Length);
+            int upcoming=waitingForHeadroom?RequiredActors:underMemoryPressure?imminentActors:lookaheadActors;
+            if(upcoming<0)upcoming=RequiredActors;
+            upcoming|=RequiredActors;
+            sceneSpecies=imminentSpecies=1<<state.Species;
             Required[state.Species]=true;
             for(int npc=0;npc<Town.NpcActorCount;npc++)if(state.NpcPresent(npc)){
                 int actor=npc+1;
                 if(pinAll)RequiredActors|=1<<actor;
-                if((RequiredActors&(1<<actor))!=0)Required[state.NpcSpecies(npc)]=true;
+                int species=state.NpcSpecies(npc),bit=1<<actor;
+                if((RequiredActors&bit)!=0)sceneSpecies|=1<<species;
+                if((RequiredActors&bit)!=0||imminentActors>=0&&(imminentActors&bit)!=0)imminentSpecies|=1<<species;
+                if((upcoming&bit)!=0||pinAll)Required[species]=true;
             }
-            if(pinAll)Array.Fill(Required,true);
+            if(pinAll){Array.Fill(Required,true);sceneSpecies=imminentSpecies=-1;}
             return;
         }
         // An actual essential allocation waiting for reclamation takes
         // precedence over optional lookahead. Zero guard retains full drawable
         // bounds and transition endpoints, including both portal spaces.
         float guard=waitingForHeadroom?0:underMemoryPressure?ImminentGuard:OutdoorGuard;
-        for(int species=0;species<Required.Length;species++)
+        sceneSpecies=imminentSpecies=1<<state.Species;
+        for(int species=0;species<Required.Length;species++){
             Required[species]=pinAll||species==state.Species||UsesSpace(state,doors,species,state.Space,guard)||
                 DestinationSpace>=0&&UsesSpace(state,doors,species,DestinationSpace,guard)||
                 waitingForHeadroom&&(DrawableUsesSpace(state,doors,species,state.Space)||
                     DestinationSpace>=0&&DrawableUsesSpace(state,doors,species,DestinationSpace));
+            if(DrawableUsesSpace(state,doors,species,state.Space)||DestinationSpace>=0&&DrawableUsesSpace(state,doors,species,DestinationSpace))sceneSpecies|=1<<species;
+            if(ImminentUsesSpace(state,doors,species,state.Space)||DestinationSpace>=0&&ImminentUsesSpace(state,doors,species,DestinationSpace))imminentSpecies|=1<<species;
+        }
+        if(pinAll)sceneSpecies=imminentSpecies=-1;
     }
     public static bool UsesSpace(GameState state,PortalSystem doors,int species,int space)
         =>UsesSpace(state,doors,species,space,OutdoorGuard);

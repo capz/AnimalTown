@@ -19,9 +19,12 @@ internal sealed partial class TownGame
         actorVisibility.Prepare(state,villagers.Doors,indoorCamera,waterInspection,cachedPlayerHeight,opaque,room==0&&terrain.Ready);
         // Establish visible opaque kits before admitting villagers behind them.
         int needed=buildings.RequiredWorkPending?1:actorVisibility.NeededMask;
+        int imminent=buildings.RequiredWorkPending?1:actorVisibility.ImminentMask;
+        int lookahead=buildings.RequiredWorkPending?1:actorVisibility.LookaheadMask;
         if(screen==VillagerVisualScreen)needed|=1<<visualActor;
-        for(int actor=1;actor<actors.Length;actor++)if(visualOverrides[actor])needed&=~(1<<actor);
+        for(int actor=1;actor<actors.Length;actor++)if(visualOverrides[actor]){needed&=~(1<<actor);imminent&=~(1<<actor);lookahead&=~(1<<actor);}
         modelResidency.VisibleActors=needed;
+        modelResidency.ImminentActors=imminent|needed;modelResidency.LookaheadActors=lookahead|imminent|needed;
     }
     private bool ActorAssetsReady(int actor)
     {
@@ -33,7 +36,7 @@ internal sealed partial class TownGame
     private bool NeededVillagersReady
     {
         get{
-            if(!modelResidency.ReadyForDemand)return false;
+            if(!modelResidency.ReadyForScene)return false;
             for(int actor=0;actor<actors.Length;actor++)if((modelResidency.RequiredActors&(1<<actor))!=0&&!ActorAssetsReady(actor))return false;
             return true;
         }
@@ -41,7 +44,7 @@ internal sealed partial class TownGame
     private bool PumpVillagerAssets(long deadline)
     {
         if(loadingModel!=null){
-            if(!modelResidency.Required(loadingSpecies)&&loadingCancellation?.IsCancellationRequested==false)loadingCancellation.Cancel();
+            if((!modelResidency.Required(loadingSpecies)||modelResidency.HigherPriorityMissing(modelResidency.Priority(loadingSpecies)))&&loadingCancellation?.IsCancellationRequested==false)loadingCancellation.Cancel();
             if(!loadingModel.IsCompleted||Clock.Timestamp>=deadline)return false;
             int species=loadingSpecies;
             try{
@@ -57,13 +60,15 @@ internal sealed partial class TownGame
             return false;
         }
         if(Clock.Timestamp>=deadline)return false;
-        for(int order=0;order<models.Length;order++){
+        for(int rank=0;rank<3;rank++)for(int order=0;order<models.Length;order++){
             int species=ModelStartup.SpeciesAt(state.Species,order);
-            if(models[species]!=null||!modelResidency.Required(species))continue;
+            if(models[species]!=null||!modelResidency.Required(species)||modelResidency.Priority(species)!=rank)continue;
             if(loadingSpecies!=species){loadingSpecies=species;loadingIndex++;}
             loadingLabel="Preparing visible villagers";
             int count=StartupInstanceCount(species);
-            if(!PrepareStartupResidency(startupAdmission.Peak(species,count))||Clock.Timestamp>=deadline)return false;
+            int peak=startupAdmission.Peak(species,count);
+            if(rank==0){if(!PrepareStartupResidency(peak)||Clock.Timestamp>=deadline)return false;}
+            else if(modelResidency.PendingSpecies>=0||!ModelResidency.CanAdmitLookahead(visualMemory.Pressure,rank,peak,Clock.Timestamp))continue;
             if(!startupAdmission.Begin(species,count,Clock.Timestamp)){
                 if(startupWaitingSpecies!=species){
                     startupWaitingSpecies=species;

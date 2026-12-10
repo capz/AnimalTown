@@ -140,6 +140,7 @@ internal static class PathChecks
         for(int sample=0;sample<30;sample++){
             int mode=sample%10;
             actual.Paths.Clear();expected.Paths.Clear();
+            actual.Paths.Unconnected=expected.Paths.Unconnected=sample+7;
             int kobanX=sample%2==0?KobanSite.PreferredX:70,kobanZ=sample%2==0?KobanSite.PreferredZ:50;
             actual.Koban.Restore(kobanX,kobanZ);expected.Koban.Restore(kobanX,kobanZ);
             for(int cell=0;cell<Town.Cells;cell++){
