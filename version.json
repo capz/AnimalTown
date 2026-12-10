@@ -1040,6 +1040,15 @@
         "Keep checking the expected AnimalTown response before accepting a rollout.",
         "Report whether local or public health failed before application rollback."
       ]
+    },
+    {
+      "id": "azure-staging-hostname-20261210",
+      "lines": [
+        "Use the correct staging address for Azure online tests.",
+        "Start the Azure tunnel and check public health at animaltown-dev.dolphindotnet.dev.",
+        "Leave the separate Codex test hostname and Azure deployment window unchanged.",
+        "Verify both the launcher argument and public health URL in deployment tests."
+      ]
     }
   ]
 }
