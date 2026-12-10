@@ -7,6 +7,15 @@
   "baseCommit": "7e3dd9599709f553d13d538a320a13f3d410e861",
   "requestSummaries": [
     {
+      "id": "snow-rim-spread-setting-20261210",
+      "lines": [
+        "Adjust how far the snow rim light reaches toward the player from Debug / testing.",
+        "Tune spread live from 0 to 500 percent, reset to 100 percent with A, and save console preferences.",
+        "Keep the original angular response at the default and preserve snow darkness when the rim is disabled.",
+        "Migrate older preference records with the original spread and reuse the fixed native rim lookup."
+      ]
+    },
+    {
       "id": "new-villagers-and-session-visual-swaps-20261126",
       "lines": [
         "Try six new animated villager appearances, including a grumpy police officer.",
