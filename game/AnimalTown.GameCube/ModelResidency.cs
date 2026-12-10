@@ -89,6 +89,12 @@ internal sealed class ModelResidency
     // headroom below the low watermark; outer lookahead remains optional.
     internal static bool CanAdmitLookahead(VisualMemoryPressure memory,int rank,int peak,long now)
         =>rank>=1&&rank<=2&&memory.Available&&memory.WaitingPeakBytes==0&&memory.CanAdmit(peak,now,rank==1);
+    // A cold file load overlaps package reading/parsing with its full peak
+    // reservation. Under pressure that can starve essential snow work, cancel
+    // the guard and repeatedly restart it. Keep sliced ARAM and small warm
+    // skin preflights separate; only never-loaded speculation needs this gate.
+    internal static bool CanAdmitColdLookahead(VisualMemoryPressure memory,int rank,int peak,long now)
+        =>!memory.UnderPressure&&CanAdmitLookahead(memory,rank,peak,now);
     internal int ColdBytes {get{int bytes=0;for(int i=0;i<models.Length;i++)if(models[i]!=null)bytes+=Round(models[i]!.AramBytes);return bytes;}}
     internal bool AllReady {get{for(int i=0;i<models.Length;i++)if(!Ready(i))return false;return true;}}
     internal void Register(int species,Model model,long now)

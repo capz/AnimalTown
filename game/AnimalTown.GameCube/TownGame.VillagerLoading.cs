@@ -78,7 +78,7 @@ internal sealed partial class TownGame
             int count=StartupInstanceCount(species,actorMask);
             int peak=startupAdmission.Peak(species,count);
             if(rank==0){if(!PrepareStartupResidency(peak)||Clock.Timestamp>=deadline)return false;}
-            else if(modelResidency.PendingSpecies>=0||!ModelResidency.CanAdmitLookahead(visualMemory.Pressure,rank,peak,Clock.Timestamp))continue;
+            else if(modelResidency.PendingSpecies>=0||!ModelResidency.CanAdmitColdLookahead(visualMemory.Pressure,rank,peak,Clock.Timestamp))continue;
             if(!startupAdmission.Begin(species,count,Clock.Timestamp)){
                 if(startupWaitingSpecies!=species){
                     startupWaitingSpecies=species;

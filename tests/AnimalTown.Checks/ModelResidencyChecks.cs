@@ -657,6 +657,7 @@ internal static class ModelResidencyChecks
         waiting.Stop();
         VisibilityLookahead(check);
         ColdLookaheadAdmission(check);
+        ColdPackagePressureAdmission(check);
         ImminentInstancePreparationChecks.Run(check);
         AramLookaheadAdmission(check);
     }
@@ -688,9 +689,9 @@ internal static class ModelResidencyChecks
             "speculative cold packages require an available physical-memory observation before either lookahead rank can admit");
         memory.Observe(1400*1024,0,0,now);
         check(memory.UnderPressure&&ModelResidency.CanAdmitLookahead(memory,1,peak,now),
-            "an imminent cold package can use sufficient real headroom below the ordinary low watermark");
+            "sliced ARAM or warm-instance imminent work can use sufficient real headroom below the ordinary low watermark");
         check(!ModelResidency.CanAdmitLookahead(memory,2,peak,now),
-            "outer cold-package lookahead remains optional while memory pressure is active");
+            "outer lookahead remains optional while memory pressure is active");
         memory.Observe(900*1024,0,0,now);
         check(!ModelResidency.CanAdmitLookahead(memory,1,peak,now)&&memory.WaitingPeakBytes==0&&memory.ReservedBytes==0,
             "insufficient imminent preflight preserves the safety reserve without requesting reclamation or charging a ticket");
@@ -703,7 +704,34 @@ internal static class ModelResidencyChecks
             "an essential headroom wait suppresses both cold lookahead ranks without consuming or changing its reservation state");
         memory.Observe(8*1024*1024,0,0,4000000);memory.Observe(8*1024*1024,0,0,8000000);
         check(!memory.UnderPressure&&ModelResidency.CanAdmitLookahead(memory,2,peak,8000000),
-            "outer cold-package admission resumes after physical pressure and the essential wait have cleared");
+            "outer lookahead admission resumes after physical pressure and the essential wait have cleared");
+    }
+    private static void ColdPackagePressureAdmission(Action<bool,string> check)
+    {
+        var memory=new VisualMemoryPressure();const int peak=800*1024;const long now=1000;
+        check(!ModelResidency.CanAdmitColdLookahead(memory,1,peak,now),
+            "never-loaded guard packages require a physical headroom observation");
+        memory.Observe(4*1024*1024,0,0,now);
+        check(ModelResidency.CanAdmitColdLookahead(memory,1,peak,now)&&ModelResidency.CanAdmitColdLookahead(memory,2,peak,now),
+            "healthy observed memory admits both imminent and outer cold-package guards");
+        check(memory.TryReserve(peak,now,true,out int ticket),"healthy memory still admits a current drawable cold package");
+        memory.Cancel(ticket);
+        memory.Observe(1400*1024,0,0,now);
+        for(int frame=0;frame<120;frame++){
+            check(!ModelResidency.CanAdmitColdLookahead(memory,1,peak,now+frame*33333)&&
+                !ModelResidency.CanAdmitColdLookahead(memory,2,peak,now+frame*33333),
+                "pressure skips never-loaded guard packages before starting speculative read/parse work");
+        }
+        check(memory.UnderPressure&&memory.WaitingPeakBytes==0&&memory.ReservedBytes==0&&memory.RetryAt==0&&memory.FailureCount==0,
+            "repeated skipped cold guards do not invent reservations, reclamation demand, failure backoff or pressure churn");
+        check(ModelResidency.CanAdmitLookahead(memory,1,peak,now),
+            "sliced ARAM and bounded warm-instance imminent work retain their existing pressure policy");
+        check(memory.TryReserve(peak,now,true,out ticket),
+            "a genuinely current cold package remains admissible under pressure when its actual bound fits");
+        memory.Cancel(ticket);
+        memory.Observe(4*1024*1024,0,0,4000000);memory.Observe(4*1024*1024,0,0,8000000);
+        check(ModelResidency.CanAdmitColdLookahead(memory,1,peak,8000000)&&ModelResidency.CanAdmitColdLookahead(memory,2,peak,8000000),
+            "cold-package guard work resumes after observed pressure recovery");
     }
     private static void AramLookaheadAdmission(Action<bool,string> check)
     {
