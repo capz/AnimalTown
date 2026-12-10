@@ -61,9 +61,9 @@ def main():
         message = "Queued until the 21:00–02:00 Europe/Amsterdam test window."
     else:
         runs = []
-        # Bounded history covers the newest successful main builds, including reruns.
+        # GitHub's status-filtered list can lag behind completed runs. Check each run's conclusion below.
         for page in range(1, 4):
-            batch = api(f"actions/workflows/releases.yml/runs?branch=main&status=success&per_page=100&page={page}")["workflow_runs"]
+            batch = api(f"actions/workflows/releases.yml/runs?branch=main&per_page=100&page={page}")["workflow_runs"]
             runs.extend(batch)
             if len(batch) < 100:
                 break
