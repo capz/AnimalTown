@@ -36,8 +36,11 @@ Actual drawable actors remain separate from imminent model package demand.
 The existing actor visibility pass also publishes expanded 12/24 metre masks,
 including conservative occlusion bounds. Pressure reduces the guard and an
 essential headroom wait suppresses it. Foreground restores take precedence;
-lookahead packages cannot hold scene or required LOD readiness. Cold outer
-lookahead requires spare physical headroom and never requests reclamation.
+lookahead packages cannot hold scene or required LOD readiness. Never-loaded
+cold lookahead pauses under memory pressure and never requests reclamation.
+This avoids repeated package reads and cancellation while an in-flight guard
+reservation competes with essential snow allocations. Sliced ARAM restoration
+and bounded warm-instance preparation retain their separate headroom checks.
 
 Building exteriors use a separate four-metre guard for shell and door parts.
 It never requests an interior or changes the actual drawing/occlusion mask.
