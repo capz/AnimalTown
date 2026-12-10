@@ -800,6 +800,9 @@ internal static class ModelResidencyChecks
         check(!manager.CanAdmitBackgroundPackage(1,peak,1,Clock.Timestamp)&&memory.WaitingPeakBytes==0&&memory.RetryAt==0&&memory.FailureCount==0,
             "lower recorded free memory also skips background guards without creating failure or reclamation demand");
         check(manager.CanAdmitBackgroundPackage(state.Species,peak,0,Clock.Timestamp),"the selected player retains its strict ordinary admission rather than a background overlap bound");
+        manager.OnlineSpeciesMask=1<<1;
+        check(manager.CanAdmitBackgroundPackage(1,peak,0,Clock.Timestamp),"online player demand retains the existing foreground model admission");
+        manager.OnlineSpeciesMask=0;
         manager.BackgroundNpcRestores=false;
         check(manager.CanAdmitBackgroundPackage(1,peak,0,Clock.Timestamp),"room, portal and inspection policy can retain strict foreground admission");
         manager.BackgroundNpcRestores=true;
