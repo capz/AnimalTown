@@ -6,6 +6,7 @@ param(
     [switch]$PublishOnly,
     [switch]$PrepareOnly,
     [string]$ResourceInputs,
+    [string]$GuestInputs,
     [string]$ResourceMainCommit,
     [string]$ResourceVerifierImage,
     [int]$ResourceVerifierSeconds=0,
@@ -290,8 +291,9 @@ function Assert-ResourceReleaseBytes {
     Invoke-ResourceGuard @('assert','--source-root',$Root,'--prepared-receipt',$receiptPath,'--proof',$resourceProof,'--expected-proof-sha256',$resourceProofHash) | Out-Null
 }
 if(@(@($PackageOnly,$PublishOnly,$PrepareOnly) | Where-Object {$_}).Count -gt 1){throw 'Select one preparation, package or publication mode'}
-$resourceMode=[bool]($PrepareOnly -or $ResourceInputs -or $ResourceMainCommit -or $ResourceVerifierImage -or $ResourceVerifierSeconds -or $ResourcePublicationBinding)
+$resourceMode=[bool]($PrepareOnly -or $ResourceInputs -or $GuestInputs -or $ResourceMainCommit -or $ResourceVerifierImage -or $ResourceVerifierSeconds -or $ResourcePublicationBinding)
 if($resourceMode -and $ResourceMainCommit -cnotmatch '^[0-9a-f]{40}$'){throw 'Supply the frozen main commit with -ResourceMainCommit'}
+if($GuestInputs -and !$ResourceInputs){throw 'Guest preparation requires the same explicit full resource build graph'}
 
 $Root=(Resolve-Path -LiteralPath $Root).Path
 $commit=(& git -C $Root rev-parse HEAD).Trim()
@@ -410,6 +412,10 @@ if($PrepareOnly -or (!$resourceMode -and !$PublishOnly)){
         $summary=Join-Path $reports 'scenarios/online/resource-capture-summary.json'
         Invoke-ResourceGuard @('summary','--source-root',$Root,'--harness-root',(Join-Path $Root 'out/validation/repository'),'--main-commit',$ResourceMainCommit,'--inputs',$ResourceInputs,'--output',$summary)
     }
+    if($GuestInputs){
+        $summary=Join-Path $reports 'scenarios/online/guest-capture-summary.json'
+        Invoke-ResourceGuard @('guest-summary','--source-root',$Root,'--harness-root',(Join-Path $Root 'out/validation/repository'),'--main-commit',$ResourceMainCommit,'--inputs',$ResourceInputs,'--guest-inputs',$GuestInputs,'--output',$summary,'--public-preview-directory',(Join-Path $reports 'scenarios/online'))
+    }
     $toolsDirectory=Join-Path $out 'tools-published-binaries'
     if(Test-Path -LiteralPath $toolsDirectory){Remove-Item -LiteralPath $toolsDirectory -Recurse -Force}
     & dotnet publish (Join-Path $Root 'tools/AnimalTown.Tools') -c Release --no-self-contained -o $toolsDirectory -v quiet
@@ -460,10 +466,11 @@ if(!$resourceMode){
 if($PackageOnly -and !$resourceMode){Write-Host "Release package: $package";Write-Host "Disc image: $nkit";return}
 Assert-PreparedRelease $identity ($assets+@($notesPath)) $receiptPath
 if($resourceMode){
+    if(!$GuestInputs){throw 'Supply the explicit six-case console guest catalog with -GuestInputs; missing, skipped or failed guest cases cannot publish'}
     if(!$ResourceInputs -or !$ResourcePublicationBinding -or !$ResourceVerifierImage -or $ResourceVerifierSeconds -le 0){
         throw 'Supply immutable resource evidence, publication binding, verifier image and a measured verification deadline'
     }
-    $proofOutput=Invoke-ResourceGuard @('verify','--source-root',$Root,'--harness-root',(Join-Path $Root 'out/validation/repository'),'--main-commit',$ResourceMainCommit,'--inputs',$ResourceInputs,'--prepared-receipt',$receiptPath,'--verifier-image',$ResourceVerifierImage,'--maximum-verification-seconds',([string]$ResourceVerifierSeconds),'--publication-binding',$ResourcePublicationBinding)
+    $proofOutput=Invoke-ResourceGuard @('verify','--source-root',$Root,'--harness-root',(Join-Path $Root 'out/validation/repository'),'--main-commit',$ResourceMainCommit,'--inputs',$ResourceInputs,'--guest-inputs',$GuestInputs,'--prepared-receipt',$receiptPath,'--verifier-image',$ResourceVerifierImage,'--maximum-verification-seconds',([string]$ResourceVerifierSeconds),'--publication-binding',$ResourcePublicationBinding)
     $resourceProof=([string]($proofOutput -join '')).Trim()
     if(!(Test-Path -LiteralPath $resourceProof -PathType Leaf)){throw 'Strict verifier did not produce its final-package proof'}
     $resourceProofHash=(Get-FileHash -LiteralPath $resourceProof -Algorithm SHA256).Hash.ToLowerInvariant()

@@ -977,6 +977,42 @@
         "Keep the VM on demand and preserve town data, credentials and a backup across updates.",
         "Limit deployment to 21:00-02:00 Amsterdam time and require connected Azure access before enabling it."
       ]
+    },
+    {
+      "id": "chat-history-validated-event-20261207",
+      "lines": [
+        "Keep received chat history intact when an invalid message is rejected.",
+        "Validate the complete reliable chat payload before adding it to history.",
+        "Preserve accepted messages and their original report identities.",
+        "Cover ring eviction, rejected trailing data and valid retries with external checks."
+      ]
+    },
+    {
+      "id": "external-validation-ownership-current-main-20261207",
+      "lines": [
+        "Keep game releases checked by the separate validation suite.",
+        "Preserve the current online tool, visitor and recovery checks in that suite.",
+        "Restore and verify the source-pinned checks before existing test commands run.",
+        "Keep workflow names, feature defaults and production behavior unchanged."
+      ]
+    },
+    {
+      "id": "online-moderation-context-reconnect-20261207",
+      "lines": [
+        "Keep selected chat settings and reports when reconnecting to a town.",
+        "Restore the current People panel with the same copied person and received message.",
+        "Retry unconfirmed moderation with its original command identity and body.",
+        "Show matching results after reconnect without changing the saved mute list or town actions."
+      ]
+    },
+    {
+      "id": "resource-publication-console-guest-inputs-20261207",
+      "lines": [
+        "Keep guest visits covered by resource release checks.",
+        "Bind all six console guest cases to the same build and image.",
+        "Attach only declared guest reports and original preview captures.",
+        "Preserve ordinary offline packaging and online opt-in settings."
+      ]
     }
   ]
 }

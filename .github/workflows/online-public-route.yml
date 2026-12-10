@@ -36,6 +36,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+      - name: Restore and verify pinned validation
+        shell: pwsh
+        run: ./tools/restore-validation.ps1
       - name: Run host integration through a Cloudflare tunnel
         shell: pwsh
         env:
