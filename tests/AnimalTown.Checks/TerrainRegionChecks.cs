@@ -48,6 +48,7 @@ internal static class TerrainRegionChecks
         GuardPreemption(check,false);
         GuardPreemption(check,true);
         ResidencyGrantOrder(check);
+        ResidencyCallerBudget(check);
         PriorityOracle(check,owner.Rows);
         Console.WriteLine("Regional terrain: partial startup, stationary reuse, bounded archive, delayed construction/DMA running coverage and cold resume passed");
     }
@@ -79,8 +80,15 @@ internal static class TerrainRegionChecks
             check(GC.GetAllocatedBytesForCurrentThread()==allocated,"the DMA-first residency opportunity allocates no managed state");
             polls=NativeTerrain.StepCalls;steps=archive.RegionWorkSteps;start=Clock.Timestamp;allocated=GC.GetAllocatedBytesForCurrentThread();
             owner.PrepareOutdoorResidency(state.X,state.Z,start+500,generationFirst:true);
+            check(archive.RequiredBindingsPending&&archive.RegionWorkSteps==steps&&NativeTerrain.StepCalls==polls+1&&Clock.Timestamp==start+600,
+                "the after-draw opportunity serves prepared required terrain before spending its grant on guard generation");
+            check(GC.GetAllocatedBytesForCurrentThread()==allocated,"prioritizing required terrain DMA allocates no managed state");
+            for(int frame=0;frame<10000&&archive.RequiredBindingsPending;frame++)archive.PrepareAsync(state.X,state.Z,owner.Rows,Clock.Timestamp+500);
+            check(!archive.RequiredBindingsPending,"the required binding signal clears after all prepared draw pages bind");
+            polls=NativeTerrain.StepCalls;steps=archive.RegionWorkSteps;start=Clock.Timestamp;allocated=GC.GetAllocatedBytesForCurrentThread();
+            owner.PrepareOutdoorResidency(state.X,state.Z,start+500,generationFirst:true);
             check(archive.RegionWorkSteps==steps+1&&NativeTerrain.StepCalls==polls&&Clock.Timestamp==start+600,
-                "the alternate opportunity advances one generation stage before the same grant expires");
+                "without required DMA the after-draw opportunity retains the full generation grant");
             check(GC.GetAllocatedBytesForCurrentThread()==allocated,"the generation-first residency opportunity allocates no managed state");
             foreach(bool generationFirst in new[]{false,true}){
                 polls=NativeTerrain.StepCalls;steps=archive.RegionWorkSteps;start=Clock.Timestamp;allocated=GC.GetAllocatedBytesForCurrentThread();
@@ -93,6 +101,89 @@ internal static class TerrainRegionChecks
                 "alternating work order preserves all fixed cache, view and regional archive bounds");
         }finally{
             NativeTerrain.BindStepCostUs=previousBindCost;TerrainSection.StageCostUs=previousStageCost;
+            while(!archive.TryDispose()){}
+        }
+    }
+    private static void ResidencyCallerBudget(Action<bool,string> check)
+    {
+        var state=new GameState(91){X=31,Z=51};var owner=new TerrainRenderer();
+        var archive=new TerrainArchive{Regional=true};var strips=new FloorStrips(64);var data=Array.Empty<byte>();
+        var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+        int Read(string name)=>(int)typeof(TerrainArchive).GetField(name,flags)!.GetValue(archive)!;
+        int oldStage=TerrainSection.StageCostUs,oldSlow=TerrainSection.SlowStageCostUs,oldBind=NativeTerrain.BindStepCostUs;
+        int oldReadChunks=NativeTerrain.ReadChunks,oldWriteChunks=NativeTerrain.WriteChunks,oldReads=NativeTerrain.PollsPerTransfer,oldWrites=NativeTerrain.WritePolls;
+        archive.Reset();owner.ConfigureArchiveResidency(archive,state,strips,data);
+        try{
+            for(int frame=0;frame<10000&&!archive.InitialReady;frame++){owner.PrepareArchive(state,Clock.Timestamp+12000);Clock.Timestamp+=16667;}
+            check(archive.InitialReady,"the production draw helper completes its local startup window");
+            for(int frame=0;frame<10000&&!archive.PrefetchComplete;frame++)owner.PrepareArchive(state,Clock.Timestamp+2000);
+            state.X+=2;archive.Prepare(state.X,state.Z,owner.Rows);
+            archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+500,1);
+            for(int frame=0;frame<10000&&(archive.RequiredBindingsPending||Read("pendingView")>=0||!archive.PrefetchComplete);frame++)
+                archive.PrepareAsync(state.X,state.Z,owner.Rows,Clock.Timestamp+500);
+            check(Read("region")>=0&&!archive.RequiredBindingsPending,"the draw-budget fixture has guard generation with no required DMA");
+            TerrainSection.StageCostUs=600;
+            int steps=archive.RegionWorkSteps,polls=NativeTerrain.StepCalls;
+            long start=Clock.Timestamp,allocated=GC.GetAllocatedBytesForCurrentThread();
+            owner.PrepareOutdoorResidency(state.X,state.Z,start);
+            check(archive.RegionWorkSteps==steps&&NativeTerrain.StepCalls==polls,"an exhausted shared residency credit does no optional terrain work before drawing");
+            owner.PrepareArchive(state,start+2000);
+            check(archive.RegionWorkSteps>=steps+3&&Clock.Timestamp<=start+2600,
+                "normal draw generation uses the remaining existing two-millisecond scenery grant, allowing only its final indivisible stage to overrun");
+            check(GC.GetAllocatedBytesForCurrentThread()==allocated,"borrowing existing scenery time adds no managed allocation");
+            steps=archive.RegionWorkSteps;polls=NativeTerrain.StepCalls;start=Clock.Timestamp;
+            owner.PrepareOutdoorResidency(state.X,state.Z,start,generationFirst:true);
+            check(archive.RegionWorkSteps==steps&&NativeTerrain.StepCalls==polls&&Clock.Timestamp==start,
+                "an exhausted after-draw credit creates no replacement grant");
+            // A late moving caller still has to collect its actual view, even
+            // though the established warm archive receives no new bake grant.
+            var drawn=(TerrainArchiveView)typeof(TerrainArchive).GetField("drawSelection",flags)!.GetValue(archive)!;
+            int drawRevision=drawn.Revision;state.X+=2;steps=archive.RegionWorkSteps;start=Clock.Timestamp;
+            owner.PrepareArchive(state,start);
+            var expected=new TerrainArchiveView();expected.Prepare(state.X,state.Z,owner.Rows);
+            check(drawn.Revision>drawRevision&&drawn.Count==expected.Count&&drawn.Sections.AsSpan(0,drawn.Count).SequenceEqual(expected.Sections.AsSpan(0,expected.Count))&&archive.RegionWorkSteps==steps,
+                "an expired moving draw collects the actual camera instead of retaining a falsely ready old view, without starting warm generation");
+            state.X+=24;archive.Prepare(state.X,state.Z,owner.Rows);
+            TerrainSection.StageCostUs=80;TerrainSection.SlowStageCostUs=600;
+            NativeTerrain.ReadChunks=2;NativeTerrain.WriteChunks=3;NativeTerrain.PollsPerTransfer=4;NativeTerrain.WritePolls=3;
+            int readChunks=NativeTerrain.ReadChunksCompleted,writeChunks=NativeTerrain.WriteChunksCompleted;
+            // Stop the actual owner just before its last missing draw region
+            // publishes; all other prepared parts must finish their own DMA.
+            bool last=false;
+            for(int stage=0;stage<100000&&!last;stage++){
+                archive.PrepareAsync(state.X,state.Z,owner.Rows,Clock.Timestamp+500);
+                last=Read("missingPreparedDrawCount")==1&&Read("regionPhase")==2&&Read("half")==2;
+                if(!last)archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+2000,1);
+            }
+            check(last,"the production pump reaches the last required region before publishing it");
+            for(int frame=0;frame<10000&&(archive.RequiredBindingsPending||Read("pendingView")>=0||!archive.PrefetchComplete);frame++)
+                archive.PrepareAsync(state.X,state.Z,owner.Rows,Clock.Timestamp+500);
+            check(!archive.RequiredBindingsPending&&Read("pendingView")<0,"the last-region fixture has no earlier required or speculative transfer in flight");
+            int built=archive.RegionsBuilt;
+            // Complete all but the final chunk without publishing the region.
+            for(int chunk=0;chunk<NativeTerrain.WriteChunks*NativeTerrain.WritePolls-1;chunk++)
+                archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+500,1);
+            polls=NativeTerrain.StepCalls;start=Clock.Timestamp;
+            owner.PrepareArchive(state,start+2000);
+            check(archive.RegionsBuilt==built+1&&NativeTerrain.StepCalls>polls,
+                "publishing the last required region starts its binding immediately within the same remaining grant");
+            check(archive.RequiredBindingsPending&&!archive.Presentable,
+                "a published multipart page remains required until every read chunk and part is bound");
+            for(int frame=0;frame<10000&&!archive.InitialReady;frame++){
+                owner.PrepareArchive(state,Clock.Timestamp+2000);
+                owner.PrepareOutdoorResidency(state.X,state.Z,Clock.Timestamp+500,generationFirst:true);Clock.Timestamp+=33333;
+            }
+            check(archive.InitialReady&&!archive.RequiredBindingsPending,"chunked multipart reads and writes eventually publish the complete required view");
+            check(NativeTerrain.ReadChunksCompleted>readChunks+1&&NativeTerrain.WriteChunksCompleted>writeChunks+1,
+                "the scheduler fixture executes multiple read and write chunks through the real archive owner");
+            check(NativeTerrain.ResidentRegions<=192&&NativeTerrain.CacheBytes==1024*1024&&NativeTerrain.BoundViews<=256,
+                "scenery budget reuse preserves the regional, cache-byte and view bounds");
+            check(archive.Suspend()&&!archive.RequiredBindingsPending,"suspending the archive clears required binding demand");
+            while(!archive.TryReset()){}
+            check(!archive.RequiredBindingsPending,"resetting the archive clears required binding demand");
+        }finally{
+            TerrainSection.StageCostUs=oldStage;TerrainSection.SlowStageCostUs=oldSlow;NativeTerrain.BindStepCostUs=oldBind;
+            NativeTerrain.ReadChunks=oldReadChunks;NativeTerrain.WriteChunks=oldWriteChunks;NativeTerrain.PollsPerTransfer=oldReads;NativeTerrain.WritePolls=oldWrites;
             while(!archive.TryDispose()){}
         }
     }
@@ -151,17 +242,22 @@ internal static class TerrainRegionChecks
             }
             state.X=targetX;state.Z=targetZ;archive.Prepare(state.X,state.Z,owner.Rows);
             int built=archive.RegionsBuilt,regions=NativeTerrain.ResidentRegions,views=NativeTerrain.BoundViews,cache=NativeTerrain.CacheBytes,aram=NativeTerrain.AramBytes;
+            int cancelled=archive.RegionCancelled,preemptions=archive.GuardPreemptions,abandoned=archive.GuardAbandoned;
             long allocated=GC.GetAllocatedBytesForCurrentThread();
             archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+1000,1);
             check(GC.GetAllocatedBytesForCurrentThread()==allocated,"preempting a guard allocates no new managed state or buffers");
             if(pendingWrite){
                 check((int)Read("region")==guard&&archive.RegionsBuilt==built,"an in-flight guard cancellation waits without publishing partial terrain");
+                check(archive.RegionCancelled==cancelled&&archive.GuardPreemptions==preemptions,
+                    "waiting for a guard cancellation does not count an unfinished DMA poll as a cancelled build");
                 // A reversal must not resume a DMA whose cancellation started.
                 archive.Prepare(startX,startZ,owner.Rows);
                 archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+1000,1);
             }
             check((int)Read("region")==-1&&archive.RegionsBuilt==built&&NativeTerrain.ResidentRegions==regions,
                 "the required page preempts unpublished guard work, including a cancellation that spans a camera reversal");
+            check(archive.RegionCancelled==cancelled+1&&archive.GuardPreemptions==preemptions+1&&archive.GuardAbandoned==abandoned,
+                "guard preemption counts one successfully drained owner across repeated polls and camera reversals");
             check(NativeTerrain.CacheBytes==cache&&NativeTerrain.AramBytes==aram,
                 "guard preemption preserves fixed cache and prepared archive ownership");
             if(!pendingWrite)check(NativeTerrain.BoundViews==views,"preemption never removes a published draw alias");

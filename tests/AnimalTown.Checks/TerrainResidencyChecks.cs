@@ -42,6 +42,7 @@ namespace AnimalTown.GameCube
 internal static class FrameProfile {
     internal static int RecycledSections;
     internal static long Start()=>0;
+    internal static void DetailEnd(int detail,long start){}
     internal static void SlowUpdate(string scope,long start,int tick=0,int threshold=5000){}
 }
 internal sealed partial class TerrainRenderer
@@ -70,9 +71,9 @@ internal sealed class TerrainSection
 {
     private readonly bool regional;private int steps;
     internal TerrainSection(bool regional=false){this.regional=regional;}
-    internal static int StageCostUs=80;
+    internal static int StageCostUs=80,SlowStageCostUs;
     internal void Begin(GameState state,int x,int z,CylinderRows rows){steps=0;}
-    internal bool Advance(GameState state,TerrainRenderer renderer,FloorStrips staging,byte[] data){if(!regional)return true;Clock.Timestamp+=StageCostUs;return ++steps>=12;}
+    internal bool Advance(GameState state,TerrainRenderer renderer,FloorStrips staging,byte[] data){if(!regional)return true;steps++;Clock.Timestamp+=SlowStageCostUs>0&&steps%3==0?SlowStageCostUs:StageCostUs;return steps>=12;}
     internal bool ArchiveStep(int section,ref int cursor){Clock.Timestamp+=10;return ++cursor>=2;}
     internal void Archive(int section,bool final){}
     internal void Dispose(){}
@@ -80,17 +81,19 @@ internal sealed class TerrainSection
 internal static class NativeTerrain
 {
     internal static int CacheBytes,AramBytes,CreatedViews,ReleasedViews,BindCalls,StepCalls,ResumeCalls,ResetCalls;
-    internal static int PollsPerTransfer=2,BindStepCostUs;
+    internal static int PollsPerTransfer=2,BindStepCostUs,ReadChunks=1,WriteChunks=1,ReadChunksCompleted,WriteChunksCompleted;
     internal static bool FailResume,FailStep,Empty,PauseTransfers,FailReset,ThrowResume;
-    private static readonly int[] entries=new int[4096];
+    // Fixture tokens are cumulative across independent archive lifetimes;
+    // the production live-view limit remains 256 and is checked separately.
+    private static readonly int[] entries=new int[8192];
     private static readonly bool[] regions=new bool[4096];
-    private static bool regional,workspace;private static int activeRegion=-1,writePolls,cancelWrite;
+    private static bool regional,workspace;private static int activeRegion=-1,writePolls,writeChunk,readChunk,cancelWrite;
     internal static int ResidentRegions,WritePolls=2,RegionBegins;
     internal static int BoundViews {get{int count=0;for(int i=1;i<=CreatedViews;i++)if(entries[i]>=0)count++;return count;}}
     internal static int Regions(int sections){int rc=Reset(sections);regional=true;workspace=false;AramBytes=ResidentRegions=0;Array.Clear(regions);return rc;}
-    internal static int BeginRegion(int section){if(activeRegion>=0||regions[section])throw new Exception("Duplicate region build");if(ResidentRegions>=192)return -4;workspace=true;activeRegion=section;writePolls=WritePolls;cancelWrite=2;RegionBegins++;return 1;}
+    internal static int BeginRegion(int section){if(activeRegion>=0||regions[section])throw new Exception("Duplicate region build");if(ResidentRegions>=192)return -4;workspace=true;activeRegion=section;writePolls=WritePolls;writeChunk=0;cancelWrite=2;RegionBegins++;return 1;}
     internal static int CancelRegion(){if(activeRegion>=0&&writePolls<WritePolls&&--cancelWrite>0)return 0;activeRegion=-1;return 1;}
-    internal static int Complete(int section){if(activeRegion!=section)throw new Exception("Wrong region completion");if(--writePolls>0)return 0;regions[section]=true;ResidentRegions++;AramBytes+=96;activeRegion=-1;return 1;}
+    internal static int Complete(int section){if(activeRegion!=section)throw new Exception("Wrong region completion");if(--writePolls>0)return 0;WriteChunksCompleted++;if(++writeChunk<WriteChunks){writePolls=WritePolls;return 2;}regions[section]=true;ResidentRegions++;AramBytes+=96;activeRegion=-1;return 1;}
     internal static int DropRegion(int section){for(int i=1;i<=CreatedViews;i++)if(entries[i]>=0&&entries[i]/2==section)return 0;if(pending!=0&&entry/2==section)return 0;if(regions[section]){regions[section]=false;ResidentRegions--;AramBytes-=96;}return 1;}
     private static int pending,entry,remaining,cancelRemaining;
     internal static int Reset(int sections)
@@ -116,9 +119,9 @@ internal static class NativeTerrain
         StepCalls++;
         if(PauseTransfers)return 0;
         if(FailStep){FailStep=false;pending=0;return -3;}
-        if(pending==0){pending=token;entry=value;remaining=PollsPerTransfer;cancelRemaining=2;return 0;}
+        if(pending==0){pending=token;entry=value;remaining=PollsPerTransfer;readChunk=0;cancelRemaining=2;return 0;}
         if(pending!=token||entry!=value)throw new InvalidOperationException("Changed a pending destination without draining.");
-        if(--remaining>0)return 0;pending=0;entries[token]=value;return 1;
+        if(--remaining>0)return 0;ReadChunksCompleted++;if(++readChunk<ReadChunks){remaining=PollsPerTransfer;return 0;}pending=0;entries[token]=value;return 1;
     }
     internal static int CancelBind(){if(pending==0)return 1;if(--cancelRemaining>0)return 0;pending=0;return 1;}
     internal static int Suspend()
