@@ -57,3 +57,13 @@ coverage for related failures, unknown dependencies, or validation/build-gate
 changes, rather than routinely repeating all tests. See `docs/change-validation.md`.
 Docs/concept-art-only changes need no console build. When a release is built,
 the same-commit ISO/backend delivery requirements above still apply.
+
+# Online development
+
+When starting the backend for a game client in Codex, run `tools/online-poc.ps1`
+on the Docker test instance with the named Cloudflare Tunnel at
+`animaltown.dolphindotnet.dev`. Use the instance's `ONLINE_POC_TUNNEL_TOKEN`
+secret. Run only one test stack against this hostname at a time. Use the printed
+HTTPS origin for pairing and keep the connector running for the test session.
+Backend-only checks can use a disposable loopback service. See
+`docs/online-poc-running.md` for connector setup.

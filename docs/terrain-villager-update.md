@@ -1,5 +1,8 @@
 # Raised terrain and village life
 
+This records the original raised-terrain update. New towns now use
+[generator version 6](cliff-generation.md), with varied outlines and two raised tiers.
+
 The regular/9-slice transition request is deferred at the user's request until
 the separate regular texture pack is available. Existing floor materials remain.
 

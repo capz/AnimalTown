@@ -32,7 +32,7 @@ public sealed class TerrainArchiveView
         int right=(int)Math.Floor((fx+CylinderWorld.ViewHalfWidth+TerrainStream.Prefetch)/TerrainStream.Width)*TerrainStream.Width;
         for(int cz=top;cz<=bottom;cz+=TerrainStream.Height){
             var center=rows.At(cz+TerrainStream.Height/2,1);motion.Point(center.Y,center.Z,out float py,out float pz);
-            if(!RenderView.TerrainHorizon(py,pz,3+guard*2,fz))continue;
+            if(!RenderView.TerrainHorizon(py,pz,TerrainStream.HorizonRadius+guard*2,fz))continue;
             var bounds=new TerrainSectionBounds(rows,motion,cz,fz);
             float width=RenderView.BoxRowWidth(bounds.MinY-guard,bounds.MinZ-guard*2,bounds.MaxY+guard,bounds.MaxZ+guard*2,TerrainStream.Width*.5f+TerrainSectionBounds.SideGuard+guard,fx,fz);
             if(width<0)continue;

@@ -1,10 +1,11 @@
 # Running the online play PoC backend
 
-This setup runs on a local computer with Docker and PowerShell 7. Source-mode
-host runtime needs the pinned .NET SDK; the published backend ZIP needs only
-the .NET 10 ASP.NET runtime. The backend computer must stay on for unattended
-guests. Dolphin and physical transport qualification remain separate gates in
-[the PoC backlog](online-play-poc.md).
+The Docker setup runs on a test instance or other host with Docker and
+PowerShell 7. For Codex game-client testing, the Codex test instance runs both
+the backend and the Cloudflare connector. Source-mode host runtime needs the
+pinned .NET SDK. The published backend ZIP needs only the .NET 10 ASP.NET
+runtime in host mode. Dolphin and physical transport qualification remain
+separate gates in [the PoC backlog](online-play-poc.md).
 
 For Dolphin's built-in broadband adapter, set `SerialPort1 = 12` and
 `BBA_BUILTIN_DNS = 8.8.8.8` in the `[Core]` section of `Dolphin.ini`.
@@ -21,20 +22,56 @@ no source checkout or compiler is needed. Its settings/backups live in
 `AnimalTown-online-data` beside the extracted directory and persist across
 bundle replacement. Source-checkout commands below use `tools/` and `out/online/`.
 
-Run from the repository root:
+## Use a stable Cloudflare hostname
+
+For AnimalTown's development service, use the existing `animaltown` tunnel
+and `animaltown.dolphindotnet.dev` hostname. For a new environment that needs
+its own hostname, create a remotely managed tunnel in the
+[Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/tunnels).
+Select **Docker** on the connector setup screen and keep that screen open.
+
+Store just the connector token from the displayed command in
+`out/online/cloudflare-tunnel.token` with access limited to your user, or
+inject it as the private environment variable `ONLINE_POC_TUNNEL_TOKEN`. For
+a published backend, put the file in `AnimalTown-online-data` beside the
+extracted directory instead. Keep the token out of Git and command history.
+
+On a Codex test instance, bind the token to `ONLINE_POC_TUNNEL_TOKEN` through
+the instance's secrets settings. Start the backend and connector from the
+repository root. Run one stack at a time for the shared development hostname
+so requests reach the same backend and database.
 
 ```powershell
-./tools/online-poc.ps1
-./tools/online-poc.ps1 -Action Status
+./tools/online-poc.ps1 -EnablePlay -TunnelHostname animaltown.dolphindotnet.dev
 ```
 
-This starts persistent PostgreSQL, the backend, and the pinned free Cloudflare
-Quick Tunnel. No domain, account, router forwarding, or inbound workspace port
-is required. The origin binds to loopback; clients use the printed HTTPS origin
-and `/v1/gameplay` WSS route. The temporary origin is also recorded in
-`out/online/online-origin.txt`. Use `-EnablePlay` only for a PoC candidate whose
-card reservation and return lifecycle is being exercised. Without that option,
-gameplay mutation commands remain disabled.
+When setting up a new route, select **Continue** once Cloudflare sees the
+connector and add a published application route for the chosen hostname.
+Enter `http://backend:8080` in the **Service URL** field. The Docker backend
+and connector stay running if the launcher times out waiting for the route.
+Check the route with:
+
+```powershell
+./tools/online-poc.ps1 -Action Status -TunnelHostname animaltown.dolphindotnet.dev
+```
+
+Record `ONLINE_POC_TUNNEL_HOSTNAME=animaltown.dolphindotnet.dev` in the generated
+`private.env` to reuse it on subsequent starts. The launcher prints and records
+the HTTPS URL in `online-origin.txt` after the public route returns AnimalTown's
+health response. Enter this hostname in **Link account / service** and approve
+pairing at `/link`. The console uses AnimalTown sign-in and gameplay tickets, so
+the route must allow HTTPS requests and WebSocket upgrades without a Cloudflare
+Access browser prompt.
+
+For `-HostRuntime`, set the **Service URL** to `http://127.0.0.1:5190` or
+use the port recorded in `private.env` before starting the launcher. The
+test instance needs Cloudflare Tunnel DNS resolution and outbound TCP port
+7844 for the connector, plus HTTPS access to the public hostname for the
+launcher health check. The game uses HTTPS/WSS on port 443.
+
+A start without named tunnel settings uses a temporary Cloudflare Quick Tunnel.
+Use `-NoTunnel` for loopback-only checks. Without `-EnablePlay`, gameplay
+mutation commands remain disabled.
 
 Create each PoC account, then establish mutual friends using the same public
 origin. The helper prompts for its password without saving it or displaying
@@ -88,8 +125,9 @@ test host schedules trips using UTC by default. To use a fixed local offset,
 set `ONLINE_POC_NPC_UTC_OFFSET_MINUTES` for Compose or
 `OnlineGameplay__NpcVisitUtcOffsetMinutes` for runtime hosting.
 
-Cloudflare names change when a Quick Tunnel is replaced. Explicitly configure
-the new origin on both ISO and SD candidates and relink through its `/link`
+A named tunnel keeps the configured hostname across connector restarts. When
+switching from a Quick Tunnel or another hostname, explicitly configure the
+new origin on both ISO and SD candidates and relink through its `/link`
 page. Stored credentials are bound to their exact origin. Preserve the home
 card and pending travel/publication records; never erase them to get past a
 changed endpoint. The approved console flow stores the service hostname on the

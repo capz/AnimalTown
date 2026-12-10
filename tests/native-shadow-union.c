@@ -140,6 +140,146 @@ static void static_base_equivalence_checks(void){
     CHECK(s->terrain-s->pixels==SU_PAGES*SU_BYTES);
 }
 
+/* Original snow formulas are deliberately independent of the endpoint table
+ * and its reduced neighbour bounds. Exercise separate/fused multiplies too:
+ * Gekko can fuse arithmetic which a default x86 host build leaves separate. */
+static float snow_reference_madd(float a,float b,float c,int fused){
+    if(fused)return fmaf(a,b,c);
+    volatile float product=a*b;return product+c;
+}
+static float snow_reference_stamp(int visits,float x,float z,int mode){
+    if(!visits)return 0;
+    if(visits>=SU_SNOW_MAX_VISITS){
+        float edge=fmaxf(fabsf(x),fabsf(z))-.5f;
+        return 1.f-fmaxf(0.f,edge)*4.f;
+    }
+    float ellipse=x*x*5.f+z*z*3.f;
+    if(visits==1)return .58f*(1.f-ellipse);
+    float wide_dent=.58f*snow_reference_madd(-ellipse,.64f,1.f,mode&1);
+    if(visits==2)return wide_dent;
+    if(visits==3)return fmaxf(wide_dent,1.25f*(1.f-ellipse));
+    return 1.32f*(1.f-ellipse*.5f);
+}
+static float snow_reference_recover(int wear,float x,float z,int mode){
+    int visits=wear/48,step=wear%48;
+    float a=snow_reference_stamp(visits,x,z,mode);
+    if(!step)return a;
+    a=fmaxf(0.f,fminf(1.f,a));
+    float b=fmaxf(0.f,fminf(1.f,snow_reference_stamp(visits+1,x,z,mode)));
+    return snow_reference_madd(b-a,step*(1.f/48),a,mode&2);
+}
+static uint8_t snow_reference_byte(float depth,int mode){
+    return (uint8_t)snow_reference_madd(fminf(1.f,fmaxf(0.f,depth)),255.f,.5f,mode&4);
+}
+static uint8_t snow_reference_depth(const SuSnowField *field,int x,int z,int mode){
+    int cx=x/4,cz=z/4;
+    float fx=(x%4+.5f)*.25f-.5f,fz=(z%4+.5f)*.25f-.5f,depth=0;
+    for(int dz=-1;dz<=1;dz++)for(int dx=-1;dx<=1;dx++){
+        int wear=su_snow_wear(field,cx+dx,cz+dz);
+        if(wear)depth=fmaxf(depth,snow_reference_recover(wear,fx-dx,fz-dz,mode));
+    }
+    return snow_reference_byte(depth,mode);
+}
+static uint8_t snow_reference_join(int wear,float x,float z,int mode){
+    float amount=1.f;
+    if(wear<128){amount=(wear-112)*(1.f/16);wear=128;}
+    float depth=fminf(1.f,fmaxf(0.f,snow_reference_recover(wear,x,z,mode)));
+    return (uint8_t)snow_reference_madd(depth*255.f,amount,.5f,mode&4);
+}
+static void snow_reference_block(uint8_t *dest,const SuSnowField *field,const uint8_t *tiles,const uint8_t *levels,int bx,int bz,int mode){
+    for(int side=0;side<2;side++){
+        int cx=bx*2+side,wear=su_snow_wear(field,cx,bz);
+        SuSnowJoins joins={0};
+        if(wear>112){
+            int cell=bz*SU_WORLD_WIDTH+cx,level=levels[cell]&63;
+            if(tiles[cell]==0&&level<=1){
+                int horizontal[2],vertical[2];
+                for(int direction=0;direction<2;direction++){
+                    int delta=2*direction-1;
+                    horizontal[direction]=su_snow_join_wear(field,tiles,levels,cx+delta,bz,wear,level);
+                    vertical[direction]=su_snow_join_wear(field,tiles,levels,cx,bz+delta,wear,level);
+                    for(int sample=0;sample<2;sample++){
+                        float distance=.125f+sample*.25f;
+                        if(horizontal[direction])joins.horizontal[direction][sample]=snow_reference_join(horizontal[direction],0.f,distance,mode);
+                        if(vertical[direction])joins.vertical[direction][sample]=snow_reference_join(vertical[direction],distance,0.f,mode);
+                    }
+                }
+                for(int dz=0;dz<2;dz++)for(int dx=0;dx<2;dx++){
+                    int edges=horizontal[dx]<vertical[dz]?horizontal[dx]:vertical[dz];
+                    if(!edges)continue;
+                    int corner=su_snow_join_wear(field,tiles,levels,cx+2*dx-1,bz+2*dz-1,edges,level);
+                    if(corner)joins.corners[dz][dx]=snow_reference_join(corner,.125f,.125f,mode);
+                }
+            }
+        }
+        for(int z=0;z<4;z++)for(int x=0;x<4;x++){
+            uint8_t depth=snow_reference_depth(field,cx*4+x,bz*4+z,mode);
+            uint8_t border=su_snow_border_depth(tiles,levels,cx,bz,x,z);
+            if(depth<border)depth=border;
+            int outer_x=x==0||x==3,outer_z=z==0||z==3;
+            uint8_t horizontal=joins.horizontal[x>=2][outer_z],vertical=joins.vertical[z>=2][outer_x];
+            if(depth<horizontal)depth=horizontal;
+            if(depth<vertical)depth=vertical;
+            uint8_t corner=joins.corners[z>=2][x>=2];
+            if(outer_x&&outer_z&&depth<corner)depth=corner;
+            dest[z*8+side*4+x]=depth;
+        }
+    }
+}
+static void snow_stamp_equivalence_checks(void){
+    CHECK(sizeof(su_snow_stamp_samples)==312);
+    /* All endpoint rows, including the four asymmetric join samples. */
+    for(int sample=0;sample<13;sample++){
+        float x=sample<9?(2*(sample%3)+1)*.125f:sample<11?0.f:(2*(sample-11)+1)*.125f;
+        float z=sample<9?(2*(sample/3)+1)*.125f:sample<11?(2*(sample-9)+1)*.125f:0.f;
+        for(int wear=0;wear<256;wear++)for(int mode=0;mode<8;mode++){
+            CHECK(snow_reference_byte(su_snow_recovering_stamp(wear,sample),0)==snow_reference_byte(snow_reference_recover(wear,x,z,mode),mode));
+            if(wear>112)CHECK(su_snow_join_depth(wear,sample)==snow_reference_join(wear,x,z,mode));
+        }
+    }
+    uint8_t packed[SU_SNOW_PACKED]={0},visual[SU_SNOW_VISUAL_BYTES]={0};
+    uint8_t tiles[SU_SNOW_PACKED*2]={0},levels[SU_SNOW_PACKED*2];memset(levels,64,sizeof(levels));
+    SuSnowField field={packed,visual,20*SU_WORLD_WIDTH+20};
+    /* Exhaust every incoming neighbour and local texel for every visual wear
+     * byte; this proves that the omitted outer samples cannot affect I8. */
+    for(int dz=-1;dz<=1;dz++)for(int dx=-1;dx<=1;dx++){
+        int at=(12+dz)*SU_SNOW_VISUAL_SIDE+12+dx;
+        for(int wear=0;wear<256;wear++){
+            visual[at]=(uint8_t)wear;
+            for(int z=0;z<4;z++)for(int x=0;x<4;x++){
+                uint8_t depth=su_snow_depth(&field,32*4+x,32*4+z);
+                for(int mode=0;mode<8;mode++)CHECK(depth==snow_reference_depth(&field,32*4+x,32*4+z,mode));
+            }
+        }
+        visual[at]=0;
+    }
+    /* Mixed footprints, joined patches, terraces, exclusions, town borders,
+     * the padded south row and the edge of the optional visual window. */
+    uint32_t random=0x5a0f2026u;
+    const int rows[]={0,1,39,40,47,48,59,60,78,79,118,119,120};
+    for(int trial=0;trial<32;trial++){
+        for(int i=0;i<SU_SNOW_PACKED;i++){random=random*1664525u+1013904223u;packed[i]=(uint8_t)(random>>24);}
+        for(int i=0;i<SU_SNOW_VISUAL_BYTES;i++){random=random*1664525u+1013904223u;visual[i]=(uint8_t)(random>>24);}
+        for(int z=0;z<SU_SNOW_HEIGHT;z++)for(int x=0;x<SU_WORLD_WIDTH;x++){
+            int cell=z*SU_WORLD_WIDTH+x;
+            tiles[cell]=(uint8_t)(trial%4==0&&x%7==0);
+            levels[cell]=(uint8_t)(trial%4==1&&z%5==0?255:64+((x/8+z/8+trial/4)&1));
+        }
+        field.visual=trial%3?visual:NULL;
+        field.origin=(trial%2?SU_SNOW_HEIGHT-SU_SNOW_VISUAL_SIDE:0)*SU_WORLD_WIDTH+(trial%2?SU_WORLD_WIDTH-SU_SNOW_VISUAL_SIDE:0);
+        for(int j=0;j<52;j++){
+            int bx=j%4==0?0:j%4==1?SU_SNOW_BLOCKS-1:j%4==2?24:40;
+            int bz=rows[j/4];uint8_t actual[32],expected[32];
+            su_snow_block(actual,&field,tiles,levels,bx,bz);
+            for(int mode=0;mode<8;mode++){
+                snow_reference_block(expected,&field,tiles,levels,bx,bz,mode);
+                CHECK(!memcmp(actual,expected,sizeof(actual)));
+            }
+        }
+    }
+    puts("Snow stamp table: 312 bytes; exhaustive wear/sample parity, fused arithmetic, joins and mixed blocks passed");
+}
+
 static double light_bake_time(void (*bake)(SuState *),int iterations){
     struct timespec start,end;
     assert(!clock_gettime(CLOCK_MONOTONIC,&start));
@@ -313,6 +453,7 @@ int main(int argc,char **argv){
     light_checks();
     light_equivalence_checks();
     static_base_equivalence_checks();
+    snow_stamp_equivalence_checks();
     CHECK(SU_PAGES*SU_BASE_BYTES==84*1024);
     CHECK(SU_PAGES*(SU_BASE_BYTES+SU_BYTES)+SU_TERRAIN_BYTES*2==316*1024);
     reset();caster(0,0,rect,6,bounds);su_prepare(s,SU_PAGES);CHECK(pixel(4,4)==SU_OPACITY);

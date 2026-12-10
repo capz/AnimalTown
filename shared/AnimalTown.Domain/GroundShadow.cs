@@ -43,7 +43,7 @@ public sealed class GroundShadow
     {indoorSize=size;entryMat=cottageMat;worldUv=true;coverageOnly=false;Start(value);}
     // Coverage consumers need logical UVs only, not projected 3D vertices.
     public void BeginCoverage(Town source,ShadowCaster value)
-    {Begin(source,value,true);coverageOnly=true;checkingFlat=(value.Height==0||value.Height==TerrainElevation.Height)&&value.X>=value.Left&&value.X<=value.Right&&value.Z>=value.Top&&value.Z<=value.Bottom;}
+    {Begin(source,value,true);coverageOnly=true;checkingFlat=(value.Height>=0&&value.Height<=TerrainElevation.MaximumHeight&&value.Height%TerrainElevation.Height==0)&&value.X>=value.Left&&value.X<=value.Right&&value.Z>=value.Top&&value.Z<=value.Bottom;}
     public void BeginIndoorCoverage(ShadowCaster value,int size,bool cottageMat)
     {BeginIndoor(value,size,cottageMat);coverageOnly=true;}
     private void Start(ShadowCaster value){caster=value;row=(int)Math.Floor(value.Top);Vertices=0;Overflow=FlatCoverage=checkingFlat=false;}
@@ -51,7 +51,7 @@ public sealed class GroundShadow
     {
         for(int x=(int)Math.Floor(caster.Left);x<=(int)Math.Floor(caster.Right);x++){
             int kind=town.At(x,z),mode=TerrainElevation.Mode(town,x,z);
-            if(!town.Inside(x,z)||!(caster.Height==0&&mode==0||caster.Height==TerrainElevation.Height&&mode==TerrainElevation.Block)||WaterSurface.IsWater(town,x,z)||WaterTerrain.IsCoast(kind)||kind==(int)Terrain.Beach||kind==(int)Terrain.Building||kind==(int)Terrain.Cliff)return false;
+            if(!town.Inside(x,z)||!(TerrainElevation.IsLevel(mode)&&TerrainElevation.AtCell(town,x,z,x+.5f,z+.5f)==caster.Height)||WaterSurface.IsWater(town,x,z)||WaterTerrain.IsCoast(kind)||kind==(int)Terrain.Beach||kind==(int)Terrain.Building||kind==(int)Terrain.Cliff)return false;
         }
         return true;
     }
@@ -82,8 +82,8 @@ public sealed class GroundShadow
             if(!town.Inside(x,z)||WaterSurface.IsWater(town,x,z)||WaterTerrain.IsCoast(terrain)||terrain==(int)Terrain.Building||terrain==(int)Terrain.Cliff)continue;
             int mode=TerrainElevation.Mode(town,x,z);
             for(int half=0;half<2;half++){
-                Triangle(x,z,half,mode>=6?0:-1);
-                if(mode>=6)Triangle(x,z,half,1);
+                Triangle(x,z,half,TerrainElevation.IsCorner(mode)?mode/TerrainElevation.TierStride:-1);
+                if(TerrainElevation.IsCorner(mode))Triangle(x,z,half,mode/TerrainElevation.TierStride+1);
             }
         }
         return false;
@@ -108,9 +108,10 @@ public sealed class GroundShadow
             if(level==2){float s=indoorSize/4f;n=Clip(n,1,0,-1.35f*s);n=Clip(n,-1,0,2.65f*s);n=Clip(n,0,1,-2.85f*s);n=Clip(n,0,-1,3.95f*s);}}
         int mode=indoorSize>0?0:TerrainElevation.Mode(town,x,z);
         if(indoorSize==0&&level>=0){
+            int tier=mode/TerrainElevation.TierStride;mode=TerrainElevation.Shape(mode);
             float sx=mode==6||mode==8?1:-1,sz=mode==6||mode==7?1:-1;
             float c=mode==6?-2:mode==9?2:0;c-=sx*(x/2*2)+sz*(z/2*2);
-            float sign=level==1?1:-1;n=Clip(n,sx*sign,sz*sign,c*sign);
+            float sign=level==tier+1?1:-1;n=Clip(n,sx*sign,sz*sign,c*sign);
         }
         if(n<3)return;
         float mx=0,mz=0;for(int i=0;i<n;i++){mx+=a[i].X;mz+=a[i].Z;}mx/=n;mz/=n;

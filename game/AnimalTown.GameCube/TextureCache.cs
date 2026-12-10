@@ -105,7 +105,7 @@ internal static class TextureCache
     {
         // Disc URI + build commit identifies immutable original bytes before I/O.
         // Hash records the exact source package; policy/layout are separate keys.
-        string key=BuildInfo.Commit+":"+path+":texture-v2:"+TexturePolicy.Edge(resolution);
+        string key=BuildInfo.Commit+":"+path+":texture-v3:"+TexturePolicy.Width(resolution)+"x"+TexturePolicy.Height(resolution);
         var cached=Find(key,atlas);if(cached!=null)return cached;
         var loaded=LoadAndDecode(key,path,atlas,resolution);AnimalTown.GameCube.NativeTexturePages.Collect();return loaded;
     }
@@ -135,7 +135,7 @@ internal static class TextureCache
     }
     internal static CachedTexture LoadFloor(string path,TextureResolution resolution=TexturePolicy.Default,bool repeat=false,bool repeatV=true,byte[]? source=null)
     {
-        string key=BuildInfo.Commit+":"+path+":floor-mip2-v7:"+(repeat?(repeatV?"repeat:":"repeat-clamp:"):"mirror:")+TexturePolicy.Edge(resolution);
+        string key=BuildInfo.Commit+":"+path+":floor-mip2-v8:"+(repeat?(repeatV?"repeat:":"repeat-clamp:"):"mirror:")+TexturePolicy.Width(resolution)+"x"+TexturePolicy.Height(resolution);
         var cached=Find(key,false);if(cached!=null)return cached;
         var loaded=DecodeFloor(key,path,resolution,repeat,repeatV,source);AnimalTown.GameCube.NativeTexturePages.Collect();return loaded;
     }
@@ -152,7 +152,7 @@ internal static class TextureCache
         TexturePixels.Validate(source);int w=TexturePixels.Width(source),h=TexturePixels.Height(source),format=TexturePixels.Int(source,8);
         int columns=atlas?(w+127)/128:1,rows=atlas?(h+127)/128:1;
         var entry=new CachedTexture{Source=key,SourceHash=TexturePixels.Hash(source),SourceWidth=w,SourceHeight=h,Atlas=atlas,Pages=new Texture2D[columns*rows]};
-        int edge=atlas?128:TexturePolicy.Edge(resolution);var rgba=new byte[edge*edge*4];if(format!=3&&format!=4&&format!=5)format=6;
+        int width=atlas?128:TexturePolicy.Width(resolution),height=atlas?128:TexturePolicy.Height(resolution);var rgba=new byte[width*height*4];if(format!=3&&format!=4&&format!=5)format=6;
         try{
             for(int py=0;py<rows;py++)for(int px=0;px<columns;px++){
                 int sx=atlas?px*128:0,sy=atlas?py*128:0,sw=atlas?Math.Min(128,w-sx):w,sh=atlas?Math.Min(128,h-sy):h;

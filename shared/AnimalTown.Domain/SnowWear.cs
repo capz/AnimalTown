@@ -12,6 +12,27 @@ public sealed class SnowWear
     private const int CheckpointHeaderWords=3,SkipToken=0x8000;
     internal const int MinCheckpointWords=CheckpointHeaderWords+1,MaxCheckpointWords=CheckpointHeaderWords+Town.Cells/2;
     public byte[] Packed {get;private set;}=new byte[0];
+    // Renderer-only history since the last successful native publication. A
+    // packed-byte offset covers both tile nibbles; duplicate offsets are safe.
+    // Missing or overflowing history requests the existing full snapshot path.
+    private const int MaskChangeCapacity=256;
+    public ushort[]? MaskChanges {get;private set;}
+    public int MaskChangeCount {get;private set;}=-1;
+    public int MaskChangeBaseRevision {get;private set;}=-1;
+    public void AcknowledgeMaskChanges(int revision)
+    {
+        if(!Winter||revision!=Revision)return;
+        MaskChanges??=new ushort[MaskChangeCapacity];
+        MaskChangeCount=0;MaskChangeBaseRevision=revision;
+    }
+    public void ReleaseMaskChanges(){MaskChanges=null;InvalidateMaskChanges();}
+    private void InvalidateMaskChanges(){MaskChangeCount=MaskChangeBaseRevision=-1;}
+    private void RecordMaskChange(int cell)
+    {
+        if(MaskChangeCount<0)return;
+        if(MaskChanges==null||MaskChangeCount==MaskChanges.Length){InvalidateMaskChanges();return;}
+        MaskChanges[MaskChangeCount++]=(ushort)(cell/2);
+    }
     // Active dents retain their initial wear and entry time modulo 4096.
     // Once settled, their shallow wear lives only in Packed.
     private const int RecoveryShift=8,RecoveryChunk=1<<RecoveryShift,RecoveryChunks=(Town.Cells+RecoveryChunk-1)/RecoveryChunk;
@@ -39,7 +60,7 @@ public sealed class SnowWear
     }
     public void ReleaseRecoveryStamps()=>recoveryView=null;
     public int SnowfallTicks=>snowfallSeconds*TicksPerSecond+ticks;
-    public static bool Covers(Town town,int x,int z)=>town.Inside(x,z)&&town.At(x,z)==(int)Terrain.Grass&&TerrainElevation.Mode(town,x,z)<=TerrainElevation.Block;
+    public static bool Covers(Town town,int x,int z)=>town.Inside(x,z)&&town.At(x,z)==(int)Terrain.Grass&&TerrainElevation.IsLevel(TerrainElevation.Mode(town,x,z));
     public int VisitCount(int x,int z)=>WearAt(x,z)/StepsPerVisit;
     // The center crosses the GX cutout threshold two substeps after visit two.
     public bool CenterCovered(int x,int z)=>WearAt(x,z)<8;
@@ -53,6 +74,7 @@ public sealed class SnowWear
     {
         if(Winter==winter)return;
         Winter=winter;
+        ReleaseMaskChanges();
         if(winter)Packed=new byte[Bytes];
         else{Packed=new byte[0];HasCheckpoint=false;ResetRecovery();Revision++;}
     }
@@ -60,6 +82,7 @@ public sealed class SnowWear
     {
         if(!HasCheckpoint)return;
         Array.Clear(Packed,0,Packed.Length);
+        InvalidateMaskChanges();
         HasCheckpoint=false;
         Revision++;
         ResetRecovery();
@@ -80,6 +103,7 @@ public sealed class SnowWear
         }
         if(next==wear)return;
         Packed[cell/2]+=(byte)((next-wear)<<shift);
+        RecordMaskChange(cell);
         HasCheckpoint=true;
         Revision++;
     }
@@ -100,7 +124,7 @@ public sealed class SnowWear
                 int wear=RemainingWear(stamp&15,age),cell=start+index;
                 int shift=(cell%2)*4,old=Packed[cell/2];
                 int next=(old&~(15<<shift))|(wear<<shift);
-                if(next!=old){Packed[cell/2]=(byte)next;changed=true;}
+                if(next!=old){Packed[cell/2]=(byte)next;RecordMaskChange(cell);changed=true;}
                 if(wear<=StepsPerVisit){stamps[index]=0;if(recoveryView!=null)recoveryView[cell]=0;}
                 else stillRefilling=true;
             }
@@ -148,6 +172,7 @@ public sealed class SnowWear
     internal void RestoreCheckpoint(int[] words)
     {
         SetWinter(true);
+        InvalidateMaskChanges();
         int tokenCount=words[2];
         if(words[0]<0||(uint)words[1]>=TicksPerSecond||tokenCount<1||tokenCount>Town.Cells||
             words.Length!=CheckpointHeaderWords+(tokenCount+1)/2)

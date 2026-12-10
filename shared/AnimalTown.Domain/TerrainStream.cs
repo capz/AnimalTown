@@ -7,7 +7,7 @@ public sealed class TerrainStream
 {
     public const int Width=8,Height=4,Capacity=256;
     public const float Prefetch=12;
-    private const float HorizonRadius=3;
+    public const float HorizonRadius=4;
     private const int MinX=-(CylinderWorld.ViewHalfWidth+(int)Prefetch)/Width-1,MinZ=-(TerrainTiles.GroundRowsAhead+(int)Prefetch)/Height-1;
     private const int Columns=(Town.Width+2*CylinderWorld.ViewHalfWidth+(int)Prefetch*2)/Width+5;
     private const int Rows=(Town.Height+TerrainTiles.GroundRowsAhead+TerrainTiles.GroundRowsBehind+(int)Prefetch*2)/Height+5;
@@ -43,7 +43,7 @@ public sealed class TerrainStream
     public void Prepare(float x,float z)
     {
         BuildSlot=-1;
-        // Selection has a guard for this half-metre bucket and eye height 0..2.
+        // Selection has a guard for this half-metre bucket and eye height 0..4.
         float fx=(float)Math.Floor(x*2)*.5f+.25f,fz=(float)Math.Floor(z*2)*.5f+.25f;
         if(cachedX==fx&&cachedZ==fz&&MissingWanted==0&&building<0)return;
         if(cachedX!=fx||cachedZ!=fz){

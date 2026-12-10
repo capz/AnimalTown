@@ -66,7 +66,9 @@ batched with existing ground materials. Caps and walls subdivide at one-metre
 boundaries before bending, so their edges meet the ordinary floor exactly.
 
 Elevation modes 6..9 persist the four corner shapes in the existing elevation
-RLE. Generator version 3 gates new saves; old terrain records remain loadable
+RLE. Modes 16..19 reuse those shapes on a 2m base for the upper tier.
+[Generator version 6](../../../../docs/cliff-generation.md) grows varied connected
+platforms across acres and adds natural ramps to both raised tiers. Old terrain records remain loadable
 without regeneration. Upper/lower material bindings resolve from same-height
 neighbors in the saved terrain tile array, so source surfaces survive save/load
 without separate texture allocations. Shared traversal clips the segment against

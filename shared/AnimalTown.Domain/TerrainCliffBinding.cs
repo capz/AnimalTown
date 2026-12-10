@@ -4,14 +4,14 @@ namespace AnimalTown;
 // deterministic when more than one material meets a section; never cross levels.
 public static class TerrainCliffBinding
 {
-    public static int Neighbor(Town town,int orientation,int ox,int oz,bool upper)
+    public static int Neighbor(Town town,int orientation,int ox,int oz,bool upper,float bottom=0)
     {
         for(int edge=0;edge<4;edge++){
             float px=edge==1?1.99f:edge==3?.01f:1;
             float pz=edge==0?.01f:edge==2?1.99f:1;
             if(TerrainCliffGeometry.Raised(orientation,px,pz)!=upper)continue;
             int x=ox+(edge==1?2:edge==3?-1:1),z=oz+(edge==0?-1:edge==2?2:1);
-            if(town.Inside(x,z)&&Math.Abs(TerrainElevation.At(town,x+.5f,z+.5f)-(upper?2:0))<.001f)return z*Town.Width+x;
+            if(town.Inside(x,z)&&Math.Abs(TerrainElevation.At(town,x+.5f,z+.5f)-(bottom+(upper?2:0)))<.001f)return z*Town.Width+x;
         }
         // An isolated preview has no raised neighbor. Keep its own ground;
         // actual placed terrain can store independent upper/lower surface IDs.
