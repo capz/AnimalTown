@@ -13,6 +13,7 @@ internal sealed partial class TerrainRenderer
         return Memory.TryReserve(bytes,now,true,out ticket);
     }
     private const int SnowMaskBytes=256*1024,SnowMaskPeakBytes=SnowMaskBytes+16*1024;
+    private const int SnowStripBytes=136*1024,SnowStripRows=67;
     private bool snowMaskPrepared,snowMaskReady=true,snowHasWear;
     private SnowWear? snowMaskOwner;
     private Town? snowDemandTown;
@@ -107,12 +108,13 @@ internal sealed partial class TerrainRenderer
         if(!SnowNeedsStorage(town,minZ,maxZ))return ReleaseSnowMask(town,false);
         long now=Clock.Timestamp;
         if(now<snowRetryAt){snowMaskReady=false;return false;}
-        // Keep main's streamed 128 KiB strip, 256 KiB fallback and optional
-        // smooth transition cache. An existing strip can grow or shrink, so
-        // checking only whether a mask exists would miss a real allocation.
+        // Match native's 512x272 strip: 67 logical rows after its publication
+        // gutter cover normal 64-row terrain selections and both guards.
+        // Wider demands still use the 256 KiB fallback. An existing strip can
+        // grow or shrink, so an existing mask alone cannot bypass admission.
         // Smooth transitions resume automatically after temporary memory pressure.
         int near=Math.Max(0,minZ-1),far=maxZ+1;
-        int desiredBytes=far-near<=63?SnowMaskBytes/2:SnowMaskBytes,currentBytes=NativeShadows.Stats(14);
+        int desiredBytes=far-near<=SnowStripRows?SnowStripBytes:SnowMaskBytes,currentBytes=NativeShadows.Stats(14);
         bool preview=Memory?.UnderPressure!=true;
         int guard=SnowMaskPeakBytes-SnowMaskBytes;
         int nativeBefore=SnowNativeBytes();

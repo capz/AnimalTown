@@ -59,7 +59,9 @@ internal sealed class ModelResidency
     private int active=-1;
     private bool restoring,cancelRequested,hadBacking,stopped;
     private bool outdoors,startupWaiting;
+    private int playerSpecies;
     internal bool Enabled=true;
+    internal bool BackgroundNpcRestores;
     internal int OnlineSpeciesMask=0;
     internal int VisibleActors=-1,ImminentActors=-1,LookaheadActors=-1;
     internal int Demotions,Restores,Cancellations,Failures,BackingReleases;
@@ -89,6 +91,23 @@ internal sealed class ModelResidency
     // headroom below the low watermark; outer lookahead remains optional.
     internal static bool CanAdmitLookahead(VisualMemoryPressure memory,int rank,int peak,long now)
         =>rank>=1&&rank<=2&&memory.Available&&memory.WaitingPeakBytes==0&&memory.CanAdmit(peak,now,rank==1);
+    internal const int BackgroundSceneHeadroom=64*1024;
+    internal static int BackgroundPackageHeadroom(int peak)
+        =>AddBytes(AddBytes(peak,peak),BackgroundSceneHeadroom);
+    internal bool CanAdmitBackgroundPackage(int species,int peak,int rank,long now)
+    {
+        if(!BackgroundNpcRestores||species==playerSpecies||(OnlineSpeciesMask&(1<<species))!=0||Memory==null)return true;
+        int headroom=BackgroundPackageHeadroom(peak);
+        if(!Memory.Available)return false;
+        if(rank>0)return CanAdmitLookahead(Memory,rank,headroom,now);
+        if(Memory.CanAdmit(headroom,now,true))return true;
+        // A visible background NPC may ask idle owners to retire, but never
+        // owns this larger planning bound. The eventual ticket is only peak.
+        // This leaves room for both sampled native growth and the still-live
+        // reservation while required landscape work uses its small next grant.
+        if(Memory.TryReserve(headroom,now,true,out int probe))Memory.Cancel(probe);
+        return false;
+    }
     // A cold file load overlaps package reading/parsing with its full peak
     // reservation. Under pressure that can starve essential snow work, cancel
     // the guard and repeatedly restart it. Keep sliced ARAM and small warm
@@ -139,6 +158,7 @@ internal sealed class ModelResidency
     internal void Require(GameState state,PortalSystem doors,long now,bool pinAll=false,int targetSpace=-1,bool waitingForStartupHeadroom=false)
     {
         if(stopped)return;
+        playerSpecies=state.Species;
         outdoors=state.Space==0;
         bool urgent=waitingForStartupHeadroom||Memory?.WaitingPeakBytes>0;
         demand.Prepare(state,doors,pinAll||!Enabled,targetSpace,Memory?.UnderPressure==true,urgent,VisibleActors,ImminentActors,LookaheadActors);
@@ -256,6 +276,7 @@ internal sealed class ModelResidency
             // failure must not create pressure/reclamation demand, or prevent
             // an unrelated idle owner from progressing through the normal pump.
             if(rank>0&&(HigherPriorityMissing(rank)||Memory!=null&&!CanAdmitLookahead(Memory,rank,warmPeak[i],now)))continue;
+            if(!CanAdmitBackgroundPackage(i,warmPeak[i],rank,now)){if(rank==0)missing=true;continue;}
             if(rank==0)missing=true;
             if(now>=retryAt[i]&&!models[i]!.IsTransitioning){Start(i,true,now);return pending!=null||rank==0;}
         }

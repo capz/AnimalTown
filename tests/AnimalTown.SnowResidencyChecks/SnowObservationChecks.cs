@@ -48,7 +48,7 @@ internal static class SnowObservationChecks
             check(terrain.ReserveOwner(classBytes,out int classTicket)&&observer.Reads==3,
                 "snow coverage-owner admission observes a just-completed page before allocating its fixed arrays");
             memory.Complete(classTicket);
-            check(terrain.Prepare(state.Town)&&observer.Reads==4&&NativeShadows.Bytes==128*1024&&memory.HasReservation(inFlight),
+            check(terrain.Prepare(state.Town)&&observer.Reads==4&&NativeShadows.Bytes==136*1024&&memory.HasReservation(inFlight),
                 "mask admission observes completed coverage ownership in the same draw without releasing live in-flight debt");
             // The final mask ticket is still completed but unobserved. No
             // allocation is needed in these warm calls, so no sample is useful.

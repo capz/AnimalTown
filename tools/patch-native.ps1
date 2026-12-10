@@ -328,7 +328,14 @@ if($IsLinux -and !$SkipTests){
 }
 & python3 (Join-Path $Root 'tools/patch-managed-allocator.py') $nativeRoot
 if($LASTEXITCODE){throw 'Pinned allocation/frame profiling patch failed'}
+& python3 (Join-Path $Root 'tools/patch-native-model-io.py') $nativeRoot
+if($LASTEXITCODE){throw 'Pinned owned DNMD I/O patch failed'}
 if($IsLinux -and !$SkipTests){
+    $modelIoCheck=Join-Path $Root 'out/native-model-io-check'
+    & cc -std=c11 -O2 -Wall -Wextra -Werror -pthread "-I$(Join-Path $nativeRoot 'include')" (Join-Path $Root 'tests/native-model-io.c') -o $modelIoCheck
+    if($LASTEXITCODE){throw 'DNMD I/O concurrency fixture compilation failed'}
+    & $modelIoCheck
+    if($LASTEXITCODE){throw 'DNMD I/O concurrency fixture failed'}
     & python3 (Join-Path $Root 'tests/managed-compile-policy.py')
     if($LASTEXITCODE){throw 'Managed live-query compile policy fixture failed'}
     foreach($fixture in @('managed-allocator','mesh-allocation','terrain-recycle','terrain-archive','terrain-reset','profile')){

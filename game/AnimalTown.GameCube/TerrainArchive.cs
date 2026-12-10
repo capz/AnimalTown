@@ -40,6 +40,7 @@ internal sealed partial class TerrainArchive
     // still the same fixed 256 views and 1-MiB cache; required parts win first.
     private const int PrefetchViewBudget=Capacity;
     private int pendingView=-1,pendingEntry=-1,pendingSection=-1;
+    private int missingPreparedDrawCount,requiredUnboundDrawCount;
     private float focusX,focusZ,leadX,leadZ;
     private long retryAt;
     private Town? pathTown;
@@ -51,6 +52,7 @@ internal sealed partial class TerrainArchive
     internal bool CacheSuspended=>Ready&&suspended;
     internal bool Ready=>Regional?!resetPending&&views[0]!=null:baked==TerrainArchivePlan.Count;
     internal bool PrefetchComplete=>Ready&&!selecting;
+    internal bool RequiredBindingsPending=>Ready&&!CacheSuspended&&requiredUnboundDrawCount>0;
     internal int Remaining=>Regional?selection.Count:TerrainArchivePlan.Count-baked;
     internal int Triangles {get;private set;}
     internal ulong GroundMask {get;private set;}
@@ -76,13 +78,14 @@ internal sealed partial class TerrainArchive
         // live aliases; resource release also holds pages until GX has retired.
         for(int i=0;i<views.Length;i++){views[i]?.Dispose();views[i]=null;}
         residentEntries.Clear();
+        missingPreparedDrawCount=requiredUnboundDrawCount=0;
         scratch?.Dispose();scratch=null;
     }
     internal void Reset()
     {
         ReleaseViews();
         Array.Clear(prepared,0,prepared.Length);Array.Clear(regionWanted,0,regionWanted.Length);Array.Clear(regionUse,0,regionUse.Length);
-        initialReady=regionBudgetBlocked=false;region=-1;RegionsBuilt=RegionsEvicted=RegionWorkSteps=0;
+        initialReady=regionBudgetBlocked=false;region=-1;regionCancelReason=0;RegionsBuilt=RegionsEvicted=RegionWorkSteps=RegionCancelled=GuardPreemptions=GuardAbandoned=0;
         Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN TERRAIN RESET BEGIN");
         Array.Clear(bound,0,bound.Length);baked=half=0;building=collect=selecting=presentable=suspended=restoreMarkerPending=saveResumePending=prefetchBlocked=pendingRequired=false;revision=drawRevision=-1;pendingView=pendingEntry=pendingSection=-1;selection.Reset();drawSelection.Reset();
         pathTown=null;priorityRevision=priorityDrawRevision=regionDemandRevision=regionDemandDrawRevision=-1;
@@ -141,6 +144,7 @@ internal sealed partial class TerrainArchive
         revision=drawRevision=-1;pendingView=pendingEntry=pendingSection=-1;selecting=presentable=prefetchBlocked=false;selection.Reset();drawSelection.Reset();
         pathTown=null;
         ViewCount=Triangles=0;GroundMask=0;retryAt=0;ResidencyError=0;
+        missingPreparedDrawCount=requiredUnboundDrawCount=0;
         int before=NativeTerrain.Stat(0);
         int result=NativeTerrain.Suspend();if(result<0)throw new InvalidOperationException("Terrain cache suspension failed: "+result);
         if(result==1){
@@ -239,10 +243,11 @@ internal sealed partial class TerrainArchive
             }
             Array.Clear(drawable,0,drawable.Length);
             prefetchRowCount=0;for(int row=0;row<prefetchMinX.Length;row++)prefetchMinX[row]=int.MaxValue;
-            int requiredParts=0;bool requiredUnprepared=false;
+            int requiredParts=0;missingPreparedDrawCount=requiredUnboundDrawCount=0;
             for(int i=0;i<drawSelection.Count;i++){
                 int section=drawSelection.Sections[i];visible[section]=drawable[section]=true;requiredParts+=count[section];
-                if(Regional&&!prepared[section])requiredUnprepared=true;
+                if(Regional&&!prepared[section])missingPreparedDrawCount++;
+                else if(!bound[section]&&count[section]>0)requiredUnboundDrawCount++;
                 int row=section/TerrainArchivePlan.Columns,x0=TerrainArchivePlan.X(section);
                 if(prefetchMinX[row]==int.MaxValue){prefetchRows[prefetchRowCount++]=row;prefetchMinX[row]=prefetchMaxX[row]=x0;}
                 else{prefetchMinX[row]=Math.Min(prefetchMinX[row],x0);prefetchMaxX[row]=Math.Max(prefetchMaxX[row],x0);}
@@ -250,7 +255,7 @@ internal sealed partial class TerrainArchive
             // A newly exposed page takes the one reusable builder immediately.
             // Only unpublished guard work can be preempted; live draw aliases
             // remain intact, and cancellation retains its asynchronous latch.
-            if(Regional&&region>=0&&!drawable[region]&&requiredUnprepared)regionPhase=CancelRegionPhase;
+            if(Regional&&region>=0&&!drawable[region]&&missingPreparedDrawCount>0)RequestRegionCancellation(PreemptedGuard);
             if(WarmPrefetch&&(priorityRevision!=selection.Revision||priorityDrawRevision!=drawSelection.Revision)){
                 PrioritizePrefetch();priorityRevision=selection.Revision;priorityDrawRevision=drawSelection.Revision;
             }
@@ -373,22 +378,28 @@ internal sealed partial class TerrainArchive
         // Normally travel is already covered by the previous guard. Teleports
         // and transfer failure deliberately retain the existing loading path.
         bool previouslyPresentable=presentable;presentable=true;
+        missingPreparedDrawCount=requiredUnboundDrawCount=0;
         for(int i=0;i<drawSelection.Count;i++){
             int section=drawSelection.Sections[i];
-            if(Regional&&!prepared[section]){presentable=false;break;}
+            if(Regional&&!prepared[section]){missingPreparedDrawCount++;presentable=false;continue;}
             if(bound[section])continue;
-            int end=first[section]+count[section];
+            int end=first[section]+count[section];bool complete=true;
             for(int entry=first[section];entry<end;entry++){
-                if(!residentEntries.Contains(entry)){presentable=false;break;}
+                if(!residentEntries.Contains(entry)){complete=false;break;}
             }
-            if(!presentable)break;bound[section]=true;
+            if(complete)bound[section]=true;
+            else{requiredUnboundDrawCount++;presentable=false;}
         }
         if(!presentable){
             if(previouslyPresentable){
                 WarmLateSelections++;
                 if(Regional)Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN TERRAIN LATE live "+NativeTerrain.Stat(17)+
                     " building "+region+" phase "+regionPhase+" pending "+pendingSection+
-                    " steps "+RegionWorkSteps+" evicted "+RegionsEvicted+" waiting "+(Memory?.WaitingPeakBytes??0));
+                    " steps "+RegionWorkSteps+" evicted "+RegionsEvicted+" waiting "+(Memory?.WaitingPeakBytes??0)+
+                    " draw "+drawSelection.Count+" guard "+selection.Count+" unprepared "+missingPreparedDrawCount+" unbound "+requiredUnboundDrawCount+
+                    " building required "+(region>=0&&drawable[region]?1:0)+" pending required "+(pendingView>=0&&pendingRequired?1:0)+
+                    " cancelled "+RegionCancelled+" preempted "+GuardPreemptions+" abandoned "+GuardAbandoned+
+                    " archive bytes "+NativeTerrain.Stat(5)+" reserved bytes "+NativeTerrain.Stat(15)+" cache live bytes "+NativeTerrain.Stat(10));
             }
             return;
         }

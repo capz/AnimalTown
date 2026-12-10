@@ -92,7 +92,11 @@ static inline uint8_t su_pack(int shadow,int light){return (uint8_t)(((light+8)/
 #define SU_SNOW_SIDE (4*SU_WORLD_WIDTH)
 #define SU_SNOW_HEIGHT 120
 #define SU_SNOW_BYTES (SU_SNOW_SIDE*SU_SNOW_SIDE)
-#define SU_SNOW_STRIP_TEXELS 256
+/* Non-mipmapped GX_CLAMP textures allow this block-aligned height. The extra
+ * four logical rows cover normal 64-row terrain selections plus both guards
+ * without promoting the mask to the 256 KiB whole-town fallback. */
+#define SU_SNOW_STRIP_TEXELS 272
+#define SU_SNOW_STRIP_ROWS (SU_SNOW_STRIP_TEXELS/4-1)
 #define SU_SNOW_STRIP_BYTES (SU_SNOW_SIDE*SU_SNOW_STRIP_TEXELS)
 #define SU_SNOW_BLOCKS (SU_WORLD_WIDTH/2)
 #define SU_SNOW_ROW_BYTES (SU_SNOW_BLOCKS*32)

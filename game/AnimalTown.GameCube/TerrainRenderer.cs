@@ -235,11 +235,7 @@ internal sealed partial class TerrainRenderer : IDisposable
             // Initial preparation may spend 12ms. Movement builds only nearby
             // regions under bounded grants, without uploading scratch meshes.
             archive!.WarmPrefetch=WarmTerrainPrefetch;
-            long at=FrameProfile.Start();archive.Prepare(state.X,state.Z,Rows);FrameProfile.DetailEnd(0,at);
-            if(archive.Regional){
-                long buildDeadline=archive.InitialPrepared?Clock.Timestamp+500:BakeWorkDeadline>0?BakeWorkDeadline:Clock.Timestamp+12000;
-                archive.PumpRegions(state,this,staging,data,buildDeadline,archive.InitialPrepared?32:256);
-            }else if(!archive.Ready)BakeArchive(state,staging,data);
+            PrepareArchive(state,deadline);
             if(drawSnow&&archive.Presentable){
                 if(!PrepareSnowEdges(state,200)){snowEdgeReady=false;return;}
                 snowEdgeReady=true;

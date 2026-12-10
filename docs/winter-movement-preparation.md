@@ -47,6 +47,8 @@ It never requests an interior or changes the actual drawing/occlusion mask.
 Guard starts fit the existing component cap and physical safety reservation;
 essential pending work wins. Already completed guard loads drain normally so
 their reservation cannot block foreground work.
+The exterior opportunity precedes model restoration within the same shared
+grant, so an indivisible NPC step cannot consume all of its remaining credit.
 
 When required terrain overtakes speculative preparation, the current
 unpublished guard bake cancels before the next stage. Its existing phase field
@@ -75,9 +77,15 @@ Outdoor presentation waits for the player, terrain and required building
 parts. Ordinary outdoor NPC restores continue behind the live world; unready
 actors use the existing render omission and appear after their model and skin
 instance publish. Simulation and collision keep their authoritative state.
+Background NPC package admission leaves room for its full physical overlap,
+its still-charged peak reservation and 64 KiB of entering scenery. The normal
+ticket remains the package's original peak; this adds no resident allocation.
+Visible NPC demand can request reclamation for that headroom, while speculative
+demand skips it without raising an essential wait. Player and portal work keep
+their original admission, and already active restores drain normally.
 Initial startup, rooms, portal readiness and explicit model inspection keep
 their strict gates. This avoids spending additional resident memory to make
-every view transition wait-free; a late villager can briefly appear after reveal.
+every view transition wait-free; a villager can appear after the scenery.
 
 Generated-code size policy keeps the small Koban footprint getters/containment
 test and live path queries eligible for normal gameplay optimization. They run
@@ -85,3 +93,38 @@ inside town tile, collision, traffic and AI queries. Save, migration, custody,
 path routing and tessellation retain their compact policy; compiler flags and
 resource budgets stay unchanged. A fixture and generated-source assertions
 check the exact hot-method exclusions, including similarly named cold methods.
+
+Cold DNMD model reads previously held the managed executor gate during each
+blocking 4 KiB file read. The next gameplay safepoint therefore waited for disc
+I/O, even when the visible scene did not need that model. The game-owned native
+patch releases that gate only around the existing bounded native read. The
+package destination remains privately owned until the pending task drains.
+Existing storage exclusion protects close, seek, unmount and shutdown; error
+handling, model validation and publication run after gate reacquisition.
+Application-thread, manual-scheduler and class-initialization calls keep their
+original synchronous path. No new read buffer, file handle or persistent owner
+is introduced. A native concurrency fixture exercises the actual patched read,
+scheduler predicate and exclusion loop, including blocked reads, cancellation,
+short reads, interrupted reads, EOF, failures and shutdown.
+
+The December 10 follow-up log identified terrain misses separately from NPC
+readiness. Its repeated 128/256 KiB mask replacements crossed the old strip's
+63-row capacity. Current normal-view samples need up to 66 guarded logical
+rows. A 272-row native texture holds 67 logical rows, including the reserved
+publication row, for 136 KiB: 8 KiB above the old strip and 120 KiB below the
+full fallback. It reuses the same allocation while crossing the sampled page
+boundaries. The 256 KiB fallback remains available for genuinely wider demand.
+Clamped textures without mipmaps permit these dimensions; see the
+[libogc texture initialization contract](https://github.com/devkitPro/libogc/blob/master/gc/ogc/gx.h).
+
+Terrain preparation uses the remaining existing scenery deadline to finish
+its movement margin. Prepared required geometry gets transfer priority over
+speculative construction. Publishing a required region returns any remaining
+grant to binding immediately, without a fresh deadline. The region, ARAM,
+MEM1 and view limits stay fixed. Late-selection diagnostics distinguish missing
+construction from missing binding, and count completed guard cancellations;
+the existing selection/publication loops supply these values.
+
+Host scheduling fixtures exercise delayed transfers and variable indivisible
+stage costs. They verify ordering, admission and deadlines, rather than claim
+console throughput. Manual winter gameplay timing remains a separate check.

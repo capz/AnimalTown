@@ -98,6 +98,9 @@ function Get-ValidationPlan {
         if($p -eq '.github/actions/release-tests/action.yml'){$policy=$true;continue}
         if($p -in @('tools/publish-release.ps1','tools/invoke-resource-guard.ps1')){$policy=$true;[void]$tooling.Add('depot');continue}
         if($p -eq 'tools/patch-native.ps1'){[void]$native.Add('patched');continue}
+        if($p -match '^(tools/patch-native-model-io\.py|tests/native-model-io\.c)$'){
+            [void]$native.Add('patched');[void]$resources.Add('memory');continue
+        }
         if($p -match '^(build/|\.github/|Directory\.|global\.json$|NuGet\.Config$|\.config/|.*\.sln$|.*\.csproj$|\.gitmodules$|vendor/|tools/(build-|publish-release|patch-native|.*validation|test-changes))'){$broad=$true;continue}
         if($p -match '^server/'){$backend=$true;continue}
         if($p -match '^tests/AnimalTown.Checks/(OfflineJob|JobLetter|JobMail|JobTravel|JobWorld|JobMailboxCapacity|JobRecovery|WorldSimulation|VillagerJob)Checks\.cs$'){
@@ -108,6 +111,12 @@ function Get-ValidationPlan {
         }
         if($p -match '^tests/AnimalTown.Checks/(OnlineWire|OnlinePosePump)Checks\.cs$'){
             Add-Managed 'movement';continue
+        }
+        if($p -eq 'tests/AnimalTown.Checks/ModelResidencyChecks.cs'){
+            Add-Managed 'buildings';[void]$resources.Add('memory');continue
+        }
+        if($p -match '^tests/AnimalTown.Checks/Terrain(Region|Residency)Checks\.cs$'){
+            Add-Managed 'terrain';continue
         }
         if($p -match '^shared/AnimalTown.Domain/(Jobs/|GameState\.Jobs\.cs$)|^tests/native-jobs\.|^tools/generate-job-unicode\.py$'){
             Add-Managed 'life';Add-Managed 'saves';[void]$native.Add('jobs')

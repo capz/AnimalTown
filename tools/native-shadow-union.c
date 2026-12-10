@@ -165,7 +165,7 @@ static int snow_strip_first(int min_z,int max_z,int height){
     if(height==SU_SNOW_SIDE)return 0;
     if(snow_texel_height==height&&min_z>=snow_first_z&&max_z<=snow_strip_past(snow_first_z,height))
         return snow_first_z;
-    const int capacity=SU_SNOW_STRIP_TEXELS/4-1;
+    const int capacity=SU_SNOW_STRIP_ROWS;
     int first=min_z-(capacity-(max_z-min_z))/2;
     if(first<0)return 0;
     const int last=SU_SNOW_HEIGHT+1-capacity;
@@ -252,7 +252,7 @@ int animaltown_shadows_snow(DndArray *visits,DndArray *tiles,DndArray *levels,Dn
      * final southern raster row includes spill from stamps at the town edge.
      * The first physical block row is always reserved for GX publication. */
     int near=min_z>0?min_z-1:0,far=max_z+1;
-    int height=far-near<=SU_SNOW_STRIP_TEXELS/4-1?SU_SNOW_STRIP_TEXELS:SU_SNOW_SIDE;
+    int height=far-near<=SU_SNOW_STRIP_ROWS?SU_SNOW_STRIP_TEXELS:SU_SNOW_SIDE;
     int first=snow_strip_first(near,far,height),past=snow_strip_past(first,height);
     int layout_changed=height!=snow_texel_height||first!=snow_first_z;
     int enabled=focus>=0;
