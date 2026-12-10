@@ -5,13 +5,12 @@ namespace AnimalTown;
 public sealed class BuildingGraphicsDemand
 {
     public readonly byte[] Parts=new byte[BuildingCatalog.MaximumDefinitions];
-    public readonly float[] ProjectedPixels=new float[BuildingCatalog.MaximumDefinitions];
     public int VisibleBuildings {get;private set;}
     private readonly OpaqueActorOcclusion occlusion;
     public BuildingGraphicsDemand(OpaqueActorOcclusion? shared=null){occlusion=shared??new OpaqueActorOcclusion();}
     public void Prepare(GameState state,PortalSystem? doors,InteriorCamera? camera,int opaqueTypes,bool terrain,bool preview)
     {
-        Array.Clear(Parts,0,Parts.Length);Array.Clear(ProjectedPixels,0,ProjectedPixels.Length);VisibleBuildings=0;
+        Array.Clear(Parts,0,Parts.Length);VisibleBuildings=0;
         if(state.Space==0){
             float eye=TerrainElevation.At(state.Town,state.X,state.Z);
             occlusion.Prepare(state,eye,opaqueTypes,terrain);
@@ -24,12 +23,9 @@ public sealed class BuildingGraphicsDemand
                 if(!RenderView.Sphere(x+1.5f,cy,cz,3.5f,state.X,state.Z,eye)||
                    !RenderView.AboveHorizon(cy,cz,3.5f,state.Z,eye)||occlusion.Hidden(x+1.5f,cy,cz,3.5f))continue;
                 VisibleBuildings|=1<<building;Parts[state.BuildingTypes[building]]|=3;
-                float depth=(cy-CylinderWorld.CameraHeight-eye)*RenderView.ForwardY+(cz-state.Z-CylinderWorld.CameraBack)*RenderView.ForwardZ;
-                float pixels=7*480/(2*RenderView.TanY*Math.Max(.1f,depth-3.5f));
-                int type=state.BuildingTypes[building];ProjectedPixels[type]=Math.Max(ProjectedPixels[type],pixels);
             }
         }else DemandRoom(state,state.Space,doors,camera,false);
-        if(preview){Parts[0]|=3;ProjectedPixels[0]=float.MaxValue;}
+        if(preview)Parts[0]|=3;
         if(doors!=null&&doors.Busy(0)){
             DemandRoom(state,doors.Actors[0].Source.Space.Value,doors,camera,true);
             DemandRoom(state,doors.Actors[0].Destination.Space.Value,doors,camera,true);
@@ -40,7 +36,6 @@ public sealed class BuildingGraphicsDemand
         int building=BuildingWorld.Building(space);
         if(building<0||!BuildingWorld.Exists(state,building))return;
         int type=state.BuildingTypes[building];
-        ProjectedPixels[type]=float.MaxValue;
         camera?.Configure(BuildingWorld.Definition(state,building));
         int mask=4;
         for(int wall=0;wall<4;wall++)if(camera==null||camera.WallVisible(wall))mask|=1<<(wall+3);

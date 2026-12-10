@@ -7,7 +7,6 @@ public sealed class ActorFrameVisibility
 {
     public readonly bool[] Visible=new bool[BuildingWorld.Actors];
     public readonly ActorLocation[] Locations=new ActorLocation[BuildingWorld.Actors];
-    public readonly float[] ProjectedPixels=new float[BuildingWorld.Actors];
     public readonly int[] GeometryLod=new int[BuildingWorld.Actors],AnimationStride=new int[BuildingWorld.Actors];
     private readonly int[] animationLod=new int[BuildingWorld.Actors];
     private readonly int[] previousSpecies=new int[BuildingWorld.Actors];
@@ -24,7 +23,6 @@ public sealed class ActorFrameVisibility
         float size=room==0?0:BuildingWorld.Size(state,room);
         OccludedActors=NeededMask=0;bool preparedOcclusion=false;
         for(int actor=0;actor<Visible.Length;actor++){
-            ProjectedPixels[actor]=0;
             if(actor>0&&!state.NpcPresent(actor-1)){
                 Visible[actor]=false;Locations[actor]=default;GeometryLod[actor]=animationLod[actor]=0;AnimationStride[actor]=1;previousSpecies[actor]=-1;continue;
             }
@@ -44,10 +42,9 @@ public sealed class ActorFrameVisibility
                         if(occlusion.Hidden(p.X,center.Y,center.Z,radius)){visible=false;OccludedActors++;}
                     }
                     float pixels=VillagerLod.PixelHeight(center.Y,center.Z,state.Z,eyeHeight);
-                    ProjectedPixels[actor]=pixels;
                     GeometryLod[actor]=actor==0||!VillagerLod.CoarseAvailable(species)?0:VillagerLod.Select(pixels,GeometryLod[actor]);
                     animationLod[actor]=actor==0?0:VillagerLod.SelectAnimation(pixels,animationLod[actor]);
-                }else {visible=interior.Sphere(p.X,scale*.5f,p.Z,radius,size);ProjectedPixels[actor]=float.MaxValue;}
+                }else visible=interior.Sphere(p.X,scale*.5f,p.Z,radius,size);
             }
             if(room!=0||actor==0){GeometryLod[actor]=0;animationLod[actor]=0;}
             AnimationStride[actor]=VillagerLod.AnimationStride(animationLod[actor]);

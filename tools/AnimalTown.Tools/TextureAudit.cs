@@ -11,6 +11,7 @@ internal static class TextureAudit
         var records=new List<object>();int models=0;
         foreach(string path in Directory.GetFiles(Path.Combine(root,"out/disc"),"*.dndmodel").Order())
         {
+            ModelTextureMips.AssertNotSplit(path);
             byte[] bytes=File.ReadAllBytes(path);int Read(int at)=>checked((int)BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(at,4)));
             if(Read(0)!=0x444e444d||Read(8)!=bytes.Length||Read(12)!=6)throw new InvalidDataException("Invalid model texture audit header");
             string stem=Path.GetFileNameWithoutExtension(path);int marker=stem.LastIndexOf("-tex",StringComparison.Ordinal);int limit=marker<0?256:int.Parse(stem.Substring(marker+4));
@@ -21,15 +22,13 @@ internal static class TextureAudit
             }
             TexturePolicy.ModelEdge(model,(TextureResolution)limit);
             if(TexturePolicy.IsVillagerModel(model))limit=Math.Min(limit,128);
-            uint progressive=ModelTextureMips.Mask(bytes);
-            if(progressive!=0)ModelTextureMips.Restore(bytes,i=>File.ReadAllBytes(Path.Combine(root,"out/disc",ModelTextureMips.PageName(stem,i))));
             int start=Read(16+3*16+4),length=Read(16+3*16+8),count=Read(start),at=start+4;
             string sourceSha=Convert.ToHexString(SHA256.HashData(bytes));
             for(int i=0;i<count;i++)
             {
                 int width=Read(at),height=Read(at+4),levels=Read(at+8),size=Read(at+24);at+=28;
                 if(width<4||height<4||width>limit||height>limit||size<0||at+size>start+length)throw new InvalidDataException("Model texture exceeds selected resolution: "+path);
-                int expectedLevels=(progressive&(1u<<i))!=0?1:Math.Min(width,height)>=8?2:1;
+                int expectedLevels=Math.Min(width,height)>=8?2:1;
                 if(levels!=expectedLevels)throw new InvalidDataException("Model texture must carry base plus one half-size mip when dimensions allow: "+path);
                 records.Add(new{source="dvd:/"+Path.GetFileName(path)+"#texture="+i,sourceSha,width,height,levels,residentBytes=size,payloadSha=Convert.ToHexString(SHA256.HashData(bytes.AsSpan(at,size)))});at+=size;
             }
@@ -65,7 +64,11 @@ internal static class TextureAudit
                     "cliff-soil.dndtex"=>"cliff-soil-mip2-repeat-clamp-v1",
                     _=>"floor256-mip2-mirror-v7"
                 };
-                byte[] native=FloorTexture.Prepare(bytes);records.Add(new{source="dvd:/"+Path.GetFileName(path),sourceSha=Convert.ToHexString(SHA256.HashData(bytes)),width,height,runtimeWidth=TexturePixels.Width(native),runtimeHeight=TexturePixels.Height(native),format=TexturePixels.Int(native,8),levels=TexturePixels.Int(native,24),residentBytes=native.Length-32,policy});continue;
+                byte[] native=FloorTexture.Prepare(bytes);
+                if(filename is NeutralFloorAssets.FullTexture or NeutralFloorAssets.PreviewTexture or PathAssets.DiscName){
+                    if(TexturePixels.Int(bytes,24)!=2||!ReferenceEquals(bytes,native))throw new InvalidDataException("Ground/path package must match its two-level runtime upload without trimming: "+filename);
+                }
+                records.Add(new{source="dvd:/"+Path.GetFileName(path),sourceSha=Convert.ToHexString(SHA256.HashData(bytes)),width,height,runtimeWidth=TexturePixels.Width(native),runtimeHeight=TexturePixels.Height(native),format=TexturePixels.Int(native,8),levels=TexturePixels.Int(native,24),residentBytes=native.Length-32,policy});continue;
             }
             if(Path.GetFileName(path).StartsWith("dropped-",StringComparison.Ordinal)){
                 string stem=Path.GetFileNameWithoutExtension(path);
@@ -108,6 +111,6 @@ internal static class TextureAudit
         if(models!=expected)throw new InvalidDataException("Expected all appearance texture variants, the original species' geometric LODs and two resolutions for other models");
         string originals=Path.Combine(root,"out/floor-sources.json");if(File.Exists(originals))records.Add(new{floorSourceProvenance=JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(originals))});
         File.WriteAllText(Path.Combine(root,"out/texture-audit.json"),JsonSerializer.Serialize(records,new JsonSerializerOptions{WriteIndented=true}));
-        Console.WriteLine($"Texture audit: {models} imported variants; coarse runtime maps and exact optional mip chains, villager ceiling 128px, other variants 128/256px; generated trees share {LowPolyTree.DetailBytes} native texture bytes");
+        Console.WriteLine($"Texture audit: {models} imported variants; villager maps capped at 128px in both package variants and geometry LODs, other models use 128/256px; generated trees share {LowPolyTree.DetailBytes} native texture bytes");
     }
 }

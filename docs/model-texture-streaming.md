@@ -1,5 +1,19 @@
 # Coarse-first model textures
 
+**Disabled experiment.** Model splitting has not passed the required memory and
+frame-time gates. Its three managed runtime files are excluded from the game,
+and the native patch is not applied. The split cooking command fails closed.
+Builds restore any previously split staging packages, remove their generated
+companions and ship the original model texture chains. The offline fixtures
+remain available for a future redesign; the description below records the
+prototype rather than active gameplay behavior.
+
+Re-enabling requires matched near/distant/all-cold/shared-owner/restore and
+failure tests showing no increase in physical MEM1 peak, managed live/garbage
+pressure, largest allocation or failures, and no frame-time or loading-pause
+regression. The retained coarse fallback, fine-read arrays and cold-state
+bookkeeping described below currently fail that requirement for some owners.
+
 Runtime villager and building `-tex128` packages contain the smallest authored
 mip only: 64px for 128px villager maps, 32px for 64px cottage maps, and 16px for
 32px shop/koban maps. Rectangular maps retain their aspect ratio. One-level tiny

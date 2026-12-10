@@ -70,6 +70,13 @@ internal static class DepotPackageChecks
             foreach(string model in models)foreach(int edge in new[]{512,1024,2048})
                 Check(!File.Exists(Path.Combine(disc,model+"-tex"+edge+".dndmodel.deps.json")),"obsolete cooking receipts retire with their generated models");
             string zip=Path.Combine(root,"AnimalTown-1.2.3-depot.zip");DepotPackage.Build(root,zip);
+            string splitCandidate=Path.Combine(disc,"fox-tex128.dndmodel");byte[] originalCandidate=File.ReadAllBytes(splitCandidate);
+            try{
+                foreach(int marker in new[]{0x41544d31,0x41544d32}){
+                    var marked=(byte[])originalCandidate.Clone();BinaryPrimitives.WriteInt32BigEndian(marked.AsSpan(112,4),marker);File.WriteAllBytes(splitCandidate,marked);
+                    Reject(()=>DepotPackage.Payload(disc),"direct Depot packaging rejects cached experimental split-model markers");
+                }
+            }finally{File.WriteAllBytes(splitCandidate,originalCandidate);}
             using(var archive=ZipFile.OpenRead(zip)){
                 Check(archive.Entries.All(e=>e.FullName.StartsWith("apps/animaltown/",StringComparison.Ordinal)),"exact installed app directory");
                 Check(archive.Entries.Count(e=>e.FullName.EndsWith(".dol",StringComparison.OrdinalIgnoreCase))==1,"exactly one playable executable");

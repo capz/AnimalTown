@@ -42,7 +42,7 @@ internal static class PathAssets
             int at=(y*64+x)*4;pixels[at]=c.Red;pixels[at+1]=c.Green;pixels[at+2]=c.Blue;pixels[at+3]=255;
             if((x==0&&c!=tile.GetPixel(63,y))||(y==0&&c!=tile.GetPixel(x,63)))throw new InvalidDataException("Painted path edges must wrap");
         }
-        byte[] package=FloorTexture.Encode(pixels,64,64,fullMipChain:true);
+        byte[] package=FloorTexture.Encode(pixels,64,64,fullMipChain:false);
         if(package.Length-32>12*1024)throw new InvalidDataException("Path page exceeds resident pixel cap");
         string output=Path.Combine(root,"out/disc");Directory.CreateDirectory(output);File.WriteAllBytes(Path.Combine(output,DiscName),package);
         Directory.CreateDirectory(Path.Combine(root,"out/terrain"));

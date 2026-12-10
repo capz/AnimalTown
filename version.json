@@ -927,10 +927,19 @@
     {
       "id": "coarse-first-model-textures-20261207",
       "lines": [
-        "Show the smallest authored building and villager textures first after loading or restoring.",
-        "Keep finer mip data outside runtime model packages and read it only for visible projected texture demand.",
-        "Use one bounded cancellable read, shared texture leases and between-frame publication without replacing geometry.",
-        "Preserve distance hysteresis, texture ceilings, memory admission, building budgets and coarse ARAM restores."
+        "Keep experimental model texture splitting disabled pending memory and frame-time qualification.",
+        "Build the original villager and building mip chains without split runtime buffers or control tables.",
+        "Restore old experimental staging packages and remove their optional mip files before packaging.",
+        "Retain offline qualification fixtures and require memory and frame-time gates before enabling splitting."
+      ]
+    },
+    {
+      "id": "ground-path-runtime-mips-20261210",
+      "lines": [
+        "Cook ground and path textures with only the mip levels already used in game.",
+        "Preserve exact ground preview filtering, native pixel bytes, samplers and shared texture ownership.",
+        "Avoid discarded source tails and temporary runtime trimming arrays on texture reloads.",
+        "Keep model splitting disabled and preserve loading fallback, memory admission and gameplay behavior."
       ]
     }
   ]

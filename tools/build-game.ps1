@@ -115,7 +115,6 @@ if (!$SkipAssets) {
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-mips-restore',$projectRoot)
 if($testModels){Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-lod-check',$projectRoot)}
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-lod',$projectRoot)
-Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-mips',$projectRoot)
 if($testModels){Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-memory-check',$projectRoot)}
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-memory',$projectRoot)
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-body-audit',$projectRoot)
