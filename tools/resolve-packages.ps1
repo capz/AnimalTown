@@ -9,6 +9,9 @@ $sdkRoot=$packageRoot
 $sdkNative=Join-Path (Split-Path $PSScriptRoot -Parent) 'out/sdk-native'
 New-Item -ItemType Directory -Force -Path $sdkNative|Out-Null
 foreach($folder in @('include','source')){Copy-Item -LiteralPath "$sdkRoot/tools/compiler/native/$folder" -Destination $sdkNative -Recurse -Force}
+# The host model admission audit must use the same policy as the shipped bundle.
+& python3 (Join-Path $PSScriptRoot 'sdk_model_policy.py') $sdkNative
+if($LASTEXITCODE){throw 'Pinned SDK model package policy patch failed'}
 
 $packageCache=(& dotnet msbuild $packageProject -nologo -getProperty:NuGetPackageRoot).Trim()
 if($LASTEXITCODE){throw 'NuGet cache resolution failed'}

@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 import shutil
 import sys
+from sdk_model_policy import keep_original_model_package
 
 root=Path(sys.argv[1])
 header=root/'include/dnd_managed.h'
@@ -36,7 +37,7 @@ if graphics_source.exists():
 # Retain exact resident geometry/skin/animation while dropping source textures.
 # All streaming/copy operations must reject the opt-in compact representation.
 model_source=root/'source/model.c'
-model=model_source.read_text()
+model=keep_original_model_package(model_source.read_text())
 anchor='/* Texture payloads are immutable and shared across independently loaded models.'
 assert model.count(anchor)==1, 'Pinned model retention anchor changed'
 model=model.replace(anchor,'#include "native-building-retained.inc"\n'+anchor)

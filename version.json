@@ -1076,6 +1076,15 @@
         "Rebuild physical heap links while sweeping after the SDK borrows them for marking.",
         "Preserve the existing heap size, save reserve, and collection qualification checks."
       ]
+    },
+    {
+      "id": "dolphindotnet-bound-model-peak-20261210",
+      "lines": [
+        "Keep model loading within AnimalTown's existing startup memory budget.",
+        "Disable only the new SDK's optional second-package compaction allocation.",
+        "Retain the original package layout expected by AnimalTown's building model code.",
+        "Apply the same model-loading policy to release builds and their host admission checks."
+      ]
     }
   ]
 }
