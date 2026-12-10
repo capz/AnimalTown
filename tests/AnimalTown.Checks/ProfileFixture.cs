@@ -61,7 +61,7 @@ internal static class ProfileFixture
             BuildingWorld.SetLocation(s,2,new ActorLocation(0,46.5f,64.5f,0));
             var visibility=new ActorFrameVisibility();visibility.Prepare(s,new PortalSystem(),new InteriorCamera(),0,0);
             if(!visibility.Visible[2]||s.NpcSpecies(1)==s.Species||!s.CanWalk(s.X,s.Z,0))throw new Exception("Texture fixture needs an independently shared distant villager and a clear lane");
-            Console.WriteLine("Texture fixture: distant actor species "+s.NpcSpecies(1)+", projected pixels "+visibility.ProjectedPixels[2]);
+            Console.WriteLine("Texture fixture: distant actor species "+s.NpcSpecies(1)+", visible "+visibility.Visible[2]);
         }
         var disk=new Storage();var repository=new SaveRepository(disk);repository.Save(s);repository.Save(s);
         foreach(var file in disk.Files)File.WriteAllBytes(Path.Combine(output,file.Key),file.Value);

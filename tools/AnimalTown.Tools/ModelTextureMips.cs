@@ -5,11 +5,22 @@ using AnimalTown;
 // authored mip; optional AMIP companions contain only the missing base level.
 internal static class ModelTextureMips
 {
+    // Not a runtime/debug option: re-enable only after memory and frame-time
+    // qualification. Recovery stays available for old incremental staging.
+    internal const bool Enabled=false;
     internal const int Marker=0x41544d32; // ATM2 in the DNMD reserved header.
     private static int Int(byte[] b,int at)=>BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(at,4));
     private static void Put(byte[] b,int at,int n)=>BinaryPrimitives.WriteInt32BigEndian(b.AsSpan(at,4),n);
     internal static string PageName(string stem,int texture)=>stem.Replace("-lod1-tex128","-tex128",StringComparison.Ordinal)+"-mip"+texture+".bin";
     internal static uint Mask(byte[] b)=>b.Length>=160&&Int(b,112)==Marker?unchecked((uint)Int(b,116)):0;
+    internal static void AssertNotSplit(string path)
+    {
+        if(!File.Exists(path))return; // Payload can also enumerate a fresh staging directory.
+        using var stream=File.OpenRead(path);if(stream.Length<120)return;
+        Span<byte> header=stackalloc byte[120];stream.ReadExactly(header);
+        int marker=BinaryPrimitives.ReadInt32BigEndian(header.Slice(112,4));
+        if(marker is 0x41544d31 or 0x41544d32)throw new InvalidDataException("Experimental split model cannot be packaged while splitting is disabled: "+Path.GetFileName(path));
+    }
     private static byte[][] Sections(byte[] b)
     {
         if(b.Length<160||Int(b,0)!=0x444e444d||Int(b,8)!=b.Length||Int(b,12)!=6)throw new InvalidDataException("Invalid progressive model");
@@ -91,6 +102,7 @@ internal static class ModelTextureMips
     }
     internal static void Run(string root,bool restore)
     {
+        if(!restore&&!Enabled)throw new InvalidOperationException("Model texture splitting is disabled pending memory and frame-time qualification");
         string directory=Path.Combine(root,"out/disc");long before=0,after=0;int pages=0;var expected=new HashSet<string>(StringComparer.Ordinal);
         foreach(string stem in RuntimeModels(directory)){
             string path=Path.Combine(directory,stem+".dndmodel");
@@ -101,7 +113,10 @@ internal static class ModelTextureMips
             if(!restore)result=Split(result,(i,page)=>{string name=PageName(stem,i);expected.Add(name);File.WriteAllBytes(Path.Combine(directory,name),page);pages++;},TexturePolicy.IsVillagerModel(model)?VillagerLod.ModelHeight:1);
             File.WriteAllBytes(path,result);after+=result.Length;
         }
-        if(!restore)foreach(string path in Directory.GetFiles(directory,"*-tex128-mip*"))if(!expected.Contains(Path.GetFileName(path)))File.Delete(path);
+        foreach(string path in Directory.GetFiles(directory,"*-tex128-mip*")){
+            string name=Path.GetFileName(path);
+            if(System.Text.RegularExpressions.Regex.IsMatch(name,@"-tex128-mip[0-9]+\.(bin|dndtex)$")&&(restore||!expected.Contains(name)))File.Delete(path);
+        }
         Console.WriteLine($"Progressive textures: {(restore?"restored for cooking":"coarse runtime packages")}, {before} -> {after} package bytes; {pages} optional exact mip chains");
     }
     internal static void AddPayload(string directory,ISet<string> files)

@@ -8,6 +8,8 @@ internal static class ModelTextureMipChecks
     private static void Check(bool value,string message){if(!value)throw new InvalidDataException("Model mips: "+message);}
     internal static void Run()
     {
+        bool disabled=false;try{ModelTextureMips.Run("",false);}catch(InvalidOperationException){disabled=true;}
+        Check(disabled&&!ModelTextureMips.Enabled,"experimental split cooking is disabled pending memory and frame-time qualification");
         byte[] grid=ModelLodChecks.Grid();byte[][] sections=Enumerable.Range(0,6).Select(i=>grid.AsSpan(Int(grid,20+i*16),Int(grid,24+i*16)).ToArray()).ToArray();
         using var tx=new MemoryStream();var count=new byte[4];Put(count,0,3);tx.Write(count);
         foreach(var shape in new[]{(128,128,2),(64,32,2),(4,4,1)}){

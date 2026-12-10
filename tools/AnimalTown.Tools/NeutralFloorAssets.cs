@@ -28,8 +28,11 @@ internal static class NeutralFloorAssets
             byte v=(byte)Math.Clamp((int)MathF.Round((floor+(1-floor)*l)*255),0,255);
             int at=(y*edge+x)*4;master[at]=master[at+1]=master[at+2]=v;master[at+3]=255;
         }
-        byte[] package=FloorTexture.Encode(master,edge,edge,fullMipChain:true);
-        byte[] preview=FloorTexture.ExtractMipTail(package,firstLevel:2);
+        byte[] authored=FloorTexture.Encode(master,edge,edge,fullMipChain:true);
+        // Derive the preview from the authored native LODs before limiting either
+        // package to the two levels used by the default ground upload.
+        byte[] preview=FloorTexture.Prepare(FloorTexture.ExtractMipTail(authored,firstLevel:2));
+        byte[] package=FloorTexture.Prepare(authored);
         File.WriteAllBytes(Path.Combine(output,FullTexture),package);
         File.WriteAllBytes(Path.Combine(output,PreviewTexture),preview);
         string digest=Convert.ToHexString(SHA256.HashData(package));

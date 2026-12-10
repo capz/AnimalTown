@@ -48,7 +48,8 @@ static class Program
             else if(args[0]=="splash-check")SplashAssets.Check(Root);
             else if(args[0]=="splash-import-engine")SplashAssets.ImportEngine(Root,args[2]);
             else if(args[0]=="path-import")PathAssets.Import(Root,args[2]);
-            else if(args[0]=="path-assets"||args[0]=="path-check")PathAssets.Build(Root);
+            else if(args[0]=="path-assets")PathAssets.Build(Root);
+            else if(args[0]=="path-check")PathAssetsChecks.Run(Root);
             else if(args[0]=="water-assets")WaterTextureArt.Build(Root);
             else if(args[0]=="water-check")WaterTextureArtChecks.Run(Root);
             else if(args[0]=="terrain"){RepeatFloorAssets.Build(Root);PathAssets.Build(Root);}

@@ -17,20 +17,6 @@ internal sealed partial class TownGame
         int opaque=0;
         for(int type=0;type<BuildingCatalog.Count;type++)if(buildings.ExteriorReady(type))opaque|=1<<type;
         actorVisibility.Prepare(state,villagers.Doors,indoorCamera,waterInspection,cachedPlayerHeight,opaque,room==0&&terrain.Ready);
-        Array.Clear(modelTexturePixels,0,modelTexturePixels.Length);
-        for(int actor=0;actor<actors.Length;actor++){
-            if(actor>0&&!state.NpcPresent(actor-1)){modelTextures.Forget(VillagerSpecies.Count+actor);continue;}
-            float pixels=actorVisibility.Visible[actor]?actorVisibility.ProjectedPixels[actor]/VillagerLod.ModelHeight:0;
-            if(visualOverrides[actor]){
-                int appearance=visualSwap!.Selection.Current(state,actor);
-                modelTextures.Demand(VillagerSpecies.Count+actor,actors[actor]?.Model,VillagerAppearance.Models[appearance],pixels);
-            }else{
-                int species=actor==0?state.Species:state.NpcSpecies(actor-1);
-                if(species>=0&&species<modelTexturePixels.Length)modelTexturePixels[species]=Math.Max(modelTexturePixels[species],pixels);
-                modelTextures.Forget(VillagerSpecies.Count+actor);
-            }
-        }
-        for(int species=0;species<models.Length;species++)modelTextures.Demand(species,models[species],modelNames[species],modelTexturePixels[species]);
         // Establish visible opaque kits before admitting villagers behind them.
         int needed=buildings.RequiredWorkPending?1:actorVisibility.NeededMask;
         if(screen==VillagerVisualScreen)needed|=1<<visualActor;
