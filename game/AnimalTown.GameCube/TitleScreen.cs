@@ -20,7 +20,14 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     private readonly DevConfig config;
     private readonly UserOptions options;
     private UiFont? optionsHeading;
+#if ANIMALTOWN_ONLINE_PAIRING
+    private const int OnlineChannelRow=-1;
+    private readonly int[] rows=new int[DevConfig.SettingCount+1];
+    private string onlineOrigin="",onlineChannel="Unavailable",channelStatus="";
+#else
     private readonly int[] rows=new int[DevConfig.SettingCount];
+#endif
+    private string buildBadge="";
     private int selected,debugSelected,optionRow,optionChoice;
     private bool debugOpen,dirty,optionsOpen,confirmDelete,deleteFocus,deleting;
     private bool eraseOnline;
@@ -40,7 +47,14 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     private TitleScreen(DevConfig config,UserOptions options)
     {
         this.config=config;this.options=options;status=VideoOptions.Status;
-        int at=0;rows[at++]=0;
+        int at=0;
+#if ANIMALTOWN_ONLINE_PAIRING
+        rows[at++]=OnlineChannelRow;
+        RefreshOnlineChannel();
+#else
+        buildBadge=OnlineServiceChannel.BuildLabel("Offline",BuildInfo.Version);
+#endif
+        rows[at++]=0;
         for(int i=1;i<DevConfig.Count;i++)if(DevConfig.IsSetting(i)&&i!=DevConfig.GroundMipBandsIndex){
             rows[at++]=i;if(i==23)rows[at++]=DevConfig.GroundMipBandsIndex;
         }
@@ -71,6 +85,12 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
                 if(direction==MenuNavigation.Down)title.debugSelected=(title.debugSelected+1)%title.rows.Length;
                 if(p.A.WasPressed||direction==MenuNavigation.Left||direction==MenuNavigation.Right||p.X.WasPressed){
                     int row=title.rows[title.debugSelected];
+#if ANIMALTOWN_ONLINE_PAIRING
+                    if(row==OnlineChannelRow){
+                        if(!p.X.WasPressed)title.SwitchOnlineChannel();
+                        continue;
+                    }
+#endif
                     if((p.X.WasPressed&&DevConfig.IsSlider(row))||(p.A.WasPressed&&DevConfig.IsSnowSlider(row)))config.Reset(row);
                     else if(!p.X.WasPressed)config.Adjust(row,direction==MenuNavigation.Left?-1:1);
                     else continue;
@@ -146,7 +166,11 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         }
         if(optionsOpen)DrawOptions();
         else if(debugOpen)DrawDebug();
-        else if(showStatus)DrawStatus(status,TitleColumnX,410,TitleColumnWidth,true);
+        else{
+            if(showStatus)DrawStatus(status,TitleColumnX,402,TitleColumnWidth,true);
+            float badgeY=showStatus?451:menuY+TitleRowStep*(MenuCount-1)+TitleRowHeight+4;
+            CenteredText(buildBadge,new RectF(TitleColumnX,badgeY,TitleColumnWidth,14),TitleArt.Ink,.72f);
+        }
         ui.End();
     }
     private RectF ScreenBounds()=>new RectF(-canvasMargin,0,640+2*canvasMargin,480);
@@ -257,6 +281,13 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         }
         string page=(first+1)+"-"+Math.Min(rows.Length,first+DebugPageSize)+" / "+rows.Length;
         font.Draw(ui,page,558-font.Measure(page,HelpScale),90,TitleArt.Ink,HelpScale);
+#if ANIMALTOWN_ONLINE_PAIRING
+        if(rows[debugSelected]==OnlineChannelRow){
+            font.Draw(ui,"A / Left / Right: switch channel   B: close",74,342,TitleArt.Ink,HelpScale);
+            DrawStatus(channelStatus.Length>0?channelStatus:"Use a separate test card for staging.",74,404,492);
+            return;
+        }
+#endif
         font.Draw(ui,DevConfig.IsSnowSlider(rows[debugSelected])?"Left/Right: change   A: reset":"A / Left / Right: change",74,342,TitleArt.Ink,HelpScale);
         font.Draw(ui,"X: reset slider   B: save and close",74,371,TitleArt.Ink,HelpScale);
         DrawStatus(DevConfig.SessionOnly(rows[debugSelected])?"Session only. Resets on restart.":dirty?"Changes will be saved to dev config.":DevConfigStorage.Status,74,404,492);
@@ -299,6 +330,9 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     }
     private string Label(int row)
     {
+#if ANIMALTOWN_ONLINE_PAIRING
+        if(row==OnlineChannelRow)return "Online channel: "+onlineChannel;
+#endif
         int value=config.Values[row];string toggle=value==0?"Off":"On";
         switch(row){
             case 0:return "Performance display: "+toggle;
@@ -320,5 +354,30 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
             default:throw new InvalidOperationException("Unknown debug setting");
         }
     }
+#if ANIMALTOWN_ONLINE_PAIRING
+    private void RefreshOnlineChannel()
+    {
+        try{onlineOrigin=OnlinePairing.ReadOrigin();onlineChannel=OnlineServiceChannel.Label(onlineOrigin);}
+        catch(IOException){onlineOrigin="";onlineChannel="Unavailable";}
+        catch(FormatException){onlineOrigin="";onlineChannel="Unavailable";}
+        catch(InvalidOperationException){onlineOrigin="";onlineChannel="Unavailable";}
+        buildBadge=OnlineServiceChannel.BuildLabel(onlineChannel,BuildInfo.Version);
+    }
+    private void SwitchOnlineChannel()
+    {
+        if(!SaveCards.Enabled){channelStatus="Select a memory card before switching channels.";return;}
+        RefreshOnlineChannel();
+        string next=OnlineServiceChannel.NextOrigin(onlineOrigin);
+        try{
+            if(!OnlineServiceOrigin.TrySwitchChannel(next)){
+                channelStatus="This town is linked. Use a separate card for the other channel.";return;
+            }
+        }catch(Exception){
+            RefreshOnlineChannel();channelStatus="Could not save the channel. Check the memory card.";return;
+        }
+        RefreshOnlineChannel();
+        channelStatus="Selected "+onlineChannel+" on "+SaveCards.Slot+".";
+    }
+#endif
     public void Dispose(){cardHeading?.Release();optionsHeading?.Release();background.Dispose();TextureCache.Release(logo);font.Release();ui.Dispose();TextureCache.TrimUnused();}
 }

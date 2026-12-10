@@ -333,9 +333,13 @@ internal sealed class OnlinePairing
     internal static string ReadOrigin()
     {
 #if ANIMALTOWN_ONLINE_PAIRING
-        string? saved=OnlineServiceOrigin.Load();if(saved!=null)return saved;
+        if(SaveCards.Enabled){
+            string? saved=OnlineServiceOrigin.Load();if(saved!=null)return saved;
+        }
 #endif
-        var bytes=ReadBounded(ContentPaths.Asset("online-origin.txt"),96);
+        byte[] bytes;
+        try{bytes=ReadBounded(ContentPaths.Asset("online-origin.txt"),96);}
+        catch(FileNotFoundException){return OnlineServiceChannel.ProdOrigin;}
         var value=new Dolphin.Text.UTF8Encoding(false,true).GetString(bytes).Trim();
         if(!OnlineCardCredential.ValidOrigin(value))throw new FormatException("Expected an HTTPS host.");
         return value;

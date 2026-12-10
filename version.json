@@ -1049,6 +1049,15 @@
         "Leave the separate Codex test hostname and Azure deployment window unchanged.",
         "Verify both the launcher argument and public health URL in deployment tests."
       ]
+    },
+    {
+      "id": "title-online-channel-and-build-20261210",
+      "lines": [
+        "Show the online channel and exact build version on the title screen.",
+        "Let online-enabled builds choose Prod or Staging in the title debug menu.",
+        "Save the selected address on the test card while preserving existing online town data.",
+        "Keep offline builds offline and preserve custom development origins and TLS verification."
+      ]
     }
   ]
 }
