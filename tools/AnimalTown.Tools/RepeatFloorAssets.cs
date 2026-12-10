@@ -66,7 +66,7 @@ internal static class RepeatFloorAssets
     }
     internal static byte[] Encode(SKBitmap image,SKRectI source)
     {
-        int w=4,h=4;while(w*2<=source.Width&&w<256)w*=2;while(h*2<=source.Height&&h<256)h*=2;
+        int w=4,h=4;while(w*2<=source.Width&&w<1024)w*=2;while(h*2<=source.Height&&h<1024)h*=2;
         for(int y=source.Top;y<source.Bottom;y++)for(int x=source.Left;x<source.Right;x++)if(image.GetPixel(x,y).Alpha!=255)throw new InvalidDataException("Floor source must be opaque");
         using var sized=new SKBitmap(w,h,SKColorType.Rgba8888,SKAlphaType.Opaque);
         using(var canvas=new SKCanvas(sized))using(var bitmap=SKImage.FromBitmap(image))canvas.DrawImage(bitmap,source,new SKRect(0,0,w,h),new SKSamplingOptions(SKFilterMode.Linear));

@@ -1270,7 +1270,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         phase=FrameProfile.Start();
         if(clockFade.Opacity>0)clockHud.Prepare(townClock);
         uiShapes.Prepare(screen,screen=="menu"?menuTab:-1,batchedDrawing&&!visualMemory.Pressure.UnderPressure);
-        if(itemIcons==null&&(screen=="item"||screen=="menu"&&menuTab==0))itemIcons=TextureCache.Load(ContentPaths.Asset("item-icons.dndtex"),true);
+        if(itemIcons==null&&(screen=="item"||screen=="sell"||screen=="job-select"||screen=="menu"&&menuTab==0))itemIcons=TextureCache.Load(ContentPaths.Asset("item-icons.dndtex"),true);
         if((batchedDrawing&&screen=="map")||(runningMinimap.Opacity>0&&screen=="world"&&room==0))
             mapBackground.Prepare(state.Town);
         modelUsed=0;FrameProfile.End(8,phase);

@@ -36,8 +36,10 @@ internal sealed class StartupModelAdmission
     internal bool Begin(int species,int instanceCount,long now)
         =>Reserve(species,Peak(species,instanceCount),now);
     internal bool BeginInstance(int species,long now)
-        =>Reserve(species,InstancePeak(species),now);
-    internal int InstancePeak(int species)
+        =>Reserve(species,GuardedInstancePeak(species),now);
+    // NPC load preparation retains its transient guard; online instances of
+    // an already-resident package reserve only their cooked instance bytes.
+    internal int GuardedInstancePeak(int species)
     {
         catalog??=new ModelMemoryCatalog(File.ReadAllBytes(ContentPaths.Asset("villager-memory.bin")));
         return catalog.InstancePeak(species);

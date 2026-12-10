@@ -136,6 +136,14 @@ internal static class PathChecks
     }
     private static void RefreshReferenceChecks(Action<bool,string> check)
     {
+        var tiers=Flat().Town;int tierCell=40*Town.Width+20;
+        foreach(int tier in new[]{0,(int)TerrainElevation.TierStride})foreach(int terrain in new[]{(int)Terrain.Grass,(int)Terrain.Camp})
+        for(int shape=TerrainElevation.Flat;shape<=TerrainElevation.CornerDownRight;shape++){
+            tiers.Paths.Clear();tiers.Tiles[tierCell]=(byte)terrain;tiers.Elevation[tierCell]=(byte)(tier+shape);tiers.Traffic.Visits[tierCell]=100;
+            tiers.Traffic.Refresh(tiers);bool eligible=shape<TerrainElevation.CornerUpLeft;
+            check(tiers.Traffic.EligibleVisited==(eligible?1:0)&&tiers.Paths.At(20,40)==(eligible?1:0)&&TownPaths.Painted(tiers,20,40)==eligible,
+                "traffic admits level and ramp surfaces on both tiers while excluding every corner orientation on grass and camp");
+        }
         var actual=Flat().Town;var expected=Flat().Town;var random=new Random(873201);
         for(int sample=0;sample<30;sample++){
             int mode=sample%10;
@@ -147,7 +155,7 @@ internal static class PathChecks
                 int terrain=(int)Terrain.Grass,elevation=0;
                 if(mode is 5 or 6 or 9){
                     terrain=random.Next(5) switch {0=>(int)Terrain.Camp,1=>(int)Terrain.Water,2=>(int)Terrain.Plaza,_=>(int)Terrain.Grass};
-                    elevation=random.Next(5)==0?TerrainElevation.CornerUpLeft:random.Next(2);
+                    elevation=random.Next(TerrainElevation.MaximumMode+1);
                 }
                 int visits=mode switch {
                     0=>0,
@@ -177,12 +185,12 @@ internal static class PathChecks
             }
         }
     }
-    // Frozen pre-optimization algorithm: its full scans and unconditional Set
-    // calls provide a differential oracle for selection, ties and revisions.
+    // Original full-scan classification with the current tier-aware eligibility.
+    // Unconditional Set calls independently check selection, ties and revisions.
     private static (int Visited,int Outliers,int Cutoff) ReferenceRefresh(Town town)
     {
         var visits=town.Traffic.Visits;var histogram=new ushort[256];int count=0;
-        bool Eligible(int cell)=>TownPaths.Surface(town,cell%Town.Width,cell/Town.Width)&&town.Elevation[cell]<TerrainElevation.CornerUpLeft;
+        bool Eligible(int cell)=>TownPaths.Surface(town,cell%Town.Width,cell/Town.Width)&&!TerrainElevation.IsCorner(town.Elevation[cell]);
         int Quantile(int percent){int rank=(count*percent+99)/100,seen=0;for(int i=1;i<256;i++){seen+=histogram[i];if(seen>=rank)return i;}return 0;}
         for(int i=0;i<visits.Length;i++)if(visits[i]!=0&&Eligible(i)){histogram[visits[i]]++;count++;}
         int outliers=0,cutoff=0;
