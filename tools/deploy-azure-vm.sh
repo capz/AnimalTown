@@ -171,8 +171,10 @@ def validate_release(destination, commit, version):
 
 
 def health_url(url):
+    # Identify the deployment probe explicitly through the Cloudflare edge.
+    probe = urllib.request.Request(url, headers={'User-Agent': 'AnimalTown-Azure-Deployment/1.0'})
     try:
-        with urllib.request.urlopen(url, timeout=5) as response:
+        with urllib.request.urlopen(probe, timeout=5) as response:
             if response.status != 200:
                 return False
             value = json.loads(response.read(4096))
@@ -193,12 +195,16 @@ def healthy(settings, check_public=True):
     if not port.isdecimal() or not 1024 <= int(port) <= 65535:
         raise DeploymentError('Stored backend port is invalid.')
     deadline = time.monotonic() + 90
+    local_ready = False
     while time.monotonic() < deadline:
-        if health_url(f'http://127.0.0.1:{port}/health'):
+        local_ready = health_url(f'http://127.0.0.1:{port}/health')
+        if local_ready:
             if not check_public or health_url(f'https://{HOSTNAME}/health'):
                 return
         time.sleep(2)
-    raise DeploymentError('Backend failed the required AnimalTown health checks.')
+    if local_ready:
+        raise DeploymentError('Local backend was healthy, but the public staging health check failed.')
+    raise DeploymentError('Local backend health check failed.')
 
 
 def current_release(releases):
@@ -273,6 +279,8 @@ def deploy(arguments):
             marker.symlink_to(candidate)
             os.replace(marker, ROOT / 'current')
         except Exception as error:
+            if isinstance(error, DeploymentError):
+                print(f'Candidate check failed: {error}', file=sys.stderr)
             try:
                 run('Previous backend replacement', compose(settings, previous_config) + replace_backend)
                 verify_backend(previous_config)

@@ -1031,6 +1031,15 @@
         "Keep the existing PostgreSQL volume and back it up before replacing the backend.",
         "Verify the published release and recover the previous backend if health checks fail."
       ]
+    },
+    {
+      "id": "azure-staging-health-probe-20261210",
+      "lines": [
+        "Let the Azure updater verify the public staging server.",
+        "Identify the deployment health probe when it passes through Cloudflare.",
+        "Keep checking the expected AnimalTown response before accepting a rollout.",
+        "Report whether local or public health failed before application rollback."
+      ]
     }
   ]
 }
