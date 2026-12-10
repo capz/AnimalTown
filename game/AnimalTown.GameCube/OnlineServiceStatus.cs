@@ -16,10 +16,10 @@ internal sealed class OnlineServiceStatus : IDisposable
     private const long RetryDelay=30000000,CheckTimeout=60000000;
     private string selected="",checking="";
     private long nextCheck,deadline;
-    private bool disposed,networkUsed,tlsReady;
+    private bool disposed,networkUsed,tlsReady,checkHealthy;
     private CancellationTokenSource? cancel;
     private ConsoleHttp.HttpClient? client;
-    private Task<bool>? request;
+    private Task? request;
     internal bool Reachable {get;private set;}
 
     internal void Select(string origin)
@@ -37,7 +37,8 @@ internal sealed class OnlineServiceStatus : IDisposable
             if(now>=deadline){Reachable=false;cancel!.Cancel();client!.Dispose();}
             if(!request.IsCompleted)return;
             bool cancelled=cancel!.IsCancellationRequested;
-            bool healthy=request.GetAwaiter().GetResult()&&!cancelled;
+            request.GetAwaiter().GetResult();
+            bool healthy=checkHealthy&&!cancelled;
             request=null;client!.Dispose();client=null;cancel!.Dispose();cancel=null;
             if(checking==selected&&(!cancelled||now>=deadline)){
                 Reachable=healthy&&now<deadline;
@@ -46,13 +47,13 @@ internal sealed class OnlineServiceStatus : IDisposable
             }
         }
         if(selected.Length==0||now<nextCheck)return;
-        Reachable=false;checking=selected;deadline=now+CheckTimeout;
+        Reachable=false;checkHealthy=false;checking=selected;deadline=now+CheckTimeout;
         cancel=new CancellationTokenSource();
         client=new ConsoleHttp.HttpClient{MaximumResponseBytes=1024,MaximumStreamBytes=1024,MaximumRedirects=0};
         request=Check(client,checking,cancel.Token);
     }
 
-    private async Task<bool> Check(ConsoleHttp.HttpClient http,string origin,CancellationToken token)
+    private async Task Check(ConsoleHttp.HttpClient http,string origin,CancellationToken token)
     {
         try{
             token.ThrowIfCancellationRequested();
@@ -77,8 +78,8 @@ internal sealed class OnlineServiceStatus : IDisposable
             using var message=new ConsoleHttp.HttpRequestMessage(ConsoleHttp.HttpMethod.Get,origin+"/health");
             using var response=await http.SendAsync(message,ConsoleHttp.HttpCompletionOption.ResponseContentRead,token);
             token.ThrowIfCancellationRequested();
-            return (int)response.StatusCode==200&&Healthy(await response.Content.ReadAsStringAsync());
-        }catch(Exception){return false;}
+            checkHealthy=(int)response.StatusCode==200&&Healthy(await response.Content.ReadAsStringAsync());
+        }catch(Exception){checkHealthy=false;}
     }
 
     internal static bool Healthy(string json)

@@ -6,7 +6,7 @@ using Dolphin.Graphics;
 using Dolphin.Input;
 using Dolphin.Timing;
 
-// The title owns only UI resources. TownGame is constructed only after Start.
+// Town resources remain deferred until Start; the title owns its health check.
 internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFrameScene
 {
     private readonly GraphicsDevice device=GraphicsDevice.Default;
