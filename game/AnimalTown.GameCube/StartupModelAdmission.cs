@@ -36,9 +36,11 @@ internal sealed class StartupModelAdmission
     internal bool Begin(int species,int instanceCount,long now)
         =>Reserve(species,Peak(species,instanceCount),now);
     internal bool BeginInstance(int species,long now)
+        =>Reserve(species,InstancePeak(species),now);
+    internal int InstancePeak(int species)
     {
         catalog??=new ModelMemoryCatalog(File.ReadAllBytes(ContentPaths.Asset("villager-memory.bin")));
-        return Reserve(species,catalog.InstancePeak(species),now);
+        return catalog.InstancePeak(species);
     }
     private bool Reserve(int species,int peak,long now)
     {

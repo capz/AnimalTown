@@ -41,10 +41,17 @@ internal sealed partial class TownGame
             return true;
         }
     }
+    // Outdoor NPC restoration must not replace the live town with a loading
+    // screen. The draw path already omits unready actors until their model and
+    // instance are published. Player, room/portal and explicit model-inspector
+    // readiness retain their existing strict gates.
+    private bool ForegroundVillagersReady=>ActorAssetsReady(0)&&
+        (room==0&&screen!=VillagerVisualScreen&&uvDebug==0&&requestedUv<0||NeededVillagersReady);
     private bool PumpVillagerAssets(long deadline)
     {
         if(loadingModel!=null){
-            if((!modelResidency.Required(loadingSpecies)||modelResidency.HigherPriorityMissing(modelResidency.Priority(loadingSpecies)))&&loadingCancellation?.IsCancellationRequested==false)loadingCancellation.Cancel();
+            int rank=modelResidency.Priority(loadingSpecies);
+            if((!modelResidency.Required(loadingSpecies)||modelResidency.HigherPriorityMissing(rank)||rank>0&&!NeededVillagersReady)&&loadingCancellation?.IsCancellationRequested==false)loadingCancellation.Cancel();
             if(!loadingModel.IsCompleted||Clock.Timestamp>=deadline)return false;
             int species=loadingSpecies;
             try{
@@ -60,12 +67,15 @@ internal sealed partial class TownGame
             return false;
         }
         if(Clock.Timestamp>=deadline)return false;
-        for(int rank=0;rank<3;rank++)for(int order=0;order<models.Length;order++){
+        for(int rank=0;rank<3;rank++){
+        if(Clock.Timestamp>=deadline)return false;
+        for(int order=0;order<models.Length;order++){
             int species=ModelStartup.SpeciesAt(state.Species,order);
             if(models[species]!=null||!modelResidency.Required(species)||modelResidency.Priority(species)!=rank)continue;
             if(loadingSpecies!=species){loadingSpecies=species;loadingIndex++;}
             loadingLabel="Preparing visible villagers";
-            int count=StartupInstanceCount(species);
+            int actorMask=modelResidency.InstanceActorsForLoad(state,species,rank);
+            int count=StartupInstanceCount(species,actorMask);
             int peak=startupAdmission.Peak(species,count);
             if(rank==0){if(!PrepareStartupResidency(peak)||Clock.Timestamp>=deadline)return false;}
             else if(modelResidency.PendingSpecies>=0||!ModelResidency.CanAdmitLookahead(visualMemory.Pressure,rank,peak,Clock.Timestamp))continue;
@@ -77,7 +87,7 @@ internal sealed partial class TownGame
                 return false;
             }
             startupWaitingSpecies=-1;
-            loadingActors=modelResidency.RequiredActors;
+            loadingActors=actorMask;
             loadingLabel="Loading "+modelNames[species];
             try{
                 loadingCancellation=new CancellationTokenSource();
@@ -89,14 +99,17 @@ internal sealed partial class TownGame
             }
             return false;
         }
-        loadingSpecies=-1;
-        // A shared package can already be resident while a newly visible NPC's
-        // skin/animation instance has never been created. Admit one instance,
-        // not another package or an entire invisible same-species cohort.
+        if(rank==2)continue; // Outer guard packages never speculate on skins.
+        if(Clock.Timestamp>=deadline)return false;
+        // Current actors precede optional work. A warm package can prepare one
+        // imminent skin before reveal without duplicating its package/cohort.
+        int instanceMask=rank==0?modelResidency.RequiredActors:modelResidency.ImminentInstanceActors&~modelResidency.RequiredActors;
         for(int actor=0;actor<actors.Length;actor++){
-            if((modelResidency.RequiredActors&(1<<actor))==0||ActorAssetsReady(actor))continue;
+            if((instanceMask&(1<<actor))==0||ActorAssetsReady(actor))continue;
             int species=actor==0?state.Species:state.NpcSpecies(actor-1);
-            if(!modelResidency.Ready(species)||!modelResidency.TryLockReplacement(species))return false;
+            if(!modelResidency.Ready(species)){if(rank==0)return false;continue;}
+            if(rank==1&&!ModelResidency.CanAdmitLookahead(visualMemory.Pressure,1,startupAdmission.InstancePeak(species),Clock.Timestamp))continue;
+            if(!modelResidency.TryLockReplacement(species)){if(rank==0)return false;continue;}
             try{
                 if(!startupAdmission.BeginInstance(species,Clock.Timestamp))return false;
                 ModelInstance? instance=null;
@@ -111,6 +124,8 @@ internal sealed partial class TownGame
             }finally{modelResidency.UnlockReplacement(species);}
             return false;
         }
+        }
+        loadingSpecies=-1;
         return NeededVillagersReady;
     }
     private void RecordSpeciesPeak(int species)

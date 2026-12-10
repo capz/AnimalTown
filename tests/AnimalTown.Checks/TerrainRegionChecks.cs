@@ -47,8 +47,54 @@ internal static class TerrainRegionChecks
         GuardPriority(check,owner,strips,data);
         GuardPreemption(check,false);
         GuardPreemption(check,true);
+        ResidencyGrantOrder(check);
         PriorityOracle(check,owner.Rows);
         Console.WriteLine("Regional terrain: partial startup, stationary reuse, bounded archive, delayed construction/DMA running coverage and cold resume passed");
+    }
+    private static void ResidencyGrantOrder(Action<bool,string> check)
+    {
+        var state=new GameState(91){X=31,Z=51};var owner=new TerrainRenderer();
+        var archive=new TerrainArchive{Regional=true};var strips=new FloorStrips(64);var data=Array.Empty<byte>();
+        int previousBindCost=NativeTerrain.BindStepCostUs,previousStageCost=TerrainSection.StageCostUs;
+        archive.Reset();owner.ConfigureArchiveResidency(archive,state,strips,data);
+        try{
+            for(int frame=0;frame<10000&&!archive.InitialReady;frame++){
+                archive.Prepare(state.X,state.Z,owner.Rows);
+                archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+12000,256);
+                archive.PrepareAsync(state.X,state.Z,owner.Rows,Clock.Timestamp+500);Clock.Timestamp+=16667;
+            }
+            check(archive.InitialReady,"residency grant order starts with complete nearby terrain");
+            check(archive.Suspend(),"the grant fixture starts a cold cache with retained prepared regions");
+            state.X+=2;archive.Prepare(state.X,state.Z,owner.Rows);
+            archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+1000,1);
+            // Warm the actual owner method without doing work. Generation and
+            // the pending DMA now compete for the same unchanged 500us grant.
+            owner.PrepareOutdoorResidency(state.X,state.Z,Clock.Timestamp);
+            NativeTerrain.BindStepCostUs=600;TerrainSection.StageCostUs=600;
+            int steps=archive.RegionWorkSteps,polls=NativeTerrain.StepCalls,cache=NativeTerrain.CacheBytes,views=NativeTerrain.CreatedViews,aram=NativeTerrain.AramBytes;
+            long allocated=GC.GetAllocatedBytesForCurrentThread(),start=Clock.Timestamp;
+            owner.PrepareOutdoorResidency(state.X,state.Z,start+500,generationFirst:false);
+            check(NativeTerrain.StepCalls==polls+1&&archive.RegionWorkSteps==steps&&Clock.Timestamp==start+600,
+                "a DMA-first residency opportunity can exhaust its grant before regional generation runs");
+            check(GC.GetAllocatedBytesForCurrentThread()==allocated,"the DMA-first residency opportunity allocates no managed state");
+            polls=NativeTerrain.StepCalls;steps=archive.RegionWorkSteps;start=Clock.Timestamp;allocated=GC.GetAllocatedBytesForCurrentThread();
+            owner.PrepareOutdoorResidency(state.X,state.Z,start+500,generationFirst:true);
+            check(archive.RegionWorkSteps==steps+1&&NativeTerrain.StepCalls==polls&&Clock.Timestamp==start+600,
+                "the alternate opportunity advances one generation stage before the same grant expires");
+            check(GC.GetAllocatedBytesForCurrentThread()==allocated,"the generation-first residency opportunity allocates no managed state");
+            foreach(bool generationFirst in new[]{false,true}){
+                polls=NativeTerrain.StepCalls;steps=archive.RegionWorkSteps;start=Clock.Timestamp;allocated=GC.GetAllocatedBytesForCurrentThread();
+                owner.PrepareOutdoorResidency(state.X,state.Z,start,generationFirst:generationFirst);
+                check(archive.RegionWorkSteps==steps&&NativeTerrain.StepCalls==polls&&Clock.Timestamp==start,
+                    "expired residency grants perform neither generation nor DMA in either order");
+                check(GC.GetAllocatedBytesForCurrentThread()==allocated,"an expired grant has no allocation cost");
+            }
+            check(NativeTerrain.CacheBytes==cache&&cache==1024*1024&&NativeTerrain.CreatedViews==views&&NativeTerrain.AramBytes==aram&&NativeTerrain.ResidentRegions<=192,
+                "alternating work order preserves all fixed cache, view and regional archive bounds");
+        }finally{
+            NativeTerrain.BindStepCostUs=previousBindCost;TerrainSection.StageCostUs=previousStageCost;
+            while(!archive.TryDispose()){}
+        }
     }
     private static void GuardPreemption(Action<bool,string> check,bool pendingWrite)
     {
