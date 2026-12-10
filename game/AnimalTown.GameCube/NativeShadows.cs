@@ -3,7 +3,7 @@
 internal static class NativeShadows
 {
     internal static int Init(byte[] atlas,byte[] circle,byte[] clouds)=>throw new System.PlatformNotSupportedException("Native shadow union bridge required");
-    internal static int Snow(byte[]? visits,byte[]? tiles,byte[]? elevation,ushort[]? recovery,int revision,int terrainRevision,int winter,int focus,int elapsedMs,int snowfallTicks,int minZ,int maxZ)=>throw new System.PlatformNotSupportedException("Native snow coverage bridge required");
+    internal static int Snow(byte[]? visits,byte[]? tiles,byte[]? elevation,ushort[]? recovery,ushort[]? changes,int revision,int terrainRevision,int winter,int focus,int elapsedMs,int snowfallTicks,int minZ,int maxZ,int changeBaseRevision,int changeCount)=>throw new System.PlatformNotSupportedException("Native snow coverage bridge required");
     internal static int Cloud(float[] offset)=>throw new System.PlatformNotSupportedException("Native cloud shadow bridge required");
     internal static int CloudMask(byte[]? pixels)=>throw new System.PlatformNotSupportedException("Native cloud pattern bridge required");
     // A null layout with count zero updates only the global gain.

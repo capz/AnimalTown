@@ -140,37 +140,50 @@ static inline void su_snow_dirty_pages(uint16_t *dirty,int x,int z){
         for(int px=left;px<=right&&px<SU_WORLD_WIDTH/SU_SNOW_PAGE;px++)
             if(px>=0&&pz>=0)dirty[pz]|=(uint16_t)(1u<<px);
 }
-static inline float su_snow_stamp(int visits,float x,float z){
-    if(!visits)return 0;
-    if(visits>=SU_SNOW_MAX_VISITS){
-        float edge=fmaxf(fabsf(x),fabsf(z))-.5f;
-        return 1.f-fmaxf(0.f,edge)*4.f;
-    }
-    float ellipse=x*x*5.f+z*z*3.f;
-    if(visits==1)return .58f*(1.f-ellipse);
-    float wide_dent=.58f*(1.f-ellipse*.64f);
-    if(visits==2)return wide_dent; // Widen the first dent below the snow cutout threshold.
-    if(visits==3)return fmaxf(wide_dent,1.25f*(1.f-ellipse));
-    return 1.32f*(1.f-ellipse*.5f);
-}
-static inline float su_snow_recovering_stamp(int wear,float x,float z){
+/* Fixed quarter-metre texel centres only sample these absolute offsets.
+ * Columns are the original visit profiles 0..5, clamped to visible depth;
+ * rows 0..8 use x,z = 1/8,3/8,5/8 (x first), then the four join sections.
+ * Keep float endpoints until after recovery interpolation, rather than
+ * rounding to I8 early. Hex literals retain the exact endpoint bits in 312
+ * read-only bytes; native checks compare every wear byte to the old formulas,
+ * including fused arithmetic and the join-opening fade. */
+static const float su_snow_stamp_samples[13][6]={
+    {0.f,0x1.03d70ap-1f,0x1.113404p-1f,1.f,1.f,1.f},
+    {0.f,0x1.28f5c2p-3f,0x1.34d6ap-2f,0x1.4p-2f,0x1.a66668p-1f,1.f},
+    {0.f,0.f,0.f,0.f,0.f,.5f},
+    {0.f,0x1.28f5c2p-2f,0x1.93dd98p-2f,0x1.4p-1f,0x1.fae148p-1f,1.f},
+    {0.f,0.f,0x1.4c986p-3f,0x1.4c986p-3f,0x1.27ae16p-1f,1.f},
+    {0.f,0.f,0.f,0.f,0.f,.5f},
+    {0.f,0.f,0x1.db22d8p-4f,0x1.db22d8p-4f,0x1.fae148p-2f,.5f},
+    {0.f,0.f,0.f,0.f,0x1.51eb86p-4f,.5f},
+    {0.f,0.f,0.f,0.f,0.f,.5f},
+    {0.f,0x1.1b0a3cp-1f,0x1.200d1cp-1f,1.f,1.f,1.f}, /* x=0, z=1/8 */
+    {0.f,0x1.575c28p-2f,0x1.b18fc4p-2f,0x1.72p-1f,1.f,1.f}, /* x=0, z=3/8 */
+    {0.f,0x1.11c28ep-1f,0x1.1a1cacp-1f,1.f,1.f,1.f}, /* x=1/8, z=0 */
+    {0.f,0x1.60a3d6p-3f,0x1.46a7fp-2f,0x1.7cp-2f,0x1.b63d72p-1f,1.f} /* x=3/8, z=0 */
+};
+static inline float su_snow_recovering_stamp(int wear,int sample){
     const int numerator=SU_SNOW_STEPS_PER_VISIT*SU_SNOW_UNIT;
     int visits=wear/numerator,step=wear%numerator;
-    float a=su_snow_stamp(visits,x,z);
+    const float *profile=su_snow_stamp_samples[sample];
+    float a=profile[visits];
     if(!step)return a;
     // Interpolate the two visible depths so the cutout and shaded rim
     // recede together between the original visit stages.
-    a=fmaxf(0.f,fminf(1.f,a));
-    float b=fmaxf(0.f,fminf(1.f,su_snow_stamp(visits+1,x,z)));
+    float b=profile[visits<SU_SNOW_MAX_VISITS?visits+1:visits];
     return a+(b-a)*(step*(1.f/numerator));
 }
 static inline uint8_t su_snow_depth(const SuSnowField *field,int x,int z){
     int cx=x/4,cz=z/4;
-    float fx=(x%4+.5f)*.25f-.5f,fz=(z%4+.5f)*.25f-.5f,depth=0;
-    for(int dz=-1;dz<=1;dz++)for(int dx=-1;dx<=1;dx++){
+    int fx=(x%4)*2-3,fz=(z%4)*2-3;
+    float depth=0;
+    /* Beyond 5/8 m every visit profile is nonpositive at texel centres.
+     * Only the outer texel of a tile can receive its adjacent tile's rim. */
+    for(int dz=fz==-3?-1:0;dz<=(fz==3?1:0);dz++)for(int dx=fx==-3?-1:0;dx<=(fx==3?1:0);dx++){
         int wear=su_snow_wear(field,cx+dx,cz+dz);
         if(!wear)continue;
-        depth=fmaxf(depth,su_snow_recovering_stamp(wear,fx-dx,fz-dz));
+        int ax=fx-dx*8,az=fz-dz*8;if(ax<0)ax=-ax;if(az<0)az=-az;
+        depth=fmaxf(depth,su_snow_recovering_stamp(wear,(az/2)*3+ax/2));
     }
     return (uint8_t)(fminf(1.f,depth)*255.f+.5f);
 }
@@ -184,11 +197,11 @@ static inline int su_snow_join_wear(const SuSnowField *field,const uint8_t *tile
     if(tiles[cell]!=0||(levels[cell]&63)!=level)return 0; /* Level grass on the same terrace. */
     return other<wear?other:wear;
 }
-static inline uint8_t su_snow_join_depth(int wear,float x,float z){
+static inline uint8_t su_snow_join_depth(int wear,int sample){
     const int open=SU_SNOW_FIRST_OPEN*SU_SNOW_UNIT;
     float amount=1.f;
     if(wear<open){amount=(wear-open+SU_SNOW_UNIT)*(1.f/SU_SNOW_UNIT);wear=open;}
-    return (uint8_t)(fminf(1.f,fmaxf(0.f,su_snow_recovering_stamp(wear,x,z)))*255.f*amount+.5f);
+    return (uint8_t)(fminf(1.f,fmaxf(0.f,su_snow_recovering_stamp(wear,sample)))*255.f*amount+.5f);
 }
 static inline SuSnowJoins su_snow_joins(const SuSnowField *field,const uint8_t *tiles,const uint8_t *levels,int x,int z){
     SuSnowJoins joins={0};
@@ -202,9 +215,8 @@ static inline SuSnowJoins su_snow_joins(const SuSnowField *field,const uint8_t *
         horizontal[side]=su_snow_join_wear(field,tiles,levels,x+direction,z,wear,level);
         vertical[side]=su_snow_join_wear(field,tiles,levels,x,z+direction,wear,level);
         for(int sample=0;sample<2;sample++){
-            float distance=.125f+sample*.25f;
-            if(horizontal[side])joins.horizontal[side][sample]=su_snow_join_depth(horizontal[side],0.f,distance);
-            if(vertical[side])joins.vertical[side][sample]=su_snow_join_depth(vertical[side],distance,0.f);
+            if(horizontal[side])joins.horizontal[side][sample]=su_snow_join_depth(horizontal[side],9+sample);
+            if(vertical[side])joins.vertical[side][sample]=su_snow_join_depth(vertical[side],11+sample);
         }
     }
     /* Fill the inner corner of a worn 2x2 patch. A corner-only neighbor
@@ -213,7 +225,7 @@ static inline SuSnowJoins su_snow_joins(const SuSnowField *field,const uint8_t *
         int edges=horizontal[dx]<vertical[dz]?horizontal[dx]:vertical[dz];
         if(!edges)continue;
         int corner=su_snow_join_wear(field,tiles,levels,x+2*dx-1,z+2*dz-1,edges,level);
-        if(corner)joins.corners[dz][dx]=su_snow_join_depth(corner,.125f,.125f);
+        if(corner)joins.corners[dz][dx]=su_snow_join_depth(corner,0);
     }
     return joins;
 }

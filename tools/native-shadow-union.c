@@ -19,7 +19,10 @@ static SuSnowSnapshot *snow_snapshot;
 #define snow_visits (snow_snapshot->visits)
 #define snow_dented_pages (snow_snapshot->dented_pages)
 static int snow_has_wear,snow_has_edges;
+/* Last-call work counters: inspect scan/copy reductions without a GPU timer. */
+static int snow_compared_bytes,snow_copied_bytes,snow_wear_scanned_bytes;
 static uint8_t *snow_pixels;
+#define SNOW_CHANGE_CAPACITY 256
 #define SNOW_STEP_MS 300u
 #define SNOW_SAMPLE_MS 100u
 /* Match the shared SnowWear clock and recovery checkpoint. */
@@ -183,24 +186,50 @@ static void snow_slide(int first,int past,int shared_first,int shared_past){
 #if defined(__GNUC__) && !defined(__clang__)
 __attribute__((noinline))
 #endif
-int animaltown_shadows_snow(DndArray *visits,DndArray *tiles,DndArray *levels,DndArray *recovery,int revision,int terrain_revision,int winter,int focus,int elapsed_ms,int fall_ticks,int min_z,int max_z){
+int animaltown_shadows_snow(DndArray *visits,DndArray *tiles,DndArray *levels,DndArray *recovery,DndArray *changes,int revision,int terrain_revision,int winter,int focus,int elapsed_ms,int fall_ticks,int min_z,int max_z,int change_base_revision,int change_count){
+    snow_compared_bytes=snow_copied_bytes=snow_wear_scanned_bytes=0;
     if(!shadows||dnd_device_active())return 0;
     if(min_z<0)min_z=0;
     if(max_z>SU_SNOW_HEIGHT)max_z=SU_SNOW_HEIGHT;
     if(!winter||max_z<=min_z)return (!snow_storage&&snow_revision<0&&!snow_visual&&!snow_snapshot)||snow_release();
     if(!snow_array(visits,SU_SNOW_PACKED,1)||!snow_array(tiles,SU_SNOW_PACKED*2,1)||!snow_array(levels,SU_SNOW_PACKED*2,1))return 0;
+    if(change_count < -1||change_count>SNOW_CHANGE_CAPACITY||
+        (changes&&!snow_array(changes,SNOW_CHANGE_CAPACITY,2))||(!changes&&change_count>0))return 0;
+    const uint16_t *offsets=changes?(const uint16_t*)changes->data:NULL;
+    for(int i=0;i<change_count;i++)if(offsets[i]>=SU_SNOW_PACKED)return 0;
+    /* A negative count invalidates history after bulk edits. Null metadata is
+     * also supported by the full-diff path used to reconstruct retired masks. */
+    int resync=change_count<0||(changes&&change_base_revision!=snow_revision);
+    int packed_changed=snow_revision!=revision||resync;
+    int sparse=changes&&change_count>=0&&snow_snapshot&&change_base_revision==snow_revision&&
+        (!packed_changed||change_count>0);
+    int has_wear=snow_has_wear,has_edges=snow_has_edges;
     // Town entry/debug clearing can remove the last settled shallow dent.
     // Fresh snow without boundary ramps needs no derived native workspace.
-    if(snow_revision!=revision){
-        snow_has_wear=0;
-        for(unsigned i=0;i<visits->length;i++)if(((const uint8_t*)visits->data)[i]){snow_has_wear=1;break;}
+    if(packed_changed){
+        int scan=!sparse;
+        if(sparse)for(int i=0;i<change_count;i++){
+            int at=offsets[i],after=((const uint8_t*)visits->data)[at];
+            snow_wear_scanned_bytes++;
+            if(after)has_wear=1;
+            else if(snow_visits[at])scan=1;
+        }
+        // Normal footsteps/recovery retain shallow wear. If a caller clears
+        // bytes, recheck the complete field rather than guessing the last dent.
+        if(scan){
+            has_wear=0;
+            for(unsigned i=0;i<visits->length;i++){
+                snow_wear_scanned_bytes++;
+                if(((const uint8_t*)visits->data)[i]){has_wear=1;break;}
+            }
+        }
     }
     if(snow_terrain_revision!=terrain_revision){
-        snow_has_edges=0;
-        for(int z=0;z<SU_SNOW_HEIGHT&&!snow_has_edges;z++)for(int x=0;x<SU_WORLD_WIDTH;x++)
-            if(su_snow_borders(tiles->data,levels->data,x,z)){snow_has_edges=1;break;}
+        has_edges=0;
+        for(int z=0;z<SU_SNOW_HEIGHT&&!has_edges;z++)for(int x=0;x<SU_WORLD_WIDTH;x++)
+            if(su_snow_borders(tiles->data,levels->data,x,z)){has_edges=1;break;}
     }
-    if(!snow_has_wear&&!snow_has_edges){
+    if(!has_wear&&!has_edges){
         if((snow_storage||snow_visual||snow_snapshot)&&!snow_release())return 0;
         snow_revision=revision;snow_terrain_revision=terrain_revision;return 1;
     }
@@ -230,22 +259,26 @@ int animaltown_shadows_snow(DndArray *visits,DndArray *tiles,DndArray *levels,Dn
     int old_origin=visual?visual->origin:-1,origin=enabled?snow_origin(focus):-1;
     uint32_t now=(uint32_t)elapsed_ms;
     int terrain_changed=snow_terrain_revision!=terrain_revision;
-    int packed_changed=snow_revision!=revision;
-    int sample=enabled&&(old_origin<0||((now-visual->sampled>=SNOW_SAMPLE_MS)&&
+    int sample=enabled&&(old_origin<0||(resync&&visual->revision==revision)||((now-visual->sampled>=SNOW_SAMPLE_MS)&&
         (origin!=old_origin||visual->revision!=revision||visual->fall_ticks!=fall_ticks||visual->count)));
     if(!packed_changed&&!terrain_changed&&!layout_changed&&!sample&&(enabled||old_origin<0))return 1;
     SuSnowField previous={snow_visits,old_origin>=0?visual->depths[visual->buffer]:NULL,old_origin};
     SuSnowField next={(const uint8_t*)visits->data,enabled?previous.visual:NULL,enabled?old_origin:-1};
     uint64_t dirty[SU_SNOW_HEIGHT+1]={0};
     uint16_t page_dirty[SU_SNOW_PAGE_ROWS]={0};
-    if(packed_changed||terrain_changed)for(int z=0;z<SU_SNOW_HEIGHT;z++)for(int x=0;x<SU_SNOW_BLOCKS;x++){
-        int at=z*SU_SNOW_BLOCKS+x,before=snow_visits[at],after=next.packed[at];
-        if(before==after&&(!terrain_changed||(!after&&!snow_has_edges)))continue;
-        if(enabled&&old_origin>=0&&before!=after){
-            if((after&15)>(before&15))snow_footstep(visual,&previous,x*2,z,origin,now);
-            if((after>>4)>(before>>4))snow_footstep(visual,&previous,x*2+1,z,origin,now);
+    if(packed_changed||terrain_changed){
+        int local=sparse&&!terrain_changed;
+        snow_compared_bytes=local?change_count:SU_SNOW_PACKED;
+        for(int i=0;i<snow_compared_bytes;i++){
+            int at=local?offsets[i]:i,x=at%SU_SNOW_BLOCKS,z=at/SU_SNOW_BLOCKS;
+            int before=snow_visits[at],after=next.packed[at];
+            if(before==after&&(!terrain_changed||(!after&&!has_edges)))continue;
+            if(enabled&&old_origin>=0&&before!=after){
+                if((after&15)>(before&15))snow_footstep(visual,&previous,x*2,z,origin,now);
+                if((after>>4)>(before>>4))snow_footstep(visual,&previous,x*2+1,z,origin,now);
+            }
+            snow_dirty(dirty,x,z);
         }
-        snow_dirty(dirty,x,z);
     }
     if(sample){
         next.origin=origin;
@@ -281,7 +314,7 @@ int animaltown_shadows_snow(DndArray *visits,DndArray *tiles,DndArray *levels,Dn
             if(!snow_storage){
                 if(enabled){
                     snow_release_visual();
-                    return animaltown_shadows_snow(visits,tiles,levels,NULL,revision,terrain_revision,winter,-1,0,0,min_z,max_z);
+                    return animaltown_shadows_snow(visits,tiles,levels,NULL,changes,revision,terrain_revision,winter,-1,0,0,min_z,max_z,change_base_revision,change_count);
                 }
 #ifdef GEKKO
                 struct mallinfo memory=mallinfo();
@@ -309,7 +342,14 @@ int animaltown_shadows_snow(DndArray *visits,DndArray *tiles,DndArray *levels,Dn
         dnd_draw_backend_flush(snow_pixels,fresh||moving?SU_SNOW_SIDE*height:32,0);
         dnd_draw_backend_publish_texture();
     }
-    if(packed_changed)memcpy(snow_visits,next.packed,sizeof(snow_visits));
+    // Keep the previous snapshot intact through interpolation and rasterization.
+    // Duplicate offsets are intentional and safe; acknowledge only on success.
+    if(packed_changed){
+        if(sparse){
+            for(int i=0;i<change_count;i++)snow_visits[offsets[i]]=next.packed[offsets[i]];
+            snow_copied_bytes=change_count;
+        }else{memcpy(snow_visits,next.packed,sizeof(snow_visits));snow_copied_bytes=SU_SNOW_PACKED;}
+    }
     for(int pz=0;pz<SU_SNOW_PAGE_ROWS;pz++)for(int px=0;px<SU_WORLD_WIDTH/SU_SNOW_PAGE;px++){
         uint16_t bit=(uint16_t)(1u<<px);
         if(!(page_dirty[pz]&bit))continue;
@@ -321,7 +361,7 @@ int animaltown_shadows_snow(DndArray *visits,DndArray *tiles,DndArray *levels,Dn
         visual->buffer^=1;visual->origin=origin;visual->sampled=now;
         visual->revision=revision;visual->fall_ticks=fall_ticks;
     }else if(!enabled)snow_release_visual();
-    snow_revision=revision;snow_terrain_revision=terrain_revision;
+    snow_revision=revision;snow_terrain_revision=terrain_revision;snow_has_wear=has_wear;snow_has_edges=has_edges;
     return 1;
 }
 #if defined(__GNUC__) && !defined(__clang__)
@@ -509,5 +549,8 @@ int animaltown_shadows_stats(int kind){
     if(kind==16)return snow_storage?snow_first_z:0;
     if(kind==17)return snow_snapshot?(int)sizeof(*snow_snapshot):0;
     if(kind==18)return cloud_storage?SU_CLOUD_STORAGE_BYTES:0;
+    if(kind==19)return snow_compared_bytes;
+    if(kind==20)return snow_copied_bytes;
+    if(kind==21)return snow_wear_scanned_bytes;
     return kind==1?shadows->overflow:kind==2?shadows->changed:kind==3?(int)su_storage_bytes()+(cloud_storage?SU_CLOUD_STORAGE_BYTES:0):kind==4?shadows->static_rasters:kind==5?shadows->dynamic_rasters:kind==6?shadows->support_builds:kind==7?shadows->support_hits:shadows->deferred;
 }
