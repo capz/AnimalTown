@@ -67,9 +67,35 @@ internal static class TerrainRegionChecks
             check(archive.InitialReady,"guard preemption starts with complete visible and nearby terrain");
             state.X+=2;float startX=state.X,startZ=state.Z;
             archive.Prepare(state.X,state.Z,owner.Rows);
+            var prepared=(bool[])Read("prepared");var drawn=new TerrainArchiveView();var requested=new TerrainArchiveView();
+            var queued=(TerrainArchiveView)Read("selection");var currentDraw=(TerrainArchiveView)Read("drawSelection");
+            bool found=false;float targetX=0,targetZ=0;int guard=-1,guardIndex=-1;
+            bool Contains(TerrainArchiveView view,int section){for(int i=0;i<view.Count;i++)if(view.Sections[i]==section)return true;return false;}
+            // Choose a valid speculative owner with a competing camera view.
+            // The nearest guard can itself be the first newly drawable page,
+            // which does not exercise preemption of a different queued guard.
+            for(int candidate=0;candidate<queued.Count&&!found;candidate++){
+                int section=queued.Sections[candidate];
+                if(prepared[section]||Contains(currentDraw,section))continue;
+                for(int radius=1;radius<=TerrainStream.Prefetch*2&&!found;radius++)for(int dz=-radius;dz<=radius&&!found;dz++)for(int dx=-radius;dx<=radius&&!found;dx++){
+                    if(Math.Abs(dx)!=radius&&Math.Abs(dz)!=radius)continue;
+                    float x=startX+dx,z=startZ+dz;
+                    drawn.Prepare(x,z,owner.Rows);
+                    requested.Prepare((float)Math.Floor(x/TerrainArchive.PrefetchBucket)*TerrainArchive.PrefetchBucket+TerrainArchive.PrefetchBucket*.5f,
+                        (float)Math.Floor(z/TerrainArchive.PrefetchBucket)*TerrainArchive.PrefetchBucket+TerrainArchive.PrefetchBucket*.5f,owner.Rows,TerrainArchive.PrefetchGuard);
+                    if(Contains(drawn,section)||!Contains(requested,section))continue;
+                    for(int i=0;i<drawn.Count;i++)if(!prepared[drawn.Sections[i]]){
+                        found=true;targetX=x;targetZ=z;guard=section;guardIndex=candidate;break;
+                    }
+                }
+            }
+            check(found,"the preemption fixture exposes a missing draw page while the active guard remains requested");
+            // Seed only queue order, as if this guard had begun before a turn.
+            // Region construction, native ownership and cancellation all run
+            // through the production archive. Priority scoring has its own oracle.
+            int first=queued.Sections[0];queued.Sections[0]=guard;queued.Sections[guardIndex]=first;
             archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+1000,1);
-            int guard=(int)Read("region");
-            check(guard>=0&&!archive.DrawableRegion(guard),"a small camera advance begins unpublished guard construction");
+            check((int)Read("region")==guard&&!archive.DrawableRegion(guard),"the production pump begins the selected unpublished guard");
             if(pendingWrite){
                 for(int step=0;step<100&&(int)Read("regionPhase")!=2;step++)
                     archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+1000,1);
@@ -77,21 +103,6 @@ internal static class TerrainRegionChecks
                 archive.PumpRegions(state,owner,strips,data,Clock.Timestamp+1000,1);
                 check((int)Read("region")==guard,"the incomplete write keeps its original region owner");
             }
-            var prepared=(bool[])Read("prepared");var drawn=new TerrainArchiveView();var requested=new TerrainArchiveView();
-            bool found=false;float targetX=0,targetZ=0;
-            bool Contains(TerrainArchiveView view,int section){for(int i=0;i<view.Count;i++)if(view.Sections[i]==section)return true;return false;}
-            // Find a competing camera view without mutating production state:
-            // its missing draw page must retain the current guard as wanted.
-            for(int radius=1;radius<=TerrainStream.Width&&!found;radius++)for(int dz=-radius;dz<=radius&&!found;dz++)for(int dx=-radius;dx<=radius&&!found;dx++){
-                if(Math.Abs(dx)!=radius&&Math.Abs(dz)!=radius)continue;
-                float x=startX+dx,z=startZ+dz;
-                drawn.Prepare(x,z,owner.Rows);
-                requested.Prepare((float)Math.Floor(x/TerrainArchive.PrefetchBucket)*TerrainArchive.PrefetchBucket+TerrainArchive.PrefetchBucket*.5f,
-                    (float)Math.Floor(z/TerrainArchive.PrefetchBucket)*TerrainArchive.PrefetchBucket+TerrainArchive.PrefetchBucket*.5f,owner.Rows,TerrainArchive.PrefetchGuard);
-                if(Contains(drawn,guard)||!Contains(requested,guard))continue;
-                for(int i=0;i<drawn.Count;i++)if(!prepared[drawn.Sections[i]]){found=true;targetX=x;targetZ=z;break;}
-            }
-            check(found,"the preemption fixture exposes a missing draw page while the active guard remains requested");
             state.X=targetX;state.Z=targetZ;archive.Prepare(state.X,state.Z,owner.Rows);
             int built=archive.RegionsBuilt,regions=NativeTerrain.ResidentRegions,views=NativeTerrain.BoundViews,cache=NativeTerrain.CacheBytes,aram=NativeTerrain.AramBytes;
             long allocated=GC.GetAllocatedBytesForCurrentThread();

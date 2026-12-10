@@ -18,7 +18,7 @@ internal static class FrameProfile
     internal static string Status="Off";
     private static ProfileCapture? capture;
     private static uint session,sequence,memorySequence,memoryWireSequence;
-    private static int sceneState;
+    private static int sceneState,sceneWaitCalls;
     private static readonly int[] identity=new int[16],memoryPacket=new int[16],memory=new int[32],memoryWire=new int[32];
     private static readonly int[] heap=new int[16],network=new int[16],qualificationPacket=new int[16],onlineCounters=new int[8],serviceCounters=new int[8];
     private static readonly uint[] sourceIdentity=new uint[5];
@@ -40,7 +40,7 @@ internal static class FrameProfile
         if(releasing){NativeFrame.NetworkWindow(0);NativeFrame.AllocationWindow(0);}
         capture=null;Mode=mode;previous=0;capturePhase=0;
         if(releasing)AnimalTown.GameCube.NativeTexturePages.Collect();
-        if(starting){session=unchecked((uint)Clock.Timestamp+(session+1)*2654435761u);sequence=0;sceneState=0;memoryAt=0;memoryPart=memoryHold=0;Array.Clear(current,0,current.Length);Array.Clear(detailTime,0,detailTime.Length);Array.Clear(currentSubmissions,0,currentSubmissions.Length);}
+        if(starting){session=unchecked((uint)Clock.Timestamp+(session+1)*2654435761u);sequence=0;sceneState=sceneWaitCalls=0;memoryAt=0;memoryPart=memoryHold=0;Array.Clear(current,0,current.Length);Array.Clear(detailTime,0,detailTime.Length);Array.Clear(currentSubmissions,0,currentSubmissions.Length);}
         if(mode!=0){
             SampleMemory(true);
             if(mode==3){
@@ -199,9 +199,14 @@ internal static class FrameProfile
     // without clock reads or per-frame formatting in normal play.
     internal static void SceneState(int state)
     {
-        if(!Enabled||sceneState==state)return;
-        sceneState=state;
-        DebugOverlay.WriteLine("ANIMALTOWN SCENE STATE session="+session+" frame="+(sequence+1)+" kind="+state);
+        if(!Enabled)return;
+        if(sceneState!=state){
+            sceneState=state;
+            DebugOverlay.WriteLine("ANIMALTOWN SCENE STATE session="+session+" frame="+(sequence+1)+" kind="+state+" waits="+sceneWaitCalls);
+        }
+        // Loading presentations can repeat the previous pixel sequence. Count
+        // them explicitly so a readiness pause cannot disappear as video repeats.
+        if(state!=0)sceneWaitCalls++;
     }
     // Slow-update provenance complements the pixel phases without extending
     // their wire format. Normal play performs no clock reads or formatting.

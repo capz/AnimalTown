@@ -657,6 +657,7 @@ internal static class ModelResidencyChecks
         waiting.Stop();
         VisibilityLookahead(check);
         ColdLookaheadAdmission(check);
+        AramLookaheadAdmission(check);
     }
     private static void VisibilityLookahead(Action<bool,string> check)
     {
@@ -702,5 +703,52 @@ internal static class ModelResidencyChecks
         memory.Observe(8*1024*1024,0,0,4000000);memory.Observe(8*1024*1024,0,0,8000000);
         check(!memory.UnderPressure&&ModelResidency.CanAdmitLookahead(memory,2,peak,8000000),
             "outer cold-package admission resumes after physical pressure and the essential wait have cleared");
+    }
+    private static void AramLookaheadAdmission(Action<bool,string> check)
+    {
+        var manager=Setup(out var models,out var state,out var doors);
+        Pump(manager,true);Drain(manager);Pump(manager,true);Drain(manager);
+        var memory=new VisualMemoryPressure();manager.Memory=memory;
+        const int free=2*1024*1024;
+        memory.Observe(free,0,0,Clock.Timestamp);
+        int blockedBytes=free-VisualMemoryPressure.SafetyBytes-manager.RestorePeak(1)+1;
+        check(memory.TryReserve(blockedBytes,Clock.Timestamp,true,out int blocker),
+            "ARAM guard fixture owns real concurrent headroom while remaining above the pressure watermark");
+        manager.VisibleActors=1;manager.ImminentActors=1|4;manager.LookaheadActors=1|4;
+        manager.Require(state,doors,Clock.Timestamp);
+        int starts=models[1].Starts,demotions=manager.Demotions;
+        for(int frame=0;frame<120;frame++){
+            Clock.Timestamp+=33333;manager.Require(state,doors,Clock.Timestamp);Pump(manager);
+        }
+        check(manager.PendingSpecies<0&&models[1].Starts==starts&&manager.Demotions==demotions&&
+            !memory.UnderPressure&&memory.WaitingPeakBytes==0&&memory.ReservedBytes==blockedBytes&&memory.RetryAt==0&&memory.FailureCount==0,
+            "denied imminent ARAM guards neither restore nor invent pressure, waiting demand, backoff or reclamation");
+        Pump(manager,true);
+        check(manager.PendingSpecies==3&&!manager.Ready(1),
+            "a denied guard does not block the normal pump from demoting an unrelated eligible idle owner");
+        Drain(manager);
+        check(manager.Demotions==demotions+1&&memory.WaitingPeakBytes==0,
+            "ordinary requested demotion can finish while speculative ARAM headroom remains unavailable");
+
+        manager.VisibleActors=1|8;manager.ImminentActors=1|4|8;manager.LookaheadActors=1|4|8;
+        manager.Require(state,doors,Clock.Timestamp);Pump(manager);
+        check(memory.UnderPressure&&memory.WaitingPeakBytes==manager.RestorePeak(2)&&models[1].Starts==starts,
+            "a genuinely drawable denied restore retains its essential waiting/reclamation behavior instead of starting guard work");
+        Drain(manager);
+        memory.Cancel(blocker);memory.Observe(free,0,0,Clock.Timestamp);
+        manager.Require(state,doors,Clock.Timestamp);Pump(manager);
+        check(manager.PendingSpecies==2&&manager.Priority(2)==0&&models[1].Starts==starts,
+            "fresh real headroom goes to the active foreground before any imminent ARAM guard");
+        manager.ImminentActors=manager.LookaheadActors=manager.VisibleActors;
+        manager.Require(state,doors,Clock.Timestamp);Drain(manager);
+        memory.Observe(free,0,0,Clock.Timestamp);
+        manager.ImminentActors=manager.LookaheadActors=1|4|8;
+        manager.Require(state,doors,Clock.Timestamp);Pump(manager);
+        check(manager.PendingSpecies==1&&manager.Priority(1)==1&&manager.ReadyForScene,
+            "an imminent ARAM guard resumes once actual demand is ready and observed physical headroom fits");
+        Drain(manager);memory.Observe(free,0,0,Clock.Timestamp);
+        check(manager.Ready(1)&&manager.Cancellations==0&&manager.Failures==0&&memory.ReservedBytes==0&&memory.WaitingPeakBytes==0,
+            "successful deferred guard restoration retains cancellation/failure semantics and settles its real reservation");
+        manager.Stop();
     }
 }
