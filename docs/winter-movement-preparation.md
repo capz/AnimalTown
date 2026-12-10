@@ -106,3 +106,25 @@ original synchronous path. No new read buffer, file handle or persistent owner
 is introduced. A native concurrency fixture exercises the actual patched read,
 scheduler predicate and exclusion loop, including blocked reads, cancellation,
 short reads, interrupted reads, EOF, failures and shutdown.
+
+The December 10 follow-up log identified terrain misses separately from NPC
+readiness. Its repeated 128/256 KiB mask replacements crossed the old strip's
+63-row capacity. Current normal-view samples need up to 66 guarded logical
+rows. A 272-row native texture holds 67 logical rows, including the reserved
+publication row, for 136 KiB: 8 KiB above the old strip and 120 KiB below the
+full fallback. It reuses the same allocation while crossing the sampled page
+boundaries. The 256 KiB fallback remains available for genuinely wider demand.
+Clamped textures without mipmaps permit these dimensions; see the
+[libogc texture initialization contract](https://github.com/devkitPro/libogc/blob/master/gc/ogc/gx.h).
+
+Terrain preparation uses the remaining existing scenery deadline to finish
+its movement margin. Prepared required geometry gets transfer priority over
+speculative construction. Publishing a required region returns any remaining
+grant to binding immediately, without a fresh deadline. The region, ARAM,
+MEM1 and view limits stay fixed. Late-selection diagnostics distinguish missing
+construction from missing binding, and count completed guard cancellations;
+the existing selection/publication loops supply these values.
+
+Host scheduling fixtures exercise delayed transfers and variable indivisible
+stage costs. They verify ordering, admission and deadlines, rather than claim
+console throughput. Manual winter gameplay timing remains a separate check.

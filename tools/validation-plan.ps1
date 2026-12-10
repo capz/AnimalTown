@@ -115,6 +115,9 @@ function Get-ValidationPlan {
         if($p -eq 'tests/AnimalTown.Checks/ModelResidencyChecks.cs'){
             Add-Managed 'buildings';[void]$resources.Add('memory');continue
         }
+        if($p -match '^tests/AnimalTown.Checks/Terrain(Region|Residency)Checks\.cs$'){
+            Add-Managed 'terrain';continue
+        }
         if($p -match '^shared/AnimalTown.Domain/(Jobs/|GameState\.Jobs\.cs$)|^tests/native-jobs\.|^tools/generate-job-unicode\.py$'){
             Add-Managed 'life';Add-Managed 'saves';[void]$native.Add('jobs')
             if($p -notmatch '^tests/'){$backend=$true}
