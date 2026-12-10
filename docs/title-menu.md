@@ -12,7 +12,7 @@ leaving the title. No account link or town data is needed or modified.
 Startup mounts the disc, reads its runtime defaults, discovers the first usable
 memory card (A, then B), and reads that card's independent `dev_config` and
 `options` records. It applies saved video preferences, then runs the SDK/engine splash screens. `TitleScreen` owns
-only the original cream panel, approved Smalltown Forest logo, tagline, IPL menu font
+the original cream panel, approved Smalltown Forest logo, tagline, IPL menu font
 and a procedural 64×64 mint dot texture. The
 staggered dots repeat and drift diagonally at four pixels per second. It creates
 no town, terrain, model, building or audio resources. Exiting the title trims
