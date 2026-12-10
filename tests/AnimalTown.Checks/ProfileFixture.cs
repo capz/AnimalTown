@@ -57,11 +57,11 @@ internal static class ProfileFixture
                 var resident=s.Town.Residents[i];resident.HomeX=4+i*6;resident.HomeZ=8;
                 resident.Space=TownShop.Room;resident.JourneyPhase=3;resident.Dwell=36000;
             }
-            s.Town.Residents[0].HomeX=42;s.Town.Residents[0].HomeZ=63;
-            BuildingWorld.SetLocation(s,1,new ActorLocation(0,46.5f,64.5f,0));
+            s.Town.Residents[1].HomeX=42;s.Town.Residents[1].HomeZ=63;
+            BuildingWorld.SetLocation(s,2,new ActorLocation(0,46.5f,64.5f,0));
             var visibility=new ActorFrameVisibility();visibility.Prepare(s,new PortalSystem(),new InteriorCamera(),0,0);
-            if(!visibility.Visible[1]||!s.CanWalk(s.X,s.Z,0))throw new Exception("Texture fixture needs a visible distant villager and a clear lane");
-            Console.WriteLine("Texture fixture: distant actor species "+s.NpcSpecies(0)+", projected pixels "+visibility.ProjectedPixels[1]);
+            if(!visibility.Visible[2]||s.NpcSpecies(1)==s.Species||!s.CanWalk(s.X,s.Z,0))throw new Exception("Texture fixture needs an independently shared distant villager and a clear lane");
+            Console.WriteLine("Texture fixture: distant actor species "+s.NpcSpecies(1)+", projected pixels "+visibility.ProjectedPixels[2]);
         }
         var disk=new Storage();var repository=new SaveRepository(disk);repository.Save(s);repository.Save(s);
         foreach(var file in disk.Files)File.WriteAllBytes(Path.Combine(output,file.Key),file.Value);
