@@ -1067,6 +1067,15 @@
         "Update locked package hashes and retain the explicit Hypercube runtime compatibility check.",
         "Verify locked restores and compile both the online and offline GameCube clients."
       ]
+    },
+    {
+      "id": "dolphindotnet-sdk-398-heap-chain-20261210",
+      "lines": [
+        "Keep town saves and memory checks working with the updated DolphinDotNet SDK.",
+        "Pin the SDK, GameCube runtime, and Assets/Imaging tools to preview 398.1.",
+        "Rebuild physical heap links while sweeping after the SDK borrows them for marking.",
+        "Preserve the existing heap size, save reserve, and collection qualification checks."
+      ]
     }
   ]
 }

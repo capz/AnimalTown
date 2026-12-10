@@ -14,11 +14,11 @@
       },
       "DolphinDotNet.GameCube": {
         "type": "Direct",
-        "requested": "[0.1.0-preview.395.1, 0.1.0-preview.395.1]",
-        "resolved": "0.1.0-preview.395.1",
-        "contentHash": "+SIM/Vsm5NJMHO4U4m8o4dcVz5K/VA0JheIzrd0VwBuNDBIOzRydLZ18Y7oisqV3TuTNC48mai6yaGq4ZNiTCA==",
+        "requested": "[0.1.0-preview.398.1, 0.1.0-preview.398.1]",
+        "resolved": "0.1.0-preview.398.1",
+        "contentHash": "0vquY2+eB0jZsBGkgBCxNMl2etLwBMb8wZYO/3bOTO1SLA8OdbT4mKklWVl98pvkgbtS/NiS2m+FdDD2b+FEYg==",
         "dependencies": {
-          "DolphinDotNet.Core": "0.1.0-preview.395.1"
+          "DolphinDotNet.Core": "0.1.0-preview.398.1"
         }
       },
       "Capz.Hypercube.Core": {
@@ -28,8 +28,8 @@
       },
       "DolphinDotNet.Core": {
         "type": "Transitive",
-        "resolved": "0.1.0-preview.395.1",
-        "contentHash": "N7kFUk+co9423HMSfFK5fVO5NarMAbJSnX8G6np2AqrBZas6BBOSBpMosUocmlHV6NVgOxztnylrYcoNhbaxkA=="
+        "resolved": "0.1.0-preview.398.1",
+        "contentHash": "49ca/K+E3bD2piAB+jiM5qIpFo6EkgCuUeCzOL9I/X/VK/3DmC13nxL3+q+gn3onBgRco4IgrgYvxcg/Qh7/sw=="
       },
       "animaltown.domain": {
         "type": "Project",

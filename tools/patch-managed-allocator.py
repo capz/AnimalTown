@@ -13,7 +13,13 @@ source=root/'source/managed_runtime.c'
 text=source.read_text()
 start=text.index('static void rebuild_free_list(DndManagedHeap *heap) {')
 end=text.index('DndObject *dnd_object_new(',start)
-assert text[start:end].count('rebuild_free_list(heap);')==1
+region=text[start:end]
+legacy=region.count('rebuild_free_list(heap);')==1 and 'block->next = *pending;' not in text
+worklist=(region.count('rebuild_free_list(heap);')==0
+          and text.count('block->next = *pending;')==1
+          and text.count('pending = block->next;')==1
+          and text.count('block = next_block(heap, block)')==2)
+assert legacy or worklist, 'Pinned collector/allocator boundary changed'
 source.write_text(text[:start]+'#include "native-managed-allocator.inc"\n\n'+text[end:])
 
 here=Path(__file__).resolve().parent
