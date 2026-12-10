@@ -120,13 +120,13 @@ static void set_snow_wear(DndArray *visits,int x,int z,int wear){
     packed[cell/2]=(uint8_t)((packed[cell/2]&~(15<<shift))|(wear<<shift));
 }
 static int plain_snow(DndArray *visits,DndArray *tiles,DndArray *levels,int revision,int terrain_revision,int winter){
-    return animaltown_shadows_snow(visits,tiles,levels,NULL,revision,terrain_revision,winter,-1,0,0,0,SU_SNOW_HEIGHT);
+    return animaltown_shadows_snow(visits,tiles,levels,NULL,NULL,revision,terrain_revision,winter,-1,0,0,0,SU_SNOW_HEIGHT,-1,0);
 }
 static int strip_snow(DndArray *visits,DndArray *tiles,DndArray *levels,int revision,int min_z,int max_z){
-    return animaltown_shadows_snow(visits,tiles,levels,NULL,revision,0,1,-1,0,0,min_z,max_z);
+    return animaltown_shadows_snow(visits,tiles,levels,NULL,NULL,revision,0,1,-1,0,0,min_z,max_z,-1,0);
 }
 static int visual_snow(DndArray *visits,DndArray *tiles,DndArray *levels,DndArray *stamps,int revision,int focus,int ms,int fall_ticks){
-    return animaltown_shadows_snow(visits,tiles,levels,stamps,revision,0,1,focus,ms,fall_ticks,0,SU_SNOW_HEIGHT);
+    return animaltown_shadows_snow(visits,tiles,levels,stamps,NULL,revision,0,1,focus,ms,fall_ticks,0,SU_SNOW_HEIGHT,-1,0);
 }
 static int visual_depth(int cell){
     return snow_visual->depths[snow_visual->buffer][snow_local(cell,snow_visual->origin)];
@@ -304,13 +304,214 @@ static void snow_strip_checks(DndArray *visits,DndArray *tiles,DndArray *levels)
     assert(visual_snow(visits,tiles,levels,NULL,203,focus,110,0)==1);
     assert(visual_snow(visits,tiles,levels,NULL,203,focus,210,0)==1);
     memcpy(full,snow_pixels,SU_SNOW_BYTES);
-    assert(animaltown_shadows_snow(visits,tiles,levels,NULL,203,0,1,focus,210,0,64,120)==1&&snow_visual);
+    assert(animaltown_shadows_snow(visits,tiles,levels,NULL,NULL,203,0,1,focus,210,0,64,120,-1,0)==1&&snow_visual);
     assert(animaltown_shadows_stats(15)==(int)sizeof(*snow_visual));
     assert(!memcmp(snow_row(snow_first_z,snow_first_z),full+(snow_first_z+1)*SU_SNOW_ROW_BYTES,
         (size_t)(snow_strip_past(snow_first_z,snow_texel_height)-snow_first_z)*SU_SNOW_ROW_BYTES));
     assert(strip_snow(visits,tiles,levels,203,0,0)==1&&!snow_pixels&&!snow_visual&&live==2);
     free(full);
     puts("Snow strip: 128 KiB, pixel parity on a round trip, sparse updates, fallback and same-revision resume passed");
+}
+typedef struct {int state[9],bytes;uint8_t *data;} SnowJournalFrame;
+typedef struct {
+    DndArray *visits,*tiles,*levels,*stamps,*changes;
+    SnowJournalFrame *frames;
+    int journal,step,terrain,winter;
+} SnowJournalRun;
+static void snow_journal_capture(SnowJournalRun *run){
+    assert(run->step<48);
+    SnowJournalFrame *frame=&run->frames[run->step++];
+    int state[]={snow_revision,snow_terrain_revision,snow_first_z,snow_texel_height,
+        snow_snapshot!=NULL,snow_has_wear,snow_has_edges,snow_visual?snow_visual->origin:-1,snow_visual?snow_visual->count:0};
+    int mask_bytes=snow_pixels?SU_SNOW_SIDE*snow_texel_height-SU_SNOW_ROW_BYTES:0;
+    int snapshot_bytes=snow_snapshot?(int)sizeof(*snow_snapshot):0;
+    int visual_bytes=snow_visual?SU_SNOW_VISUAL_BYTES:0;
+    int bytes=mask_bytes+snapshot_bytes+visual_bytes;
+    if(!run->journal){
+        memcpy(frame->state,state,sizeof(state));frame->bytes=bytes;
+        frame->data=bytes?malloc((size_t)bytes):NULL;assert(!bytes||frame->data);
+        if(mask_bytes)memcpy(frame->data,snow_pixels+SU_SNOW_ROW_BYTES,(size_t)mask_bytes);
+        if(snapshot_bytes)memcpy(frame->data+mask_bytes,snow_snapshot,(size_t)snapshot_bytes);
+        if(visual_bytes)memcpy(frame->data+mask_bytes+snapshot_bytes,snow_visual->depths[snow_visual->buffer],(size_t)visual_bytes);
+    }else{
+        if(memcmp(frame->state,state,sizeof(state))||frame->bytes!=bytes){
+            fprintf(stderr,"Snow journal checkpoint %d changed native state\n",run->step);abort();
+        }
+        /* Only the first block row carries a non-image publication counter.
+         * Compare every other byte, including padding and retained rows. */
+        if((mask_bytes&&memcmp(frame->data,snow_pixels+SU_SNOW_ROW_BYTES,(size_t)mask_bytes))||
+           (snapshot_bytes&&memcmp(frame->data+mask_bytes,snow_snapshot,(size_t)snapshot_bytes))||
+           (visual_bytes&&memcmp(frame->data+mask_bytes+snapshot_bytes,snow_visual->depths[snow_visual->buffer],(size_t)visual_bytes))){
+            fprintf(stderr,"Snow journal checkpoint %d changed mask or recovery bytes\n",run->step);abort();
+        }
+    }
+}
+static void snow_journal_call(SnowJournalRun *run,int revision,int base,int count,int focus,int ms,int ticks,int min_z,int max_z,int expected){
+    /* A baseline full invalidation recreates the journal's explicit resync
+     * semantics, including a changed source whose revision value was reused. */
+    int reference_count=count<0||base!=snow_revision?-1:0;
+    int result=animaltown_shadows_snow(run->visits,run->tiles,run->levels,run->stamps,
+        run->journal?run->changes:NULL,revision,run->terrain,run->winter,focus,ms,ticks,min_z,max_z,
+        base,run->journal?count:reference_count);
+    assert(result==expected);snow_journal_capture(run);
+}
+static void snow_journal_work(int compared,int copied,int scanned){
+    assert(animaltown_shadows_stats(19)==compared);
+    assert(animaltown_shadows_stats(20)==copied);
+    if(scanned>=0)assert(animaltown_shadows_stats(21)==scanned);
+}
+static int snow_journal_route(DndArray *visits,DndArray *tiles,DndArray *levels,SnowJournalFrame *frames,int journal){
+    assert(plain_snow(visits,tiles,levels,0,0,0)==1&&!snow_pixels&&!snow_snapshot&&!snow_visual);
+    memset(visits->data,0,visits->length);memset(tiles->data,0,tiles->length);memset(levels->data,0,levels->length);
+    DndArray *changes=pixels(SNOW_CHANGE_CAPACITY*2);changes->length=SNOW_CHANGE_CAPACITY;changes->element_size=2;
+    DndArray *stamps=pixels(SU_SNOW_PACKED*4);memset(stamps->data,0,stamps->length);stamps->length/=2;stamps->element_size=2;
+    SnowJournalRun run={.visits=visits,.tiles=tiles,.levels=levels,.changes=changes,.frames=frames,.journal=journal,.winter=1};
+    uint16_t *offsets=(uint16_t*)changes->data;
+    const int focus=30*SU_WORLD_WIDTH+20,near=focus/2,paired=31*SU_WORLD_WIDTH/2+10;
+    offsets[0]=(uint16_t)near;
+    set_snow_wear(visits,20,30,3);
+    snow_journal_call(&run,1000,-1,-1,-1,0,0,0,56,1);
+    assert(snow_pixels&&snow_texel_height==SU_SNOW_STRIP_TEXELS);
+    snow_journal_work(SU_SNOW_PACKED,SU_SNOW_PACKED,-1);
+
+    set_snow_wear(visits,20,30,6);
+    snow_journal_call(&run,1001,1000,1,-1,0,0,0,56,1);
+    snow_journal_work(journal?1:SU_SNOW_PACKED,journal?1:SU_SNOW_PACKED,journal?1:-1);
+    int publications=texture_publications;
+    snow_journal_call(&run,1001,1001,0,-1,0,0,0,56,1);
+    snow_journal_work(0,0,0);assert(texture_publications==publications);
+    /* Both nibbles of one byte changed, and the bounded journal may repeat
+     * that byte. Repeated entries must not compound a step or its snapshot. */
+    set_snow_wear(visits,20,30,9);set_snow_wear(visits,21,30,3);offsets[1]=offsets[0];
+    snow_journal_call(&run,1003,1001,2,-1,0,0,0,56,1);
+    snow_journal_work(journal?2:SU_SNOW_PACKED,journal?2:SU_SNOW_PACKED,journal?2:-1);
+    /* A missed base must discover a change omitted from the supplied list. */
+    set_snow_wear(visits,20,31,12);set_snow_wear(visits,50,100,9);offsets[0]=(uint16_t)paired;
+    snow_journal_call(&run,1005,1000,1,-1,0,0,0,56,1);
+    snow_journal_work(SU_SNOW_PACKED,SU_SNOW_PACKED,-1);
+    /* More changes than the journal can retain use explicit invalidation. */
+    memset(visits->data,0x33,SNOW_CHANGE_CAPACITY+1);
+    snow_journal_call(&run,1006,1005,-1,-1,0,0,0,56,1);
+    snow_journal_work(SU_SNOW_PACKED,SU_SNOW_PACKED,-1);
+
+    snow_journal_call(&run,1006,1006,0,focus,0,0,0,56,1);
+    assert(snow_visual&&visual_depth(focus)==9*SU_SNOW_UNIT);
+    set_snow_wear(visits,20,30,12);offsets[0]=offsets[1]=(uint16_t)near;
+    snow_journal_call(&run,1007,1006,2,focus,10,0,0,56,1);
+    assert(visual_depth(focus)==9*SU_SNOW_UNIT);
+    snow_journal_call(&run,1007,1007,0,focus,110,0,0,56,1);
+    assert(visual_depth(focus)>9*SU_SNOW_UNIT&&visual_depth(focus)<12*SU_SNOW_UNIT);
+    snow_journal_call(&run,1007,1007,0,focus,310,0,0,56,1);
+    assert(visual_depth(focus)==12*SU_SNOW_UNIT&&snow_visual->count==0);
+    /* Bulk restore/reset can reuse the revision and the same clock. A settled
+     * visual cache must resample on both explicit and mismatched-base resync. */
+    set_snow_wear(visits,20,30,6);
+    snow_journal_call(&run,1007,1007,-1,focus,310,0,0,56,1);
+    assert(visual_depth(focus)==6*SU_SNOW_UNIT&&snow_visual->count==0);
+    set_snow_wear(visits,20,30,3);
+    snow_journal_call(&run,1007,1006,1,focus,310,0,0,56,1);
+    assert(visual_depth(focus)==3*SU_SNOW_UNIT&&snow_visual->count==0);
+    snow_journal_work(SU_SNOW_PACKED,SU_SNOW_PACKED,-1);
+    set_snow_wear(visits,20,30,12);
+    snow_journal_call(&run,1008,1007,1,focus,320,0,0,56,1);
+    snow_journal_call(&run,1008,1008,0,focus,620,0,0,56,1);
+    run.stamps=stamps;((uint16_t*)stamps->data)[focus]=12;
+    snow_journal_call(&run,1008,1008,0,focus,720,105,0,56,1);
+    assert(visual_depth(focus)>11*SU_SNOW_UNIT&&visual_depth(focus)<12*SU_SNOW_UNIT);
+    set_snow_wear(visits,20,30,8);
+    snow_journal_call(&run,1009,1008,1,focus,820,5950,0,56,1);
+    assert(visual_depth(focus)<8*SU_SNOW_UNIT);
+
+    /* A far entry changes the retained wear snapshot without uploading the
+     * current strip. Scrolling later must reconstruct that exact far dent. */
+    set_snow_wear(visits,125,118,15);offsets[0]=(uint16_t)((118*SU_WORLD_WIDTH+125)/2);
+    publications=texture_publications;
+    snow_journal_call(&run,1010,1009,1,focus,820,5950,0,56,1);
+    assert(texture_publications==publications);
+    snow_journal_call(&run,1010,1010,0,118*SU_WORLD_WIDTH+125,920,5950,64,120,1);
+    assert(snow_sample(125*4+1,118*4+1)==255);
+    snow_journal_call(&run,1010,1010,0,focus,1020,5950,0,56,1);
+    /* Coverage invalidation still scans every tile even with an empty wear
+     * journal, and removing the boundary restores the same zero pixels. */
+    ((uint8_t*)levels->data)[40*SU_WORLD_WIDTH+60]=64;run.terrain=1;
+    snow_journal_call(&run,1010,1010,0,focus,1020,5950,0,56,1);
+    assert(snow_has_edges);snow_journal_work(SU_SNOW_PACKED,0,0);
+    ((uint8_t*)levels->data)[40*SU_WORLD_WIDTH+60]=0;run.terrain=2;
+    snow_journal_call(&run,1010,1010,0,focus,1020,5950,0,56,1);
+    assert(!snow_has_edges);
+
+    /* Failed growth cannot acknowledge the changed byte. Release can fail,
+     * then allocation can fail after retirement, before a successful retry. */
+    run.stamps=NULL;set_snow_wear(visits,20,30,10);offsets[0]=(uint16_t)near;
+    release_error=1;snow_journal_call(&run,1011,1010,1,-1,0,0,0,SU_SNOW_HEIGHT,0);release_error=0;
+    assert(snow_revision==1010&&snow_texel_height==SU_SNOW_STRIP_TEXELS&&snow_visits[near]!=((uint8_t*)visits->data)[near]);
+    create_error=1;snow_journal_call(&run,1011,1010,1,-1,0,0,0,SU_SNOW_HEIGHT,0);create_error=0;
+    assert(snow_revision==1010&&!snow_pixels&&snow_visits[near]!=((uint8_t*)visits->data)[near]);
+    snow_journal_call(&run,1011,1010,1,-1,0,0,0,SU_SNOW_HEIGHT,1);
+    assert(snow_texel_height==SU_SNOW_SIDE&&snow_revision==1011);
+    snow_journal_work(journal?1:SU_SNOW_PACKED,journal?1:SU_SNOW_PACKED,journal?1:-1);
+    set_snow_wear(visits,20,31,14);offsets[0]=(uint16_t)paired;
+    active=1;snow_journal_call(&run,1012,1011,1,-1,0,0,0,SU_SNOW_HEIGHT,0);active=0;
+    snow_journal_work(0,0,0);assert(snow_revision==1011);
+    snow_journal_call(&run,1012,1011,1,-1,0,0,0,SU_SNOW_HEIGHT,1);
+    run.winter=0;snow_journal_call(&run,1012,1012,0,-1,0,0,0,56,1);
+    assert(!snow_snapshot&&!snow_pixels&&!snow_visual);
+    run.winter=1;snow_journal_call(&run,1012,1012,0,-1,0,0,0,56,1);
+    snow_journal_work(SU_SNOW_PACKED,SU_SNOW_PACKED,-1);
+    memset(visits->data,0,visits->length);
+    snow_journal_call(&run,1013,1012,-1,-1,0,0,0,56,1);
+    assert(!snow_pixels&&!snow_snapshot&&!snow_visual);
+    /* Sparse clearing of the final byte must take the conservative wear scan
+     * and retire the mask, rather than retaining stale has-wear state. */
+    set_snow_wear(visits,20,30,3);offsets[0]=(uint16_t)near;
+    snow_journal_call(&run,1014,1013,1,-1,0,0,0,56,1);
+    assert(snow_pixels);
+    set_snow_wear(visits,20,30,0);
+    snow_journal_call(&run,1015,1014,1,-1,0,0,0,56,1);
+    assert(!snow_pixels&&!snow_snapshot&&!snow_visual);
+    snow_journal_work(0,0,SU_SNOW_PACKED+(journal?1:0));
+    free(stamps);free(changes);return run.step;
+}
+static void snow_journal_checks(DndArray *visits,DndArray *tiles,DndArray *levels){
+    SnowJournalFrame frames[48]={0};
+    int count=snow_journal_route(visits,tiles,levels,frames,0);
+    assert(snow_journal_route(visits,tiles,levels,frames,1)==count);
+    for(int i=0;i<count;i++)free(frames[i].data);
+    /* Reject malformed metadata before mutating a published mask or its
+     * acknowledged snapshot; the same authoritative update must still retry. */
+    DndArray *changes=pixels(SNOW_CHANGE_CAPACITY*2);changes->length=SNOW_CHANGE_CAPACITY;changes->element_size=2;
+    const int at=(30*SU_WORLD_WIDTH+20)/2;
+    ((uint16_t*)changes->data)[0]=(uint16_t)at;
+    set_snow_wear(visits,20,30,3);
+    assert(plain_snow(visits,tiles,levels,2000,0,1)==1);
+    SnowJournalFrame before={0};SnowJournalRun capture={.frames=&before};snow_journal_capture(&capture);
+    set_snow_wear(visits,20,30,6);
+    int publications=texture_publications;
+    for(int invalid=0;invalid<7;invalid++){
+        int entries=invalid==0?-2:invalid==1?SNOW_CHANGE_CAPACITY+1:1;
+        changes->length=invalid==2?SNOW_CHANGE_CAPACITY-1:SNOW_CHANGE_CAPACITY;
+        changes->element_size=invalid==3?1:2;changes->elements_are_references=invalid==4;
+        ((uint16_t*)changes->data)[0]=(uint16_t)(invalid==5?SU_SNOW_PACKED:at);
+        assert(animaltown_shadows_snow(visits,tiles,levels,NULL,invalid==6?NULL:changes,
+            2001,0,1,-1,0,0,0,SU_SNOW_HEIGHT,2000,entries)==0);
+        snow_journal_work(0,0,0);assert(texture_publications==publications);
+        capture.journal=1;capture.step=0;snow_journal_capture(&capture);
+    }
+    changes->length=SNOW_CHANGE_CAPACITY;changes->element_size=2;changes->elements_are_references=0;
+    ((uint16_t*)changes->data)[0]=(uint16_t)at;
+    assert(animaltown_shadows_snow(visits,tiles,levels,NULL,changes,2001,0,1,-1,0,0,0,SU_SNOW_HEIGHT,2000,1)==1);
+    snow_journal_work(1,1,1);
+    assert(snow_revision==2001&&snow_visits[at]==((uint8_t*)visits->data)[at]);
+    /* A new revision without any retained entries is incomplete metadata,
+     * so reconstruct through the full comparison rather than lose the dent. */
+    set_snow_wear(visits,22,30,12);
+    assert(animaltown_shadows_snow(visits,tiles,levels,NULL,changes,2002,0,1,-1,0,0,0,SU_SNOW_HEIGHT,2001,0)==1);
+    snow_journal_work(SU_SNOW_PACKED,SU_SNOW_PACKED,-1);
+    assert(snow_sample(22*4+1,30*4+1)>=191);
+    assert(plain_snow(visits,tiles,levels,2002,0,0)==1);
+    free(before.data);free(changes);
+    printf("Snow journal: %d byte-exact full/sparse checkpoints; one-byte updates, resync, smoothing, strip moves and safe retries passed\n",count);
+    puts("Snow journal metadata: invalid counts/arrays/offsets reject without mutation; retry and empty-journal fallback passed");
 }
 static void town_snow_checks(void){
     DndArray *visits=pixels(SU_SNOW_PACKED);
@@ -410,6 +611,7 @@ static void town_snow_checks(void){
     smooth_snow_checks(visits,tiles,levels);
     snow_edge_checks(visits,tiles,levels);
     snow_strip_checks(visits,tiles,levels);
+    snow_journal_checks(visits,tiles,levels);
     free(visits);free(tiles);free(levels);
     printf("Town snow: %d cells, five wear levels, %d charged bytes in winter. Ordinary shadows use %zu bytes\n",
            SU_WORLD_WIDTH*SU_SNOW_HEIGHT,reserved,su_storage_bytes());
@@ -518,6 +720,7 @@ int main(void){
     assert(animaltown_shadow_strength()==255&&animaltown_light_strength()==0&&animaltown_environment_color()==0xffffff);
     int before_shutdown_resets=reset_count;
     assert(animaltown_shadows_shutdown()==1&&!live&&reset_count>before_shutdown_resets);
+    assert(animaltown_shadows_snow(NULL,NULL,NULL,NULL,NULL,0,0,0,-1,0,0,0,0,-1,0)==0);
     free(atlas);free(circle);free(cloud);
     puts("Shadow bridge lifecycle: charged buffers released, safe retries and clean town reconstruction passed");
     return 0;

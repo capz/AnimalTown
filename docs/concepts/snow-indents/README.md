@@ -76,6 +76,70 @@ layer and shows both page resolutions. Its CPU preview can be regenerated
 with `python3 docs/concepts/snow-indents/preview.py` from the repository root
 with Pillow installed.
 
+## CPU mask updates
+
+The renderer keeps the same I8 mask, TEV relief, alpha cutouts, raised snow
+and boundary ramps. Its CPU update path uses two optimizations:
+
+1. `SnowWear` records changed packed-byte offsets in a lazy `ushort[256]`
+   journal. An offset identifies both tile nibbles in that byte; duplicate
+   offsets are allowed, so recording a step needs no search or deduplication
+   bitmap. Ordinary footsteps and recovery batches accumulate until the
+   renderer successfully publishes them. The journal adds 512 payload bytes
+   while native snow residency is active.
+2. The native rasterizer reads a 312-byte constant table of floating-point
+   visit-profile endpoints. Nine rows cover the relevant texel positions and
+   four cover track-join cross-sections. Recovery interpolates these endpoints
+   before I8 rounding. Neighbors that cannot contribute positive depth are
+   skipped: each texel reads one to four neighbors instead of nine, averaging
+   2.25 over a tile. No extra normal map or per-frame allocation is introduced.
+
+### Change publication contract
+
+`NativeShadows.Snow` passes five arrays (wear, terrain, coverage levels,
+optional recovery stamps, optional changed offsets), followed by revision,
+terrain revision, winter flag, focus, elapsed milliseconds, snowfall ticks,
+minimum and maximum submitted rows, journal base revision and journal count.
+`tools/patch-native.ps1` patches this exact fifteen-argument bridge.
+
+The native fast path requires a previous snapshot and a journal whose base
+revision matches that snapshot. It compares and copies only the listed wear
+bytes. The previous snapshot remains intact until smoothing, dirty-block
+rasterization and texture publication finish. A successful call is then
+acknowledged in managed code; denial, failure and retry backoff retain the
+pending changes. Offscreen changes still update the snapshot even if they
+produce no texture upload in the current strip.
+
+Count `-1` requests a full resynchronization. Missing history, overflow, a
+checkpoint restore, town-entry reset or native retirement must use the full
+path. A mismatched base revision also falls back. Full resynchronization
+refreshes the visual sample even when the gameplay revision is unchanged.
+Changing `SnowWear` owners retires the previous native snapshot and invalidates
+the managed storage-demand cache, because two owners can have equal revisions.
+Successful retirement and winter exit release the journal. Save formats and
+authoritative wear/recovery rules are unchanged.
+
+The ordinary sparse path also checks the changed offsets for wear presence,
+avoiding the old whole-town presence scan. Clearing a nonzero byte triggers a
+conservative presence scan; normal recovery leaves a shallow dent and does not
+need this fallback. Terrain changes retain the broader existing dirty pass.
+
+### Validation and diagnostics
+
+`NativeShadows.Stats(19)`, `(20)` and `(21)` report the last snow call's packed
+bytes compared, snapshot bytes copied, and wear-presence bytes read. One normal
+journal entry needs one compare and one copy instead of 7,680 of each. These
+are work counts, not elapsed times or an FPS claim.
+
+Native fixtures compare table output against the original stamp formulas for
+all byte-valued wear samples, including fused arithmetic, joins, borders and
+mixed fields. Journal fixtures compare sparse updates with the full-diff path,
+including smoothing, strip movement, failures and reconstruction. Managed
+fixtures cover journal overflow, acknowledgement, retirement and owner changes.
+Run the selected checks with `tools/test-changes.ps1 -BaseRef origin/main`;
+use `-NativeInProcess` inside the configured Linux toolchain. GameCube frame
+timings and physical-hardware appearance still require hardware qualification.
+
 ## What the renderer supports today
 
 [The shadow cache](../../../tools/native-shadow-union.h) packs 4-bit cast
