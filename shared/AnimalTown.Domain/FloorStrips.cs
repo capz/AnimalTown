@@ -42,7 +42,7 @@ public sealed class FloorStrips
         for(int row=0;row<TerrainTiles.GroundRows;row++){
             int z=minZ+row,half=TerrainTiles.RowHalfWidth(row),left=minX+CylinderWorld.ViewHalfWidth-half,right=minX+CylinderWorld.ViewHalfWidth+half;
             bool front=scrollWindow?
-                RenderView.SurfaceFront(z,focusZ-1,2)||RenderView.SurfaceFront(z+1,focusZ-1,2)||RenderView.SurfaceFront(z,focusZ+1,2)||RenderView.SurfaceFront(z+1,focusZ+1,2):
+                RenderView.SurfaceFront(z,focusZ-1,TerrainElevation.MaximumHeight)||RenderView.SurfaceFront(z+1,focusZ-1,TerrainElevation.MaximumHeight)||RenderView.SurfaceFront(z,focusZ+1,TerrainElevation.MaximumHeight)||RenderView.SurfaceFront(z+1,focusZ+1,TerrainElevation.MaximumHeight):
                 RenderView.SurfaceFront(z,focusZ,focusHeight)||RenderView.SurfaceFront(z+1,focusZ,focusHeight);
             if(!front){RejectedQuads+=right-left;continue;}
             var a=CylinderWorld.Surface(z,focusZ);var b=CylinderWorld.Surface(z+1,focusZ);int start=left,key=-1;
@@ -54,13 +54,13 @@ public sealed class FloorStrips
                     float minH=mode==1?2:0,maxH=minH;
                     if(mode>=2){float h0=TerrainElevation.AtCell(state.Town,x,z,x,z),h1=TerrainElevation.AtCell(state.Town,x,z,x+1,z),h2=TerrainElevation.AtCell(state.Town,x,z,x,z+1),h3=TerrainElevation.AtCell(state.Town,x,z,x+1,z+1);minH=Math.Min(Math.Min(h0,h1),Math.Min(h2,h3));maxH=Math.Max(Math.Max(h0,h1),Math.Max(h2,h3));}
                     float h=(minH+maxH)*.5f;
-                    if(mode>=TerrainElevation.CornerUpLeft&&!WaterSurface.IsWater(state.Town,x,z)){} // Caps are the two level halves of the cliff template, never a sloping quad.
+                    if(TerrainElevation.IsCorner(mode)&&!WaterSurface.IsWater(state.Town,x,z)){} // Caps are the two level halves of the cliff template, never a sloping quad.
                     else if(RenderView.Sphere(x+.5f,(a.Y+b.Y+h*(a.UpY+b.UpY))*.5f,(a.Z+b.Z+h*(a.UpZ+b.UpZ))*.5f,TerrainTiles.GroundVisibilityRadius+guard+(maxH-minH)*.5f,focusX,focusZ,focusHeight)){
                         int neighbor=cliffPreview?TerrainCliffBinding.PreviewLowNeighbor(state.Town,(int)focusX,(int)focusZ,x,z):-1;
-                        next=(neighbor<0?At(state,data,x,z,room):At(state,data,neighbor%Town.Width,neighbor/Town.Width,room))+(mode+(WaterSurface.IsWater(state.Town,x,z)?8:0))*MaximumMaterials;
+                        next=(neighbor<0?At(state,data,x,z,room):At(state,data,neighbor%Town.Width,neighbor/Town.Width,room))+(mode+(WaterSurface.IsWater(state.Town,x,z)?32:0))*MaximumMaterials;
                     }else RejectedQuads++;
                 }
-                if(next==key&&key>=0&&((key/MaximumMaterials)%8>=2&&x%2==0||state.Town.At(x-1,z)==(int)Terrain.Beach||state.Town.At(x,z)==(int)Terrain.Beach)){Add(start,x,z,z+1,key);start=x;}
+                if(next==key&&key>=0&&(!TerrainElevation.IsLevel(key/MaximumMaterials%32)&&x%2==0||state.Town.At(x-1,z)==(int)Terrain.Beach||state.Town.At(x,z)==(int)Terrain.Beach)){Add(start,x,z,z+1,key);start=x;}
                 if(next!=key){if(key>=0)Add(start,x,z,z+1,key);start=x;key=next;}
             }
         }
@@ -74,9 +74,9 @@ public sealed class FloorStrips
                 int next=-1;
                 if(x<left+width){int mode=TerrainElevation.Mode(state.Town,x,z);bool water=WaterSurface.IsWater(state.Town,x,z);
                     if(WaterTerrain.IsCoast(state.Town.At(x,z))&&!water)mode=1;
-                    if(mode<TerrainElevation.CornerUpLeft||water)next=At(state,data,x,z,0)+(mode+(water?8:0))*MaximumMaterials;
+                    if(!TerrainElevation.IsCorner(mode)||water)next=At(state,data,x,z,0)+(mode+(water?32:0))*MaximumMaterials;
                 }
-                if(next==key&&key>=0&&((key/MaximumMaterials)%8>=2&&x%2==0||state.Town.At(x-1,z)==(int)Terrain.Beach||state.Town.At(x,z)==(int)Terrain.Beach)){Add(start,x,z,z+1,key);start=x;}
+                if(next==key&&key>=0&&(!TerrainElevation.IsLevel(key/MaximumMaterials%32)&&x%2==0||state.Town.At(x-1,z)==(int)Terrain.Beach||state.Town.At(x,z)==(int)Terrain.Beach)){Add(start,x,z,z+1,key);start=x;}
                 if(next!=key){if(key>=0)Add(start,x,z,z+1,key);start=x;key=next;}
             }
         }
@@ -94,16 +94,16 @@ public sealed class FloorStrips
                     int kind=state.Town.At(x,z);bool water=WaterSurface.IsWater(state.Town,x,z);
                     int mode=state.Town.Inside(x,z)?state.Town.Elevation[z*Town.Width+x]:0;
                     if(WaterTerrain.IsCoast(kind)&&!water)mode=1;
-                    if(mode<TerrainElevation.CornerUpLeft||water){
+                    if(!TerrainElevation.IsCorner(mode)||water){
                         int neighbor=preview?TerrainCliffBinding.PreviewLowNeighbor(state.Town,previewX,previewZ,x,z):-1;
-                        next=(neighbor<0?At(state,data,x,z,0):At(state,data,neighbor%Town.Width,neighbor/Town.Width,0))+(mode+(water?8:0))*MaximumMaterials;
+                        next=(neighbor<0?At(state,data,x,z,0):At(state,data,neighbor%Town.Width,neighbor/Town.Width,0))+(mode+(water?32:0))*MaximumMaterials;
                     }
                 }
-                if(next==key&&key>=0&&((key/MaximumMaterials)%8>=2&&x%2==0||state.Town.At(x-1,z)==(int)Terrain.Beach||state.Town.At(x,z)==(int)Terrain.Beach)){Add(start,x,z,z+1,key);start=x;}
+                if(next==key&&key>=0&&(!TerrainElevation.IsLevel(key/MaximumMaterials%32)&&x%2==0||state.Town.At(x-1,z)==(int)Terrain.Beach||state.Town.At(x,z)==(int)Terrain.Beach)){Add(start,x,z,z+1,key);start=x;}
                 if(next!=key){if(key>=0)Add(start,x,z,z+1,key);start=x;key=next;}
             }
         }
     }
     private void Add(int x0,int x1,int z0,int z1,int material)
-    {if(Count>=X0.Length)throw new InvalidOperationException("Repeating terrain exceeds geometry budget");X0[Count]=x0;X1[Count]=x1;Z0[Count]=z0;Z1[Count]=z1;Material[Count]=material%MaximumMaterials;Water[Count]=material/MaximumMaterials>=8;Elevation[Count++]=(byte)(material/MaximumMaterials%8);}
+    {if(Count>=X0.Length)throw new InvalidOperationException("Repeating terrain exceeds geometry budget");X0[Count]=x0;X1[Count]=x1;Z0[Count]=z0;Z1[Count]=z1;Material[Count]=material%MaximumMaterials;Water[Count]=material/MaximumMaterials>=32;Elevation[Count++]=(byte)(material/MaximumMaterials%32);}
 }

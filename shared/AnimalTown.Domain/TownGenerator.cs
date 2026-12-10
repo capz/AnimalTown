@@ -5,7 +5,7 @@ namespace AnimalTown;
 // Nintendo's acre data, 5x6 dimensions and elevation layouts are not imported.
 public static class TownGenerator
 {
-    public const int Version=5;
+    public const int Version=6;
     private const int N=1,E=2,S=4,W=8,Size=Town.ScreenTileSize;
     private const int FullColumns=Town.Width/Size,InlandRows=(Town.Height-40)/Size;
     public const int TreeCount=192;
@@ -100,11 +100,11 @@ public static class TownGenerator
         uint random=unchecked((uint)town.Seed^0xa341316cu);
         for(int attempt=0;attempt<4000&&town.GroundCount<TreeCount;attempt++){
             int x=2+Next(ref random,Town.Width-4),z=17+Next(ref random,Town.Height-59);
-            if(TerrainElevation.Mode(town,x,z)>1||town.At(x,z)!=(int)Terrain.Grass||town.InReserve(x,z)||x<80&&z<42)continue;
+            if(!TerrainElevation.IsLevel(TerrainElevation.Mode(town,x,z))||town.At(x,z)!=(int)Terrain.Grass||town.InReserve(x,z)||x<80&&z<42)continue;
             // Leave acre travel sockets and bridge approaches clear. Trees also
             // keep a one-cell clearance from water, structures and other trees.
             if(x%Size>=8&&x%Size<=12||z%Size>=8&&z%Size<=12)continue;
-            bool clear=true;for(int dz=-1;dz<=1&&clear;dz++)for(int dx=-1;dx<=1;dx++)if(town.At(x+dx,z+dz)!=(int)Terrain.Grass||town.FindGround(x+dx,z+dz,3)>=0){clear=false;break;}
+            bool clear=true;for(int dz=-1;dz<=1&&clear;dz++)for(int dx=-1;dx<=1;dx++)if(town.At(x+dx,z+dz)!=(int)Terrain.Grass||!TerrainElevation.IsLevel(TerrainElevation.Mode(town,x+dx,z+dz))||TerrainElevation.At(town,x+dx+.5f,z+dz+.5f)!=TerrainElevation.At(town,x+.5f,z+.5f)||town.FindGround(x+dx,z+dz,3)>=0){clear=false;break;}
             if(clear){
                 int item=1+Next(ref random,3);
                 if(item==1&&TerrainTiles.Variant(x,z,town.Seed,4)==0)item=Catalog.CherrySapling;

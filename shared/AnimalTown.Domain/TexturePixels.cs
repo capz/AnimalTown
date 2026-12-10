@@ -26,7 +26,7 @@ public static class TexturePixels
     {uint h=2166136261;for(int i=0;i<b.Length;i++)h=(h^b[i])*16777619;return h;}
     public static int FitWidth(int w,int h,TextureResolution resolution=TexturePolicy.Default)=>Math.Max(1,w/Scale(w,h,resolution));
     public static int FitHeight(int w,int h,TextureResolution resolution=TexturePolicy.Default)=>Math.Max(1,h/Scale(w,h,resolution));
-    private static int Scale(int w,int h,TextureResolution resolution){int limit=TexturePolicy.Edge(resolution),s=1;while(w/s>limit||h/s>limit)s*=2;return s;}
+    private static int Scale(int w,int h,TextureResolution resolution){int width=TexturePolicy.Width(resolution),height=TexturePolicy.Height(resolution),s=1;while(w/s>width||h/s>height)s*=2;return s;}
     public static void Resample(byte[] source,int x,int y,int width,int height,byte[] rgba,int outWidth,int outHeight)
     {
         if(x<0||y<0||width<1||height<1||x+width>Width(source)||y+height>Height(source)||outWidth<1||outHeight<1||outWidth>Maximum||outHeight>Maximum||rgba.Length<outWidth*outHeight*4)

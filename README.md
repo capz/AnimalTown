@@ -169,9 +169,17 @@ The [human-driven editor design](docs/uv-editor-design.md) describes the propose
 interactive workflow; the current command-line tool supports rotated chart matches.
 
 General texture decoding defaults to a 256-pixel maximum edge.
-`TextureResolution.Size128`, `Size256`, `Size512` and `Size1024` select a maximum
-edge for standalone textures and non-villager models; rectangular sources retain
-aspect ratio and smaller sources are never enlarged.
+`TextureResolution.Size32`, `Size64`, `Size128`, `Size256`, `Size512` and `Size1024`
+select square bounds for standalone textures and repeating floors.
+`Size256Wide`, `Size128Wide` and `Size64Wide` select **512×256**, **256×128** and
+**128×64** bounds. Both axes are enforced; sources retain their aspect ratio and
+smaller sources are never enlarged. Wide and square policies have separate cache
+identities. Model loading accepts only the existing cooked square variants
+(128/256/512/1024); unsupported policies fail before attempting file I/O.
+
+New towns use [NH-inspired cliff generation](docs/cliff-generation.md): varied
+connected outlines across acre boundaries, with inset upper terraces and natural
+ramps. Saved towns retain their stored terrain.
 
 Player and NPC villagers load **128px** model textures by default. Villagers ship
 only `-tex128.dndmodel` and the optional 256px `.dndmodel`; 512/1024px requests

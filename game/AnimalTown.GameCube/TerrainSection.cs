@@ -74,7 +74,7 @@ internal sealed class TerrainSection
             if(strips.Water[n]||GroundRingPlan.Uses(state.Town,strips.X0[n],strips.Z0[n],strips.Material[n],owner.SharedFlatMaterial))continue;
             int slot=strips.Material[n],z=strips.Z0[n];
             int start=strips.X0[n],end=strips.X1[n];
-            if(!owner.SnowMaterial(slot)||strips.Elevation[n]>TerrainElevation.Block){
+            if(!owner.SnowMaterial(slot)||!TerrainElevation.IsLevel(strips.Elevation[n])){
                 AppendGroundQuad(state,slot,start,end,z,false);
                 continue;
             }

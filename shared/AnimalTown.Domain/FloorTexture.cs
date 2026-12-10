@@ -8,8 +8,7 @@ public static class FloorTexture
     public static byte[] Prepare(byte[] source,TextureResolution resolution=TexturePolicy.Default,bool fullMipChain=false)
     {
         TexturePixels.Validate(source);int sw=TexturePixels.Width(source),sh=TexturePixels.Height(source),w=sw,h=sh;
-        int limit=TexturePolicy.Edge(resolution);
-        while(w>limit||h>limit){w=Math.Max(1,w/2);h=Math.Max(1,h/2);}
+        w=TexturePixels.FitWidth(sw,sh,resolution);h=TexturePixels.FitHeight(sw,sh,resolution);
         if(w<4||h<4)throw new InvalidOperationException("Floor textures need at least four pixels on each axis");
         // Cooked ground chains are already in GX layout, including the authored
         // base and its filtered levels. Upload them without another lossy pass.

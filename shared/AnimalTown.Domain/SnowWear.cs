@@ -39,7 +39,7 @@ public sealed class SnowWear
     }
     public void ReleaseRecoveryStamps()=>recoveryView=null;
     public int SnowfallTicks=>snowfallSeconds*TicksPerSecond+ticks;
-    public static bool Covers(Town town,int x,int z)=>town.Inside(x,z)&&town.At(x,z)==(int)Terrain.Grass&&TerrainElevation.Mode(town,x,z)<=TerrainElevation.Block;
+    public static bool Covers(Town town,int x,int z)=>town.Inside(x,z)&&town.At(x,z)==(int)Terrain.Grass&&TerrainElevation.IsLevel(TerrainElevation.Mode(town,x,z));
     public int VisitCount(int x,int z)=>WearAt(x,z)/StepsPerVisit;
     // The center crosses the GX cutout threshold two substeps after visit two.
     public bool CenterCovered(int x,int z)=>WearAt(x,z)<8;

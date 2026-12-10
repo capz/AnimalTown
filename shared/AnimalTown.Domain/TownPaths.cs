@@ -14,7 +14,7 @@ public sealed class TownPaths
     public void Clear(){Revision++;Array.Clear(Packed,0,Packed.Length);Unconnected=0;}
     public int Count {get{int n=0;for(int i=0;i<Town.Cells;i++)if(((Packed[i>>2]>>((i&3)*2))&3)!=0)n++;return n;}}
     public static bool Surface(Town t,int x,int z)=>t.At(x,z)==(int)Terrain.Grass||t.At(x,z)==(int)Terrain.Camp;
-    public static bool Painted(Town t,int x,int z)=>t.Paths.At(x,z)==1&&Surface(t,x,z)&&TerrainElevation.Mode(t,x,z)<TerrainElevation.CornerUpLeft;
+    public static bool Painted(Town t,int x,int z)=>t.Paths.At(x,z)==1&&Surface(t,x,z)&&!TerrainElevation.IsCorner(TerrainElevation.Mode(t,x,z));
     public bool Any(int left,int top,int width,int height)
     {
         int right=Math.Min(Town.Width,left+width),bottom=Math.Min(Town.Height,top+height);

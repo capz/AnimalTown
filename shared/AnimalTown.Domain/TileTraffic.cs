@@ -62,7 +62,7 @@ public sealed class TileTraffic
     }
     public void Tick(Town town)
     {if(dirty&&++ticks>=RefreshTicks)Refresh(town);}
-    private static bool Eligible(Town town,int cell)=>TownPaths.Surface(town,cell%Town.Width,cell/Town.Width)&&town.Elevation[cell]<TerrainElevation.CornerUpLeft;
+    private static bool Eligible(Town town,int cell)=>TownPaths.Surface(town,cell%Town.Width,cell/Town.Width)&&!TerrainElevation.IsCorner(town.Elevation[cell]);
     private int Quantile(int population,int percent)
     {
         int rank=(population*percent+99)/100,seen=0;

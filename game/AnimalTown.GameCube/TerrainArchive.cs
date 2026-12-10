@@ -33,7 +33,9 @@ internal sealed partial class TerrainArchive
     // Six metres cover a two-metre selection bucket plus several frames of
     // travel. Only these prefetched pages are retained, never drawn offscreen.
     internal const float PrefetchGuard=6,PrefetchBucket=2;
-    private const int PrefetchViewBudget=128;
+    // The four-metre camera envelope has a wider entering border. Reuse up to
+    // 160 speculative handles from the same fixed pool and native byte cache.
+    private const int PrefetchViewBudget=160;
     private int pendingView=-1,pendingEntry=-1,pendingSection=-1;
     private float focusX,focusZ,leadX,leadZ;
     private long retryAt;

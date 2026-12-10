@@ -806,6 +806,15 @@
         "Print the game address after the Cloudflare route passes a health check.",
         "Keep the connector token private and retain temporary tunnels for standalone testing."
       ]
+    },
+    {
+      "id": "nh-cliff-generation-texture-bounds",
+      "lines": [
+        "New towns have varied cliffs, stacked terraces and natural ramp access.",
+        "Seeded cliff outlines can span acres while keeping services and water clear.",
+        "Existing towns retain their saved terrain and cliff shapes.",
+        "Texture policies add 32px, 64px and three wide resolution bounds."
+      ]
     }
   ]
 }

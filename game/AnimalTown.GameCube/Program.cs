@@ -1447,8 +1447,13 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private void InspectTerrain()
     {
         if(room!=0)return;
-        for(int z=2;z<Town.Height-2;z+=2)for(int x=2;x<Town.Width-2;x+=2)if(TerrainElevation.Mode(state.Town,x,z)==TerrainElevation.RampNorth){
-            state.X=x+.5f;state.Z=z+2.5f;screen="world";facingYaw=(float)Math.PI;moveClip=-1;animationClock.Reset(0);return;
+        // Prefer a north-facing ramp for existing inspection captures, then
+        // accept either tier and every orientation used by the new generator.
+        for(int pass=0;pass<2;pass++)for(int z=2;z<Town.Height-2;z+=2)for(int x=2;x<Town.Width-2;x+=2){
+            int shape=TerrainElevation.Shape(TerrainElevation.Mode(state.Town,x,z));
+            if(shape<2||shape>5||pass==0&&shape!=TerrainElevation.RampNorth)continue;
+            int dx=shape==3?1:shape==5?-1:0,dz=shape==4?1:shape==2?-1:0;
+            state.X=x+1-dx*1.5f;state.Z=z+1-dz*1.5f;screen="world";facingYaw=shape==2?(float)Math.PI:shape==3?(float)Math.PI*.5f:shape==4?0:-(float)Math.PI*.5f;state.Facing=facingYaw;moveClip=-1;animationClock.Reset(0);return;
         }
     }
     private void InspectBuilding()
