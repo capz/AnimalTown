@@ -8,7 +8,7 @@
 
 static void *allocations[4];
 static int allocation_bytes[4];
-static int allocated,live,active,release_error,create_error,reset_count,invalidations;
+static int allocated,live,active,release_error,create_error,reset_count,invalidations,buffer_creates,buffer_releases;
 static int field_flushes,page_flushes,snow_flushes,texture_publications,rim_flushes;
 bool dnd_device_active(void){return active!=0;}
 int dnd_buffer_create(int bytes,int alignment){
@@ -17,7 +17,7 @@ int dnd_buffer_create(int bytes,int alignment){
     int slot=0;while(slot<4&&allocations[slot])slot++;assert(slot<4);
     allocations[slot]=aligned_alloc((size_t)alignment,(size_t)bytes);assert(allocations[slot]);
     memset(allocations[slot],0,(size_t)bytes);
-    allocation_bytes[slot]=bytes;allocated+=bytes;live++;
+    allocation_bytes[slot]=bytes;allocated+=bytes;live++;buffer_creates++;
     return 101+slot;
 }
 uint64_t dnd_buffer_address(int token,int offset){
@@ -28,7 +28,7 @@ int dnd_draw_release(int token){
     assert(token>=101&&token<=104&&allocations[token-101]&&!active);
     if(release_error)return -1;
     int slot=token-101;
-    free(allocations[slot]);allocations[slot]=NULL;allocated-=allocation_bytes[slot];live--;
+    free(allocations[slot]);allocations[slot]=NULL;allocated-=allocation_bytes[slot];live--;buffer_releases++;
     return 0;
 }
 int dnd_draw_live(void){return live;}
@@ -276,6 +276,25 @@ static void snow_strip_checks(DndArray *visits,DndArray *tiles,DndArray *levels)
     }
     assert(plain_snow(visits,tiles,levels,201,0,1)==1&&snow_texel_height==SU_SNOW_SIDE&&snow_first_z==0);
     uint8_t *full=malloc(SU_SNOW_BYTES);assert(full);memcpy(full,snow_pixels,SU_SNOW_BYTES);
+    /* Whole 8-row terrain selections alternate between 56 and 64 rows. The
+     * latter needs 66 rows after filtering guards: keep one 136 KiB strip,
+     * with the same full-height pixel oracle at every recentered origin. */
+    assert(strip_snow(visits,tiles,levels,201,0,0)==1&&live==2);
+    assert(strip_snow(visits,tiles,levels,201,0,56)==1&&live==3);
+    int stable_mask=snow_storage,creates=buffer_creates,releases=buffer_releases;
+    assert(SU_SNOW_STRIP_TEXELS==272&&SU_SNOW_STRIP_ROWS==67&&SU_SNOW_STRIP_BYTES==136*1024);
+    for(int reverse=0;reverse<2;reverse++)for(int step=0;step<=SU_SNOW_HEIGHT-64;step+=8){
+        int top=reverse?SU_SNOW_HEIGHT-64-step:step;
+        for(int span=56;span<=64;span+=8){
+            assert(strip_snow(visits,tiles,levels,201,top,top+span)==1&&snow_storage==stable_mask&&live==3);
+            assert(buffer_creates==creates&&buffer_releases==releases);
+            assert(animaltown_shadows_stats(14)==136*1024&&snow_texel_height==272);
+            int near=top>0?top-1:0,far=top+span+1;
+            assert(snow_first_z<=near&&snow_strip_past(snow_first_z,snow_texel_height)>=far);
+            int bytes=(snow_strip_past(snow_first_z,snow_texel_height)-snow_first_z)*SU_SNOW_ROW_BYTES;
+            assert(!memcmp(snow_row(snow_first_z,snow_first_z),full+(snow_first_z+1)*SU_SNOW_ROW_BYTES,(size_t)bytes));
+        }
+    }
     for(int route=0;route<2*(SU_SNOW_HEIGHT-56)+1;route++){
         int min_z=route<=SU_SNOW_HEIGHT-56?route:2*(SU_SNOW_HEIGHT-56)-route;
         int old_first=snow_first_z,before=texture_publications,flushes=snow_flushes;
@@ -311,7 +330,7 @@ static void snow_strip_checks(DndArray *visits,DndArray *tiles,DndArray *levels)
         (size_t)(snow_strip_past(snow_first_z,snow_texel_height)-snow_first_z)*SU_SNOW_ROW_BYTES));
     assert(strip_snow(visits,tiles,levels,203,0,0)==1&&!snow_pixels&&!snow_visual&&live==2);
     free(full);
-    puts("Snow strip: 128 KiB, pixel parity on a round trip, sparse updates, fallback and same-revision resume passed");
+    puts("Snow strip: 136 KiB, 56/64-row boundary reuse, pixel parity on a round trip, sparse updates, fallback and same-revision resume passed");
 }
 typedef struct {int state[9],bytes;uint8_t *data;} SnowJournalFrame;
 typedef struct {

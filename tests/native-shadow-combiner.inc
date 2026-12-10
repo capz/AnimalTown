@@ -547,8 +547,9 @@ static void native_shadow_combiner_checks(void){
         bindings=0;town_shadow_ground(triangle,NULL,3,NULL,&material,NULL,&bindings);
         assert(texture_format==GX_TF_I8&&texture_width==SU_SNOW_SIDE&&texture_height==snow_test_height);
         assert(texture_min==GX_LINEAR&&texture_mag==GX_LINEAR&&bindings==2);
-        for(int sample=0;sample<3;sample++){
-            const float logical_z=47.25f;
+        const float logical_rows[]={0,19,47.25f,85,120};
+        for(unsigned row=0;row<sizeof(logical_rows)/sizeof(logical_rows[0]);row++)for(int sample=0;sample<3;sample++){
+            float logical_z=logical_rows[row];
             float actual=(logical_z*.5f*snow_scale_z[sample]+snow_offset_z[sample])*snow_test_height;
             float expected=(logical_z-snow_test_first+1)*4+relief_z[sample];
             assert(snow_scale_z[sample]*snow_test_height==8&&fabsf(actual-expected)<.0001f);

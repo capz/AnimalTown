@@ -16,7 +16,7 @@ town.Traffic.Enter(town,20,30);int calls=NativeShadows.Calls;
 Check(!terrain.Prepare(town)&&!terrain.Ready&&NativeShadows.Calls==calls,"denied mask admission blocks publication before creating geometry holes");
 Check(memory.UnderPressure&&memory.WaitingPeakBytes>128*1024,"essential snow demand asks the global policy to reclaim enough headroom");
 memory.Observe(8*1024*1024,0,0,1);
-Check(terrain.Prepare(town)&&terrain.Ready&&NativeShadows.Bytes==128*1024,"reclaimed headroom admits and publishes the essential dent mask");
+Check(terrain.Prepare(town)&&terrain.Ready&&NativeShadows.Bytes==136*1024,"reclaimed headroom admits and publishes the essential dent mask");
 Check(memory.ReservedBytes>0,"successful snow allocation retains its reservation until the next physical sample");
 memory.Observe(8*1024*1024,0,0,2);
 Check(memory.ReservedBytes==0,"a physical memory sample retires completed snow reservations");
@@ -29,7 +29,7 @@ Check(terrain.Prepare(town)&&NativeShadows.Allocations==2,"an exit reconstructs 
 memory.Observe(8*1024*1024,0,0,5);
 Check(terrain.Suspend(),"a second indoor transition releases the reconstructed mask");
 for(int i=0;i<SnowWear.RecoverySeconds*30;i++)snow.TickSnowfall(true);
-Check(terrain.Prepare(town)&&NativeShadows.Bytes==128*1024&&snow.VisitCount(20,30)==1,"main's recovered shallow dent remains authoritative and visible after indoor snowfall");
+Check(terrain.Prepare(town)&&NativeShadows.Bytes==136*1024&&snow.VisitCount(20,30)==1,"main's recovered shallow dent remains authoritative and visible after indoor snowfall");
 Check(terrain.Suspend(),"settled snow coverage still releases on indoor retirement");
 snow.ResetForTownEntry();int settledAllocations=NativeShadows.Allocations;
 Check(terrain.Prepare(town)&&NativeShadows.Bytes==0&&NativeShadows.Allocations==settledAllocations,"a cleared town-entry checkpoint recreates no unnecessary snow mask");
@@ -40,14 +40,14 @@ Check(memory.UnderPressure&&memory.FailedRequestBytes>0,"native snow allocation 
 calls=NativeShadows.Calls;
 Check(!terrain.Prepare(town)&&NativeShadows.Calls==calls,"failed mask creation backs off instead of retrying every frame");
 Clock.Timestamp=VisualMemoryPressure.FailureBackoffUs+1;memory.Observe(8*1024*1024,0,0,Clock.Timestamp);
-Check(terrain.Prepare(town)&&terrain.Ready&&NativeShadows.Bytes==128*1024,"snow publication safely retries after backoff and headroom recovery");
+Check(terrain.Prepare(town)&&terrain.Ready&&NativeShadows.Bytes==136*1024,"snow publication safely retries after backoff and headroom recovery");
 snow.SetWinter(false);
 Check(terrain.Prepare(town)&&NativeShadows.Bytes==0,"leaving winter retires native coverage through the same admitted lifecycle");
 snow.SetWinter(true);town.Traffic.Enter(town,20,30);
 terrain.Memory=memory=new VisualMemoryPressure();memory.Observe(8*1024*1024,0,0,Clock.Timestamp);
-Check(terrain.Prepare(town)&&NativeShadows.Bytes==128*1024,"visible rows reconstruct main's smaller streamed snow strip");
+Check(terrain.Prepare(town)&&NativeShadows.Bytes==136*1024,"visible rows reconstruct the bounded streamed snow strip");
 memory.Observe(128*1024,0,0,Clock.Timestamp);
-Check(!terrain.PrepareFull(town)&&NativeShadows.Bytes==128*1024,"a growing row interval cannot bypass admission just because a smaller mask already exists");
+Check(!terrain.PrepareFull(town)&&NativeShadows.Bytes==136*1024,"a growing row interval cannot bypass admission just because a smaller mask already exists");
 memory.Observe(8*1024*1024,0,0,Clock.Timestamp);
 Check(terrain.PrepareFull(town)&&NativeShadows.Bytes==256*1024,"wide visible rows retain main's full-height fallback under an admitted growth budget");
 town.Traffic.Enter(town,20,30);terrain.Memory=memory=new VisualMemoryPressure();memory.Observe(8*1024*1024,0,0,Clock.Timestamp);
@@ -73,7 +73,7 @@ Check(regional.Prepare(regionalTown)&&regional.Ready&&NativeShadows.Allocations=
 calls=NativeShadows.Calls;
 Check(!regional.PrepareRows(regionalTown,45,60)&&NativeShadows.Calls==calls,"moving the same snow revision into the dented rows recomputes essential admission before native allocation");
 regionalMemory.Observe(8*1024*1024,0,0,1);
-Check(regional.PrepareRows(regionalTown,45,60)&&NativeShadows.Bytes==128*1024,"visible dent rows reconstruct native coverage when headroom permits");
+Check(regional.PrepareRows(regionalTown,45,60)&&NativeShadows.Bytes==136*1024,"visible dent rows reconstruct native coverage when headroom permits");
 regionalMemory.Observe(128*1024,0,0,2);
 Check(regional.Prepare(regionalTown)&&NativeShadows.Bytes==0&&regionalTown.Traffic.Snow!.VisitCount(20,50)==1,"leaving all visible dents releases the mask without erasing authoritative far wear");
 regionalTown.Traffic.Enter(regionalTown,20,41);
@@ -170,10 +170,11 @@ replacementTown.Traffic.SetWinter(false);replacementTown.Traffic.SetWinter(true)
 var replacementOwner=replacementTown.Traffic.Snow!;
 Check(!ReferenceEquals(previousOwner,replacementOwner)&&replacementOwner.Revision==previousRevision,
     "a replaced winter controller can reuse the previous owner's revision in the same town");
-Check(replacement.Prepare(replacementTown)&&NativeShadows.Bytes==128*1024&&NativeShadows.Allocations==1&&
+Check(replacement.Prepare(replacementTown)&&NativeShadows.Bytes==136*1024&&NativeShadows.Allocations==1&&
     NativeShadows.LastChangeCount==-1&&NativeShadows.LastBaseRevision==-1&&replacementOwner.MaskChangeCount==0,
     "same-town owner replacement invalidates cached no-wear demand before publishing a visible dent at the same revision");
 SnowObservationChecks.Run(Check);
+SnowStripDemandChecks.Run(Check);
 Console.WriteLine(checks+" snow residency checks passed using production admission/retirement code");
 
 internal sealed partial class TerrainRenderer
@@ -213,7 +214,7 @@ internal static class NativeShadows
         if(FailNext){FailNext=false;return 0;}
         bool empty=true;if(packed!=null)for(int i=0;i<packed.Length;i++)if(packed[i]!=0){empty=false;break;}
         if(winter==0||empty){Bytes=PreviewBytes=0;Retirements++;return 1;}
-        int near=Math.Max(0,minZ-1),far=maxZ+1,desired=(far-near<=63?128:256)*1024;
+        int near=Math.Max(0,minZ-1),far=maxZ+1,desired=(far-near<=67?136:256)*1024;
         if(Bytes!=desired){Bytes=desired;Allocations++;}
         PreviewBytes=focus>=0?5400:0;
         return 1;
