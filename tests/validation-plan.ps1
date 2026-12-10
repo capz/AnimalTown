@@ -1,6 +1,7 @@
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot '../tools/validation-plan.ps1')
 function Assert($value,[string]$message){if(!$value){throw $message}}
+$p=Get-ValidationPlan -ChangedPaths @('tools/patch-native-model-io.py','tests/native-model-io.c');Assert (($p.native -join ',') -eq 'patched' -and ($p.resources -join ',') -eq 'memory' -and !$p.full -and !$p.backend) 'Owned model I/O needs patched native concurrency and memory checks'
 $p=Get-ValidationPlan -ChangedPaths @('docs/concepts/cliff-kit.png','README.md');Assert (!$p.release -and !$p.backend -and !$p.managed.Count) 'Art/docs should not trigger builds/tests'
 $p=Get-ValidationPlan -ChangedPaths @('game/AnimalTown.GameCube/MenuNavigation.cs');Assert (($p.managed -join ',') -eq 'menu' -and !$p.backend -and !$p.tooling.Count) 'Menu routing too broad'
 $p=Get-ValidationPlan -ChangedPaths @('shared/AnimalTown.Domain/TownChat.cs','game/AnimalTown.GameCube/TownGame.Chat.cs','tests/AnimalTown.Checks/TownChatChecks.cs');Assert (($p.managed -join ',') -eq 'menu,text,dialogue' -and !$p.backend -and !$p.full) 'Local chat needs bounded input, layout and command checks'
