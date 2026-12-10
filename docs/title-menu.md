@@ -1,5 +1,12 @@
 # Title menu and dev config
 
+The channel/build label has an 8-pixel server-status dot. Green means the
+selected origin returned HTTP 200 from `/health` with `AnimalTown.Server` and
+protocol 1 over verified HTTPS. Dark gray means checking, unavailable or an
+offline build. The title checks anonymously in the background, retries every
+30 seconds after completion, and cancels work when switching channels or
+leaving the title. No account link or town data is needed or modified.
+
 > The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
 
 Startup mounts the disc, reads its runtime defaults, discovers the first usable

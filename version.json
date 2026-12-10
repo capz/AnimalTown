@@ -1085,6 +1085,15 @@
         "Retain the original package layout expected by AnimalTown's building model code.",
         "Apply the same model-loading policy to release builds and their host admission checks."
       ]
+    },
+    {
+      "id": "title-channel-reachability-dot-20261210",
+      "lines": [
+        "See whether the selected online server is reachable from the title screen.",
+        "A small dot beside the channel and build turns green after a verified health response.",
+        "Checking, unavailable and offline states use dark gray without blocking menu navigation.",
+        "Channel changes cancel the previous check; title exit releases the health connection."
+      ]
     }
   ]
 }
