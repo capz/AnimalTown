@@ -105,8 +105,10 @@ Compose v2, PowerShell 7 (`pwsh`), Python 3, CA certificates and timezone data.
 It deliberately fails when prerequisites are missing rather than changing the
 VM's package sources during an application update.
 
-For an Ubuntu **24.04** VM, a setup administrator can install the prerequisites
-using the distribution and Microsoft package repositories:
+For Ubuntu **24.04**, run the installation commands in an SSH session on
+`vm-animaltown-dev` or in its Azure portal **Run command → RunShellScript**.
+Run Command executes as root on the VM. If you use Azure Cloud Shell, invoke
+Run Command with `az vm run-command invoke` to send the script to the VM.
 
 ```bash
 curl --fail --show-error --location \
