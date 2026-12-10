@@ -815,6 +815,15 @@
         "Existing towns retain their saved terrain and cliff shapes.",
         "Texture policies add 32px, 64px and three wide resolution bounds."
       ]
+    },
+    {
+      "id": "snow-mask-cpu-updates-20261210",
+      "lines": [
+        "Reduce the work needed to update snow footprints while keeping their appearance.",
+        "Send changed snow cells to the renderer with a bounded journal and safe full refreshes.",
+        "Reuse precomputed footprint samples for the existing I8 depth mask and joined tracks.",
+        "Preserve snow recovery, saved wear, terrain edges and retry behavior."
+      ]
     }
   ]
 }

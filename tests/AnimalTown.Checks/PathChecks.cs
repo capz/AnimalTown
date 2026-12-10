@@ -77,6 +77,7 @@ internal static class PathChecks
         SnowfallRecovery(check,Flat().Town);
         SnowCoverage(check);SnowEdgesChecks.Run(check);
         SparseSnowRecovery(check);
+        SnowMaskChanges(check);
         s=Flat();t=s.Town;t.Traffic.Traverse(t,5.1f,40.2f,8.2f,40.2f);
         check(t.Traffic.Visits[40*Town.Width+5]==0&&t.Traffic.Visits[40*Town.Width+6]==1&&t.Traffic.Visits[40*Town.Width+7]==1&&t.Traffic.Visits[40*Town.Width+8]==1,"all entered cells are recorded, not the departure cell");
         t.Traffic.Traverse(t,8.2f,40.2f,8.9f,40.8f);check(t.Traffic.Visits[40*Town.Width+8]==1,"standing and walking within a tile add no visits");
@@ -194,6 +195,82 @@ internal static class PathChecks
         check(snow.VisitCount(1,1)==1&&snow.VisitCount(Town.Width-1,Town.Height-1)==1&&snow.Packed.SequenceEqual(restored.Packed)&&
             snow.RecoveryStamps==null&&restored.RecoveryStamps==null,
             "sparse checkpoint restoration retains exact recovery times across distant regions");
+    }
+    private static void SnowMaskChanges(Action<bool,string> check)
+    {
+        var town=Flat().Town;town.Traffic.SetWinter(true);var snow=town.Traffic.Snow!;
+        check(snow.MaskChanges==null&&snow.MaskChangeCount==-1&&snow.MaskChangeBaseRevision==-1,
+            "new winter snow requests a full native snapshot without allocating a render journal");
+        snow.AcknowledgeMaskChanges(snow.Revision+1);
+        town.Traffic.Enter(town,6,40);
+        check(snow.MaskChanges==null&&snow.MaskChangeCount==-1,
+            "unpublished changes and an incorrect acknowledgement preserve the full-snapshot requirement");
+        var packed=(byte[])snow.Packed.Clone();var checkpoint=snow.EncodeCheckpoint()!;int revision=snow.Revision;
+        snow.AcknowledgeMaskChanges(revision);var journal=snow.MaskChanges!;
+        check(journal.Length==256&&snow.MaskChangeCount==0&&snow.MaskChangeBaseRevision==revision&&
+            snow.Revision==revision&&snow.Packed.SequenceEqual(packed)&&snow.EncodeCheckpoint()!.SequenceEqual(checkpoint),
+            "publication starts bounded render history without changing authoritative snow or its saved checkpoint");
+        town.Traffic.Enter(town,7,40);town.Traffic.Enter(town,6,40);
+        int pair=(40*Town.Width+6)/2;
+        check(snow.MaskChangeCount==2&&journal[0]==pair&&journal[1]==pair&&snow.MaskChangeBaseRevision==revision&&snow.Revision==revision+2,
+            "both nibbles of one packed byte retain duplicate offsets across multiple pending wear revisions");
+        snow.AcknowledgeMaskChanges(revision);
+        town.Traffic.Enter(town,8,40);
+        check(snow.MaskChangeCount==3&&journal[2]==pair+1&&snow.MaskChangeBaseRevision==revision,
+            "a stale acknowledgement cannot drop failed-publication history before the next footprint");
+        snow.AcknowledgeMaskChanges(snow.Revision);
+        check(ReferenceEquals(journal,snow.MaskChanges)&&snow.MaskChangeCount==0&&snow.MaskChangeBaseRevision==snow.Revision,
+            "a successful retry reuses and acknowledges the journal at the current revision");
+
+        // A byte record is appended only when wear changes, not when a visit
+        // merely restarts the recovery clock at maximum compression.
+        for(int i=0;i<3;i++)town.Traffic.Enter(town,6,40);
+        snow.AcknowledgeMaskChanges(snow.Revision);revision=snow.Revision;
+        town.Traffic.Enter(town,6,40);
+        check(snow.MaskChangeCount==0&&snow.Revision==revision,"a saturated revisit changes no packed-byte journal entry");
+        long before=GC.GetAllocatedBytesForCurrentThread();
+        for(int cell=0;cell<journal.Length;cell++)town.Traffic.Enter(town,cell%Town.Width,cell/Town.Width);
+        check(snow.MaskChangeCount==journal.Length&&GC.GetAllocatedBytesForCurrentThread()==before,
+            "the complete bounded journal accepts first visits without per-change allocations");
+        town.Traffic.Enter(town,0,2);snow.AcknowledgeMaskChanges(revision);
+        town.Traffic.Enter(town,1,2);
+        check(snow.MaskChangeCount==-1&&snow.MaskChangeBaseRevision==-1&&ReferenceEquals(journal,snow.MaskChanges)&&snow.VisitCount(1,2)==1,
+            "journal overflow requests a full snapshot and keeps later authoritative changes until a successful acknowledgement");
+        snow.AcknowledgeMaskChanges(snow.Revision);
+        check(snow.MaskChangeCount==0&&snow.MaskChangeBaseRevision==snow.Revision,
+            "a complete native refresh resumes sparse tracking after overflow");
+        snow.ResetForTownEntry();
+        check(snow.MaskChangeCount==-1&&snow.MaskChangeBaseRevision==-1&&snow.Packed.All(value=>value==0),
+            "town-entry clearing invalidates the entire previous native mask");
+        snow.AcknowledgeMaskChanges(snow.Revision);revision=snow.Revision;snow.ResetForTownEntry();
+        check(snow.MaskChangeCount==0&&snow.Revision==revision,"an already empty checkpoint introduces no fake mask change");
+
+        for(int i=0;i<SnowWear.MaxVisits;i++){town.Traffic.Enter(town,6,40);town.Traffic.Enter(town,7,40);}
+        snow.AcknowledgeMaskChanges(snow.Revision);revision=snow.Revision;before=GC.GetAllocatedBytesForCurrentThread();
+        for(int i=0;i<35*30;i++)snow.TickSnowfall(true);
+        check(snow.Revision==revision+1&&snow.MaskChangeCount==2&&journal[0]==pair&&journal[1]==pair&&
+            snow.Packed[pair]==0xee&&GC.GetAllocatedBytesForCurrentThread()==before,
+            "one recovery revision records both changed nibbles without scratch allocation");
+        checkpoint=snow.EncodeCheckpoint()!;
+        var restored=new SnowWear();restored.SetWinter(true);restored.AcknowledgeMaskChanges(restored.Revision);
+        restored.RestoreCheckpoint(checkpoint);
+        check(restored.MaskChangeCount==-1&&restored.MaskChangeBaseRevision==-1&&restored.Packed.SequenceEqual(snow.Packed),
+            "checkpoint restoration replaces sparse history with a complete mask refresh");
+        revision=snow.Revision;packed=(byte[])snow.Packed.Clone();snow.ReleaseMaskChanges();
+        check(snow.MaskChanges==null&&snow.MaskChangeCount==-1&&snow.MaskChangeBaseRevision==-1&&
+            snow.Revision==revision&&snow.Packed.SequenceEqual(packed),
+            "render retirement releases journal storage without erasing wear or changing gameplay revisions");
+        snow.AcknowledgeMaskChanges(revision);
+        check(snow.MaskChanges!=null&&!ReferenceEquals(journal,snow.MaskChanges)&&snow.MaskChangeCount==0,
+            "same-revision native reconstruction creates fresh sparse history after retirement");
+        snow.SetWinter(false);revision=snow.Revision;before=GC.GetAllocatedBytesForCurrentThread();
+        snow.AcknowledgeMaskChanges(revision);snow.Enter(town,6,40);snow.TickSnowfall(true);
+        check(snow.MaskChanges==null&&snow.MaskChangeCount==-1&&snow.MaskChangeBaseRevision==-1&&
+            snow.Revision==revision&&GC.GetAllocatedBytesForCurrentThread()==before,
+            "winter exit releases the journal and nonwinter acknowledgement or simulation never recreates it");
+        snow.SetWinter(true);
+        check(snow.MaskChanges==null&&snow.MaskChangeCount==-1&&snow.MaskChangeBaseRevision==-1,
+            "a new winter requires a full snapshot instead of inheriting old renderer history");
     }
     private static byte[] WithoutKobanType(byte[] source,int end,int offset)
     {var result=new byte[end-4];Array.Copy(source,result,offset);Array.Copy(source,offset+4,result,offset,end-offset-4);return result;}

@@ -7,7 +7,9 @@ internal sealed partial class TerrainRenderer
 {
     private const int SnowMaskBytes=256*1024,SnowMaskPeakBytes=SnowMaskBytes+16*1024;
     private bool snowMaskPrepared,snowMaskReady=true,snowHasWear;
+    private SnowWear? snowMaskOwner;
     private Town? snowDemandTown;
+    private SnowWear? snowDemandOwner;
     private int snowDemandRevision=-1,snowDemandTerrainRevision=-1,snowDemandMinZ=-1,snowDemandMaxZ=-1;
     private long snowRetryAt;
     private SnowEdges? snowEdges;
@@ -40,8 +42,8 @@ internal sealed partial class TerrainRenderer
         // snow texture at town edges; the curved world does not wrap its dents.
         // Two rows include neighboring stamps, bilinear filtering and relief.
         int first=Math.Max(0,minZ-2),past=Math.Min(Town.Height,maxZ+2);
-        if(snowDemandTown!=town||snowDemandRevision!=snow.Revision||snowDemandTerrainRevision!=town.TerrainVersion||snowDemandMinZ!=first||snowDemandMaxZ!=past){
-            snowDemandTown=town;snowDemandRevision=snow.Revision;snowDemandTerrainRevision=town.TerrainVersion;
+        if(snowDemandTown!=town||snowDemandOwner!=snow||snowDemandRevision!=snow.Revision||snowDemandTerrainRevision!=town.TerrainVersion||snowDemandMinZ!=first||snowDemandMaxZ!=past){
+            snowDemandTown=town;snowDemandOwner=snow;snowDemandRevision=snow.Revision;snowDemandTerrainRevision=town.TerrainVersion;
             snowDemandMinZ=first;snowDemandMaxZ=past;snowHasWear=false;
             for(int z=first;z<past&&!snowHasWear;z++)for(int x=0;x<Town.Width;x++){
                 int cell=z*Town.Width+x;
@@ -70,12 +72,14 @@ internal sealed partial class TerrainRenderer
         town.Traffic.Snow?.ReleaseRecoveryStamps();
         if(retireGeometry){
             RetireSnowGeometry();snowEdges=null;snowHasEdges=false;
-            snowDemandTown=null;snowDemandRevision=snowDemandTerrainRevision=-1;snowRetryAt=0;
+            snowDemandTown=null;snowDemandOwner=null;snowDemandRevision=snowDemandTerrainRevision=-1;snowRetryAt=0;
             CancelSnowTickets();
         }
-        if(!snowMaskPrepared&&SnowNativeBytes()==0){snowMaskReady=true;return true;}
-        bool released=NativeShadows.Snow(null,null,null,null,0,0,0,-1,0,0,0,0)==1;
-        if(released){snowMaskPrepared=false;snowMaskReady=true;}
+        if(!snowMaskPrepared&&SnowNativeBytes()==0){
+            snowMaskOwner?.ReleaseMaskChanges();snowMaskOwner=null;snowMaskReady=true;return true;
+        }
+        bool released=NativeShadows.Snow(null,null,null,null,null,0,0,0,-1,0,0,0,0,-1,-1)==1;
+        if(released){snowMaskPrepared=false;snowMaskReady=true;snowMaskOwner?.ReleaseMaskChanges();snowMaskOwner=null;}
         else snowMaskReady=false;
         return released;
     }
@@ -83,6 +87,13 @@ internal sealed partial class TerrainRenderer
     {
         minZ=Math.Max(0,minZ);maxZ=Math.Min(Town.Height,maxZ);
         if(!town.Traffic.Winter||minZ>=maxZ)return ReleaseSnowMask(town);
+        var snow=town.Traffic.Snow!;
+        // Native revisions belong to one SnowWear owner. Different towns can
+        // have equal revisions; retire the previous snapshot before switching.
+        if(snowMaskOwner!=snow){
+            if((snowMaskPrepared||SnowNativeBytes()!=0)&&!ReleaseSnowMask(town,false))return false;
+            snow.ReleaseMaskChanges();snowMaskOwner=snow;
+        }
         // A far dent may exist inside the native strip's spare rows. Bypass
         // native creation entirely for a fresh visible region, so a zero-byte
         // scene never waits for a mask reservation it cannot actually use.
@@ -105,7 +116,7 @@ internal sealed partial class TerrainRenderer
             snowMaskReady=false;return false;
         }
         try{
-            var snow=town.Traffic.Snow!;int focus=-1,elapsedMs=0;
+            int focus=-1,elapsedMs=0;
             if(!preview)snow.ReleaseRecoveryStamps();
             if(preview){
                 int tileX=Math.Max(0,Math.Min(Town.Width-1,(int)Math.Floor(x)));
@@ -113,9 +124,14 @@ internal sealed partial class TerrainRenderer
                 focus=tileZ*Town.Width+tileX;elapsedMs=unchecked((int)(now/1000));
             }
             snowMaskPrepared=true;
+            int revision=snow.Revision;
             if(NativeShadows.Snow(snow.Packed,town.Tiles,snowEdges?.Levels??town.Elevation,preview?snow.RecoveryStamps:null,
-                snow.Revision,snowEdges?.Revision??town.TerrainVersion,1,focus,elapsedMs,snow.SnowfallTicks,minZ,maxZ)!=1)
+                snow.MaskChanges,revision,snowEdges?.Revision??town.TerrainVersion,1,focus,elapsedMs,snow.SnowfallTicks,minZ,maxZ,
+                snow.MaskChangeBaseRevision,snow.MaskChangeCount)!=1)
                 throw new InvalidOperationException("Native snow coverage allocation or publication rejected");
+            // Rejections/backoff retain the complete journal. Acknowledgement
+            // only follows a published snapshot, including offscreen changes.
+            snow.AcknowledgeMaskChanges(revision);
             // A dent elsewhere in town can make the conservative request
             // unnecessary for these streamed rows. Avoid forcing a new system
             // allocator sample when the native owner gained no storage.
