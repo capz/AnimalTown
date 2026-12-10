@@ -11,15 +11,17 @@ public sealed class SnowEdges
     public int Revision {get;private set;}
     private Town? town;
     private byte[]? floor;
-    private int terrain=-1,paths=-1,opacity=-1;
+    private int terrain=-1,paths=-1,coverage=-1;
     private ulong materials;
     public bool Prepare(GameState state,byte[] data,ulong snowMaterials)
     {
         var next=state.Town;
         if(!next.Traffic.Winter)throw new InvalidOperationException("Snow coverage requires winter");
-        if(town==next&&floor==data&&terrain==next.TerrainVersion&&paths==next.Paths.Revision&&opacity==next.Traffic.OpacityRevision&&materials==snowMaterials)return false;
+        if(town==next&&floor==data&&terrain==next.TerrainVersion&&paths==next.Paths.Revision&&coverage==next.Traffic.CoverageRevision&&materials==snowMaterials)return false;
         bool changed=town!=next||floor!=data||materials!=snowMaterials;
-        town=next;floor=data;terrain=next.TerrainVersion;paths=next.Paths.Revision;opacity=next.Traffic.OpacityRevision;materials=snowMaterials;
+        // A visible path's opacity can change without moving the snow border.
+        // Only selection or a zero/nonzero coverage transition needs this scan.
+        town=next;floor=data;terrain=next.TerrainVersion;paths=next.Paths.Revision;coverage=next.Traffic.CoverageRevision;materials=snowMaterials;
         for(int z=0;z<Town.Height;z++)for(int x=0;x<Town.Width;x++){
             int cell=z*Town.Width+x;
             bool snow=SnowWear.Covers(next,x,z)&&(snowMaterials&(1UL<<FloorStrips.BaseAt(state,data,x,z,0)))!=0&&

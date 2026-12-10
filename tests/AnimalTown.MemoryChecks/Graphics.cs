@@ -69,8 +69,8 @@ internal static class NativeShadows
 }
 internal static class NativeMemory
 {
-    internal static int FreeBytes=10*1024*1024,Failures,ReadCostUs;
-    internal static int Read(int[] snapshot){Dolphin.Timing.Clock.Timestamp+=ReadCostUs;snapshot[0]=FreeBytes-Dolphin.Graphics.Model.Bytes;snapshot[3]=Failures;return 1;}
+    internal static int FreeBytes=10*1024*1024,Failures,ReadCostUs,ReadCalls,ReadResult=1;
+    internal static int Read(int[] snapshot){ReadCalls++;Dolphin.Timing.Clock.Timestamp+=ReadCostUs;if(ReadResult!=1)return ReadResult;snapshot[0]=FreeBytes-Dolphin.Graphics.Model.Bytes;snapshot[3]=Failures;return 1;}
 }
 internal static class TextureCache { internal static int Unused,TrimCostUs;internal static bool TrimOneUnused(){Dolphin.Timing.Clock.Timestamp+=TrimCostUs;if(Unused<1)return false;Unused--;return true;} }
 internal sealed class LowPolyTrees { internal bool Eligible;internal bool ReleaseUnused(bool outdoors,long now,bool pressure){if(!Eligible||outdoors)return false;Eligible=false;return true;} }

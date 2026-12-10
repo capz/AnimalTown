@@ -941,6 +941,15 @@
         "Avoid discarded source tails and temporary runtime trimming arrays on texture reloads.",
         "Keep model splitting disabled and preserve loading fallback, memory admission and gameplay behavior."
       ]
+    },
+    {
+      "id": "winter-movement-freezes-20261210",
+      "lines": [
+        "Reduce intermittent pauses while walking through winter snow.",
+        "Skip unchanged traffic cells and snow-border rescans when existing paths only become more opaque.",
+        "Rasterize empty snow blocks directly while preserving exact dents, joins, recovery and cutout pixels.",
+        "Reconcile completed model reservations before required snow preparation without raising memory budgets."
+      ]
     }
   ]
 }

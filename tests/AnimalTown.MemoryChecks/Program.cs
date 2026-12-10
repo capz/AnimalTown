@@ -45,6 +45,7 @@ Check(!waiting.UnderPressure,"fulfilled essential demand does not leave permanen
 var abandoned=new VisualMemoryPressure();abandoned.Observe(3*1024*1024,0,0,0);abandoned.TryReserve(4*1024*1024,0,true,out _);
 abandoned.Observe(3*1024*1024,0,0,1000001);abandoned.Observe(3*1024*1024,0,0,4000001);
 Check(!abandoned.UnderPressure&&abandoned.WaitingPeakBytes==0,"a doorway reversal expires canceled demand instead of pinning pressure forever");
+CompletedReservationChecks.Run(Check);
 
 var state=new GameState(4){HousePlaced=true,Species=0,Space=0,X=140,Z=140};var doors=new PortalSystem();
 var buildings=new BuildingRenderer(new Transform());

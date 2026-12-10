@@ -25,6 +25,21 @@ internal static class SnowEdgesChecks
         check(!edges.Covered(20,40)&&(edges.Edges[40*Town.Width+19]&2)!=0&&(edges.Edges[39*Town.Width+20]&4)!=0,"ordinary unsnowed ground receives the same boundary ramp on both axes");
         town.Paths.Set(30,40,1);town.Traffic.Visits[40*Town.Width+30]=35;edges.Prepare(state,data,1);
         check(!edges.Covered(30,40)&&(edges.Edges[40*Town.Width+29]&2)!=0,"visible traffic paths share the snow exclusion and ramp");
+        town.Paths.Set(31,40,1);town.Traffic.Visits[40*Town.Width+31]=34;edges.Prepare(state,data,1);
+        check(edges.Covered(31,40),"a selected legacy path below the visit minimum retains snow coverage");
+        int coverageRevision=town.Traffic.CoverageRevision;
+        town.Traffic.Enter(town,31,40);
+        check(town.Traffic.CoverageRevision==coverageRevision+1&&edges.Prepare(state,data,1)&&!edges.Covered(31,40),"the first visible visit invalidates snow coverage without changing path selection");
+        int opacityRevision=town.Traffic.OpacityRevision,stableRevision=edges.Revision;
+        var stableLevels=(byte[])edges.Levels.Clone();var stableEdges=(byte[])edges.Edges.Clone();
+        for(int visit=36;visit<=100;visit++){
+            town.Traffic.Enter(town,31,40);
+            check(!edges.Prepare(state,data,1),"positive opacity changes leave snow coverage preparation cached");
+        }
+        check(town.Traffic.OpacityRevision>opacityRevision&&town.Traffic.CoverageRevision==coverageRevision+1&&
+            edges.Revision==stableRevision&&stableLevels.SequenceEqual(edges.Levels)&&stableEdges.SequenceEqual(edges.Edges),"path fading still updates its mask while retaining identical snow edges");
+        town.Paths.Set(31,40,0);
+        check(edges.Prepare(state,data,1)&&edges.Covered(31,40),"path removal still rebuilds the snow border");
         int revision=edges.Revision;before=GC.GetAllocatedBytesForCurrentThread();
         for(int i=0;i<100;i++)check(!edges.Prepare(state,data,1),"unchanged coverage does no rebuilding");
         check(edges.Revision==revision&&GC.GetAllocatedBytesForCurrentThread()==before,"steady winter coverage preparation allocates no scratch");
