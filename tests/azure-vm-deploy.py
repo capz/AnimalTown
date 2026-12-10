@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import types
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 import zipfile
 
 SOURCE = Path(__file__).resolve().parents[1] / 'tools/deploy-azure-vm.sh'
@@ -220,6 +220,17 @@ class DeploymentTests(unittest.TestCase):
             self.assertEqual([call.args[0] for call in health.call_args_list], [
                 'http://127.0.0.1:5199/health', 'https://animaltown-dev.dolphindotnet.dev/health',
                 'http://127.0.0.1:5199/health'])
+
+    def test_public_probe_uses_an_explicit_deployment_identity(self):
+        url = 'https://animaltown-dev.dolphindotnet.dev/health'
+        reply = MagicMock(status=200)
+        reply.read.return_value = b'{"service":"AnimalTown.Server","protocol":1}'
+        reply.__enter__.return_value = reply
+        with patch.object(deployment.urllib.request, 'urlopen', return_value=reply) as request:
+            self.assertTrue(deployment.health_url(url))
+        probe, = request.call_args.args
+        self.assertEqual(probe.full_url, url)
+        self.assertEqual(probe.get_header('User-agent'), 'AnimalTown-Azure-Deployment/1.0')
 
 
 if __name__ == '__main__':
