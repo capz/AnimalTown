@@ -16,6 +16,14 @@ internal sealed class VisualMemoryCoordinator
     internal int Reclaims {get;private set;}
     internal int MinimumFreeBytes {get;private set;}=-1;
     internal int MemorySamples {get;private set;}
+    internal void ReconcileCompleted()
+    {
+        // A model can finish after this opportunity's first sample. Resolve
+        // its real ownership before a required snow allocation, retaining
+        // every ticket if the allocator cannot provide a fresh observation.
+        // Warm frames neither read the clock nor resample the allocator here.
+        if(Pressure.RequiresObservation)Sample(Clock.Timestamp);
+    }
     internal void Sample(long now,bool force=false)
     {
         if(!force&&!Pressure.RequiresObservation&&now<nextSample)return;

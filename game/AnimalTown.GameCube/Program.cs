@@ -578,6 +578,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             if(!trimmedForPressure){uiShapes.Trim();if(screen!="map"&&!(room==0&&runningMinimap.Opacity>0))mapBackground.Dispose();trimmedForPressure=true;visualMemory.Sample(Clock.Timestamp,true);}
         }else trimmedForPressure=false;
         if(room==0||exiting||outdoorModelLookahead){
+            // Required building adoption above can complete a reservation
+            // before startup/exit terrain requests its essential snow owners.
+            visualMemory.ReconcileCompleted();
             float x=state.X,z=state.Z;
             if(room!=0){if(exiting){x=crossing.Destination.X;z=crossing.Destination.Z;}else BuildingWorld.Entrance(state,BuildingWorld.Building(room),out x,out z);}
             if((room==0||exiting)&&waterInspection!=0){
@@ -1210,6 +1213,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         // Water inspection uses this focused camera's normal demand; pinning
         // every species can consume the cache needed to restore archived terrain.
         long residencyAt=FrameProfile.Start();
+        visualMemory.ReconcileCompleted();
         ConfigureBuildingDemand();buildings.PrepareDemand(state,villagers.Doors,Clock.Timestamp,visualMemory.Pressure.UnderPressure);
         PrepareActorDemand();
         modelResidency.Require(state,villagers.Doors,Clock.Timestamp,uvDebug!=0||requestedUv>=0,outdoorModelLookahead?0:-1);

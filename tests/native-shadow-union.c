@@ -14,6 +14,7 @@ static const float rect[]={0,0,8,0,8,8,0,0,8,8,0,8};
 static const float bounds[]={1,1,7,7};
 static int assertions;
 #define CHECK(x) do{assert(x);assertions++;}while(0)
+#include "native-shadow-snow-block.inc"
 static void reset(void){su_init(s);s->clouds=test_clouds;s->coverage=test_cloud_coverage;memset(s->coverage,0,SU_TERRAIN_BYTES);memset(s->shapes,255,sizeof(s->shapes));su_begin(s,0,1,0);}
 static void caster(int i,int profile,const float *uv,int n,const float *b){su_mesh(s,i,n,profile,uv,b);su_active(s,i,1,4,4);}
 static void next(void){su_begin(s,0,1,0);}
@@ -309,6 +310,7 @@ int main(int argc,char **argv){
     s=aligned_alloc(32,su_storage_bytes());CHECK(s!=NULL);CHECK(su_storage_bytes()<448*1024);
     if(argc==2&&!strcmp(argv[1],"--benchmark")){reset();light_bake_benchmark();cloud_reuse_checks(1);free(s);return 0;}
     native_shadow_combiner_checks();
+    snow_block_equivalence_checks();
     post_shadow_checks();
     light_checks();
     light_equivalence_checks();

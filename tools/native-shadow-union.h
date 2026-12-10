@@ -246,7 +246,39 @@ static inline int su_snow_page_border(const uint8_t *tiles,const uint8_t *levels
         for(int x=px*SU_SNOW_PAGE-1;x<(px+1)*SU_SNOW_PAGE+1;x++)if(su_snow_borders(tiles,levels,x,z))return 1;
     return 0;
 }
+/* A GX block covers two cells. Their stamp and join support is exactly the
+ * surrounding 4 by 3 cells, including the optional visual/recovery field.
+ * Most entering rows have only static borders: avoid 32 nine-stamp floating
+ * point evaluations there without retaining another raster or lookup table. */
+static inline int su_snow_block_has_wear(const SuSnowField *field,int bx,int bz){
+    for(int z=bz-1;z<=bz+1;z++)for(int x=bx*2-1;x<=bx*2+2;x++)
+        if(su_snow_wear(field,x,z))return 1;
+    return 0;
+}
+static inline void su_snow_border_block(uint8_t *dest,const uint8_t *tiles,const uint8_t *levels,int bx,int bz){
+    for(int side=0;side<2;side++){
+        int cx=bx*2+side,solid=0,edges=0;
+        if(bz==SU_SNOW_HEIGHT)solid=su_snow_receives(tiles,levels,cx,bz-1)?255:0;
+        else if((unsigned)cx<SU_WORLD_WIDTH&&(unsigned)bz<SU_SNOW_HEIGHT){
+            if(!su_snow_receives(tiles,levels,cx,bz))solid=levels[bz*SU_WORLD_WIDTH+cx]==255?255:0;
+            else{
+                if(!su_snow_receives(tiles,levels,cx,bz-1))edges|=1;
+                if(!su_snow_receives(tiles,levels,cx+1,bz))edges|=2;
+                if(!su_snow_receives(tiles,levels,cx,bz+1))edges|=4;
+                if(!su_snow_receives(tiles,levels,cx-1,bz))edges|=8;
+            }
+        }
+        for(int z=0;z<4;z++)for(int x=0;x<4;x++){
+            int outer=((edges&1)&&z==0)||((edges&2)&&x==3)||((edges&4)&&z==3)||((edges&8)&&x==0);
+            int inner=((edges&1)&&z==1)||((edges&2)&&x==2)||((edges&4)&&z==2)||((edges&8)&&x==1);
+            dest[z*8+side*4+x]=(uint8_t)(solid?solid:outer?255:inner?127:0);
+        }
+    }
+}
 static inline void su_snow_block(uint8_t *dest,const SuSnowField *field,const uint8_t *tiles,const uint8_t *levels,int bx,int bz){
+    if(!su_snow_block_has_wear(field,bx,bz)){
+        su_snow_border_block(dest,tiles,levels,bx,bz);return;
+    }
     for(int side=0;side<2;side++){
         int cx=bx*2+side;
         SuSnowJoins joins=su_snow_joins(field,tiles,levels,cx,bz);
