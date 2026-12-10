@@ -13,6 +13,14 @@ internal static class ModelTextureMips
     private static void Put(byte[] b,int at,int n)=>BinaryPrimitives.WriteInt32BigEndian(b.AsSpan(at,4),n);
     internal static string PageName(string stem,int texture)=>stem.Replace("-lod1-tex128","-tex128",StringComparison.Ordinal)+"-mip"+texture+".bin";
     internal static uint Mask(byte[] b)=>b.Length>=160&&Int(b,112)==Marker?unchecked((uint)Int(b,116)):0;
+    internal static void AssertNoCompanions(string directory)
+    {
+        foreach(string path in Directory.EnumerateFiles(directory)){
+            string name=Path.GetFileName(path);
+            if(System.Text.RegularExpressions.Regex.IsMatch(name,@"-tex128-mip[0-9]+\.(bin|dndtex)\z"))
+                throw new InvalidDataException("Experimental model mip companion cannot be packaged while splitting is disabled: "+name);
+        }
+    }
     internal static void AssertNotSplit(string path)
     {
         if(!File.Exists(path))return; // Payload can also enumerate a fresh staging directory.

@@ -7,6 +7,7 @@ internal static class TextureAudit
 {
     internal static void Run(string root)
     {
+        ModelTextureMips.AssertNoCompanions(Path.Combine(root,"out/disc"));
         ModelMemoryCooker.Validate(root);
         var records=new List<object>();int models=0;
         foreach(string path in Directory.GetFiles(Path.Combine(root,"out/disc"),"*.dndmodel").Order())
