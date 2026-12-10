@@ -975,7 +975,7 @@
         "Prepare online testing updates for the evening Azure test window.",
         "Deploy the backend, account website and multiplayer service from one verified passing main release.",
         "Keep the VM on demand and preserve town data, credentials and a backup across updates.",
-        "Limit deployment to 21:00\u201302:00 Amsterdam time and require connected Azure access before enabling it."
+        "Limit deployment to 21:00-02:00 Amsterdam time and require connected Azure access before enabling it."
       ]
     }
   ]

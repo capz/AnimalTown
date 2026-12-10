@@ -6,6 +6,7 @@ import io
 from pathlib import Path
 import shutil
 import stat
+import subprocess
 import tempfile
 import types
 import unittest
@@ -40,6 +41,11 @@ def bundle(path, extra=None, identity=None):
 
 
 class DeploymentTests(unittest.TestCase):
+    def test_run_command_wrapper_works_with_posix_shell(self):
+        result = subprocess.run(['/bin/sh', str(SOURCE)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('Expected ASSET_URL SHA256 SOURCE_SHA VERSION.', result.stderr)
+
     def test_amsterdam_window_in_winter_and_summer(self):
         for month, start, end in ((1, 20, 1), (7, 19, 0)):
             for hour, minute, allowed in ((start - 1, 59, False), (start, 0, True), (23, 59, True), (end, 0, False)):
@@ -183,6 +189,76 @@ class DeploymentTests(unittest.TestCase):
 
     def test_window_closing_during_stop_recovers_old_application_only(self):
         self.exercise_update(close_after_stop=True)
+
+    def exercise_first_rollout(self, preexisting=False):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            install = root / 'animaltown'
+            data = install / 'releases/AnimalTown-online-data'
+            token = root / 'token'
+            token.write_text('private-connector-fixture')
+            archive = root / 'server.zip'
+            digest = bundle(archive)
+            project_exists = preexisting
+            commands = []
+            actions = []
+
+            def command(label, arguments, **options):
+                nonlocal project_exists
+                commands.append(arguments)
+                if label == 'Existing stack check':
+                    return 'project-container-fixture' if project_exists else ''
+                if label == 'Failed first rollout cleanup':
+                    self.assertTrue(project_exists)
+                    self.assertIn('down', arguments)
+                    self.assertNotIn('--volumes', arguments)
+                    self.assertNotIn('-v', arguments)
+                    self.assertNotIn('--remove-orphans', arguments)
+                    self.assertEqual((data / 'town-record').read_bytes(), b'first rollout town')
+                    project_exists = False
+                return ''
+
+            def launch(release, action):
+                nonlocal project_exists
+                actions.append(action)
+                if action == 'Start':
+                    project_exists = True
+                    if not (data / 'private.env').exists():
+                        (data / 'private.env').write_text('ONLINE_POC_PASSWORD=preserved-fixture\n')
+                        (data / 'town-record').write_bytes(b'first rollout town')
+
+            with patch.multiple(deployment, ROOT=install, TOKEN=token, LOCK=root / 'lock'), \
+                    patch.object(deployment.os, 'geteuid', return_value=0), \
+                    patch.object(deployment.shutil, 'which', return_value='/installed/tool'), \
+                    patch.object(deployment, 'run', side_effect=command), \
+                    patch.object(deployment, 'require_window'), \
+                    patch.object(deployment, 'download', side_effect=lambda url, destination: shutil.copyfile(archive, destination)) as download, \
+                    patch.object(deployment, 'launcher', side_effect=launch), \
+                    patch.object(deployment, 'healthy', side_effect=[deployment.DeploymentError('first rollout failed health'), None]), \
+                    patch('sys.stdout', new=io.StringIO()), patch('sys.stderr', new=io.StringIO()):
+                with self.assertRaises(deployment.DeploymentError):
+                    deployment.deploy([URL, digest, COMMIT, VERSION])
+                self.assertFalse((install / 'current').exists())
+                if preexisting:
+                    self.assertTrue(project_exists)
+                    self.assertEqual(actions, [])
+                    download.assert_not_called()
+                    self.assertFalse(any('down' in arguments for arguments in commands))
+                else:
+                    self.assertFalse(project_exists)
+                    self.assertEqual(actions, ['Start', 'Stop'])
+                    deployment.deploy([URL, digest, COMMIT, VERSION])
+                    self.assertTrue(project_exists)
+                    self.assertEqual(actions, ['Start', 'Stop', 'Start'])
+                    self.assertEqual((install / 'current').resolve(), install / 'releases' / COMMIT)
+                    self.assertEqual((data / 'town-record').read_bytes(), b'first rollout town')
+                    self.assertEqual(download.call_count, 1)
+
+    def test_failed_first_deployment_removes_own_containers_and_can_retry(self):
+        self.exercise_first_rollout()
+
+    def test_first_deployment_refuses_untracked_stack_without_changing_it(self):
+        self.exercise_first_rollout(preexisting=True)
 
     def test_health_checks_preserved_local_port_and_public_origin(self):
         with tempfile.TemporaryDirectory() as temporary:

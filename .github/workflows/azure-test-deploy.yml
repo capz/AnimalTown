@@ -34,7 +34,7 @@ jobs:
         run: |
           python3 tests/azure-deployment.py
           python3 tests/azure-vm-deploy.py
-          bash -n tools/deploy-azure-vm.sh
+          sh -n tools/deploy-azure-vm.sh
 
   select:
     needs: validate

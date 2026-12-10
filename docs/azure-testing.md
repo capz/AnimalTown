@@ -158,13 +158,66 @@ Command parameters. The updater copies it into the private persistent data
 folder for the existing runtime launcher.
 
 Before migrating an existing test service, make and verify a database backup
-using its `online-poc.ps1` launcher. Transfer the private launcher settings and
-restore the verified database on the VM, following
-[the backup and restore procedure](online-poc-running.md). The updater's fixed
-Compose project and `town-data` volume must refer to those existing records.
-Do not treat a fresh empty database as a continuation of a linked town: pending
-travel and card recovery depend on the original backend identities. Keep the
-source data until account, town and recovery continuity have been checked.
+using its `online-poc.ps1` launcher. Stop the old host's connector before starting
+one on Azure. Keep automatic deployment disabled while migrating.
+
+Adopt the **original compiled release before launching or restoring its Compose
+stack on the VM**. The updater refuses to replace project containers without a
+recorded current release. Obtain the exact original server ZIP, its full source
+SHA from `BUILD.txt`/release metadata, and its SHA-256 digest from the GitHub
+release asset metadata. In a Bash setup session, replace the placeholders below;
+these values are release identities, not secrets:
+
+```bash
+animaltown_original_sha='<original-40-character-source-SHA>'
+animaltown_original_digest='<original-64-character-asset-SHA256>'
+animaltown_original_archive='/private/path/AnimalTown-server-VERSION.zip'
+[[ "$animaltown_original_sha" =~ ^[0-9a-f]{40}$ ]] || exit 1
+[[ "$animaltown_original_digest" =~ ^[0-9a-f]{64}$ ]] || exit 1
+printf '%s  %s\n' "$animaltown_original_digest" "$animaltown_original_archive" | sha256sum --check || exit 1
+animaltown_original_release="/opt/animaltown/releases/$animaltown_original_sha"
+sudo install -d /opt/animaltown/releases
+sudo mkdir "$animaltown_original_release" || exit 1
+sudo python3 -m zipfile -e "$animaltown_original_archive" "$animaltown_original_release" || exit 1
+grep -qxF "Server source: $animaltown_original_sha" "$animaltown_original_release/BUILD.txt" || exit 1
+grep -qxF 'Dirty: False' "$animaltown_original_release/BUILD.txt" || exit 1
+printf '%s\n' "$animaltown_original_digest" | sudo tee "$animaltown_original_release/.asset-sha256" >/dev/null
+sudo ln -sT "$animaltown_original_release" /opt/animaltown/current || exit 1
+sudo install -d -m 0700 /opt/animaltown/releases/AnimalTown-online-data
+sudo install -m 0600 /private/path/private.env /opt/animaltown/releases/AnimalTown-online-data/private.env
+sudo install -m 0600 /etc/animaltown/cloudflare-tunnel.token /opt/animaltown/releases/AnimalTown-online-data/cloudflare-tunnel.token
+```
+
+Use the transferred original `private.env`, including its database password.
+The commands intentionally refuse an existing release directory or `current`
+link; inspect an existing installation rather than overwriting it. Check the
+original archive's `Version:` line against its release metadata as well.
+
+Restore the verified backup through the adopted original launcher, following
+[the backup and restore procedure](online-poc-running.md):
+
+```bash
+sudo pwsh -NoLogo -NoProfile -File "$animaltown_original_release/online-poc.ps1" \
+  -Action Restore -BackupFile /private/path/verified-town.dump \
+  -RestoreDatabase animaltown_restore_migration
+```
+
+In the private settings file, select the restored database with
+`ONLINE_POC_DATABASE=animaltown_restore_migration`, then start the original
+release during the test window:
+
+```bash
+sudo pwsh -NoLogo -NoProfile -File "$animaltown_original_release/online-poc.ps1" \
+  -EnablePlay -TunnelHostname animaltown.dolphindotnet.dev
+```
+
+This uses the fixed `animaltown-online-poc` Compose project and its `town-data`
+volume, records the original application for backup/rollback, and lets the next
+automated update retain the restored records. Verify the original service's
+accounts and towns before enabling updates. Do not treat a fresh empty database
+as a continuation of a linked town: pending travel and card recovery depend on
+the original backend identities. Keep the source data until account, town and
+recovery continuity have been checked.
 
 ## Enable and verify
 

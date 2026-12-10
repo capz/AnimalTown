@@ -1,6 +1,6 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # Azure Run Command: bash deploy-azure-vm.sh ASSET_URL SHA256 SOURCE_SHA VERSION
-set -euo pipefail
+set -eu
 exec python3 - "$@" <<'ANIMALTOWN_DEPLOY_PY'
 """Install an already verified main release; never build source on the VM."""
 import datetime
@@ -261,6 +261,19 @@ def deploy(arguments):
                         print('Previous application restarted; database was retained without restoration.', file=sys.stderr)
                     except Exception:
                         print('Previous application restart failed; manual recovery is required. Database was retained.', file=sys.stderr)
+                else:
+                    # The initial guard proved this project had no containers before this
+                    # rollout. Remove our failed first stack so its stopped containers do
+                    # not look like an untracked installation on retry. Never remove volumes.
+                    try:
+                        run('Failed first rollout cleanup', [
+                            'docker', 'compose', '--project-name', PROJECT,
+                            '--env-file', str(data / 'private.env'), '-f', str(candidate / 'online.compose.yml'),
+                            '--profile', 'internet', '--profile', 'named-internet', 'down',
+                        ], cwd=candidate)
+                        print('Failed first rollout containers removed; persistent database volume was retained.', file=sys.stderr)
+                    except DeploymentError:
+                        print('First rollout container cleanup failed; inspect the stack before retrying. Persistent data was retained.', file=sys.stderr)
                 print('Database schema changes may prevent application rollback; retain the backup for manual recovery.', file=sys.stderr)
             raise DeploymentError('Deployment failed; current release marker was not changed.') from error
         print(f'Deployed AnimalTown {version} ({commit}); local and public health checks passed.')
