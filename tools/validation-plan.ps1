@@ -112,6 +112,9 @@ function Get-ValidationPlan {
         if($p -match '^tests/AnimalTown.Checks/(OnlineWire|OnlinePosePump)Checks\.cs$'){
             Add-Managed 'movement';continue
         }
+        if($p -eq 'tests/AnimalTown.Checks/ModelResidencyChecks.cs'){
+            Add-Managed 'buildings';[void]$resources.Add('memory');continue
+        }
         if($p -match '^shared/AnimalTown.Domain/(Jobs/|GameState\.Jobs\.cs$)|^tests/native-jobs\.|^tools/generate-job-unicode\.py$'){
             Add-Managed 'life';Add-Managed 'saves';[void]$native.Add('jobs')
             if($p -notmatch '^tests/'){$backend=$true}
