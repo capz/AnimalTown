@@ -959,6 +959,15 @@
         "Rasterize empty snow blocks directly while preserving exact dents, joins, recovery and cutout pixels.",
         "Keep outdoor play moving during villager restores and prepare imminent assets within existing memory limits."
       ]
+    },
+    {
+      "id": "named-cloudflare-backend-test-20261205",
+      "lines": [
+        "Allow backend testing through a named Cloudflare tunnel.",
+        "Start the connector independently while its hostname is configured.",
+        "Verify the HTTPS route reaches the disposable test backend before running gameplay checks.",
+        "Keep automatic pull request checks on a disposable Quick Tunnel."
+      ]
     }
   ]
 }

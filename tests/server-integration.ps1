@@ -1,9 +1,13 @@
-param([string]$DatabaseConnection='',[switch]$PublicTunnel,[switch]$OnlineOnly)
+param([string]$DatabaseConnection='',[switch]$PublicTunnel,[switch]$OnlineOnly,[string]$PublicTunnelOrigin='')
 $ErrorActionPreference='Stop'
-& (Join-Path $PSScriptRoot 'AnimalTown.OnlineChecks/TunnelBootstrapChecks.ps1')
+. (Join-Path $PSScriptRoot 'AnimalTown.OnlineChecks/NamedTunnel.ps1')
+$namedOrigin=$null
+if($PublicTunnelOrigin){
+    if(!$PublicTunnel -or $OnlineOnly){throw 'Use -PublicTunnel with -PublicTunnelOrigin.'}
+    $namedOrigin=Get-NamedTestTunnelOrigin $PublicTunnelOrigin
+    if([string]::IsNullOrWhiteSpace($env:TUNNEL_TOKEN)){throw 'Set TUNNEL_TOKEN for the named Cloudflare connector.'}
+}
 Set-Location (Split-Path $PSScriptRoot -Parent)
-dotnet run --project tests/AnimalTown.ServerChecks -c Release -- transport
-if($LASTEXITCODE){throw 'Real transport movement checks failed'}
 $serverRoot=(Get-Location).Path
 $container='animaltown-integration-'+[Guid]::NewGuid().ToString('N').Substring(0,8)
 $api='http://127.0.0.1:5189'
@@ -11,6 +15,7 @@ $process=$null
 $tunnelContainer=''
 $oldTestConnection=$env:ANIMALTOWN_TEST_CONNECTION
 $ownsDatabase=!$DatabaseConnection
+$namedToken=$null
 function Request([string]$Method,[string]$Path,$Body,$Token) {
     $headers=@{}; if($Token){$headers.Authorization="Bearer $Token"}
     $parameters=@{Method=$Method;Uri="$api$Path";Headers=$headers;SkipHttpErrorCheck=$true}
@@ -78,6 +83,11 @@ function RunOnlineChecks([string]$Origin){
     }
 }
 try {
+    if($namedOrigin){$namedToken=$env:TUNNEL_TOKEN;$env:TUNNEL_TOKEN=$null}
+    & (Join-Path $PSScriptRoot 'AnimalTown.OnlineChecks/TunnelBootstrapChecks.ps1')
+    & (Join-Path $PSScriptRoot 'AnimalTown.OnlineChecks/NamedTunnelChecks.ps1')
+    dotnet run --project tests/AnimalTown.ServerChecks -c Release -- transport
+    if($LASTEXITCODE){throw 'Real transport movement checks failed'}
     if($ownsDatabase){
     docker run --rm -d --name $container -e POSTGRES_PASSWORD=animaltown-test-only -p 127.0.0.1:55439:5432 postgres:16-alpine | Out-Null
     if($LASTEXITCODE){throw 'Test database failed'}
@@ -471,6 +481,13 @@ try {
     if($PublicTunnel){
         RestartBackend 'Public-route fixture server did not become ready'
         $ready=$false
+        if($namedOrigin){
+            $tunnelContainer='animaltown-named-'+[Guid]::NewGuid().ToString('N').Substring(0,8)
+            Start-NamedTestConnector $tunnelContainer $namedToken
+            Wait-NamedTestOrigin $namedOrigin $tunnelContainer $a
+            $origin=$namedOrigin
+            $ready=$true
+        }
         for($tunnelAttempt=1;$tunnelAttempt -le 3 -and !$ready;$tunnelAttempt++){
             $tunnelContainer='animaltown-public-'+[Guid]::NewGuid().ToString('N').Substring(0,8)
             # Keep exited containers until their registration logs have been read.
@@ -527,8 +544,9 @@ finally {
     $env:ANIMALTOWN_TEST_CONNECTION=$oldTestConnection
     if($process -and !$process.HasExited){Stop-Process -Id $process.Id}
     if($tunnelContainer){
-        [IO.File]::AppendAllText((Join-Path $serverRoot 'out/online-tunnel-test.log'),((& docker logs $tunnelContainer 2>&1)-join "`n"))
+        if(!$namedOrigin){[IO.File]::AppendAllText((Join-Path $serverRoot 'out/online-tunnel-test.log'),((& docker logs $tunnelContainer 2>&1)-join "`n"))}
         docker rm -f $tunnelContainer 2>&1|Out-Null
     }
     if($ownsDatabase){docker stop $container 2>&1 | Out-Null}
+    if($namedOrigin){$env:TUNNEL_TOKEN=$namedToken}
 }

@@ -178,3 +178,24 @@ edge certificate. Neither backend clients nor native CPU fixtures constitute
 a GameCube or DOL-015 measurement. Record those
 results against the exact source, SDK and release artifact hashes before
 closing the corresponding acceptance gates.
+
+## Named Cloudflare tunnel for backend tests
+
+Save `ANIMALTOWN_CLOUDFLARE_TUNNEL_TOKEN` as an Actions secret in the
+`animaltown-named-tunnel-test` environment. Run **Online public route** manually
+with `register_only` to bring the connector online for 15 minutes while you
+configure the public hostname. Set its origin service to
+`http://127.0.0.1:5189`. The registration job runs the connector by itself.
+
+After saving the hostname, stop the registration run and dispatch the workflow
+with `tunnel_origin` set to the HTTPS hostname. The backend tests start a new
+connector and disposable database on the same runner. The HTTPS route must
+return the expected disposable fixture account before the suite will create
+public test accounts or write checkpoint data. Automatic PR checks continue
+to use a disposable Cloudflare Quick Tunnel.
+
+On a Linux host with Docker, set `TUNNEL_TOKEN` in the test shell and run:
+
+```powershell
+./tests/server-integration.ps1 -PublicTunnel -PublicTunnelOrigin https://test.example.org
+```
