@@ -89,185 +89,137 @@ class DeploymentTests(unittest.TestCase):
             with self.assertRaises(deployment.DeploymentError):
                 deployment.unpack(archive, root / 'wrong-source', digest, COMMIT, VERSION)
 
-    def exercise_update(self, candidate_failure=False, close_window=False, stop_failure=False, retry=False, close_after_backup=False, close_after_stop=False):
+    def exercise_update(self, *, candidate_failure=False, close_after_backup=False, retry=False, first=False,
+                        unexpected_backend=False):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             install = root / 'animaltown'
             releases = install / 'releases'
             old = releases / PREVIOUS
-            old.mkdir(parents=True)
-            (old / 'online-poc.ps1').write_text('# old launcher')
-            (install / 'current').symlink_to(old)
-            data = releases / 'AnimalTown-online-data'
-            data.mkdir()
+            original = install / 'src/build/online.compose.yml'
+            original.parent.mkdir(parents=True)
+            original.write_text('name: animaltown-online-poc')
+            previous = original
+            if not first:
+                old.mkdir(parents=True)
+                previous = old / 'online.compose.yml'
+                previous.write_text('name: animaltown-online-poc')
+                (install / 'current').symlink_to(old)
             settings = 'ONLINE_POC_PASSWORD=preserved-private-fixture\nONLINE_POC_PORT=5199\n'
-            (data / 'private.env').write_text(settings)
-            (data / 'town-record').write_bytes(b'persistent town')
-            token = root / 'token'
-            token.write_text('private-connector-fixture')
+            (install / 'stack.env').write_text(settings)
+            (install / 'tunnel.token').write_text('private-connector-fixture')
             archive = root / 'server.zip'
             digest = bundle(archive)
-            actions = []
+            target = releases / COMMIT / 'online.compose.yml'
+            running_config = Path('/unexpected/compose.yml') if unexpected_backend else previous
+            commands = []
+            backups = []
 
-            def launch(release, action):
-                actions.append((release.name, action))
-                if stop_failure and release == old and action == 'Stop':
-                    raise deployment.DeploymentError('old stop fixture')
-                if action == 'Backup':
-                    (data / 'town-backup.dump').write_bytes(b'backup fixture')
-                self.assertEqual((data / 'town-record').read_bytes(), b'persistent town')
+            def command(label, arguments, **options):
+                nonlocal running_config
+                commands.append((label, arguments))
+                if label == 'Backend Compose source check':
+                    return str(running_config)
+                if label.startswith('Running '):
+                    return '123456789abc'
+                if label in ('Backend replacement', 'Previous backend replacement'):
+                    running_config = Path(arguments[arguments.index('-f') + 1])
+                    self.assertIn('--no-deps', arguments)
+                    self.assertIn('--no-build', arguments)
+                    self.assertEqual(arguments[-1], 'backend')
+                    self.assertEqual(backups[-1], '123456789abc')
+                return ''
 
-            health = [deployment.DeploymentError('candidate failed'), None] if candidate_failure else []
-            health += [None] * 3
-            window_calls = 0
+            def health(settings_path, check_public=True):
+                self.assertEqual(settings_path, install / 'stack.env')
+                if candidate_failure and check_public and not any(label == 'Previous backend replacement' for label, _ in commands):
+                    raise deployment.DeploymentError('candidate failed')
 
             def window():
-                nonlocal window_calls
-                window_calls += 1
-                closed = (close_window and window_calls == 2) or (close_after_backup and window_calls == 4) or (close_after_stop and window_calls == 5)
-                if closed:
+                if close_after_backup and len(backups) == 1:
                     raise deployment.WindowClosed('window ended')
 
-            with patch.multiple(deployment, ROOT=install, TOKEN=token, LOCK=root / 'lock'), \
+            with patch.multiple(deployment, ROOT=install, LOCK=root / 'lock'), \
                     patch.object(deployment.os, 'geteuid', return_value=0), \
-                    patch.object(deployment.shutil, 'which', return_value='/installed/tool'), \
-                    patch.object(deployment, 'run', return_value=''), \
+                    patch.object(deployment, 'run', side_effect=command), \
                     patch.object(deployment, 'require_window', side_effect=window), \
-                    patch.object(deployment, 'download', side_effect=lambda url, destination: shutil.copyfile(archive, destination)), \
-                    patch.object(deployment, 'launcher', side_effect=launch), \
+                    patch.object(deployment, 'download', side_effect=lambda url, target: shutil.copyfile(archive, target)) as download, \
+                    patch.object(deployment, 'backup_database', side_effect=lambda db, _: backups.append(db)), \
                     patch.object(deployment, 'healthy', side_effect=health), \
                     patch('sys.stdout', new=io.StringIO()), patch('sys.stderr', new=io.StringIO()):
-                if candidate_failure or close_window or stop_failure or close_after_backup or close_after_stop:
+                if candidate_failure or close_after_backup or unexpected_backend:
                     with self.assertRaises(deployment.DeploymentError):
                         deployment.deploy([URL, digest, COMMIT, VERSION])
-                    self.assertEqual((install / 'current').resolve(), old)
+                    self.assertEqual((install / 'current').is_symlink(), not first)
+                    if not first:
+                        self.assertEqual((install / 'current').resolve(), old)
                 else:
                     deployment.deploy([URL, digest, COMMIT, VERSION])
                 if retry:
-                    # The verified candidate remains cached; retry must reuse it without deleting files
-                    # which a failed application/container could still have mounted.
-                    with patch.object(deployment, 'download', side_effect=AssertionError('verified candidate should be reused')):
+                    with patch.object(deployment, 'require_window'):
                         deployment.deploy([URL, digest, COMMIT, VERSION])
-            expected_current = old if (candidate_failure or close_window or stop_failure or close_after_backup or close_after_stop) and not retry else releases / COMMIT
-            self.assertEqual((install / 'current').resolve(), expected_current)
-            self.assertEqual((data / 'private.env').read_text(), settings)
-            self.assertEqual((data / 'town-record').read_bytes(), b'persistent town')
-            if close_window:
-                self.assertEqual(actions, [])
-                self.assertFalse((releases / COMMIT).exists())
-            else:
-                if close_after_backup:
-                    self.assertEqual(actions[:2], [(PREVIOUS, 'Backup'), (PREVIOUS, 'Backup')])
-                else:
-                    self.assertEqual(actions[:2], [(PREVIOUS, 'Backup'), (PREVIOUS, 'Stop')])
-                self.assertTrue((data / 'town-backup.dump').exists())
-                self.assertEqual(stat.S_IMODE((data / 'cloudflare-tunnel.token').stat().st_mode), 0o600)
-                if (candidate_failure or stop_failure or close_after_stop) and not retry:
-                    self.assertEqual(actions[-2:], [(COMMIT, 'Stop'), (PREVIOUS, 'Start')])
-                else:
-                    self.assertEqual(actions[-1], (COMMIT, 'Start'))
-                if close_after_stop:
-                    self.assertNotIn((COMMIT, 'Start'), actions)
+                self.assertEqual(download.call_count, 0 if unexpected_backend else 1)
 
-    def test_update_preserves_data_and_switches_only_after_health(self):
+            if retry or not (candidate_failure or close_after_backup or unexpected_backend):
+                self.assertEqual((install / 'current').resolve(), target.parent)
+                self.assertEqual(running_config, target)
+            elif not unexpected_backend:
+                self.assertEqual(running_config, previous)
+            self.assertEqual((install / 'stack.env').read_text(), settings)
+            self.assertEqual((install / 'tunnel.token').read_text(), 'private-connector-fixture')
+            labels = [label for label, _ in commands]
+            self.assertFalse(any('down' in args or 'stop' in args for _, args in commands))
+            if unexpected_backend:
+                self.assertEqual(backups, [])
+                self.assertNotIn('Backend image pull', labels)
+            if close_after_backup:
+                self.assertNotIn('Backend replacement', labels)
+            if candidate_failure:
+                self.assertIn('Previous backend replacement', labels)
+
+    def test_update_replaces_only_the_backend_in_the_existing_stack(self):
         self.exercise_update()
 
-    def test_failed_candidate_restarts_previous_app_without_database_restore(self):
+    def test_failed_first_deployment_recovers_the_original_source_backend_and_can_retry(self):
+        self.exercise_update(first=True, candidate_failure=True, retry=True)
+
+    def test_failed_later_deployment_recovers_the_previous_release(self):
         self.exercise_update(candidate_failure=True)
 
-    def test_partially_failed_old_stop_attempts_application_recovery(self):
-        self.exercise_update(stop_failure=True)
+    def test_window_closing_during_backup_preserves_the_original_application(self):
+        self.exercise_update(first=True, close_after_backup=True)
 
-    def test_download_crossing_window_performs_no_stack_mutations(self):
-        self.exercise_update(close_window=True)
+    def test_refuses_to_replace_an_unrecognized_live_backend(self):
+        self.exercise_update(first=True, unexpected_backend=True)
 
-    def test_failed_release_can_be_retried_without_deleting_cached_application(self):
-        self.exercise_update(candidate_failure=True, retry=True)
-
-    def test_window_closing_after_candidate_install_allows_later_retry(self):
-        self.exercise_update(close_after_backup=True, retry=True)
-
-    def test_window_closing_during_stop_recovers_old_application_only(self):
-        self.exercise_update(close_after_stop=True)
-
-    def exercise_first_rollout(self, preexisting=False):
+    def test_backup_copies_a_private_postgresql_dump(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            install = root / 'animaltown'
-            data = install / 'releases/AnimalTown-online-data'
-            token = root / 'token'
-            token.write_text('private-connector-fixture')
-            archive = root / 'server.zip'
-            digest = bundle(archive)
-            project_exists = preexisting
-            commands = []
-            actions = []
+            settings = root / 'stack.env'
+            settings.write_text('ONLINE_POC_DATABASE=animaltown_restore_migration\n')
 
-            def command(label, arguments, **options):
-                nonlocal project_exists
-                commands.append(arguments)
-                if label == 'Existing stack check':
-                    return 'project-container-fixture' if project_exists else ''
-                if label == 'Failed first rollout cleanup':
-                    self.assertTrue(project_exists)
-                    self.assertIn('down', arguments)
-                    self.assertNotIn('--volumes', arguments)
-                    self.assertNotIn('-v', arguments)
-                    self.assertNotIn('--remove-orphans', arguments)
-                    self.assertEqual((data / 'town-record').read_bytes(), b'first rollout town')
-                    project_exists = False
-                return ''
+            def postgres_dump(arguments, stdout, **options):
+                self.assertEqual(arguments, ['docker', 'exec', 'beefdeadbeef', 'pg_dump', '-U', 'animaltown',
+                                             '-d', 'animaltown_restore_migration', '-Fc'])
+                stdout.write(b'PGDMP fixture archive')
+                stdout.flush()
 
-            def launch(release, action):
-                nonlocal project_exists
-                actions.append(action)
-                if action == 'Start':
-                    project_exists = True
-                    if not (data / 'private.env').exists():
-                        (data / 'private.env').write_text('ONLINE_POC_PASSWORD=preserved-fixture\n')
-                        (data / 'town-record').write_bytes(b'first rollout town')
+            with patch.object(deployment, 'ROOT', root), patch.object(deployment.subprocess, 'run', side_effect=postgres_dump):
+                deployment.backup_database('beefdeadbeef', settings)
+            backup, = (root / 'backups').glob('*.dump')
+            self.assertEqual(backup.read_bytes(), b'PGDMP fixture archive')
+            self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
 
-            with patch.multiple(deployment, ROOT=install, TOKEN=token, LOCK=root / 'lock'), \
-                    patch.object(deployment.os, 'geteuid', return_value=0), \
-                    patch.object(deployment.shutil, 'which', return_value='/installed/tool'), \
-                    patch.object(deployment, 'run', side_effect=command), \
-                    patch.object(deployment, 'require_window'), \
-                    patch.object(deployment, 'download', side_effect=lambda url, destination: shutil.copyfile(archive, destination)) as download, \
-                    patch.object(deployment, 'launcher', side_effect=launch), \
-                    patch.object(deployment, 'healthy', side_effect=[deployment.DeploymentError('first rollout failed health'), None]), \
-                    patch('sys.stdout', new=io.StringIO()), patch('sys.stderr', new=io.StringIO()):
-                with self.assertRaises(deployment.DeploymentError):
-                    deployment.deploy([URL, digest, COMMIT, VERSION])
-                self.assertFalse((install / 'current').exists())
-                if preexisting:
-                    self.assertTrue(project_exists)
-                    self.assertEqual(actions, [])
-                    download.assert_not_called()
-                    self.assertFalse(any('down' in arguments for arguments in commands))
-                else:
-                    self.assertFalse(project_exists)
-                    self.assertEqual(actions, ['Start', 'Stop'])
-                    deployment.deploy([URL, digest, COMMIT, VERSION])
-                    self.assertTrue(project_exists)
-                    self.assertEqual(actions, ['Start', 'Stop', 'Start'])
-                    self.assertEqual((install / 'current').resolve(), install / 'releases' / COMMIT)
-                    self.assertEqual((data / 'town-record').read_bytes(), b'first rollout town')
-                    self.assertEqual(download.call_count, 1)
-
-    def test_failed_first_deployment_removes_own_containers_and_can_retry(self):
-        self.exercise_first_rollout()
-
-    def test_first_deployment_refuses_untracked_stack_without_changing_it(self):
-        self.exercise_first_rollout(preexisting=True)
-
-    def test_health_checks_preserved_local_port_and_public_origin(self):
+    def test_health_checks_preserved_local_port_and_staging_origin(self):
         with tempfile.TemporaryDirectory() as temporary:
-            data = Path(temporary)
-            (data / 'private.env').write_text('ONLINE_POC_PORT=5199\n')
+            settings = Path(temporary) / 'stack.env'
+            settings.write_text('ONLINE_POC_PORT=5199\n')
             with patch.object(deployment, 'health_url', return_value=True) as health:
-                deployment.healthy(data)
+                deployment.healthy(settings)
+                deployment.healthy(settings, check_public=False)
             self.assertEqual([call.args[0] for call in health.call_args_list], [
-                'http://127.0.0.1:5199/health', 'https://animaltown.dolphindotnet.dev/health'])
+                'http://127.0.0.1:5199/health', 'https://animaltown-dev.dolphindotnet.dev/health',
+                'http://127.0.0.1:5199/health'])
 
 
 if __name__ == '__main__':
