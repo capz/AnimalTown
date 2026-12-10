@@ -1,6 +1,6 @@
 # Seeded acre-based town generation
 
-Current update: [raised sections, water coverage, villagers, clipping and clock](terrain-villager-update.md). The description below records the initial flat generator; the update documents v2/v5 changes.
+Current generator: [NH-inspired cliff outlines and stacked terraces](cliff-generation.md), version 6, with 0/2/4 m land and natural ramp access. Water still uses the staged acre assembler below. This document records the initial flat generator and its historical art requirements; [the earlier terrain update](terrain-villager-update.md) describes the first raised sections.
 
 The GameCube generator is a constrained, staged acre assembler. Research reference:
 ACreTeam/ac-decomp commit `e4926f73b0c8097b91a149c1b9c068901985bedb`:

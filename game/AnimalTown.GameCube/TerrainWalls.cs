@@ -36,7 +36,7 @@ internal sealed class TerrainWalls
             int mode=WaterTerrain.IsCoast(town.At(cx,cz))?1:TerrainElevation.Mode(town,cx,cz);
             if(town.At(cx,cz)==(int)Terrain.Water){RiverCell(state,floor,cx,cz);continue;}
             if(WaterSurface.IsWater(town,cx,cz))continue;
-            if(mode>=TerrainElevation.CornerUpLeft){if(cx%2==0&&cz%2==0)PlacedSection(state,floor,mode-2,cx,cz);continue;}
+            if(TerrainElevation.IsCorner(mode)){if(cx%2==0&&cz%2==0)PlacedSection(state,floor,TerrainElevation.Shape(mode)-2,cx,cz,TerrainElevation.Base(mode));continue;}
             Edge(state,floor,cx,cz,cx,cz,cx+1,cz,cx,cz-1);Edge(state,floor,cx,cz,cx+1,cz,cx+1,cz+1,cx+1,cz);
             Edge(state,floor,cx,cz,cx+1,cz+1,cx,cz+1,cx,cz+1);Edge(state,floor,cx,cz,cx,cz+1,cx,cz,cx-1,cz);
         }
@@ -68,32 +68,33 @@ internal sealed class TerrainWalls
             else if(groundMesh[i]!=null){groundMesh[i]!.Dispose();groundMesh[i]=null;ground[i]=null;}
         }
     }
-    private void PlacedSection(GameState state,TerrainRenderer floor,int orientation,int ox,int oz)
+    private void PlacedSection(GameState state,TerrainRenderer floor,int orientation,int ox,int oz,float bottom)
     {
         var g=TerrainCliffGeometry.For(orientation);
-        int upper=TerrainCliffBinding.Neighbor(state.Town,orientation,ox,oz,true),lower=TerrainCliffBinding.Neighbor(state.Town,orientation,ox,oz,false);
+        int upper=TerrainCliffBinding.Neighbor(state.Town,orientation,ox,oz,true,bottom),lower=TerrainCliffBinding.Neighbor(state.Town,orientation,ox,oz,false,bottom);
         int highSlot=floor.GroundSlot(state,upper%Town.Width,upper/Town.Width),lowSlot=floor.GroundSlot(state,lower%Town.Width,lower/Town.Width);
         for(int t=0;t<g.Triangles;t++){
             int part=g.Parts[t];
             if(part==TerrainCliffGeometry.Top||part==TerrainCliffGeometry.Low){
-                var a=Local(g,g.Indices[t*3],ox,oz);var b=Local(g,g.Indices[t*3+2],ox,oz);var c=Local(g,g.Indices[t*3+1],ox,oz);
+                var a=Local(g,g.Indices[t*3],ox,oz,bottom);var b=Local(g,g.Indices[t*3+2],ox,oz,bottom);var c=Local(g,g.Indices[t*3+1],ox,oz,bottom);
                 var ab=Mid(a,b);var bc=Mid(b,c);var ca=Mid(c,a);int slot=part==TerrainCliffGeometry.Top?highSlot:lowSlot;
                 Cap(slot,a,ab,ca);Cap(slot,ab,b,bc);Cap(slot,ca,bc,c);Cap(slot,ab,bc,ca);
             }
             if(part!=TerrainCliffGeometry.Soil||t>0&&g.Parts[t-1]==TerrainCliffGeometry.Soil)continue;
-            int ia=g.Indices[t*3],ib=g.Indices[t*3+1];var start=Local(g,ia,ox,oz);var end=Local(g,ib,ox,oz);
+            int ia=g.Indices[t*3],ib=g.Indices[t*3+1];var start=Local(g,ia,ox,oz,bottom);var end=Local(g,ib,ox,oz,bottom);
             // Split at the fine-cell row boundary before cylinder bending.
             // Hidden sides join adjacent terrace caps without internal walls.
             for(int half=0;half<2;half++){
                 float ax=start.X+(end.X-start.X)*half*.5f,az=start.Z+(end.Z-start.Z)*half*.5f;
                 float bx=start.X+(end.X-start.X)*(half+1)*.5f,bz=start.Z+(end.Z-start.Z)*(half+1)*.5f;
-                if(TerrainElevation.At(town!,(ax+bx)*.5f+g.Normals[ia*3]*.01f,(az+bz)*.5f+g.Normals[ia*3+2]*.01f)>=2)continue;
-                Wall(ax,az,bx,bz,2-TerrainCliffGeometry.LipDepth,2-TerrainCliffGeometry.LipDepth,0,0,-1);
-                Wall(ax,az,bx,bz,2,2,2-TerrainCliffGeometry.LipDepth,2-TerrainCliffGeometry.LipDepth,highSlot);
+                float high=bottom+TerrainElevation.Height,low=TerrainElevation.At(town!,(ax+bx)*.5f+g.Normals[ia*3]*.01f,(az+bz)*.5f+g.Normals[ia*3+2]*.01f);
+                if(low>=high)continue;low=Math.Min(low,bottom);
+                Wall(ax,az,bx,bz,high-TerrainCliffGeometry.LipDepth,high-TerrainCliffGeometry.LipDepth,low,low,-1);
+                Wall(ax,az,bx,bz,high,high,high-TerrainCliffGeometry.LipDepth,high-TerrainCliffGeometry.LipDepth,highSlot);
             }
         }
     }
-    private static Vector3 Local(TerrainCliffGeometry g,int i,int ox,int oz)=>new Vector3(ox+g.Positions[i*3],g.Positions[i*3+1],oz+g.Positions[i*3+2]);
+    private static Vector3 Local(TerrainCliffGeometry g,int i,int ox,int oz,float bottom)=>new Vector3(ox+g.Positions[i*3],bottom+g.Positions[i*3+1],oz+g.Positions[i*3+2]);
     private static Vector3 Mid(Vector3 a,Vector3 b)=>new Vector3((a.X+b.X)*.5f,(a.Y+b.Y)*.5f,(a.Z+b.Z)*.5f);
     private VertexPositionColorTexture GroundVertex(Vector3 p)=>new VertexPositionColorTexture(Point(p.X,p.Z,p.Y),Color32.White,new Vector2(p.X*.5f,p.Z*.5f));
     private void Cap(int slot,Vector3 a,Vector3 b,Vector3 c)=>Add(slot,GroundVertex(a),GroundVertex(b),GroundVertex(c));

@@ -11,7 +11,7 @@ public static class RenderView
     private static float SideNorm=(float)Math.Sqrt(1+TanX*TanX);
     private static float cachedX=float.NaN,cachedZ,cachedHeight;
     private static float eyeRadius,eyeY,eyeZ,horizonSin,horizonCos,horizonChord;
-    private static readonly float terrainRadial=CylinderWorld.Radius+CylinderWorld.CameraHeight+2;
+    private static readonly float terrainRadial=CylinderWorld.Radius+CylinderWorld.CameraHeight+TerrainElevation.MaximumHeight;
     private static readonly float terrainEyeRadius=(float)Math.Sqrt(terrainRadial*terrainRadial+CylinderWorld.CameraBack*CylinderWorld.CameraBack);
     private static readonly float terrainEyeY=terrainRadial/terrainEyeRadius,terrainEyeZ=CylinderWorld.CameraBack/terrainEyeRadius,terrainSin=CylinderWorld.Radius/terrainEyeRadius;
     private static readonly float terrainCos=(float)Math.Sqrt(1-terrainSin*terrainSin),terrainChord=CylinderWorld.Radius*CylinderWorld.Radius/terrainEyeRadius;

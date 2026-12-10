@@ -216,6 +216,17 @@ foreach(string species in VillagerAppearance.Models){
         Check(refused,"high-resolution villager loads fail before opening or allocating a model");
     }
 }
+foreach(var policy in new[]{(TextureResolution.Size256Wide,512,256),(TextureResolution.Size128Wide,256,128),(TextureResolution.Size64,64,64),(TextureResolution.Size64Wide,128,64),(TextureResolution.Size32,32,32)}){
+    var (resolution,width,height)=policy;
+    Check(TexturePolicy.Width(resolution)==width&&TexturePolicy.Height(resolution)==height,"texture policies expose both bounding dimensions");
+    Check(TexturePixels.FitWidth(1024,512,resolution)==Math.Min(width,height*2)&&TexturePixels.FitHeight(1024,512,resolution)==Math.Min(width/2,height),"wide sources fit both axes without distortion");
+    Check(TexturePixels.FitWidth(1024,1024,resolution)==height&&TexturePixels.FitHeight(1024,1024,resolution)==height,"square sources respect the short axis of a wide policy");
+    Check(TexturePixels.FitWidth(16,8,resolution)==16&&TexturePixels.FitHeight(16,8,resolution)==8,"small sources are never enlarged");
+    var floor=FloorTexture.Prepare(Package(4,512,256,TexturePixels.Encode(Enumerable.Repeat((byte)255,512*256*4).ToArray(),512,256,4)),resolution);
+    Check(TexturePixels.Width(floor)==Math.Min(width,height*2)&&TexturePixels.Height(floor)==Math.Min(width/2,height)&&TexturePixels.Int(floor,24)==2,"floor conversion honors both bounds and keeps native mips");
+    bool unavailable=false;try{TexturePolicy.ModelPath("building",resolution);}catch(ArgumentOutOfRangeException){unavailable=true;}
+    Check(unavailable,"standalone-only policies cannot resolve nonexistent cooked model variants");
+}
 Check(TexturePolicy.DefaultForModel("building")==TextureResolution.Size256,"the lower villager default does not lower other asset defaults");
 bool invalidResolution=false;try{TexturePolicy.Edge((TextureResolution)192);}catch(ArgumentOutOfRangeException){invalidResolution=true;}Check(invalidResolution,"invalid texture resolution rejected");
 uint identity=TexturePixels.Hash(alphaPackage);alphaPackage[32]^=1;Check(identity!=TexturePixels.Hash(alphaPackage),"source fingerprint notices changed original bytes");

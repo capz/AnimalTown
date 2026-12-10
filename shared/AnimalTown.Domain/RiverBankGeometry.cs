@@ -25,7 +25,7 @@ public static class RiverBankGeometry
         int nx=NeighborX(x,side),nz=NeighborZ(z,side);
         if(!Land(t,nx,nz))return false;
         // Nonlinear diagonal cliff templates retain their exact wall geometry.
-        if(TerrainElevation.Mode(t,x,z)>=TerrainElevation.CornerUpLeft||TerrainElevation.Mode(t,nx,nz)>=TerrainElevation.CornerUpLeft)return false;
+        if(TerrainElevation.IsCorner(TerrainElevation.Mode(t,x,z))||TerrainElevation.IsCorner(TerrainElevation.Mode(t,nx,nz)))return false;
         Ends(x,z,side,out float ax,out float az,out float bx,out float bz);
         return TerrainElevation.AtCell(t,nx,nz,ax,az)>TerrainElevation.AtCell(t,x,z,ax,az)+.001f&&TerrainElevation.AtCell(t,nx,nz,bx,bz)>TerrainElevation.AtCell(t,x,z,bx,bz)+.001f;
     }
@@ -49,7 +49,7 @@ public static class RiverBankGeometry
         a=b=c=default;if(t.At(x,z)!=(int)Terrain.Water)return false;
         int sx=corner==0||corner==3?-1:1,sz=corner<2?-1:1;
         if(t.At(x+sx,z)!=(int)Terrain.Water||t.At(x,z+sz)!=(int)Terrain.Water||!Land(t,x+sx,z+sz))return false;
-        if(TerrainElevation.Mode(t,x,z)>=TerrainElevation.CornerUpLeft||TerrainElevation.Mode(t,x+sx,z+sz)>=TerrainElevation.CornerUpLeft)return false;
+        if(TerrainElevation.IsCorner(TerrainElevation.Mode(t,x,z))||TerrainElevation.IsCorner(TerrainElevation.Mode(t,x+sx,z+sz)))return false;
         float ox=x+(sx==1?1:0),oz=z+(sz==1?1:0),h=TerrainElevation.AtCell(t,x+sx,z+sz,ox,oz);
         float bx=ox-sx*Width,bz=oz,cx=ox,cz=oz-sz*Width;
         if(h<=TerrainElevation.AtCell(t,x,z,bx,bz)+.001f||h<=TerrainElevation.AtCell(t,x,z,cx,cz)+.001f)return false;

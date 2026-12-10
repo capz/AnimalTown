@@ -24,8 +24,8 @@ public sealed class CliffShadowMap
             while(sourceCell<end){
                 int cell=sourceCell++,x=cell%Town.Width,z=cell/Town.Width;
                 if(TerrainElevation.Mode(town,x,z)==0&&!WaterTerrain.IsCoast(town.At(x,z)))continue;
-                // A two-metre cliff reaches at most 1.2m east and .8m south.
-                for(int dz=0;dz<=1;dz++)for(int dx=0;dx<=2;dx++)if(town.Inside(x+dx,z+dz))candidates[(z+dz)*Town.Width+x+dx]=true;
+                // Both raised tiers: at most 2.4m east and 1.6m south.
+                for(int dz=0;dz<=2;dz++)for(int dx=0;dx<=3;dx++)if(town.Inside(x+dx,z+dz))candidates[(z+dz)*Town.Width+x+dx]=true;
             }
             return false;
         }
@@ -55,11 +55,11 @@ public sealed class CliffShadowMap
     {
         if(x<0||z<0||x>=Town.Width||z>=Town.Height||town.At((int)x,(int)z)==(int)Terrain.Building)return false;
         float receiver=GroundSurface.HeightAt(town,(int)x,(int)z,x,z);
-        if(receiver>=TerrainElevation.Height-.02f)return false;
+        if(receiver>=TerrainElevation.MaximumHeight-.02f)return false;
         // Sample toward the same fixed north-west sunlight as scenery shadows.
-        // Sixteen height samples bound work and resolve below the texture's 1m pitch.
-        for(int i=0;i<16;i++){
-            float rise=(i+.5f)*((TerrainElevation.Height-receiver)/16);
+        // Thirty-two height samples bound work and resolve below the texture's 1m pitch.
+        for(int i=0;i<32;i++){
+            float rise=(i+.5f)*((TerrainElevation.MaximumHeight-receiver)/32);
             float px=x-SunX*rise,pz=z-SunZ*rise;
             if(px<0||pz<0||!town.Inside((int)px,(int)pz)||WaterSurface.IsWater(town,(int)px,(int)pz))continue;
             float h=TerrainElevation.At(town,px,pz);

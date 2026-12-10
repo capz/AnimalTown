@@ -13,7 +13,7 @@ public static class CylinderWorld
     // Reuse the visible material batches throughout a two-metre scroll window.
     // Culling uses its centre and a guard for fractional motion / terrace height.
     public const int ScrollWindow=2;
-    public const float ScrollGuard=2;
+    public const float ScrollGuard=4;
     public static float ScrollAnchor(float coordinate)=>(float)Math.Floor(coordinate/ScrollWindow)*ScrollWindow+ScrollWindow*.5f;
     // Curvature (1/radius) increases by exactly 8%; playable arc distances and
     // the camera lens stay unchanged. Every projection consumes this radius.

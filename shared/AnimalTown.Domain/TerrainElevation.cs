@@ -1,12 +1,18 @@
 namespace AnimalTown;
 
 // One section spans two fine cells. Blocks and single-section ramps both have
-// a 2x2m footprint and a 2m rise. Values are persisted, never regenerated on load.
+// a 2x2m footprint and a 2m rise. A second tier uses the same shapes at a 2m
+// base. Existing modes 0..9 retain their meaning in saved towns.
 public static class TerrainElevation
 {
     public const float Section=2,Height=2;
     public const byte Flat=0,Block=1,RampNorth=2,RampEast=3,RampSouth=4,RampWest=5;
-    public const byte CornerUpLeft=6,CornerUpRight=7,CornerDownLeft=8,CornerDownRight=9,MaximumMode=9;
+    public const byte CornerUpLeft=6,CornerUpRight=7,CornerDownLeft=8,CornerDownRight=9,TierStride=10,MaximumMode=19;
+    public const float MaximumHeight=Height*2;
+    public static int Shape(int mode)=>mode%TierStride;
+    public static float Base(int mode)=>mode/TierStride*Height;
+    public static bool IsCorner(int mode)=>Shape(mode)>=CornerUpLeft;
+    public static bool IsLevel(int mode)=>Shape(mode)<=Block;
     public static byte Mode(Town town,int x,int z)=>town.Inside(x,z)?town.Elevation[z*Town.Width+x]:(byte)0;
     public static float AtCell(Town town,int cellX,int cellZ,float x,float z)
     {
@@ -28,10 +34,10 @@ public static class TerrainElevation
     }
     private static float BaseAtCell(Town town,int cellX,int cellZ,float x,float z)
     {
-        int mode=Mode(town,cellX,cellZ);if(mode==0)return 0;if(mode==Block)return 2;
+        int encoded=Mode(town,cellX,cellZ),mode=Shape(encoded);float bottom=Base(encoded);if(mode==0)return bottom;if(mode==Block)return bottom+Height;
         float lx=Math.Max(0,Math.Min(2,x-cellX/2*2)),lz=Math.Max(0,Math.Min(2,z-cellZ/2*2));
-        if(mode>=CornerUpLeft)return TerrainCliffGeometry.Raised(mode-2,lx,lz)?2:0;
-        return mode==RampNorth?2-lz:mode==RampEast?lx:mode==RampSouth?lz:mode==RampWest?2-lx:0;
+        if(mode>=CornerUpLeft)return bottom+(TerrainCliffGeometry.Raised(mode-2,lx,lz)?Height:0);
+        return bottom+(mode==RampNorth?2-lz:mode==RampEast?lx:mode==RampSouth?lz:mode==RampWest?2-lx:0);
     }
     public static float At(Town town,float x,float z)=>x<0||z<0?0:AtCell(town,(int)x,(int)z,x,z);
     public static bool Traverse(Town town,float ax,float az,float bx,float bz)
@@ -47,7 +53,7 @@ public static class TerrainElevation
         // Exact clipping catches even a very short passage through a high
         // triangle at a corner; sampling alone can tunnel across its tip.
         for(int oz=(int)Math.Min(az,bz)/2*2;oz<=(int)Math.Max(az,bz)/2*2;oz+=2)for(int ox=(int)Math.Min(ax,bx)/2*2;ox<=(int)Math.Max(ax,bx)/2*2;ox+=2){
-            int mode=Mode(town,ox,oz);if(mode<CornerUpLeft)continue;
+            int mode=Shape(Mode(town,ox,oz));if(mode<CornerUpLeft)continue;
             float lo=0,hi=1,dx=bx-ax,dz=bz-az;
             if(!Clip(ax,dx,ox,ox+2,ref lo,ref hi)||!Clip(az,dz,oz,oz+2,ref lo,ref hi))continue;
             float a=Side(mode,ax+dx*lo-ox,az+dz*lo-oz),b=Side(mode,ax+dx*hi-ox,az+dz*hi-oz);
@@ -59,22 +65,119 @@ public static class TerrainElevation
     private static float Side(int mode,float x,float z)=>mode==6?x+z-2:mode==7?z-x:mode==8?x-z:2-x-z;
     private static bool Clip(float a,float d,float min,float max,ref float lo,ref float hi)
     {if(Math.Abs(d)<.000001f)return a>=min&&a<=max;float p=(min-a)/d,q=(max-a)/d;if(p>q){float v=p;p=q;q=v;}lo=Math.Max(lo,p);hi=Math.Min(hi,q);return lo<=hi;}
-    public static void Generate(Town town)
+    public static void Generate(Town town)=>CliffGeneration.Generate(town);
+}
+
+// Original NH-inspired heightfield generation, using the existing shared cliff
+// kit. Grow connected patches across acre boundaries, then select edge shapes.
+// Only new towns call this; the save codecs persist the resulting field.
+internal static class CliffGeneration
+{
+    private const int Columns=Town.Width/2,Rows=Town.Height/2,Cells=Columns*Rows;
+    private static int Next(ref uint random,int limit)
+    {random=unchecked(random*1664525u+1013904223u);return (int)((random>>8)%(uint)limit);}
+    private static int Neighbor(int cell,int direction)=>cell+(direction==0?-Columns:direction==1?1:direction==2?Columns:-1);
+    private static void Section(Town town,int cell,int mode)
+    {int x=cell%Columns*2,z=cell/Columns*2;for(int dz=0;dz<2;dz++)for(int dx=0;dx<2;dx++)town.Elevation[(z+dz)*Town.Width+x+dx]=(byte)mode;}
+    private static bool Clear(Town town,int cell,int mode)
     {
-        const int size=Town.ScreenTileSize,columns=Town.Width/size,candidates=columns*((Town.Height-40)/size-1);
-        Array.Clear(town.Elevation,0,town.Elevation.Length);uint random=unchecked((uint)town.Seed^0xb5297a4du);int placed=0,start=(int)(random%candidates);
-        for(int n=0;n<candidates&&placed<3;n++){
-            int candidate=(start+n*5)%candidates,col=candidate%columns,row=1+candidate/columns;if(col<4&&row<3)continue;
-            int x=col*size+4,z=row*size+2;bool clear=true;
-            for(int dz=0;dz<16&&clear;dz++)for(int dx=0;dx<14;dx++)if(town.At(x+dx,z+dz)!=(int)Terrain.Grass||town.InReserve(x+dx,z+dz)){clear=false;break;}
-            if(!clear)continue;
-            for(int dz=0;dz<12;dz++)for(int dx=0;dx<12;dx++)town.Elevation[(z+dz)*Town.Width+x+dx]=Block;
-            Corner(town,x,z,CornerUpLeft);Corner(town,x+10,z,CornerUpRight);
-            Corner(town,x,z+10,CornerDownLeft);Corner(town,x+10,z+10,CornerDownRight);
-            for(int dz=12;dz<14;dz++)for(int dx=4;dx<6;dx++)town.Elevation[(z+dz)*Town.Width+x+dx]=RampNorth;
+        int x=cell%Columns*2,z=cell/Columns*2;
+        if(x<2||z<2||x>=Town.Width-2||z>=Town.Height-42)return false;
+        for(int dz=0;dz<2;dz++)for(int dx=0;dx<2;dx++)
+            if(town.At(x+dx,z+dz)!=(int)Terrain.Grass||town.InReserve(x+dx,z+dz)||x+dx<80&&z+dz<42||TerrainElevation.Mode(town,x+dx,z+dz)!=mode)return false;
+        return true;
+    }
+    internal static void Generate(Town town)
+    {
+        Array.Clear(town.Elevation,0,town.Elevation.Length);
+        uint random=unchecked((uint)town.Seed^0xb5297a4du);
+        var allowed=new bool[Cells];var mask=new bool[Cells];var list=new int[Cells];var seen=new bool[Cells];var queue=new int[Cells];
+        int placed=0;
+        for(int attempt=0;attempt<48&&placed<3;attempt++){
+            for(int z=1;z<Rows-1;z++)for(int x=1;x<Columns-1;x++){
+                int cell=z*Columns+x;bool clear=true;
+                // A section of lower land separates cliffs from rivers,
+                // services, the coast and other independently grown patches.
+                for(int dz=-1;dz<=1&&clear;dz++)for(int dx=-1;dx<=1;dx++)if(!Clear(town,cell+dz*Columns+dx,0)){clear=false;break;}
+                allowed[cell]=clear;
+            }
+            int count=Grow(allowed,mask,list,64+Next(ref random,49),ref random);
+            if(count<24||!FillHoles(allowed,mask,seen,queue))continue;
+            Paint(town,mask,0);
+            if(!Ramp(town,mask,0,ref random)){Restore(town,mask,0);continue;}
             placed++;
+            // Erode the lower platform before growing its upper tier. The
+            // setback leaves a walkable ledge and avoids stacked sheer walls.
+            Array.Clear(allowed,0,allowed.Length);
+            for(int z=2;z<Rows-2;z++)for(int x=2;x<Columns-2;x++){
+                int cell=z*Columns+x;bool clear=true;
+                for(int dz=-1;dz<=1&&clear;dz++)for(int dx=-1;dx<=1;dx++)if(!mask[cell+dz*Columns+dx]||!Clear(town,cell+dz*Columns+dx,TerrainElevation.Block)){clear=false;break;}
+                allowed[cell]=clear;
+            }
+            count=Grow(allowed,mask,list,12+Next(ref random,17),ref random);
+            if(count<4||!FillHoles(allowed,mask,seen,queue))continue;
+            Paint(town,mask,1);
+            if(!Ramp(town,mask,1,ref random))Restore(town,mask,TerrainElevation.Block);
         }
     }
-    private static void Corner(Town town,int x,int z,byte mode)
-    {for(int dz=0;dz<2;dz++)for(int dx=0;dx<2;dx++)town.Elevation[(z+dz)*Town.Width+x+dx]=mode;}
+    private static int Grow(bool[] allowed,bool[] mask,int[] list,int target,ref uint random)
+    {
+        Array.Clear(mask,0,mask.Length);int root=-1,candidates=0;
+        for(int z=1;z<Rows-2;z++)for(int x=1;x<Columns-2;x++){
+            int cell=z*Columns+x;
+            if(allowed[cell]&&allowed[cell+1]&&allowed[cell+Columns]&&allowed[cell+Columns+1]&&Next(ref random,++candidates)==0)root=cell;
+        }
+        if(root<0)return 0;
+        int count=0;
+        for(int attempt=0;attempt<800&&count<target;attempt++){
+            int cell=count==0?root:list[Next(ref random,count)],x=cell%Columns-Next(ref random,2),z=cell/Columns-Next(ref random,2);
+            if(x<1||z<1||x>=Columns-2||z>=Rows-2||Math.Abs(x-root%Columns)>9||Math.Abs(z-root/Columns)>7)continue;
+            cell=z*Columns+x;
+            if(!allowed[cell]||!allowed[cell+1]||!allowed[cell+Columns]||!allowed[cell+Columns+1])continue;
+            for(int dz=0;dz<2;dz++)for(int dx=0;dx<2;dx++){
+                int next=cell+dz*Columns+dx;if(mask[next])continue;mask[next]=true;list[count++]=next;
+            }
+        }
+        return count;
+    }
+    private static bool FillHoles(bool[] allowed,bool[] mask,bool[] seen,int[] queue)
+    {
+        Array.Clear(seen,0,seen.Length);int front=0,back=1;queue[0]=0;seen[0]=true;
+        while(front<back){int cell=queue[front++],x=cell%Columns,z=cell/Columns;
+            for(int d=0;d<4;d++){
+                if(d==0&&z==0||d==1&&x==Columns-1||d==2&&z==Rows-1||d==3&&x==0)continue;
+                int next=Neighbor(cell,d);if(!seen[next]&&!mask[next]){seen[next]=true;queue[back++]=next;}
+            }
+        }
+        for(int cell=0;cell<Cells;cell++)if(!seen[cell]&&!mask[cell]){if(!allowed[cell])return false;mask[cell]=true;}
+        return true;
+    }
+    private static void Paint(Town town,bool[] mask,int tier)
+    {
+        for(int z=1;z<Rows-1;z++)for(int x=1;x<Columns-1;x++){
+            int cell=z*Columns+x;if(!mask[cell])continue;
+            bool n=mask[cell-Columns],e=mask[cell+1],s=mask[cell+Columns],w=mask[cell-1];int shape=TerrainElevation.Block;
+            if(!n&&!w&&s&&e)shape=TerrainElevation.CornerUpLeft;
+            else if(!n&&!e&&s&&w)shape=TerrainElevation.CornerUpRight;
+            else if(!s&&!w&&n&&e)shape=TerrainElevation.CornerDownLeft;
+            else if(!s&&!e&&n&&w)shape=TerrainElevation.CornerDownRight;
+            Section(town,cell,tier*TerrainElevation.TierStride+shape);
+        }
+    }
+    private static void Restore(Town town,bool[] mask,int mode)
+    {for(int cell=0;cell<Cells;cell++)if(mask[cell])Section(town,cell,mode);}
+    private static bool Ramp(Town town,bool[] mask,int tier,ref uint random)
+    {
+        int chosen=-1,direction=0,candidates=0,low=tier==0?0:TerrainElevation.Block,high=tier*TerrainElevation.TierStride+TerrainElevation.Block;
+        for(int z=2;z<Rows-2;z++)for(int x=2;x<Columns-2;x++){
+            int cell=z*Columns+x;if(mask[cell]||!Clear(town,cell,low))continue;
+            for(int d=0;d<4;d++){
+                int inside=Neighbor(cell,d);if(!mask[inside]||!Clear(town,inside,high)||!Clear(town,Neighbor(cell,(d+2)%4),low))continue;
+                if(!Clear(town,Neighbor(cell,(d+1)%4),low)||!Clear(town,Neighbor(cell,(d+3)%4),low))continue;
+                if(Next(ref random,++candidates)==0){chosen=cell;direction=d;}
+            }
+        }
+        if(chosen<0)return false;
+        Section(town,chosen,tier*TerrainElevation.TierStride+TerrainElevation.RampNorth+direction);return true;
+    }
 }

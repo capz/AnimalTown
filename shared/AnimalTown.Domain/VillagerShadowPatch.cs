@@ -17,7 +17,7 @@ public readonly struct VillagerShadowPatch
         X=x;Z=z;Space=space;Size=size;EntryMat=entryMat;
         int pad=space==0?2:1;Left=(int)Math.Floor(x/2)*2-pad;Top=(int)Math.Floor(z/2)*2-pad;
         Version=town.TerrainVersion;Height=space==0?TerrainElevation.At(town,x,z):0;
-        Side=space==0&&TerrainElevation.Mode(town,(int)x,(int)z)>=6?1+(int)Height:0;
+        Side=space==0&&TerrainElevation.IsCorner(TerrainElevation.Mode(town,(int)x,(int)z))?1+(int)Height:0;
     }
     public bool SameRegion(VillagerShadowPatch p)=>Space==p.Space&&Size==p.Size&&EntryMat==p.EntryMat&&Left==p.Left&&Top==p.Top&&Version==p.Version&&Side==p.Side;
     public bool Covers(Town town,VillagerShadowPatch current,bool verifiedFlat=false)

@@ -208,7 +208,7 @@ internal static class TerrainResidencyChecks
         archive.PrepareAsync(30,30,owner.Rows,Clock.Timestamp+500);archive.WarmPrefetch=false;
         check(archive.WarmPrefetch&&archive.WarmActive&&Finish(archive,px,pz,owner.Rows)&&archive.Presentable,
             "retired prefetch debug values cannot disable the always-asynchronous terrain path");
-        archive.Dispose();
+        int drain=0;while(!archive.TryDispose())check(++drain<=2,"speculative terrain DMA drains before fixture disposal");
         NativeTerrain.Empty=true;archive.Reset();while(!archive.Ready)archive.Bake(state,owner,strips,data);
         Finish(archive,30,50,owner.Rows);
         check(archive.Presentable&&archive.ViewCount==0&&archive.Triangles==0,"empty sections become drawable without aliases");

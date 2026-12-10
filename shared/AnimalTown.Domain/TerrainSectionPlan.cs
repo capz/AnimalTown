@@ -11,7 +11,7 @@ public static class TerrainSectionPlan
         bool dry=true;
         for(int z=top;z<top+TerrainStream.Height&&dry;z++)for(int x=left;x<left+TerrainStream.Width;x++){
             int t=town.At(x,z);
-            if(TerrainElevation.Mode(town,x,z)>TerrainElevation.Block||t==(int)Terrain.Cliff||t==(int)Terrain.Bridge||WaterTerrain.IsCoast(t)||WaterSurface.IsWater(town,x,z)){dry=false;break;}
+            if(!TerrainElevation.IsLevel(TerrainElevation.Mode(town,x,z))||t==(int)Terrain.Cliff||t==(int)Terrain.Bridge||WaterTerrain.IsCoast(t)||WaterSurface.IsWater(town,x,z)){dry=false;break;}
         }
         if(dry)for(int z=top;z<top+TerrainStream.Height;z++)if(Walls(town,left,z)){dry=false;break;}
         if(dry)return Dry;
@@ -25,7 +25,7 @@ public static class TerrainSectionPlan
             int t=town.At(x,z),m=TerrainElevation.Mode(town,x,z);
             if(t==(int)Terrain.Water)return true;
             if(t==(int)Terrain.Bridge||WaterSurface.IsWater(town,x,z))continue;
-            if(WaterTerrain.IsCoast(t)||m>=2)return true;
+            if(WaterTerrain.IsCoast(t)||!TerrainElevation.IsLevel(m))return true;
             for(int side=0;side<4;side++){
                 int nx=x+(side==1?1:side==3?-1:0),nz=z+(side==0?-1:side==2?1:0),nt=town.At(nx,nz);
                 if(t==(int)Terrain.Beach&&WaterTerrain.IsSea(town,nx,nz))continue;
