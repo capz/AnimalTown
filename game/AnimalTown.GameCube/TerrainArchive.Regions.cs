@@ -134,12 +134,16 @@ internal sealed partial class TerrainArchive
         // geometry remains invisible until every required part is bound.
         revision=drawRevision=-1;selecting=true;return true;
     }
-    internal void PumpRegions(GameState state,TerrainRenderer owner,FloorStrips staging,byte[] data,long deadline,int maximumSteps=64)
+    internal void PumpRegions(GameState state,TerrainRenderer owner,FloorStrips staging,byte[] data,long deadline,int maximumSteps=64,bool stopForRequiredBinding=false)
     {
         if(!Regional)return;
+        int builtAtEntry=RegionsBuilt;
         for(int step=0;step<maximumSteps&&Clock.Timestamp<deadline;step++){
             if(!BakeRegion(state,owner,staging,data))break;
             RegionWorkSteps++;owner.RecordRegionStage();
+            // Return the unused grant to binding as soon as required payload
+            // publishes, before another speculative construction can spend it.
+            if(stopForRequiredBinding&&RegionsBuilt!=builtAtEntry&&RequiredBindingsPending)break;
         }
         if(!initialReady&&presentable&&RegionGuardReady&&!selecting){
             initialReady=true;
