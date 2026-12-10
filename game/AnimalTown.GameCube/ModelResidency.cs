@@ -237,8 +237,12 @@ internal sealed class ModelResidency
         // Demand always precedes optional demotion, including a disable request.
         bool missing=false;
         for(int rank=0;rank<3;rank++)for(int i=0;i<models.Length;i++)if(models[i]!=null&&demand.Required[i]&&!Ready(i)&&priority[i]==rank){
-            missing=true;
-            if(now>=retryAt[i]&&!models[i]!.IsTransitioning){Start(i,true,now);return true;}
+            // Lookahead is not a waiting foreground allocation. Its admission
+            // failure must not create pressure/reclamation demand, or prevent
+            // an unrelated idle owner from progressing through the normal pump.
+            if(rank>0&&(HigherPriorityMissing(rank)||Memory!=null&&!CanAdmitLookahead(Memory,rank,warmPeak[i],now)))continue;
+            if(rank==0)missing=true;
+            if(now>=retryAt[i]&&!models[i]!.IsTransitioning){Start(i,true,now);return pending!=null||rank==0;}
         }
         return missing;
     }
