@@ -1103,6 +1103,15 @@
         "Choose offline play or confirm replacement when using another memory card.",
         "Preserve the town ID and link code through a confirmed online replacement."
       ]
+    },
+    {
+      "id": "online-channel-in-options-20261211",
+      "lines": [
+        "Switch between Prod and Staging in regular Options.",
+        "Replace the unused Language placeholder with the online channel selector.",
+        "Use Left or Right to choose, then press A to save the channel on the selected memory card.",
+        "Keep the title badge and protect linked or recovery cards from accidental switching."
+      ]
     }
   ]
 }
