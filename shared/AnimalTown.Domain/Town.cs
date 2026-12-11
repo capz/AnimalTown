@@ -68,6 +68,16 @@ public sealed partial class Town
     public readonly TownShop Shop=new TownShop();
     public readonly TownLostAndFound LostAndFound;
     public int Seed,Day=-1,Month=-1,GroundCount,PlacedCount,Spending,StockCount=6;
+    public string Name=>NameForSeed(Seed);
+    // Older saves already carry a stable town seed. Use it for the town's
+    // display name across copies, slots, and save versions.
+    private static readonly string[] NameStarts={"Alder","Ash","Birch","Cedar","Clover","Elm","Fern","Hazel","Holly","Juniper","Maple","Oak","Pine","Rowan","Willow","Yew"};
+    private static readonly string[] NameEnds={"brook","field"," Grove"," Hollow"," Glen","wood","view"," Vale"," Ridge"," Meadow"," Bend"," Dell"," Creek"," Bank"," Heath"," Hill"};
+    private static string NameForSeed(int seed)
+    {
+        uint hash=unchecked((uint)seed*0x9E3779B9u);
+        return NameStarts[hash>>28]+NameEnds[(hash>>24)&15];
+    }
     public int HouseX=12,HouseZ=22;
     private int daylightLocation;
     public int DaylightLocation

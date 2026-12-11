@@ -50,6 +50,7 @@ internal sealed partial class OnlinePlay:IDisposable
     }
     internal static bool Run(DevConfig config,TownSession session,bool recoveryOnly=false)
     {
+        if(!SaveCards.Enabled)return true;
         using var flow=new OnlinePlay(config,session);
         try{return flow.Show(recoveryOnly);}
         catch(Exception error)

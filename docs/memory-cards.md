@@ -5,14 +5,19 @@ Start selects the sole usable card if the other slot is empty. With two cards,
 it selects the one with AnimalTown save data if exactly one has a town.
 Settings-only archives do not count as town data.
 
-Start opens the chooser when both cards have towns, both are empty, neither
-is present, or no destination can be safely selected. The player can select a
-usable card, recheck after inserting a card with X, or return to the title
-with B. Reopening the chooser retains a confirmed choice until the process
-restarts.
+With two valid towns, the Koban attendant shows both town names alongside their
+physical slot labels. Names come from the saved town seed, so they follow the
+town between slots and work with older saves. Confirming a row checks that card
+again before opening its town. If it has changed, Start checks both slots again.
 
-The approved layout reuses the cream paper panel, leaf-green selection, IPL body
-and Gorditas heading, with no logo or new textures:
+With both slots empty, the same attendant offers **Check for a card** by default.
+It probes both slots again and uses the normal Start routing. The second choice
+is **Continue without saving**. In both scenes, use the D-pad or stick to move,
+A to select, and B to return to the title.
+
+When both cards are blank or no destination can be safely selected, Start
+opens the card status chooser. That chooser reuses the cream panel, leaf-green
+selection, IPL body, and Gorditas heading:
 
 ```text
 ┌────────────────────────────────────────┐
@@ -40,23 +45,22 @@ same slot as the mounted card. A card removal produces a failure for that slot;
 it never redirects a save to the other card. Save instructions name the chosen
 slot. Save format and identity remain unchanged.
 
-**Play without saving** creates a temporary town and completes onboarding
+**Continue without saving** creates a temporary town and completes onboarding
 without mounting either card or advancing a save generation. Town saves,
-settings persistence and deletion are blocked for the rest of that session.
+settings persistence, deletion, and online play are disabled for the session.
 The review button says **Start playing**, with a short unsaved-progress notice.
 The chooser also warns that this is a temporary town. There is no automatic
 transfer of temporary progress when choosing a card for a later session.
 
 Probing runs at boot, on Start, on X, and when confirming a slot. It uses
 bounded 16-entry pages from the SDK's read-only card manager. If two cards
-are present, archive record names distinguish towns from preferences without
-loading or changing a town. The chooser uses the title renderer and releases
-its font lease before resident selection.
+are present, archive record names distinguish towns from preferences. The town
+chooser verifies committed saves one card at a time and retains only their
+names and identities. The title releases the Koban models and font lease
+before resident selection.
 
 Host card-adapter tests cover both slots, exact block/directory capacity,
 existing archives, foreign ownership, retained selection, Slot B loading and
 preference/deletion writes, card removal without fallback, and temporary
-onboarding with zero card access. Release CI also boots disposable Dolphin
-cards for `slot-b`, `choose-b`, `without-saving` and `no-card`; PNGs, reports and
-logs are retained in the `memory-cards-COMMIT` Actions artifact. These are
-emulator/host checks, not physical-card qualification.
+onboarding with zero card access. Use disposable cards in Dolphin to verify
+startup routing and capture the rendered menus.

@@ -31,8 +31,10 @@ internal static class SaveCards
     }
     internal static bool TryAutoSelect(SaveCardInfo a,SaveCardInfo b)
     {
-        if(!a.Present)return Select(b);
-        if(!b.Present)return Select(a);
+        // A non-card accessory leaves the other slot available for the
+        // usual direct startup, but retains its own status in the chooser.
+        if(!a.Present||a.OtherDevice)return Select(b);
+        if(!b.Present||b.OtherDevice)return Select(a);
         var townA=InspectTown(a);var townB=InspectTown(b);
         if(townA==TownPresence.Present&&townB==TownPresence.Absent)return Select(a);
         if(townB==TownPresence.Present&&townA==TownPresence.Absent)return Select(b);
@@ -45,12 +47,23 @@ internal static class SaveCards
         // A consolidated archive may contain console preferences alone.
         try{
             using var card=MemoryCard.Mount((StorageDevice)info.Device,new MemoryCardIdentity("AMTE","01"));
-            var storage=new CardSaveStorage(card,new byte[0],new byte[0],info.Device);
+            var storage=new CardSaveStorage(card,new byte[0],new byte[0],info.Device,initializeArchive:false);
             foreach(string name in storage.Names())if(IsTownRecord(name))return TownPresence.Present;
             return TownPresence.Absent;
         }catch(Exception){return TownPresence.Unknown;}
     }
     private static bool IsTownRecord(string name)=>SplitSaveCodec.IsFile(name)||name==TownDataDeletion.Marker;
+    internal static StartupTown? ReadStartupTown(SaveCardInfo info)
+    {
+        if(!info.CanSave||(!info.HasArchive&&!info.HasLooseTown))return null;
+        try{
+            using var card=MemoryCard.Mount((StorageDevice)info.Device,new MemoryCardIdentity("AMTE","01"));
+            var storage=new CardSaveStorage(card,new byte[0],new byte[0],info.Device,initializeArchive:false);
+            if(TownDataDeletion.Pending(storage.Names()))return null;
+            var state=new SaveRepository(storage).Load();
+            return state==null?null:new StartupTown(info.Device,card.ReadContainerSerial(),state);
+        }catch(Exception){return null;}
+    }
     internal static void SelectVerifiedDevice(int device){if(device!=4&&device!=5)throw new ArgumentOutOfRangeException(nameof(device));Device=device;Chosen=true;}
     internal static void WithoutSaving(){Device=-1;Chosen=true;}
     internal static MemoryCard Mount()
@@ -66,8 +79,9 @@ internal static class SaveCards
             using var manager=MemoryCardManager.Open((StorageDevice)device);
             if(!manager.IsReady){
                 int result=manager.MountResult;
-                bool missing=result==-3||result==-2;
-                return new SaveCardInfo(device,missing?"No memory card":result==-6?"Card needs checking":"Card unavailable",present:!missing);
+                bool missing=result==-3;
+                bool other=result==-2;
+                return new SaveCardInfo(device,missing?"No memory card":result==-6?"Card needs checking":other?"Not a memory card":"Card unavailable",present:!missing,otherDevice:other);
             }
             int free=manager.FreeBlocks,entries=manager.FreeEntries;bool reserved=false,archive=false,looseTown=false;
             // A current archive already owns its copy-on-write/recovery space.
@@ -90,17 +104,36 @@ internal static class SaveCards
             return new SaveCardInfo(device,status,canSave,free,present:true,readable:true,archive:archive,looseTown:looseTown);
         }catch(Exception error){
             string detail=error.Message??"";
-            bool missing=detail.StartsWith("No memory card")||detail.Contains("(-2)");
-            return new SaveCardInfo(device,missing?"No memory card":"Card unavailable",present:!missing);
+            bool missing=detail.StartsWith("No memory card")||detail.Contains("(-3)");
+            bool other=detail.Contains("(-2)");
+            return new SaveCardInfo(device,missing?"No memory card":other?"Not a memory card":"Card unavailable",present:!missing,otherDevice:other);
         }
     }
+}
+
+internal sealed class StartupTown
+{
+    internal readonly int Device;
+    internal readonly string Name;
+    private readonly int seed,sequence;
+    private readonly ulong container,townId;
+
+    internal StartupTown(int device,ulong container,GameState state)
+    {
+        Device=device;this.container=container;
+        seed=state.Town.Seed;sequence=state.Sequence;townId=state.Town.Jobs.TownId;Name=state.Town.Name;
+    }
+    internal bool Matches(StartupTown? other)
+        =>other!=null&&other.Device==Device&&other.container==container&&other.seed==seed&&other.sequence==sequence&&other.townId==townId;
+    internal bool Matches(int device,ulong serial,GameState state)
+        =>device==Device&&serial==container&&state.Town.Seed==seed&&state.Sequence==sequence&&state.Town.Jobs.TownId==townId;
 }
 
 internal sealed class SaveCardInfo
 {
     internal readonly int Device,FreeBlocks;
     internal readonly string Status;
-    internal readonly bool CanSave,Present,Readable,HasArchive,HasLooseTown;
-    internal SaveCardInfo(int device,string status,bool canSave=false,int freeBlocks=0,bool present=false,bool readable=false,bool archive=false,bool looseTown=false)
-    {Device=device;Status=status;CanSave=canSave;FreeBlocks=freeBlocks;Present=present;Readable=readable;HasArchive=archive;HasLooseTown=looseTown;}
+    internal readonly bool CanSave,Present,Readable,HasArchive,HasLooseTown,OtherDevice;
+    internal SaveCardInfo(int device,string status,bool canSave=false,int freeBlocks=0,bool present=false,bool readable=false,bool archive=false,bool looseTown=false,bool otherDevice=false)
+    {Device=device;Status=status;CanSave=canSave;FreeBlocks=freeBlocks;Present=present;Readable=readable;HasArchive=archive;HasLooseTown=looseTown;OtherDevice=otherDevice;}
 }
