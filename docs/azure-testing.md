@@ -144,11 +144,11 @@ reports a different Compose source, inspect the running stack before retrying.
 
 ## Select the staging channel on a test console
 
-In an online-enabled build, reveal the title-screen debug menus, then open
-**Debug configuration → Online channel**. Press A or either horizontal
-direction to switch between **Prod** (`https://animaltown.dolphindotnet.dev`)
-and **Staging** (`https://animaltown-dev.dolphindotnet.dev`). The title screen
-shows the active channel and exact build version.
+In an online-enabled build, open **Options → Online channel** on the title
+screen. Use Left/Right to choose **Prod** (`https://animaltown.dolphindotnet.dev`)
+or **Staging** (`https://animaltown-dev.dolphindotnet.dev`), then press A to
+apply. The title screen shows the active channel and exact build version.
+Offline builds show that online channels are unavailable.
 
 The choice is saved on the selected memory card. Use a separate test card and
 link that town to staging; the switch refuses to rewrite the address on a card
