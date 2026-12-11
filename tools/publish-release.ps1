@@ -317,9 +317,6 @@ if($revisions -notmatch "(?m)^Version: $versionPattern\r?$" -or $serverBuild -no
    $serverBuild -notmatch "(?m)^Server source: $commit\r?$" -or $serverBuild -notmatch '(?m)^Dirty: False\r?$'){
     throw 'Console and backend must both be clean builds of the release commit'
 }
-if($revisions -cnotmatch '(?m)^Online pairing: True\r?$' -or $revisions -cnotmatch '(?m)^Online play: True\r?$'){
-    throw 'Console release requires online pairing and gameplay'
-}
 $nkit=Join-Path $out "AnimalTown-$version.nkit.iso"
 $depot=Join-Path $out "AnimalTown-$version-depot.zip"
 $package=Join-Path $out "releases/$tag"
@@ -333,6 +330,499 @@ $assets=@($nkit,$depot,$serverZip,$toolsZip,$updateFeed)
 $receiptPath=Join-Path $package 'prepared-release.json'
 if($PrepareOnly -or (!$resourceMode -and !$PublishOnly)){
     if(Test-Path -LiteralPath $receiptPath){Remove-Item -LiteralPath $receiptPath}
+    if($revisions -cnotmatch '(?m)^Online pairing: True\r?    $nkitValidation=Join-Path $out 'nkit-validation.json'
+    & dotnet run --project (Join-Path $Root 'tools/AnimalTown.Tools') -c Release --no-build -- verify-nkit-output $Root $nkit $nkitValidation
+    if($LASTEXITCODE -ne 0){throw 'Built NKit image/report validation failed'}
+    $nkitInfo=Get-Content $nkitValidation -Raw|ConvertFrom-Json
+    $openingSource=Join-Path $out 'disc/opening.bnr'
+    $palSource=Join-Path $out 'brand/opening-pal.bnr'
+    $bannerHashes=Get-ReleaseBannerHashes -Opening $openingSource -Pal $palSource -NKitInfo $nkitInfo -Version $version
+    & dotnet run --project (Join-Path $Root 'tools/AnimalTown.Tools') -c Release --no-build -- verify-depot $Root $depot
+    if($LASTEXITCODE -ne 0){throw 'Standalone app package validation failed'}
+    New-Item -ItemType Directory -Force -Path $package | Out-Null
+    if(Test-Path -LiteralPath $reports){Remove-Item -LiteralPath $reports -Recurse -Force}
+    New-Item -ItemType Directory -Path $reports | Out-Null
+    $titleEvidenceAssets=@()
+    $titleEvidenceRoot=Join-Path $out 'title-logo'
+    $titleEvidenceBuild=Join-Path $titleEvidenceRoot 'title-logo-build.json'
+    if(Test-Path -LiteralPath $titleEvidenceBuild -PathType Leaf){
+        $evidence=Get-Content -LiteralPath $titleEvidenceBuild -Raw|ConvertFrom-Json
+        if($evidence.schema -ne 1 -or $evidence.commit -cne $commit -or $evidence.version -cne $version -or
+           $evidence.tag -cne $tag -or $evidence.isoName -cne [IO.Path]::GetFileName($nkit) -or
+           $evidence.isoSha256 -cne $nkitInfo.compactSha256){
+            throw 'Title-logo evidence must match the release commit, version and verified NKit image'
+        }
+        $evidenceNames=@('title-logo.png','title-logo-picker.png','title-logo-name.png','title-logo-return.png','title-logo-report.json','title-logo-build.json')
+        foreach($name in @('title-logo-debug.png','title-logo-status.png')){
+            if(Test-Path -LiteralPath (Join-Path $titleEvidenceRoot $name) -PathType Leaf){$evidenceNames+=$name}
+        }
+        foreach($name in $evidenceNames){
+            $source=Get-Item -LiteralPath (Join-Path $titleEvidenceRoot $name)
+            if($source.PSIsContainer -or $source.Length -le 0){throw "Missing or empty title-logo evidence: $name"}
+            $destination=Join-Path $reports $name
+            Copy-Item -LiteralPath $source.FullName -Destination $destination -Force
+            $titleEvidenceAssets+=$destination
+        }
+    }
+    Copy-VideoEvidence (Join-Path $out 'video-options') $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256
+    $appearanceMemory=[IO.File]::ReadAllBytes((Join-Path $out 'disc/villager-appearance-memory.bin'))
+    if($appearanceMemory.Length -lt 8 -or [BitConverter]::ToInt32($appearanceMemory,0) -ne 0x41564d31){throw 'Invalid cooked villager appearance catalog'}
+    $appearanceCount=[BitConverter]::ToInt32($appearanceMemory,4)
+    if($appearanceMemory.Length -ne 8+8*$appearanceCount){throw 'Incomplete cooked villager appearance catalog'}
+    Copy-VillagerVisualEvidence (Join-Path $out 'villager-visuals') $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256 $appearanceCount
+    Copy-WinterMemoryEvidence (Join-Path $out 'save-and-quit') $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256
+    $terrainEvidenceAssets=@()
+    $terrainEvidenceRoot=Join-Path $out 'terrain-materials'
+    $terrainEvidenceBuild=Join-Path $terrainEvidenceRoot 'terrain-materials-build.json'
+    if(Test-Path -LiteralPath $terrainEvidenceBuild -PathType Leaf){
+        $evidence=Get-Content -LiteralPath $terrainEvidenceBuild -Raw|ConvertFrom-Json
+        if($evidence.schema -ne 1 -or $evidence.commit -cne $commit -or $evidence.version -cne $version -or
+           $evidence.tag -cne $tag -or $evidence.isoName -cne [IO.Path]::GetFileName($nkit) -or
+           $evidence.isoSha256 -cne $nkitInfo.compactSha256){
+            throw 'Terrain-material evidence must match the release commit, version and verified NKit image'
+        }
+        $report=Get-Content -LiteralPath (Join-Path $terrainEvidenceRoot 'terrain-materials-report.json') -Raw|ConvertFrom-Json
+        if($report.scenario -cne 'terrain-materials' -or $report.passed -ne $true){throw 'Terrain-material capture must pass before publication'}
+        $screenshots=@($report.screenshots)
+        foreach($name in @('terrain-materials-normal.png','terrain-materials-mips-auto.png','terrain-materials-menu-on.png')){
+            if($name -cnotin $screenshots){throw "Missing required terrain-material capture: $name"}
+        }
+        if(@($screenshots|Select-Object -Unique).Count -ne $screenshots.Count){throw 'Duplicate terrain-material capture names'}
+        foreach($name in $screenshots){if($name -cnotmatch '^terrain-materials-[a-z0-9-]+\.png$'){throw 'Invalid terrain-material capture filename'}}
+        foreach($name in $screenshots+@('terrain-materials-report.json','terrain-materials-build.json')){
+            $source=Get-Item -LiteralPath (Join-Path $terrainEvidenceRoot $name)
+            if($source.PSIsContainer -or $source.Length -le 0){throw "Missing or empty terrain-material evidence: $name"}
+            $destination=Join-Path $reports $name
+            Copy-Item -LiteralPath $source.FullName -Destination $destination -Force
+            $terrainEvidenceAssets+=$destination
+        }
+    }
+    Copy-DaylightEvidence (Join-Path $out 'daylight') $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256
+    $jobEvidence=Join-Path $out 'jobs'
+    if(Test-Path -LiteralPath (Join-Path $jobEvidence 'jobs-build.json') -PathType Leaf){
+        $jobModes=@('delivery','mail','online-review'|Where-Object {Test-Path -LiteralPath (Join-Path $jobEvidence $_) -PathType Container})
+        if($jobModes.Count){Copy-JobEvidence $jobEvidence $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256 $jobModes}
+    }
+    $onlineEvidence=Join-Path $out 'online-dolphin'
+    if(Test-Path -LiteralPath (Join-Path $onlineEvidence 'online-play-build.json') -PathType Leaf){
+        Copy-OnlineEvidence $onlineEvidence $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256
+    }
+    if($ResourceInputs){
+        & (Join-Path $PSScriptRoot 'restore-validation.ps1') -Root $Root -VerifyOnly
+        $summary=Join-Path $reports 'scenarios/online/resource-capture-summary.json'
+        Invoke-ResourceGuard @('summary','--source-root',$Root,'--harness-root',(Join-Path $Root 'out/validation/repository'),'--main-commit',$ResourceMainCommit,'--inputs',$ResourceInputs,'--output',$summary)
+    }
+    if($GuestInputs){
+        $summary=Join-Path $reports 'scenarios/online/guest-capture-summary.json'
+        Invoke-ResourceGuard @('guest-summary','--source-root',$Root,'--harness-root',(Join-Path $Root 'out/validation/repository'),'--main-commit',$ResourceMainCommit,'--inputs',$ResourceInputs,'--guest-inputs',$GuestInputs,'--output',$summary,'--public-preview-directory',(Join-Path $reports 'scenarios/online'))
+    }
+    $toolsDirectory=Join-Path $out 'tools-published-binaries'
+    if(Test-Path -LiteralPath $toolsDirectory){Remove-Item -LiteralPath $toolsDirectory -Recurse -Force}
+    & dotnet publish (Join-Path $Root 'tools/AnimalTown.Tools') -c Release --no-self-contained -o $toolsDirectory -v quiet
+    if($LASTEXITCODE -ne 0){throw 'Offline tool publication failed'}
+    Copy-Item -LiteralPath (Join-Path $Root 'docs/texture-repacker.md') -Destination (Join-Path $toolsDirectory 'texture-repacker.md') -Force
+    Copy-Item -LiteralPath (Join-Path $Root 'docs/uv-editor-design.md') -Destination (Join-Path $toolsDirectory 'uv-editor-design.md') -Force
+    # Rebuilding a draft can replace these generated archives. Disc images are uploaded directly.
+    foreach($archive in @($serverZip,$toolsZip)){if(Test-Path -LiteralPath $archive){Remove-Item -LiteralPath $archive}}
+    [IO.Compression.ZipFile]::CreateFromDirectory($server,$serverZip,[IO.Compression.CompressionLevel]::Optimal,$false)
+    [IO.Compression.ZipFile]::CreateFromDirectory($toolsDirectory,$toolsZip,[IO.Compression.CompressionLevel]::Optimal,$false)
+    Copy-Item -LiteralPath (Join-Path $out 'build-revisions.txt') -Destination (Join-Path $reports 'BUILD.txt') -Force
+    [IO.File]::AppendAllText((Join-Path $reports 'BUILD.txt'),"Opening banner SHA256: $($bannerHashes.opening)`nPAL banner SHA256: $($bannerHashes.pal)`n")
+    $openingBnr=Join-Path $reports 'opening.bnr'
+    $palBnr=Join-Path $reports 'opening-pal.bnr'
+    Copy-Item -LiteralPath $openingSource -Destination $openingBnr -Force
+    Copy-Item -LiteralPath $palSource -Destination $palBnr -Force
+    foreach($name in @('texture-audit.json','validation-plan.json','version.json','nkit-validation.json','updater-setup.md','updater-THIRD-PARTY-NOTICES.txt')){
+        Copy-Item -LiteralPath (Join-Path $out $name) -Destination (Join-Path $reports $name) -Force
+    }
+    # The updater executable belongs to the ISO only; Depot has no Update action.
+    . (Join-Path $PSScriptRoot 'update-feed.ps1')
+    Write-UpdateFeed -Iso $nkit -Version $version -Repository $Repository -Destination $updateFeed
+    # Keep GitHub's full release response within the updater's 32 KiB budget.
+    # Detailed reports and optional emulator captures live in the Depot ZIP.
+    [IO.File]::WriteAllText($notesPath,(Get-ReleaseNotes $identity))
+    # The containing Depot ZIP cannot hash itself. GitHub's asset digest covers it.
+    $checksumFiles=@($nkit,$serverZip,$toolsZip)+@(Get-ChildItem -LiteralPath $reports -File | ForEach-Object FullName)
+    $checksums=foreach($file in $checksumFiles){"$((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant())  $([IO.Path]::GetFileName($file))"}
+    [IO.File]::WriteAllText((Join-Path $reports 'SHA256SUMS.txt'),($checksums -join "`n")+"`n")
+    Run python3 @($bundle,'attach',$depot,$reports)
+    Run dotnet @('run','--project',(Join-Path $Root 'tools/AnimalTown.Tools'),'-c','Release','--no-build','--','verify-depot',$Root,$depot)
+    foreach($asset in $assets){
+        $launchers=if($asset -ceq $serverZip){Join-Path $Root 'tools'}else{''}
+        Assert-ReleaseAsset $asset $launchers
+    }
+    $receipt=Get-PreparedReleaseReceipt $identity ($assets+@($notesPath))
+    [IO.File]::WriteAllText($receiptPath,(ConvertTo-Json -InputObject $receipt -Depth 4)+"`n")
+}
+if($PrepareOnly){Write-Host "Resource preparation only: $package";return}
+if(!$resourceMode){
+    $archive=[IO.Compression.ZipFile]::OpenRead($depot)
+    try{
+        if($archive.GetEntry('release/scenarios/online/resource-capture-summary.json')){
+            throw 'Supply the immutable resource handoff and strict verifier inputs for this resource-bound Depot'
+        }
+    }finally{$archive.Dispose()}
+}
+if($PackageOnly -and !$resourceMode){Write-Host "Release package: $package";Write-Host "Disc image: $nkit";return}
+Assert-PreparedRelease $identity ($assets+@($notesPath)) $receiptPath
+if($resourceMode){
+    if(!$GuestInputs){throw 'Supply the explicit six-case console guest catalog with -GuestInputs; missing, skipped or failed guest cases cannot publish'}
+    if(!$ResourceInputs -or !$ResourcePublicationBinding -or !$ResourceVerifierImage -or $ResourceVerifierSeconds -le 0){
+        throw 'Supply immutable resource evidence, publication binding, verifier image and a measured verification deadline'
+    }
+    $proofOutput=Invoke-ResourceGuard @('verify','--source-root',$Root,'--harness-root',(Join-Path $Root 'out/validation/repository'),'--main-commit',$ResourceMainCommit,'--inputs',$ResourceInputs,'--guest-inputs',$GuestInputs,'--prepared-receipt',$receiptPath,'--verifier-image',$ResourceVerifierImage,'--maximum-verification-seconds',([string]$ResourceVerifierSeconds),'--publication-binding',$ResourcePublicationBinding)
+    $resourceProof=([string]($proofOutput -join '')).Trim()
+    if(!(Test-Path -LiteralPath $resourceProof -PathType Leaf)){throw 'Strict verifier did not produce its final-package proof'}
+    $resourceProofHash=(Get-FileHash -LiteralPath $resourceProof -Algorithm SHA256).Hash.ToLowerInvariant()
+    Assert-ResourceReleaseBytes
+    if($PackageOnly){Write-Host "Verified release package: $package";Write-Host "External resource proof: $resourceProof";return}
+}
+function InvokeGh([string[]]$Arguments){
+    Assert-ResourceReleaseBytes
+    $result=& $Gh @Arguments
+    if($LASTEXITCODE -ne 0){throw "GitHub CLI failed: $($Arguments[0]) $($Arguments[1])"}
+    return $result
+}
+function Read-ReleaseMetadata([string]$Tag){
+    # A draft may not have a Git tag yet. Resolve its REST URL through gh's
+    # draft-aware lookup; /releases/tags/TAG is only reliable after publication.
+    $apiUrl=(InvokeGh @('release','view',$Tag,'--repo',$Repository,'--json','apiUrl','--jq','.apiUrl')) -join ''
+    if($apiUrl -cnotmatch ('^https://api\.github\.com/repos/'+[regex]::Escape($Repository)+'/releases/[1-9][0-9]*$')){throw 'Invalid release API URL'}
+    $metadata=(InvokeGh @('api',$apiUrl)) -join "`n"
+    if([Text.Encoding]::UTF8.GetByteCount($metadata) -gt 32768){throw 'Release metadata exceeds updater 32 KiB budget'}
+    return $metadata
+}
+Assert-ResourceReleaseBytes
+$existing=& $Gh release view $tag --repo $Repository --json isDraft,targetCommitish,assets 2>$null
+if($LASTEXITCODE -eq 0){
+    $release=$existing | ConvertFrom-Json
+    if($release.isDraft){
+        if($release.targetCommitish -ne $commit){throw 'Draft targets another commit'}
+        $expectedNames=@($assets | ForEach-Object {[IO.Path]::GetFileName($_)})
+        foreach($asset in $release.assets){
+            if($asset.name -cnotin $expectedNames){InvokeGh @('release','delete-asset',$tag,$asset.name,'--repo',$Repository,'--yes') | Out-Null}
+        }
+        InvokeGh @('release','edit',$tag,'--repo',$Repository,'--notes-file',$notesPath) | Out-Null
+    }else{
+        $tagCommit=InvokeGh @('api',"repos/$Repository/commits/$tag",'--jq','.sha')
+        if($tagCommit -ne $commit){throw 'Release tag points to another commit'}
+        $names=@($assets | ForEach-Object {[IO.Path]::GetFileName($_)})
+        # Releases published during the ZIP/ISO-only interval may lack the feed.
+        # Validate their original bytes before adding only that missing asset.
+        Assert-ReleaseAssetSet $release $names -AllowMissingUpdateFeed
+        # Optional evidence may have extended the published Depot ZIP since the
+        # primary build. Verify it and all original reports without discarding it.
+        $remoteDepot=Join-Path $package 'published-depot.zip'
+        InvokeGh @('release','download',$tag,'--repo',$Repository,'--pattern',([IO.Path]::GetFileName($depot)),'--output',$remoteDepot,'--clobber') | Out-Null
+        if($resourceMode){
+            if((Get-FileHash -LiteralPath $remoteDepot -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath $depot -Algorithm SHA256).Hash){
+                throw 'Published Depot differs from the resource-qualified prepared set'
+            }
+            Run dotnet @((Join-Path $Root 'out/tools-published-binaries/AnimalTown.Tools.dll'),'verify-depot',$Root,$remoteDepot)
+        }else{
+            Run dotnet @('run','--project',(Join-Path $Root 'tools/AnimalTown.Tools'),'-c','Release','--no-build','--','verify-depot',$Root,$remoteDepot)
+        }
+        $remoteReports=Join-Path $package 'published-reports'
+        Run python3 @($bundle,'extract',$remoteDepot,$remoteReports)
+        $publishedSums=Get-Content -LiteralPath (Join-Path $remoteReports 'SHA256SUMS.txt') -Raw
+        $publishedFeed=Join-Path $remoteReports 'update.json'
+        if((Get-FileHash -LiteralPath $publishedFeed).Hash -cne (Get-FileHash -LiteralPath $updateFeed).Hash){throw 'Published update feed differs from the verified ISO'}
+        foreach($asset in $assets){
+            $name=[IO.Path]::GetFileName($asset)
+            # Fresh ZIP timestamps/captures may differ on a rerun. Check the
+            # original verified release, rather than replacing its evidence.
+            if($asset -eq $depot){$digest=(Get-FileHash -LiteralPath $remoteDepot).Hash.ToLowerInvariant()}
+            else{
+                $entry=[regex]::Match($publishedSums,'(?m)^([0-9a-f]{64})  '+[regex]::Escape($name)+'\r?$')
+                if(!$entry.Success){throw "Published checksum is missing: $name"}
+                $digest=$entry.Groups[1].Value
+            }
+            if($resourceMode -and $digest -cne (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLowerInvariant()){
+                throw "Published asset differs from the resource-qualified prepared set: $name"
+            }
+            $uploaded=@($release.assets | Where-Object name -CEQ $name)
+            if($asset -eq $updateFeed -and !$uploaded.Count){continue}
+            if($uploaded.Count -ne 1 -or $uploaded[0].size -le 0 -or $uploaded[0].digest -cne 'sha256:'+$digest){throw "Published checksum mismatch: $name"}
+        }
+        if(!@($release.assets | Where-Object name -CEQ 'update.json').Count){
+            InvokeGh @('release','upload',$tag,'--repo',$Repository,$publishedFeed) | Out-Null
+            $release=Read-ReleaseMetadata $tag | ConvertFrom-Json
+            Assert-ReleaseAssetSet $release $names
+            $uploaded=@($release.assets | Where-Object name -CEQ 'update.json')
+            $file=Get-Item -LiteralPath $publishedFeed
+            $digest='sha256:'+(Get-FileHash -LiteralPath $publishedFeed).Hash.ToLowerInvariant()
+            if($uploaded.Count -ne 1 -or $uploaded[0].size -ne $file.Length -or $uploaded[0].digest -cne $digest){throw 'Restored update feed verification failed'}
+        }
+        Assert-ResourceReleaseBytes
+        Write-Host "Release already published: https://github.com/$Repository/releases/tag/$tag"
+        return
+    }
+}else{
+    $createArguments=@('release','create',$tag,'--repo',$Repository,'--target',$commit,'--title',"AnimalTown $version",'--notes-file',$notesPath,'--draft')
+    if(!$identity.isMain){$createArguments+='--prerelease'}
+    InvokeGh $createArguments | Out-Null
+}
+InvokeGh (@('release','upload',$tag,'--repo',$Repository,'--clobber')+$assets) | Out-Null
+$metadata=Read-ReleaseMetadata $tag
+$remote=($metadata | ConvertFrom-Json).assets
+Assert-ReleaseAssetSet ($metadata | ConvertFrom-Json) @($assets | ForEach-Object {[IO.Path]::GetFileName($_)})
+foreach($asset in $assets){
+    $file=Get-Item -LiteralPath $asset
+    $uploaded=@($remote | Where-Object name -CEQ $file.Name)
+    $expected='sha256:'+(Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLowerInvariant()
+    if($uploaded.Count -ne 1 -or $uploaded[0].size -ne $file.Length -or $uploaded[0].digest -cne $expected){throw "Uploaded asset verification failed: $($file.Name)"}
+}
+$preview=(!$identity.isMain).ToString().ToLowerInvariant()
+InvokeGh @('release','edit',$tag,'--repo',$Repository,'--draft=false',"--prerelease=$preview") | Out-Null
+Write-Host "Published: https://github.com/$Repository/releases/tag/$tag"
+ -or $revisions -cnotmatch '(?m)^Online play: True\r?    $nkitValidation=Join-Path $out 'nkit-validation.json'
+    & dotnet run --project (Join-Path $Root 'tools/AnimalTown.Tools') -c Release --no-build -- verify-nkit-output $Root $nkit $nkitValidation
+    if($LASTEXITCODE -ne 0){throw 'Built NKit image/report validation failed'}
+    $nkitInfo=Get-Content $nkitValidation -Raw|ConvertFrom-Json
+    $openingSource=Join-Path $out 'disc/opening.bnr'
+    $palSource=Join-Path $out 'brand/opening-pal.bnr'
+    $bannerHashes=Get-ReleaseBannerHashes -Opening $openingSource -Pal $palSource -NKitInfo $nkitInfo -Version $version
+    & dotnet run --project (Join-Path $Root 'tools/AnimalTown.Tools') -c Release --no-build -- verify-depot $Root $depot
+    if($LASTEXITCODE -ne 0){throw 'Standalone app package validation failed'}
+    New-Item -ItemType Directory -Force -Path $package | Out-Null
+    if(Test-Path -LiteralPath $reports){Remove-Item -LiteralPath $reports -Recurse -Force}
+    New-Item -ItemType Directory -Path $reports | Out-Null
+    $titleEvidenceAssets=@()
+    $titleEvidenceRoot=Join-Path $out 'title-logo'
+    $titleEvidenceBuild=Join-Path $titleEvidenceRoot 'title-logo-build.json'
+    if(Test-Path -LiteralPath $titleEvidenceBuild -PathType Leaf){
+        $evidence=Get-Content -LiteralPath $titleEvidenceBuild -Raw|ConvertFrom-Json
+        if($evidence.schema -ne 1 -or $evidence.commit -cne $commit -or $evidence.version -cne $version -or
+           $evidence.tag -cne $tag -or $evidence.isoName -cne [IO.Path]::GetFileName($nkit) -or
+           $evidence.isoSha256 -cne $nkitInfo.compactSha256){
+            throw 'Title-logo evidence must match the release commit, version and verified NKit image'
+        }
+        $evidenceNames=@('title-logo.png','title-logo-picker.png','title-logo-name.png','title-logo-return.png','title-logo-report.json','title-logo-build.json')
+        foreach($name in @('title-logo-debug.png','title-logo-status.png')){
+            if(Test-Path -LiteralPath (Join-Path $titleEvidenceRoot $name) -PathType Leaf){$evidenceNames+=$name}
+        }
+        foreach($name in $evidenceNames){
+            $source=Get-Item -LiteralPath (Join-Path $titleEvidenceRoot $name)
+            if($source.PSIsContainer -or $source.Length -le 0){throw "Missing or empty title-logo evidence: $name"}
+            $destination=Join-Path $reports $name
+            Copy-Item -LiteralPath $source.FullName -Destination $destination -Force
+            $titleEvidenceAssets+=$destination
+        }
+    }
+    Copy-VideoEvidence (Join-Path $out 'video-options') $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256
+    $appearanceMemory=[IO.File]::ReadAllBytes((Join-Path $out 'disc/villager-appearance-memory.bin'))
+    if($appearanceMemory.Length -lt 8 -or [BitConverter]::ToInt32($appearanceMemory,0) -ne 0x41564d31){throw 'Invalid cooked villager appearance catalog'}
+    $appearanceCount=[BitConverter]::ToInt32($appearanceMemory,4)
+    if($appearanceMemory.Length -ne 8+8*$appearanceCount){throw 'Incomplete cooked villager appearance catalog'}
+    Copy-VillagerVisualEvidence (Join-Path $out 'villager-visuals') $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256 $appearanceCount
+    Copy-WinterMemoryEvidence (Join-Path $out 'save-and-quit') $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256
+    $terrainEvidenceAssets=@()
+    $terrainEvidenceRoot=Join-Path $out 'terrain-materials'
+    $terrainEvidenceBuild=Join-Path $terrainEvidenceRoot 'terrain-materials-build.json'
+    if(Test-Path -LiteralPath $terrainEvidenceBuild -PathType Leaf){
+        $evidence=Get-Content -LiteralPath $terrainEvidenceBuild -Raw|ConvertFrom-Json
+        if($evidence.schema -ne 1 -or $evidence.commit -cne $commit -or $evidence.version -cne $version -or
+           $evidence.tag -cne $tag -or $evidence.isoName -cne [IO.Path]::GetFileName($nkit) -or
+           $evidence.isoSha256 -cne $nkitInfo.compactSha256){
+            throw 'Terrain-material evidence must match the release commit, version and verified NKit image'
+        }
+        $report=Get-Content -LiteralPath (Join-Path $terrainEvidenceRoot 'terrain-materials-report.json') -Raw|ConvertFrom-Json
+        if($report.scenario -cne 'terrain-materials' -or $report.passed -ne $true){throw 'Terrain-material capture must pass before publication'}
+        $screenshots=@($report.screenshots)
+        foreach($name in @('terrain-materials-normal.png','terrain-materials-mips-auto.png','terrain-materials-menu-on.png')){
+            if($name -cnotin $screenshots){throw "Missing required terrain-material capture: $name"}
+        }
+        if(@($screenshots|Select-Object -Unique).Count -ne $screenshots.Count){throw 'Duplicate terrain-material capture names'}
+        foreach($name in $screenshots){if($name -cnotmatch '^terrain-materials-[a-z0-9-]+\.png$'){throw 'Invalid terrain-material capture filename'}}
+        foreach($name in $screenshots+@('terrain-materials-report.json','terrain-materials-build.json')){
+            $source=Get-Item -LiteralPath (Join-Path $terrainEvidenceRoot $name)
+            if($source.PSIsContainer -or $source.Length -le 0){throw "Missing or empty terrain-material evidence: $name"}
+            $destination=Join-Path $reports $name
+            Copy-Item -LiteralPath $source.FullName -Destination $destination -Force
+            $terrainEvidenceAssets+=$destination
+        }
+    }
+    Copy-DaylightEvidence (Join-Path $out 'daylight') $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256
+    $jobEvidence=Join-Path $out 'jobs'
+    if(Test-Path -LiteralPath (Join-Path $jobEvidence 'jobs-build.json') -PathType Leaf){
+        $jobModes=@('delivery','mail','online-review'|Where-Object {Test-Path -LiteralPath (Join-Path $jobEvidence $_) -PathType Container})
+        if($jobModes.Count){Copy-JobEvidence $jobEvidence $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256 $jobModes}
+    }
+    $onlineEvidence=Join-Path $out 'online-dolphin'
+    if(Test-Path -LiteralPath (Join-Path $onlineEvidence 'online-play-build.json') -PathType Leaf){
+        Copy-OnlineEvidence $onlineEvidence $reports $commit $version $tag ([IO.Path]::GetFileName($nkit)) $nkitInfo.compactSha256
+    }
+    if($ResourceInputs){
+        & (Join-Path $PSScriptRoot 'restore-validation.ps1') -Root $Root -VerifyOnly
+        $summary=Join-Path $reports 'scenarios/online/resource-capture-summary.json'
+        Invoke-ResourceGuard @('summary','--source-root',$Root,'--harness-root',(Join-Path $Root 'out/validation/repository'),'--main-commit',$ResourceMainCommit,'--inputs',$ResourceInputs,'--output',$summary)
+    }
+    if($GuestInputs){
+        $summary=Join-Path $reports 'scenarios/online/guest-capture-summary.json'
+        Invoke-ResourceGuard @('guest-summary','--source-root',$Root,'--harness-root',(Join-Path $Root 'out/validation/repository'),'--main-commit',$ResourceMainCommit,'--inputs',$ResourceInputs,'--guest-inputs',$GuestInputs,'--output',$summary,'--public-preview-directory',(Join-Path $reports 'scenarios/online'))
+    }
+    $toolsDirectory=Join-Path $out 'tools-published-binaries'
+    if(Test-Path -LiteralPath $toolsDirectory){Remove-Item -LiteralPath $toolsDirectory -Recurse -Force}
+    & dotnet publish (Join-Path $Root 'tools/AnimalTown.Tools') -c Release --no-self-contained -o $toolsDirectory -v quiet
+    if($LASTEXITCODE -ne 0){throw 'Offline tool publication failed'}
+    Copy-Item -LiteralPath (Join-Path $Root 'docs/texture-repacker.md') -Destination (Join-Path $toolsDirectory 'texture-repacker.md') -Force
+    Copy-Item -LiteralPath (Join-Path $Root 'docs/uv-editor-design.md') -Destination (Join-Path $toolsDirectory 'uv-editor-design.md') -Force
+    # Rebuilding a draft can replace these generated archives. Disc images are uploaded directly.
+    foreach($archive in @($serverZip,$toolsZip)){if(Test-Path -LiteralPath $archive){Remove-Item -LiteralPath $archive}}
+    [IO.Compression.ZipFile]::CreateFromDirectory($server,$serverZip,[IO.Compression.CompressionLevel]::Optimal,$false)
+    [IO.Compression.ZipFile]::CreateFromDirectory($toolsDirectory,$toolsZip,[IO.Compression.CompressionLevel]::Optimal,$false)
+    Copy-Item -LiteralPath (Join-Path $out 'build-revisions.txt') -Destination (Join-Path $reports 'BUILD.txt') -Force
+    [IO.File]::AppendAllText((Join-Path $reports 'BUILD.txt'),"Opening banner SHA256: $($bannerHashes.opening)`nPAL banner SHA256: $($bannerHashes.pal)`n")
+    $openingBnr=Join-Path $reports 'opening.bnr'
+    $palBnr=Join-Path $reports 'opening-pal.bnr'
+    Copy-Item -LiteralPath $openingSource -Destination $openingBnr -Force
+    Copy-Item -LiteralPath $palSource -Destination $palBnr -Force
+    foreach($name in @('texture-audit.json','validation-plan.json','version.json','nkit-validation.json','updater-setup.md','updater-THIRD-PARTY-NOTICES.txt')){
+        Copy-Item -LiteralPath (Join-Path $out $name) -Destination (Join-Path $reports $name) -Force
+    }
+    # The updater executable belongs to the ISO only; Depot has no Update action.
+    . (Join-Path $PSScriptRoot 'update-feed.ps1')
+    Write-UpdateFeed -Iso $nkit -Version $version -Repository $Repository -Destination $updateFeed
+    # Keep GitHub's full release response within the updater's 32 KiB budget.
+    # Detailed reports and optional emulator captures live in the Depot ZIP.
+    [IO.File]::WriteAllText($notesPath,(Get-ReleaseNotes $identity))
+    # The containing Depot ZIP cannot hash itself. GitHub's asset digest covers it.
+    $checksumFiles=@($nkit,$serverZip,$toolsZip)+@(Get-ChildItem -LiteralPath $reports -File | ForEach-Object FullName)
+    $checksums=foreach($file in $checksumFiles){"$((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant())  $([IO.Path]::GetFileName($file))"}
+    [IO.File]::WriteAllText((Join-Path $reports 'SHA256SUMS.txt'),($checksums -join "`n")+"`n")
+    Run python3 @($bundle,'attach',$depot,$reports)
+    Run dotnet @('run','--project',(Join-Path $Root 'tools/AnimalTown.Tools'),'-c','Release','--no-build','--','verify-depot',$Root,$depot)
+    foreach($asset in $assets){
+        $launchers=if($asset -ceq $serverZip){Join-Path $Root 'tools'}else{''}
+        Assert-ReleaseAsset $asset $launchers
+    }
+    $receipt=Get-PreparedReleaseReceipt $identity ($assets+@($notesPath))
+    [IO.File]::WriteAllText($receiptPath,(ConvertTo-Json -InputObject $receipt -Depth 4)+"`n")
+}
+if($PrepareOnly){Write-Host "Resource preparation only: $package";return}
+if(!$resourceMode){
+    $archive=[IO.Compression.ZipFile]::OpenRead($depot)
+    try{
+        if($archive.GetEntry('release/scenarios/online/resource-capture-summary.json')){
+            throw 'Supply the immutable resource handoff and strict verifier inputs for this resource-bound Depot'
+        }
+    }finally{$archive.Dispose()}
+}
+if($PackageOnly -and !$resourceMode){Write-Host "Release package: $package";Write-Host "Disc image: $nkit";return}
+Assert-PreparedRelease $identity ($assets+@($notesPath)) $receiptPath
+if($resourceMode){
+    if(!$GuestInputs){throw 'Supply the explicit six-case console guest catalog with -GuestInputs; missing, skipped or failed guest cases cannot publish'}
+    if(!$ResourceInputs -or !$ResourcePublicationBinding -or !$ResourceVerifierImage -or $ResourceVerifierSeconds -le 0){
+        throw 'Supply immutable resource evidence, publication binding, verifier image and a measured verification deadline'
+    }
+    $proofOutput=Invoke-ResourceGuard @('verify','--source-root',$Root,'--harness-root',(Join-Path $Root 'out/validation/repository'),'--main-commit',$ResourceMainCommit,'--inputs',$ResourceInputs,'--guest-inputs',$GuestInputs,'--prepared-receipt',$receiptPath,'--verifier-image',$ResourceVerifierImage,'--maximum-verification-seconds',([string]$ResourceVerifierSeconds),'--publication-binding',$ResourcePublicationBinding)
+    $resourceProof=([string]($proofOutput -join '')).Trim()
+    if(!(Test-Path -LiteralPath $resourceProof -PathType Leaf)){throw 'Strict verifier did not produce its final-package proof'}
+    $resourceProofHash=(Get-FileHash -LiteralPath $resourceProof -Algorithm SHA256).Hash.ToLowerInvariant()
+    Assert-ResourceReleaseBytes
+    if($PackageOnly){Write-Host "Verified release package: $package";Write-Host "External resource proof: $resourceProof";return}
+}
+function InvokeGh([string[]]$Arguments){
+    Assert-ResourceReleaseBytes
+    $result=& $Gh @Arguments
+    if($LASTEXITCODE -ne 0){throw "GitHub CLI failed: $($Arguments[0]) $($Arguments[1])"}
+    return $result
+}
+function Read-ReleaseMetadata([string]$Tag){
+    # A draft may not have a Git tag yet. Resolve its REST URL through gh's
+    # draft-aware lookup; /releases/tags/TAG is only reliable after publication.
+    $apiUrl=(InvokeGh @('release','view',$Tag,'--repo',$Repository,'--json','apiUrl','--jq','.apiUrl')) -join ''
+    if($apiUrl -cnotmatch ('^https://api\.github\.com/repos/'+[regex]::Escape($Repository)+'/releases/[1-9][0-9]*$')){throw 'Invalid release API URL'}
+    $metadata=(InvokeGh @('api',$apiUrl)) -join "`n"
+    if([Text.Encoding]::UTF8.GetByteCount($metadata) -gt 32768){throw 'Release metadata exceeds updater 32 KiB budget'}
+    return $metadata
+}
+Assert-ResourceReleaseBytes
+$existing=& $Gh release view $tag --repo $Repository --json isDraft,targetCommitish,assets 2>$null
+if($LASTEXITCODE -eq 0){
+    $release=$existing | ConvertFrom-Json
+    if($release.isDraft){
+        if($release.targetCommitish -ne $commit){throw 'Draft targets another commit'}
+        $expectedNames=@($assets | ForEach-Object {[IO.Path]::GetFileName($_)})
+        foreach($asset in $release.assets){
+            if($asset.name -cnotin $expectedNames){InvokeGh @('release','delete-asset',$tag,$asset.name,'--repo',$Repository,'--yes') | Out-Null}
+        }
+        InvokeGh @('release','edit',$tag,'--repo',$Repository,'--notes-file',$notesPath) | Out-Null
+    }else{
+        $tagCommit=InvokeGh @('api',"repos/$Repository/commits/$tag",'--jq','.sha')
+        if($tagCommit -ne $commit){throw 'Release tag points to another commit'}
+        $names=@($assets | ForEach-Object {[IO.Path]::GetFileName($_)})
+        # Releases published during the ZIP/ISO-only interval may lack the feed.
+        # Validate their original bytes before adding only that missing asset.
+        Assert-ReleaseAssetSet $release $names -AllowMissingUpdateFeed
+        # Optional evidence may have extended the published Depot ZIP since the
+        # primary build. Verify it and all original reports without discarding it.
+        $remoteDepot=Join-Path $package 'published-depot.zip'
+        InvokeGh @('release','download',$tag,'--repo',$Repository,'--pattern',([IO.Path]::GetFileName($depot)),'--output',$remoteDepot,'--clobber') | Out-Null
+        if($resourceMode){
+            if((Get-FileHash -LiteralPath $remoteDepot -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath $depot -Algorithm SHA256).Hash){
+                throw 'Published Depot differs from the resource-qualified prepared set'
+            }
+            Run dotnet @((Join-Path $Root 'out/tools-published-binaries/AnimalTown.Tools.dll'),'verify-depot',$Root,$remoteDepot)
+        }else{
+            Run dotnet @('run','--project',(Join-Path $Root 'tools/AnimalTown.Tools'),'-c','Release','--no-build','--','verify-depot',$Root,$remoteDepot)
+        }
+        $remoteReports=Join-Path $package 'published-reports'
+        Run python3 @($bundle,'extract',$remoteDepot,$remoteReports)
+        $publishedSums=Get-Content -LiteralPath (Join-Path $remoteReports 'SHA256SUMS.txt') -Raw
+        $publishedFeed=Join-Path $remoteReports 'update.json'
+        if((Get-FileHash -LiteralPath $publishedFeed).Hash -cne (Get-FileHash -LiteralPath $updateFeed).Hash){throw 'Published update feed differs from the verified ISO'}
+        foreach($asset in $assets){
+            $name=[IO.Path]::GetFileName($asset)
+            # Fresh ZIP timestamps/captures may differ on a rerun. Check the
+            # original verified release, rather than replacing its evidence.
+            if($asset -eq $depot){$digest=(Get-FileHash -LiteralPath $remoteDepot).Hash.ToLowerInvariant()}
+            else{
+                $entry=[regex]::Match($publishedSums,'(?m)^([0-9a-f]{64})  '+[regex]::Escape($name)+'\r?$')
+                if(!$entry.Success){throw "Published checksum is missing: $name"}
+                $digest=$entry.Groups[1].Value
+            }
+            if($resourceMode -and $digest -cne (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLowerInvariant()){
+                throw "Published asset differs from the resource-qualified prepared set: $name"
+            }
+            $uploaded=@($release.assets | Where-Object name -CEQ $name)
+            if($asset -eq $updateFeed -and !$uploaded.Count){continue}
+            if($uploaded.Count -ne 1 -or $uploaded[0].size -le 0 -or $uploaded[0].digest -cne 'sha256:'+$digest){throw "Published checksum mismatch: $name"}
+        }
+        if(!@($release.assets | Where-Object name -CEQ 'update.json').Count){
+            InvokeGh @('release','upload',$tag,'--repo',$Repository,$publishedFeed) | Out-Null
+            $release=Read-ReleaseMetadata $tag | ConvertFrom-Json
+            Assert-ReleaseAssetSet $release $names
+            $uploaded=@($release.assets | Where-Object name -CEQ 'update.json')
+            $file=Get-Item -LiteralPath $publishedFeed
+            $digest='sha256:'+(Get-FileHash -LiteralPath $publishedFeed).Hash.ToLowerInvariant()
+            if($uploaded.Count -ne 1 -or $uploaded[0].size -ne $file.Length -or $uploaded[0].digest -cne $digest){throw 'Restored update feed verification failed'}
+        }
+        Assert-ResourceReleaseBytes
+        Write-Host "Release already published: https://github.com/$Repository/releases/tag/$tag"
+        return
+    }
+}else{
+    $createArguments=@('release','create',$tag,'--repo',$Repository,'--target',$commit,'--title',"AnimalTown $version",'--notes-file',$notesPath,'--draft')
+    if(!$identity.isMain){$createArguments+='--prerelease'}
+    InvokeGh $createArguments | Out-Null
+}
+InvokeGh (@('release','upload',$tag,'--repo',$Repository,'--clobber')+$assets) | Out-Null
+$metadata=Read-ReleaseMetadata $tag
+$remote=($metadata | ConvertFrom-Json).assets
+Assert-ReleaseAssetSet ($metadata | ConvertFrom-Json) @($assets | ForEach-Object {[IO.Path]::GetFileName($_)})
+foreach($asset in $assets){
+    $file=Get-Item -LiteralPath $asset
+    $uploaded=@($remote | Where-Object name -CEQ $file.Name)
+    $expected='sha256:'+(Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLowerInvariant()
+    if($uploaded.Count -ne 1 -or $uploaded[0].size -ne $file.Length -or $uploaded[0].digest -cne $expected){throw "Uploaded asset verification failed: $($file.Name)"}
+}
+$preview=(!$identity.isMain).ToString().ToLowerInvariant()
+InvokeGh @('release','edit',$tag,'--repo',$Repository,'--draft=false',"--prerelease=$preview") | Out-Null
+Write-Host "Published: https://github.com/$Repository/releases/tag/$tag"
+){
+        throw 'Console release requires online pairing and gameplay'
+    }
     $nkitValidation=Join-Path $out 'nkit-validation.json'
     & dotnet run --project (Join-Path $Root 'tools/AnimalTown.Tools') -c Release --no-build -- verify-nkit-output $Root $nkit $nkitValidation
     if($LASTEXITCODE -ne 0){throw 'Built NKit image/report validation failed'}
