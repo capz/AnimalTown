@@ -1112,6 +1112,15 @@
         "The update goes to the chosen card's /games directory and is verified before it can boot.",
         "Cleanup of older copies is off when the updater starts."
       ]
+    },
+    {
+      "id": "online-channel-in-options-20261211",
+      "lines": [
+        "Switch between Prod and Staging in regular Options.",
+        "Replace the unused Language placeholder with the online channel selector.",
+        "Use Left or Right to choose, then press A to save the channel on the selected memory card.",
+        "Keep the title badge and protect linked or recovery cards from accidental switching."
+      ]
     }
   ]
 }
