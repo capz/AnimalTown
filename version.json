@@ -1103,6 +1103,15 @@
         "Choose offline play or confirm replacement when using another memory card.",
         "Preserve the town ID and link code through a confirmed online replacement."
       ]
+    },
+    {
+      "id": "koban-memory-card-startup-20261211",
+      "lines": [
+        "Meet the Koban attendant when starting with two towns or no memory card.",
+        "Pick either saved town by name and physical memory card slot.",
+        "Recheck both slots after inserting a card, or start a local session without saving.",
+        "Verify the selected town before loading and keep online play disabled in temporary sessions."
+      ]
     }
   ]
 }

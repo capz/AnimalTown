@@ -45,12 +45,23 @@ internal static class SaveCards
         // A consolidated archive may contain console preferences alone.
         try{
             using var card=MemoryCard.Mount((StorageDevice)info.Device,new MemoryCardIdentity("AMTE","01"));
-            var storage=new CardSaveStorage(card,new byte[0],new byte[0],info.Device);
+            var storage=new CardSaveStorage(card,new byte[0],new byte[0],info.Device,initializeArchive:false);
             foreach(string name in storage.Names())if(IsTownRecord(name))return TownPresence.Present;
             return TownPresence.Absent;
         }catch(Exception){return TownPresence.Unknown;}
     }
     private static bool IsTownRecord(string name)=>SplitSaveCodec.IsFile(name)||name==TownDataDeletion.Marker;
+    internal static StartupTown? ReadStartupTown(SaveCardInfo info)
+    {
+        if(!info.CanSave||(!info.HasArchive&&!info.HasLooseTown))return null;
+        try{
+            using var card=MemoryCard.Mount((StorageDevice)info.Device,new MemoryCardIdentity("AMTE","01"));
+            var storage=new CardSaveStorage(card,new byte[0],new byte[0],info.Device,initializeArchive:false);
+            if(TownDataDeletion.Pending(storage.Names()))return null;
+            var state=new SaveRepository(storage).Load();
+            return state==null?null:new StartupTown(info.Device,card.ReadContainerSerial(),state);
+        }catch(Exception){return null;}
+    }
     internal static void SelectVerifiedDevice(int device){if(device!=4&&device!=5)throw new ArgumentOutOfRangeException(nameof(device));Device=device;Chosen=true;}
     internal static void WithoutSaving(){Device=-1;Chosen=true;}
     internal static MemoryCard Mount()
@@ -66,8 +77,8 @@ internal static class SaveCards
             using var manager=MemoryCardManager.Open((StorageDevice)device);
             if(!manager.IsReady){
                 int result=manager.MountResult;
-                bool missing=result==-3||result==-2;
-                return new SaveCardInfo(device,missing?"No memory card":result==-6?"Card needs checking":"Card unavailable",present:!missing);
+                bool missing=result==-3;
+                return new SaveCardInfo(device,missing?"No memory card":result==-6?"Card needs checking":result==-2?"Not a memory card":"Card unavailable",present:!missing);
             }
             int free=manager.FreeBlocks,entries=manager.FreeEntries;bool reserved=false,archive=false,looseTown=false;
             // A current archive already owns its copy-on-write/recovery space.
@@ -90,10 +101,28 @@ internal static class SaveCards
             return new SaveCardInfo(device,status,canSave,free,present:true,readable:true,archive:archive,looseTown:looseTown);
         }catch(Exception error){
             string detail=error.Message??"";
-            bool missing=detail.StartsWith("No memory card")||detail.Contains("(-2)");
-            return new SaveCardInfo(device,missing?"No memory card":"Card unavailable",present:!missing);
+            bool missing=detail.StartsWith("No memory card")||detail.Contains("(-3)");
+            return new SaveCardInfo(device,missing?"No memory card":detail.Contains("(-2)")?"Not a memory card":"Card unavailable",present:!missing);
         }
     }
+}
+
+internal sealed class StartupTown
+{
+    internal readonly int Device;
+    internal readonly string Name;
+    private readonly int seed,sequence;
+    private readonly ulong container,townId;
+
+    internal StartupTown(int device,ulong container,GameState state)
+    {
+        Device=device;this.container=container;
+        seed=state.Town.Seed;sequence=state.Sequence;townId=state.Town.Jobs.TownId;Name=state.Town.Name;
+    }
+    internal bool Matches(StartupTown? other)
+        =>other!=null&&other.Device==Device&&other.container==container&&other.seed==seed&&other.sequence==sequence&&other.townId==townId;
+    internal bool Matches(int device,ulong serial,GameState state)
+        =>device==Device&&serial==container&&state.Town.Seed==seed&&state.Sequence==sequence&&state.Town.Jobs.TownId==townId;
 }
 
 internal sealed class SaveCardInfo

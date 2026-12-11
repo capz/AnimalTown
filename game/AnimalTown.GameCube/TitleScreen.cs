@@ -60,9 +60,10 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
             rows[at++]=i;if(i==23)rows[at++]=DevConfig.GroundMipBandsIndex;
         }
     }
-    internal static bool Run(DevConfig config,UserOptions options)
+    internal static bool Run(DevConfig config,UserOptions options,out StartupTown? selectedTown,out bool saveConfig)
     {
         OnlineEraseRequested=false;
+        selectedTown=null;saveConfig=false;
         using var title=new TitleScreen(config,options);
         if(TownDataStorage.Status.Length>0){title.status=TownDataStorage.Status;TownDataStorage.Status="";}
         DebugOverlay.WriteLine("ANIMALTOWN TITLE READY (town assets deferred)");
@@ -70,7 +71,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         while(true){
             title.Draw();RuntimeOptions.Wait();Controller.Update();var p=Controller.GetState(0);
 #if ANIMALTOWN_ONLINE_PAIRING
-            title.onlineStatus.Update(title.onlineOrigin,Clock.Timestamp);
+            if(!title.cardOpen)title.onlineStatus.Update(title.onlineOrigin,Clock.Timestamp);
 #endif
             if(!title.cardOpen&&DebugMenuSettings.Read(p)){
                 if(!options.ShowDebugMenus){title.Save();title.debugOpen=false;title.selected=Math.Min(title.selected,title.MenuCount-1);}
@@ -79,7 +80,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
             int direction=title.navigation.Read(title.cardOpen?"save-card":title.confirmDelete?"delete-town":title.optionsOpen?"title-options":title.debugOpen?"dev-config":"title",0,p.Stick.X,p.Stick.Y,(int)p.PressedButtons,Clock.Timestamp,true);
             if(title.cardOpen){
                 if(!title.CardInput(direction,p.A.WasPressed||p.Start.WasPressed,p.B.WasPressed,p.X.WasPressed))continue;
-                if(title.StartTown())return true;
+                if(title.StartTown(out selectedTown,out saveConfig))return true;
                 continue;
             }
             if(title.optionsOpen){title.OptionsInput(direction,p.A.WasPressed,p.B.WasPressed);if(title.eraseOnline){title.Save();OnlineEraseRequested=true;return false;}continue;}
@@ -112,7 +113,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
                 title.optionsStatus=VideoOptions.Status.Length>0?VideoOptions.Status:UserOptionsStorage.Status;continue;
             }
             if(title.selected==0){
-                if(title.ChooseStartCard()&&title.StartTown())return true;
+                if(title.ChooseStartCard()&&title.StartTown(out selectedTown,out saveConfig))return true;
                 continue;
             }
             if(!UpdaterLaunch.Available)continue;
@@ -126,13 +127,14 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
             }
         }
     }
-    private bool StartTown()
+    private bool StartTown(out StartupTown? selectedTown,out bool saveConfig)
     {
-#if ANIMALTOWN_ONLINE_PAIRING
-        RefreshOnlineChannel();
-#endif
-        if(TownDataStorage.Pending()){status="Finish town deletion in Options before starting.";return false;}
-        DevConfigStorage.ApplyGlobal(config);LoadingScreen.Draw();Save();return true;
+        selectedTown=selectedStartupTown;saveConfig=false;
+        if(selectedTown==null&&TownDataStorage.Pending()){status="Finish town deletion in Options before starting.";return false;}
+        DevConfigStorage.ApplyGlobal(config);LoadingScreen.Draw();
+        if(selectedTown==null)Save();
+        else saveConfig=dirty;
+        return true;
     }
     private void Save()
     {
@@ -147,7 +149,8 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     public void SubmitFramePart()
     {
         DebugOverlay.TextVisible=false;DebugOverlay.PerformanceVisible=false;
-        ui.Begin();background.Draw(ui);ui.End();
+        if(cardScene!=null)cardScene.Draw();
+        else{ui.Begin();background.Draw(ui);ui.End();}
         // Reuse one batch for the full backdrop and centered composition. Scale
         // height as Fit would, while retaining the full display for modal shade.
         var size=ui.LogicalSize;composition.Zoom=size.Y/480;canvasMargin=(size.X/composition.Zoom-640)*.5f;
@@ -404,6 +407,6 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
 #if ANIMALTOWN_ONLINE_PAIRING
         onlineStatus.Dispose();
 #endif
-        cardHeading?.Release();optionsHeading?.Release();background.Dispose();TextureCache.Release(logo);font.Release();ui.Dispose();TextureCache.TrimUnused();
+        CloseCards();optionsHeading?.Release();background.Dispose();TextureCache.Release(logo);font.Release();ui.Dispose();TextureCache.TrimUnused();
     }
 }
