@@ -31,8 +31,10 @@ internal static class SaveCards
     }
     internal static bool TryAutoSelect(SaveCardInfo a,SaveCardInfo b)
     {
-        if(!a.Present)return Select(b);
-        if(!b.Present)return Select(a);
+        // A non-card accessory leaves the other slot available for the
+        // usual direct startup, but retains its own status in the chooser.
+        if(!a.Present||a.OtherDevice)return Select(b);
+        if(!b.Present||b.OtherDevice)return Select(a);
         var townA=InspectTown(a);var townB=InspectTown(b);
         if(townA==TownPresence.Present&&townB==TownPresence.Absent)return Select(a);
         if(townB==TownPresence.Present&&townA==TownPresence.Absent)return Select(b);
@@ -78,7 +80,8 @@ internal static class SaveCards
             if(!manager.IsReady){
                 int result=manager.MountResult;
                 bool missing=result==-3;
-                return new SaveCardInfo(device,missing?"No memory card":result==-6?"Card needs checking":result==-2?"Not a memory card":"Card unavailable",present:!missing);
+                bool other=result==-2;
+                return new SaveCardInfo(device,missing?"No memory card":result==-6?"Card needs checking":other?"Not a memory card":"Card unavailable",present:!missing,otherDevice:other);
             }
             int free=manager.FreeBlocks,entries=manager.FreeEntries;bool reserved=false,archive=false,looseTown=false;
             // A current archive already owns its copy-on-write/recovery space.
@@ -102,7 +105,8 @@ internal static class SaveCards
         }catch(Exception error){
             string detail=error.Message??"";
             bool missing=detail.StartsWith("No memory card")||detail.Contains("(-3)");
-            return new SaveCardInfo(device,missing?"No memory card":detail.Contains("(-2)")?"Not a memory card":"Card unavailable",present:!missing);
+            bool other=detail.Contains("(-2)");
+            return new SaveCardInfo(device,missing?"No memory card":other?"Not a memory card":"Card unavailable",present:!missing,otherDevice:other);
         }
     }
 }
@@ -129,7 +133,7 @@ internal sealed class SaveCardInfo
 {
     internal readonly int Device,FreeBlocks;
     internal readonly string Status;
-    internal readonly bool CanSave,Present,Readable,HasArchive,HasLooseTown;
-    internal SaveCardInfo(int device,string status,bool canSave=false,int freeBlocks=0,bool present=false,bool readable=false,bool archive=false,bool looseTown=false)
-    {Device=device;Status=status;CanSave=canSave;FreeBlocks=freeBlocks;Present=present;Readable=readable;HasArchive=archive;HasLooseTown=looseTown;}
+    internal readonly bool CanSave,Present,Readable,HasArchive,HasLooseTown,OtherDevice;
+    internal SaveCardInfo(int device,string status,bool canSave=false,int freeBlocks=0,bool present=false,bool readable=false,bool archive=false,bool looseTown=false,bool otherDevice=false)
+    {Device=device;Status=status;CanSave=canSave;FreeBlocks=freeBlocks;Present=present;Readable=readable;HasArchive=archive;HasLooseTown=looseTown;OtherDevice=otherDevice;}
 }

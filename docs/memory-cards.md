@@ -62,7 +62,5 @@ before resident selection.
 Host card-adapter tests cover both slots, exact block/directory capacity,
 existing archives, foreign ownership, retained selection, Slot B loading and
 preference/deletion writes, card removal without fallback, and temporary
-onboarding with zero card access. Release CI also boots disposable Dolphin
-cards for `slot-b`, `choose-b`, `without-saving` and `no-card`; PNGs, reports and
-logs are retained in the `memory-cards-COMMIT` Actions artifact. These are
-emulator/host checks, not physical-card qualification.
+onboarding with zero card access. Use disposable cards in Dolphin to verify
+startup routing and capture the rendered menus.
