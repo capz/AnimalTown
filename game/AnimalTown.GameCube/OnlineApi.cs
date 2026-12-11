@@ -96,11 +96,17 @@ internal sealed class OnlineApi:IDisposable
         try{bytes[7]=(byte)((bytes[7]&15)|64);bytes[8]=(byte)((bytes[8]&63)|128);return OnlineIdentifiers.Format(new OnlinePacketReader(bytes,0,16).Id());}
         finally{Array.Clear(bytes,0,bytes.Length);}
     }
-    internal async Task<OnlineJson> Upload(GameState home,long? parent,CancellationToken cancellation)
+    internal static string CardBinding(GameState home,ulong current,bool replace=false) =>
+        "{\"currentContainer\":"+Quote(Town.FormatCardBindingId(current))+
+        ",\"savedContainer\":"+Quote(Town.FormatCardBindingId(home.Town.CardContainerId))+
+        ",\"linkCode\":"+Quote(home.Town.TownLinkCode)+",\"replace\":"+(replace?"true":"false")+"}";
+
+    internal async Task<OnlineJson> Upload(GameState home,long? parent,ulong container,CancellationToken cancellation,bool replace=false)
     {
         string hash;int length;
         using(var card=SaveCards.Mount())
         {
+            if(card.ReadContainerSerial()!=container)throw new IOException("town-card-changed");
             var storage=new CardSaveStorage(card,new byte[0],new byte[0],SaveCards.Device,initializeArchive:false);
             using var cursor=new SaveRepository(storage).OpenCheckpointExport(home);
             using var digest=new OnlineCheckpointHash();var buffer=new byte[16384];int count;
@@ -108,13 +114,14 @@ internal sealed class OnlineApi:IDisposable
             hash=digest.Complete();length=cursor.Length;Array.Clear(buffer,0,buffer.Length);
         }
         string path="/v1/towns/"+Account+"/checkpoint-uploads";
-        var offered=await Json("POST",path,"{\"length\":"+length+",\"sha256\":"+Quote(hash)+(parent.HasValue?",\"parentRevision\":"+parent.Value:"")+"}",cancellation);
+        var offered=await Json("POST",path,"{\"length\":"+length+",\"sha256\":"+Quote(hash)+(parent.HasValue?",\"parentRevision\":"+parent.Value:"")+",\"card\":"+CardBinding(home,container,replace)+"}",cancellation);
         if(offered.Field("completed").Flag){FrameProfile.QualificationEvent(2,(uint)length,0);return offered;}
         string id=offered.Field("id").Text;int offset=offered.Field("offset").Int32;
         if(offset<0||offset>length)throw new FormatException("Invalid checkpoint resume offset.");
         DebugOverlay.WriteLine("ANIMALTOWN ONLINE UPLOAD offset "+offset+" length "+length);
         using(var card=SaveCards.Mount())
         {
+            if(card.ReadContainerSerial()!=container)throw new IOException("town-card-changed");
             var storage=new CardSaveStorage(card,new byte[0],new byte[0],SaveCards.Device,initializeArchive:false);
             using var cursor=new SaveRepository(storage).OpenCheckpointExport(home);var buffer=new byte[16384];
             // The server's committed offset wins after interruption.

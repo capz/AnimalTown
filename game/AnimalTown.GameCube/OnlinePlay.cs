@@ -120,6 +120,7 @@ internal sealed partial class OnlinePlay:IDisposable
     bool Show(bool recoveryOnly)
     {
         journal=OnlineTravelCard.Load(home);
+        if(!HasPendingReturn&&OfflineOnSelectedCard()){home.HostedCommerceLocked=false;return true;}
         if(HasPendingReturn)
         {
             int profile=journal!.Record.Profile;
@@ -127,6 +128,7 @@ internal sealed partial class OnlinePlay:IDisposable
             if(home.ActiveProfile!=profile)session.SelectProfile(profile);
         }
         if(!ConnectService(out bool open))return !toTitle&&!HasPendingReturn;
+        if(!PrepareOnlineCard())return !toTitle&&!HasPendingReturn;
         if(HasPendingReturn)
         {
             if(!FinishReturn())return false;
@@ -141,7 +143,7 @@ internal sealed partial class OnlinePlay:IDisposable
             int choice=Ui.Choose();if(choice<0)break;
             if(choice==3)
             {
-                if(AccountAndService()&&!ConnectService(out open))return !toTitle&&!HasPendingReturn;
+                if(AccountAndService()&&(!ConnectService(out open)||!PrepareOnlineCard()))return !toTitle&&!HasPendingReturn;
                 continue;
             }
             if(choice==2){if(!Sync())return false;Message("Town synchronized","Your home card has the latest reviewed changes and earnings.");continue;}
@@ -246,6 +248,7 @@ internal sealed partial class OnlinePlay:IDisposable
     bool Sync(bool allowHostedNpcVisits=true)
     {
         DebugOverlay.WriteLine("ANIMALTOWN ONLINE SYNC BEGIN");
+        if(!PrepareOnlineCard())return false;
         var status=Request("GET","/v1/online/card",title:"Sync town",detail:"Checking this card’s acknowledged save…");
         var pending=status.Field("pending");
         if(!pending.Null)
@@ -264,18 +267,27 @@ internal sealed partial class OnlinePlay:IDisposable
         {
             string fingerprint=Fingerprint();
             // Persist and read back the first lineage before importing it.
-            // An interrupted older first import is recoverable only when its
-            // sole acknowledged root is byte-identical to this selected card.
-            if(revision>0&&(revision!=1||fingerprint!=status.Field("sha256").Text))throw new IOException("card-lineage-changed");
+            // Recover an interrupted import only when the acknowledged save
+            // is byte-identical to the selected card.
+            if(revision>0&&fingerprint!=status.Field("sha256").Text)throw new IOException("card-lineage-changed");
             string intent=Await(OnlineApi.NewId(stopping.Token),"Sync town","Recording the first card checkpoint before upload…");
-            Remember(OnlineTravelPhase.Ready,1,fingerprint,intent);
+            Remember(OnlineTravelPhase.Ready,revision>0?revision:1,fingerprint,intent);
         }
         OnlineJson head=status;
         long parent=journal!.Record.Revision;
-        if(revision!=parent||Fingerprint()!=status.Field("sha256").Text)
+        string savedFingerprint=Fingerprint();
+        if(revision>parent&&savedFingerprint==status.Field("sha256").Text)
+        {
+            // Recover a server-acknowledged replacement whose local journal
+            // write was interrupted. The current card binding was checked above.
+            string intent=Await(OnlineApi.NewId(stopping.Token),"Sync town","Recovering the acknowledged card checkpoint…");
+            Remember(OnlineTravelPhase.Ready,revision,savedFingerprint,intent);
+            parent=revision;
+        }
+        if(revision!=parent||savedFingerprint!=status.Field("sha256").Text)
         {
             if(revision==0&&parent!=1)throw new IOException("card-lineage-changed");
-            var uploaded=Await(api.Upload(home,revision==0?null:parent,stopping.Token),"Sync town","Uploading and verifying this card’s offline progress…");
+            var uploaded=Await(api.Upload(home,revision==0?null:parent,onlineCardContainer,stopping.Token),"Sync town","Uploading and verifying this card’s offline progress…");
             head=Request("GET","/v1/online/card",title:"Sync town",detail:"Verifying the acknowledged checkpoint…");
             if(head.Field("revision").Number!=uploaded.Field("revision").Number)throw new IOException("card-lineage-changed");
         }

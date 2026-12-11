@@ -1,11 +1,19 @@
 using AnimalTown;
 using Dolphin.Storage;
+using Dolphin.Timing;
 
-internal sealed class CardSaveStorage : ISaveStorage,ISaveSnapshotStorage,ISaveVerifiedPrefixStorage,ISaveVerifiedRecordStorage,ISaveWritePreparationStorage
+internal sealed class CardSaveStorage : ISaveStorage,ISaveSnapshotStorage,ISaveVerifiedPrefixStorage,ISaveVerifiedRecordStorage,ISaveWritePreparationStorage,ITownCardBindingStorage
 {
     private readonly CardArchive archive;
+    private readonly MemoryCard mountedCard;
+    public void PrepareTownBinding(Town town)
+    {
+        if(town.TownLinkCode.Length==0&&town.Jobs.Initialized)
+            town.SetCardBinding(mountedCard.ReadContainerSerial(),
+                Town.FormatCardBindingId(town.Jobs.TownId)+Town.FormatCardBindingId(unchecked((ulong)Clock.Timestamp)));
+    }
     internal CardSaveStorage(MemoryCard card,byte[] banner,byte[] icon,int device,GameState? textReuse=null,bool preserveVillagerLayout=false,bool initializeArchive=true)
-    {archive=new CardArchive(card,banner,icon,device,textReuse,preserveVillagerLayout,initializeArchive);}
+    {mountedCard=card;archive=new CardArchive(card,banner,icon,device,textReuse,preserveVillagerLayout,initializeArchive);}
     internal string[] Names()=>archive.Names();
     internal bool UpdateVillagerFiles(GameState state)=>archive.UpdateVillagerFiles(state);
     internal void MigrateSettings()=>archive.MigrateSettings();

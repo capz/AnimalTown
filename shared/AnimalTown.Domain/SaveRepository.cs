@@ -267,20 +267,20 @@ public sealed partial class SaveRepository
             // The complete new bank already won. Preserve its sequence while
             // the regular saver finishes missing mirrors/readback checks.
             PublicationStage=OnlinePublicationStage.Write;
-            Save(candidate);PublicationStage=OnlinePublicationStage.Completed;return candidate;
+            Save(candidate,false,bindTown:false);PublicationStage=OnlinePublicationStage.Completed;return candidate;
         }
         PublicationStage=OnlinePublicationStage.ParentRevision;
         VerifyRevision(expected);
         candidate.Sequence=expected.Sequence;
         PublicationStage=OnlinePublicationStage.Write;
-        Save(candidate,true);
+        Save(candidate,true,bindTown:false);
         PublicationStage=OnlinePublicationStage.Readback;
         VerifyRevision(candidate);
         PublicationStage=OnlinePublicationStage.Completed;
         return candidate;
     }
     public void Save(GameState state)=>Save(state,false);
-    private void Save(GameState state,bool forcePublication)
+    private void Save(GameState state,bool forcePublication,bool bindTown=true)
     {
         if(state.IsOnlineProjection)throw new InvalidOperationException("An online destination cannot replace your home save");
         LastWrittenRecords=LastWrittenBytes=0;
@@ -291,9 +291,10 @@ public sealed partial class SaveRepository
             // An I/O exception may follow a durable publication. Only the exact
             // same snapshot may adopt that sequence and finish mirror repair.
             if(current.References==null||!MatchesCurrent(state,current.References))throw new InvalidOperationException("The town on this card has changed. Reload before saving.");
-            state.Sequence=current.Sequence;Save(state);return;
+            state.Sequence=current.Sequence;Save(state,false,bindTown);return;
         }
         if(current!=null&&current.References==null)SplitSaveCodec.VerifyCommitted(current.Commit,ReadParts(current.Bank));
+        if(bindTown&&storage is ITownCardBindingStorage binding)binding.PrepareTownBinding(state.Town);
         if(storage is ISaveWritePreparationStorage preparation)preparation.PrepareWrite();
         state.Sequence=previous==int.MaxValue?previous:previous+1;
         try{
