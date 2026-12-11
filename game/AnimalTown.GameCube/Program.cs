@@ -29,9 +29,9 @@ internal static class Program
         var options=UserOptionsStorage.Load();VideoOptions.Load(options);
         StartupSplash.Run();
         while(true){
-            bool start=TitleScreen.Run(config,options);
+            bool start=TitleScreen.Run(config,options,out var selectedTown,out bool saveConfig);
             if(TitleScreen.OnlineEraseRequested)TownDataStorage.DeleteOnline(config);
-            else if(start)RunTown(config);
+            else if(start)RunTown(config,selectedTown,saveConfig);
             else return 0;
             // The entire prior town frame must unwind, including its session,
             // before title resources or a second full mailbox are loaded.
@@ -39,11 +39,13 @@ internal static class Program
             AnimalTown.GameCube.NativeTexturePages.Collect();
         }
     }
-    private static void RunTown(DevConfig config)
+    private static void RunTown(DevConfig config,StartupTown? selectedTown,bool saveConfig)
     {
         DebugOverlay.WriteLine("ANIMALTOWN TOWN LOAD BEGIN");
         FrameProfile.Checkpoint(1);
-        var session=TownSession.Load();LoadingScreen.Finish();
+        var session=TownSession.Load(selectedTown);LoadingScreen.Finish();
+        if(session==null)return;
+        if(saveConfig&&!session.Damaged)DevConfigStorage.Save(config);
         DebugOverlay.WriteLine("ANIMALTOWN TOWN LOAD READY");
         FrameProfile.Checkpoint(2);
         try{

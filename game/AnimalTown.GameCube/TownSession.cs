@@ -125,13 +125,14 @@ internal sealed partial class TownSession
             return true;
         }catch(Exception){return false;}
     }
-    internal static TownSession Load()
+    internal static TownSession Load()=>Load(null)!;
+    internal static TownSession? Load(StartupTown? expected)
     {
         GameState? state=null;bool damaged=false,pendingOnline=false,pendingAudit=false;string status=SaveCards.Enabled?"New town - no valid save":"Playing without saving";
         if(SaveCards.Enabled)try{
             using var card=SaveCards.Mount();
             DebugOverlay.WriteLine("ANIMALTOWN TOWN LOAD CARD MOUNTED");
-            var store=new CardSaveStorage(card,new byte[0],new byte[0],SaveCards.Device);
+            var store=new CardSaveStorage(card,new byte[0],new byte[0],SaveCards.Device,initializeArchive:expected==null);
             DebugOverlay.WriteLine("ANIMALTOWN TOWN LOAD ARCHIVE READY");
             var names=store.Names();bool existing=false,pending=false;
             DebugOverlay.WriteLine("ANIMALTOWN TOWN LOAD DIRECTORY READY");
@@ -145,6 +146,10 @@ internal sealed partial class TownSession
             else{
                 state=new SaveRepository(store).Load();
                 DebugOverlay.WriteLine("ANIMALTOWN TOWN LOAD RECORDS READY");
+                if(expected!=null){
+                    if(state==null||!expected.Matches(SaveCards.Device,card.ReadContainerSerial(),state))return StartupCardChanged();
+                    DebugOverlay.WriteLine("ANIMALTOWN STARTUP TOWN LOADED "+expected.Name+" "+SaveCards.Slot);
+                }
                 if(state!=null)
                 {
                     status="Save loaded";
@@ -161,8 +166,15 @@ internal sealed partial class TownSession
                 else if(existing){damaged=true;status="No complete save set. Backup card before recovery.";}
             }
         }catch(Exception error){DebugOverlay.WriteLine("TOWN LOAD ERROR: "+error.Message);damaged=true;status="Could not read "+SaveCards.Slot+". Return to title to recheck.";}
+        if(expected!=null&&(damaged||state==null))return StartupCardChanged();
         bool loaded=state!=null;
         if(state==null){long now=Clock.Timestamp;int date=NativeCalendar.Read();state=new GameState(unchecked((int)(now^(now>>32)^date*7919L)));state.Profiles[0].Created=false;}
         return new TownSession(state,loaded,damaged,status){OnlineRecoveryRequired=pendingOnline,AuditRecoveryRequired=pendingAudit};
+    }
+    private static TownSession? StartupCardChanged()
+    {
+        TownDataStorage.Status="Memory card changed. Choose Start to check again.";
+        DebugOverlay.WriteLine("ANIMALTOWN SAVE CARD CHANGED");
+        return null;
     }
 }

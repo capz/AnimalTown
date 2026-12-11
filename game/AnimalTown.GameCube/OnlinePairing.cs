@@ -39,6 +39,7 @@ internal sealed class OnlinePairing
 
     internal static bool Run(TownSession session)
     {
+        if(!SaveCards.Enabled)return false;
         LoadingScreen.Finish();
         TextureCache.TrimUnused();
         AnimalTown.GameCube.NativeTexturePages.Collect();
