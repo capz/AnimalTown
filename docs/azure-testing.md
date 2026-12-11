@@ -144,11 +144,11 @@ reports a different Compose source, inspect the running stack before retrying.
 
 ## Select the staging channel on a test console
 
-In an online-enabled build, open **Options → Online channel** on the title
+Open **Options → Online channel** on the title
 screen. Use Left/Right to choose **Prod** (`https://animaltown.dolphindotnet.dev`)
 or **Staging** (`https://animaltown-dev.dolphindotnet.dev`), then press A to
 apply. The title screen shows the active channel and exact build version.
-Offline builds show that online channels are unavailable.
+New cards default to Prod.
 
 The choice is saved on the selected memory card. Use a separate test card and
 link that town to staging; the switch refuses to rewrite the address on a card
@@ -180,5 +180,4 @@ Verify the actual Azure-hosted service before recording acceptance:
 
 Record the exact deployed version/commit alongside screenshots and test results.
 See [online PoC running](online-poc-running.md) for client setup and manual
-emulator/physical-adapter qualification. The deployment workflow does not enable
-online play in standard console builds or replace those qualification gates.
+emulator/physical-adapter qualification.

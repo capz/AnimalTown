@@ -65,9 +65,7 @@ preserves those files when it rejects them on load. [Save compatibility](docs/to
 
 ## Experimental online play
 
-Standard releases have online play disabled. To test it, use a
-[prerelease](https://github.com/capz/AnimalTown/releases) whose `BUILD.txt` shows
-`Online play: True`, or build with `./tools/build-game.ps1 -OnlinePlay`. CI exercises the
+The NKit ISO and standalone Depot app both include online play. CI exercises the
 hosted HTTPS and WebSocket route. Manual Dolphin runs have exercised guest tools, saved-card
 return, and title-screen connectivity. Physical Nintendo DOL-015 reconnect, memory, and
 frame-time qualification is still open.
@@ -91,8 +89,8 @@ frame-time qualification is still open.
   pending activity has settled. The town identity and link code are preserved through
   replacement. [Memory-card binding change](https://github.com/capz/AnimalTown/pull/207)
 
-Press **Z** three times on the title screen to reveal **Debug configuration**, then use
-**Online channel** to switch between **Prod** and **Staging**. Use a separate card for
+New cards default to **Prod**. To use the Azure development server, open
+**Options → Online channel**, choose **Staging** and press **A**. Use a separate card for
 staging to keep existing online links and pending returns on their original service. The
 title shows the selected channel and exact build, with a green connectivity dot after a
 verified health response. Azure staging uses `https://animaltown-dev.dolphindotnet.dev`
@@ -141,8 +139,7 @@ commit hash. [Change validation](docs/change-validation.md) ·
   [Winter movement](docs/winter-movement-preparation.md) ·
   [Villager assets](docs/villager-assets.md) ·
   [Model texture experiment](docs/model-texture-streaming.md)
-- **Online qualification.** The hosted visit and return flow is playable in development
-  builds. Remaining work includes exact-candidate multiplayer captures and physical
+- **Online qualification.** The hosted visit and return flow is included in console releases. Remaining work includes exact-candidate multiplayer captures and physical
   broadband adapter and performance testing.
   [Acceptance plan](docs/networked-play-execution.md) ·
   [Online play backlog](docs/online-play-poc.md)

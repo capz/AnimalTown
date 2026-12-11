@@ -330,6 +330,9 @@ $assets=@($nkit,$depot,$serverZip,$toolsZip,$updateFeed)
 $receiptPath=Join-Path $package 'prepared-release.json'
 if($PrepareOnly -or (!$resourceMode -and !$PublishOnly)){
     if(Test-Path -LiteralPath $receiptPath){Remove-Item -LiteralPath $receiptPath}
+    if($revisions -cnotmatch '(?m)^Online pairing: True\r?$' -or $revisions -cnotmatch '(?m)^Online play: True\r?$'){
+        throw 'Console release requires online pairing and gameplay'
+    }
     $nkitValidation=Join-Path $out 'nkit-validation.json'
     & dotnet run --project (Join-Path $Root 'tools/AnimalTown.Tools') -c Release --no-build -- verify-nkit-output $Root $nkit $nkitValidation
     if($LASTEXITCODE -ne 0){throw 'Built NKit image/report validation failed'}

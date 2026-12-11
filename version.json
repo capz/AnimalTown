@@ -1166,6 +1166,15 @@
         "Use the SDK's indexed mesh helper for UV islands and seam edges.",
         "Keep the existing compiler package pin and validate both native helpers with SDK fixtures."
       ]
+    },
+    {
+      "id": "online-play-all-console-builds-20261211",
+      "lines": [
+        "Play online with the regular GameCube disc image or standalone SD app.",
+        "Both console packages include pairing, gameplay and the certificate roots for secure connections.",
+        "New cards default to Prod. Choose Staging in Options to use the Azure development server.",
+        "The release build verifies native networking for both executables and records it in BUILD.txt."
+      ]
     }
   ]
 }

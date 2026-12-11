@@ -1,3 +1,4 @@
+# OnlinePairing and OnlinePlay are accepted for older build commands. All console builds include both.
 param([switch]$SkipAssets,[switch]$NativeInProcess,[switch]$RunNativeTests,[string]$ValidationPlan='',[ValidateRange(0,7)][int]$RuntimeProfile=4,[switch]$OnlinePairing,[switch]$OnlinePlay)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
@@ -34,8 +35,8 @@ function VerifyNativeNetworking([string]$Directory){
     if(!$libraryLine){throw "Missing native library list in $Directory/Makefile"}
     $libraries=$libraryLine -split '\s+'
     foreach($library in @('-ldndtls','-ldndentropy')){
-        if(($libraries -contains $library) -ne ($OnlinePairing.IsPresent -or $OnlinePlay.IsPresent)){
-            throw "Unexpected $library linkage in $Directory (online pairing: $OnlinePairing)"
+        if($library -notin $libraries){
+            throw "Missing required networking library $library in $Directory"
         }
     }
 }
@@ -146,8 +147,7 @@ RunNative '.' 'sh' (@('-c','cc -DANIMALTOWN_MODEL_PEAK_RETAIN -std=c11 -O2 -Wall
 New-Item -ItemType Directory -Force -Path out/disc|Out-Null
 foreach($networkAsset in @('online-roots.pem','online-roots.txt')){
     $networkTarget=Join-Path $projectRoot "out/disc/$networkAsset"
-    if($OnlinePairing -or $OnlinePlay){Copy-Item -LiteralPath (Join-Path $projectRoot "assets/network/$networkAsset") -Destination $networkTarget -Force}
-    elseif(Test-Path -LiteralPath $networkTarget){Remove-Item -LiteralPath $networkTarget -Force}
+    Copy-Item -LiteralPath (Join-Path $projectRoot "assets/network/$networkAsset") -Destination $networkTarget -Force
 }
 [IO.File]::WriteAllBytes((Join-Path $projectRoot 'out/disc/runtime.cfg'),[byte[]]@($RuntimeProfile))
 & (Join-Path $PSScriptRoot 'build-updater.ps1') -NativeInProcess:$NativeInProcess
@@ -164,12 +164,10 @@ $assetsContentHash=(Get-Content (Join-Path $packageCache "dolphindotnet.assets/$
 $sourceManifest = foreach($sourceFile in (& git ls-files --cached --others --exclude-standard | Sort-Object)) {
     if(Test-Path -LiteralPath $sourceFile -PathType Leaf){ "$sourceFile $((Get-FileHash -LiteralPath $sourceFile -Algorithm SHA256).Hash)" }
 }
-$featureIdentity="Online pairing: $($OnlinePairing.IsPresent -or $OnlinePlay.IsPresent)`nOnline play: $($OnlinePlay.IsPresent)"
+$featureIdentity="Online pairing: True`nOnline play: True"
 $sourceDigest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes(($sourceManifest -join "`n")+"`n"+$featureIdentity)))
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','content-identity',$projectRoot,$gameFullCommit,$gameVersion,$sourceDigest,"$RuntimeProfile",$gameCommit)
-$pairingProperty="-p:AnimalTownOnlinePairing=$(($OnlinePairing.IsPresent -or $OnlinePlay.IsPresent).ToString().ToLowerInvariant())"
-$playProperty="-p:AnimalTownOnlinePlay=$($OnlinePlay.IsPresent.ToString().ToLowerInvariant())"
-Run dotnet @('build','game/AnimalTown.GameCube','-c','Release','--no-restore','-v','quiet','-p:DepotProfile=false',$pairingProperty,$playProperty)
+Run dotnet @('build','game/AnimalTown.GameCube','-c','Release','--no-restore','-v','quiet','-p:DepotProfile=false')
 Run dotnet @("$sdkRoot/tools/compiler/DolphinDotNet.Compiler.dll",'--bundle','game/AnimalTown.GameCube/bin/Release/net8.0/AnimalTown.GameCube.dll','out/native')
 VerifyNativeNetworking 'out/native'
 & (Join-Path $PSScriptRoot 'patch-native.ps1') -Root $projectRoot -SkipTests:(!$testPatches)
@@ -199,20 +197,18 @@ if((Test-Path -LiteralPath (Join-Path $nativeOutput 'build')) -and
     RunNative $Directory 'sh' @('-c','if [ -d .exi-source-cache/.git ]; then mkdir -p build; mv .exi-source-cache build/exi-upstream; fi')
 }
 [IO.File]::WriteAllText($nativeKeyFile,$nativeKey)
-if($OnlinePlay){
-    # Leave room for remote villager models in MEM1 while retaining the
-    # native SDK and renderer's optimization flags.
-    $generatedProgram=Join-Path $nativeOutput 'source/generated_program.c'
-    $managedSource=[IO.File]::ReadAllText($generatedProgram)
-    [IO.File]::WriteAllText($generatedProgram, '#pragma GCC optimize ("Os")'+"`n"+$managedSource)
-}
+# Leave room for remote villager models in MEM1 while retaining the
+# native SDK and renderer's optimization flags.
+$generatedProgram=Join-Path $nativeOutput 'source/generated_program.c'
+$managedSource=[IO.File]::ReadAllText($generatedProgram)
+[IO.File]::WriteAllText($generatedProgram, '#pragma GCC optimize ("Os")'+"`n"+$managedSource)
 RunNative $Directory 'make' @('-j2',$Target)
 }
 CompileNative 'out/native' 'apploader'
 # Compile the SD app independently. Its bootstrap cannot mount or borrow a
 # disc, including when a launcher supplies no argv. Keep both native bundles
 # separate so Make's cached objects cannot mix the two compile-time profiles.
-Run dotnet @('build','game/AnimalTown.GameCube','-c','Release','--no-restore','-v','quiet','-p:DepotProfile=true',$pairingProperty,$playProperty)
+Run dotnet @('build','game/AnimalTown.GameCube','-c','Release','--no-restore','-v','quiet','-p:DepotProfile=true')
 Run dotnet @("$sdkRoot/tools/compiler/DolphinDotNet.Compiler.dll",'--bundle','game/AnimalTown.GameCube/bin/Release/net8.0/AnimalTown.GameCube.dll','out/native-depot')
 VerifyNativeNetworking 'out/native-depot'
 & (Join-Path $PSScriptRoot 'patch-native.ps1') -Root $projectRoot -NativeDirectory 'out/native-depot' -SkipTests:(!$testPatches -or !$validation.full)
@@ -224,7 +220,7 @@ $nativeOutput=Join-Path $projectRoot 'out/native'
 Copy-Item -LiteralPath (Join-Path $nativeOutput 'boot/gamecube/LICENSE') -Destination (Join-Path $projectRoot 'out/disc/sdk-apploader-LICENSE.txt') -Force
 $apploaderCommit=$sdkMetadata.package.metadata.repository.commit
 $apploaderContentHash=(Get-FileHash -LiteralPath (Join-Path $nativeOutput 'apploader.img') -Algorithm SHA256).Hash.ToLowerInvariant()
-[IO.File]::WriteAllText((Join-Path $projectRoot 'out/build-revisions.txt'), "Version: $($identity.version)`nGame source: $gameFullCommit`nEngine: $engineCommit`nSDK: $sdkCommit`nPackage lock SHA256: $packageLocks`nEngine NuGet SHA512: $engineContentHash`nSDK NuGet SHA512: $sdkContentHash`nApploader SDK: capz/DolphinDotNet ($apploaderCommit)`nApploader SHA256: $apploaderContentHash`nAssets NuGet SHA512: $assetsContentHash`nUpdater source: $updaterCommit`nUpdater DOL SHA256: $updaterHash`nRuntime profile: $RuntimeProfile`nDirty: $([bool]$workingChanges)`nSource digest: $sourceDigest`nBuild image: $env:ANIMALTOWN_BUILD_IMAGE`n")
+[IO.File]::WriteAllText((Join-Path $projectRoot 'out/build-revisions.txt'), "Version: $($identity.version)`nGame source: $gameFullCommit`nEngine: $engineCommit`nSDK: $sdkCommit`nPackage lock SHA256: $packageLocks`nEngine NuGet SHA512: $engineContentHash`nSDK NuGet SHA512: $sdkContentHash`nApploader SDK: capz/DolphinDotNet ($apploaderCommit)`nApploader SHA256: $apploaderContentHash`nAssets NuGet SHA512: $assetsContentHash`nUpdater source: $updaterCommit`nUpdater DOL SHA256: $updaterHash`nRuntime profile: $RuntimeProfile`n$featureIdentity`nDirty: $([bool]$workingChanges)`nSource digest: $sourceDigest`nBuild image: $env:ANIMALTOWN_BUILD_IMAGE`n")
 # NKit needs a raw source for conversion and the exact round-trip check. Keep
 # both raw images temporary; deliver the verified NKit and standalone app ZIP.
 $discStage=Join-Path $projectRoot ('out/disc-work/'+[guid]::NewGuid().ToString('N'))
@@ -246,24 +242,16 @@ $networkingNotices=@{
 foreach($name in $networkingNotices.Keys){
     $noticePath=Join-Path $notices $name
     $discPath=Join-Path $projectRoot "out/disc/$name"
-    if($OnlinePairing -or $OnlinePlay){
-        Copy-Item -LiteralPath (Join-Path $nativeOutput $networkingNotices[$name]) -Destination $noticePath -Force
-        Copy-Item -LiteralPath $noticePath -Destination $discPath -Force
-    }else{
-        foreach($path in @($noticePath,$discPath)){
-            if(Test-Path -LiteralPath $path -PathType Leaf){Remove-Item -LiteralPath $path -Force}
-        }
-    }
+    Copy-Item -LiteralPath (Join-Path $nativeOutput $networkingNotices[$name]) -Destination $noticePath -Force
+    Copy-Item -LiteralPath $noticePath -Destination $discPath -Force
 }
 Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/dolphin-depot-install.txt') -Destination (Join-Path $notices 'DEPOT-README.txt') -Force
 $thirdParty="DolphinDotNet: $sdkCommit`nHypercube: $engineCommit`nBoth declare GPL-2.0-only; full texts accompany this package.`nCorresponding dependency sources: https://github.com/capz/DolphinDotNet and https://github.com/capz/hypercube-engine at the commits above.`nRyu floating-point conversion: Boost Software License 1.0, Ryu-LICENSE.txt.`nGorditas font: SIL Open Font License 1.1, Gorditas-OFL.txt.`nGame sources and asset provenance: https://github.com/capz/AnimalTown/tree/$gameFullCommit`nOriginal AnimalTown code/assets have no blanket redistribution permission established by this packaging feature. See docs/depot-release.md in that source revision. A NOASSERTION catalog draft is not permission to redistribute.`n"
 Copy-Item -LiteralPath (Join-Path $projectRoot 'assets/definitions/jobs/UNICODE-LICENSE.txt') -Destination (Join-Path $notices 'Unicode-LICENSE.txt') -Force
 $thirdParty+="Unicode normalization and category data: Unicode 14.0.0, Unicode-LICENSE.txt.`n"
 $thirdParty+="ufbx model importer: see ufbx-LICENSE.txt.`n"
-if($OnlinePairing -or $OnlinePlay){
-    $thirdParty+="Mbed TLS 3.6.5: see mbedTLS-LICENSE.txt. Source: https://github.com/Mbed-TLS/mbedtls/tree/e185d7fd85499c8ce5ca2a54f5cf8fe7dbe3f8df.`n"
-    $thirdParty+="Jitterentropy 3.7.0: see Jitterentropy-LICENSE.txt and source/jitterentropy at the SDK revision above.`n"
-}
+$thirdParty+="Mbed TLS 3.6.5: see mbedTLS-LICENSE.txt. Source: https://github.com/Mbed-TLS/mbedtls/tree/e185d7fd85499c8ce5ca2a54f5cf8fe7dbe3f8df.`n"
+$thirdParty+="Jitterentropy 3.7.0: see Jitterentropy-LICENSE.txt and source/jitterentropy at the SDK revision above.`n"
 [IO.File]::WriteAllText((Join-Path $notices 'THIRD-PARTY-NOTICES.txt'),$thirdParty)
 Copy-Item -LiteralPath (Join-Path $notices 'THIRD-PARTY-NOTICES.txt') -Destination (Join-Path $projectRoot 'out/disc') -Force
 $depot=Join-Path $projectRoot "out/AnimalTown-$gameVersion-depot.zip"
