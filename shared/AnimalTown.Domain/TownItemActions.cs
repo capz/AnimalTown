@@ -84,8 +84,9 @@ public static class TownItemActions
     {
         if(!actor.CanModify(host,player)||(uint)index>=host.Town.PlacedCount)return false;
         var p=host.Town.Placed[index];
-        if(p.X==x&&p.Z==z&&p.Rotation==rotation&&p.Room==room||!host.CanPlaceOwned(p.Item,x,z,rotation,room,p.Owner,false,index)||!PlacementGroundClear(host,p.Item,x,z,rotation,room))return false;
-        p.X=x;p.Z=z;p.Rotation=rotation;p.Room=room;host.Town.NotifyCastersChanged();return true;
+        int owner=p.Owner==GameState.SharedPlacementOwner&&actor.Role==TownItemRole.LocalResident?host.PlayerOwner:p.Owner;
+        if(p.X==x&&p.Z==z&&p.Rotation==rotation&&p.Room==room||!host.CanPlaceOwned(p.Item,x,z,rotation,room,owner,false,index)||!PlacementGroundClear(host,p.Item,x,z,rotation,room))return false;
+        p.X=x;p.Z=z;p.Rotation=rotation;p.Room=room;p.Owner=owner;host.Town.NotifyCastersChanged();return true;
     }
     public static bool RemoveGround(GameState host,GameState player,TownItemActor actor,int index,bool keepRecovery=false)
     {
@@ -108,7 +109,7 @@ public static class TownItemActions
     {
         if(!actor.CanClaim(host,player))return false;
         if((uint)index>=host.Town.GroundCount)return host.Town.LostAndFound.ClaimDeferred(player,index);
-        var g=host.Town.Ground[index];if(g.Kind!=4||!player.Receive(g.Item))return false;
+        var g=host.Town.Ground[index];if(!host.Town.LostAndFound.Available(index)||!player.Receive(g.Item))return false;
         host.Town.RemoveGround(index);return true;
     }
     public static bool RestoreRecovery(GameState host,GameState player,TownItemActor actor,int recoveryId)
@@ -121,7 +122,7 @@ public static class TownItemActions
             g.Kind=r.Kind;g.Owner=r.Owner;g.Day=r.Day;g.Wrapped=r.Wrapped;host.Town.LostAndFound.ClearRecovery(index);host.Town.NotifyCastersChanged();return true;
         }
         if(r.Source==TownRecoverySource.Placement){
-            if(host.Town.PlacedCount==host.Town.Placed.Length||!host.CanPlaceOwned(r.Item,r.X,r.Z,r.Rotation,r.Room,r.Owner)||!PlacementGroundClear(host,r.Item,r.X,r.Z,r.Rotation,r.Room))return false;
+            if(host.Town.PlacedCount==host.Town.Placed.Length||!host.CanPlaceOwned(r.Item,r.X,r.Z,r.Rotation,r.Room,r.Owner,existing:r.Owner==GameState.SharedPlacementOwner)||!PlacementGroundClear(host,r.Item,r.X,r.Z,r.Rotation,r.Room))return false;
             var p=host.Town.Placed[host.Town.PlacedCount++];p.Item=r.Item;p.X=r.X;p.Z=r.Z;p.Rotation=r.Rotation;p.Room=r.Room;p.Owner=r.Owner;
         }
         // A caught/harvested yield had no removed original object to recreate.

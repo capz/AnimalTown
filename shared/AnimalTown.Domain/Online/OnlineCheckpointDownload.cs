@@ -58,6 +58,8 @@ public sealed class OnlineCheckpointDownload : IDisposable
     byte[][] Parts(){var records=new byte[SplitSaveCodec.PartCount][];for(int i=0;i<records.Length;i++)records[i]=fields[i+1];return records;}
     public GameState Publish(SaveRepository repository,GameState expected)
     {Stage=OnlineCheckpointDownloadStage.Publication;if(!complete||disposed)throw new InvalidOperationException("Verify the return checkpoint before saving.");return repository.PublishOnlineCheckpoint(expected,fields[0],Parts());}
+    public GameState Publish(SaveRepository repository,OnlineCheckpointHome expected)
+    {Stage=OnlineCheckpointDownloadStage.Publication;if(!complete||disposed)throw new InvalidOperationException("Verify the return checkpoint before saving.");return repository.PublishOnlineCheckpoint(expected,fields[0],Parts());}
     public void Dispose()
     {
         if(disposed)return;disposed=true;hash.Dispose();Array.Clear(prefix,0,prefix.Length);

@@ -20,8 +20,10 @@ static class PlacementReviewRoutes
         // reconciliation before it can be exposed on a production server.
         if (!app.Configuration.GetValue<bool>("Multiplayer:EnablePlacements")&&!app.Configuration.GetValue<bool>("OnlineGameplay:EnablePlay")) return;
 
-        app.MapPost("/v1/review", (Delegate)((HttpContext c) =>
-            db.BeginPlacementReview(Device(c)))).WithMetadata(ApiAccess.DeviceOnly);
+        app.MapAuditCheckpoints(db);
+        app.MapAuditKoban(db);
+        app.MapPost("/v1/review", (HttpContext c, bool? checkpoint) =>
+            db.BeginPlacementReview(Device(c), publishCheckpoint: checkpoint == true)).WithMetadata(ApiAccess.DeviceOnly);
         app.MapPost("/v1/review/{lease:guid}/heartbeat", (HttpContext c, Guid lease) =>
             db.HeartbeatPlacementReview(Device(c), lease)).WithMetadata(ApiAccess.DeviceOnly);
         app.MapDelete("/v1/review/{lease:guid}", (HttpContext c, Guid lease) =>
@@ -339,7 +341,7 @@ sealed partial class GameDatabase
         if (await command.ExecuteNonQueryAsync() != 1) throw new GameError(409, "placement-changed");
     }
 
-    public async Task<object> BeginPlacementReview(DevicePrincipal device,HostedAuthority? authority=null)
+    public async Task<object> BeginPlacementReview(DevicePrincipal device,HostedAuthority? authority=null,bool publishCheckpoint=false)
     {
         Guid host = device.Player;
         await using var c = await source.OpenConnectionAsync();
@@ -348,6 +350,9 @@ sealed partial class GameDatabase
         await RequireActiveDevice(c, t, device);
         if(authority is {} active)await RequireHostedActor(c,t,active);
         await RequireImportedPlacementTown(c, t, host);
+        await RequireAuditCheckpointPublished(c, t, device);
+        await using (var sealedCard = Cmd(c, t, "SELECT EXISTS(SELECT 1 FROM online_travel WHERE player=$1 AND phase=2)", host))
+            if (await sealedCard.ExecuteScalarAsync() is true) throw new GameError(409, "finish-online-return-first");
         var state = (await Load(c, t, host, false)).State;
         string villager = ReviewDeviceVillager(state, device);
         await using (var pending = Cmd(c, t, """
@@ -360,21 +365,28 @@ sealed partial class GameDatabase
 
         Guid lease = Guid.NewGuid();
         await using var command = Cmd(c, t, """
-            INSERT INTO town_review_leases(host,id,device,generation,villager,expires)
-            VALUES($1,$2,$3,$4,$5,clock_timestamp()+make_interval(secs=>$6))
+            INSERT INTO town_review_leases(host,id,device,generation,villager,expires,publish_checkpoint)
+            VALUES($1,$2,$3,$4,$5,clock_timestamp()+make_interval(secs=>$6),$7)
             ON CONFLICT(host) DO UPDATE SET
                 id=CASE WHEN town_review_leases.expires>clock_timestamp() AND town_review_leases.generation=excluded.generation
                         THEN town_review_leases.id ELSE excluded.id END,
-                device=excluded.device,generation=excluded.generation,villager=excluded.villager,expires=excluded.expires
+                device=excluded.device,generation=excluded.generation,villager=excluded.villager,expires=excluded.expires,
+                publish_checkpoint=excluded.publish_checkpoint OR (town_review_leases.expires>clock_timestamp() AND town_review_leases.publish_checkpoint)
             WHERE town_review_leases.expires<=clock_timestamp()
                OR (town_review_leases.device=excluded.device AND town_review_leases.generation<=excluded.generation
                    AND town_review_leases.villager=excluded.villager)
-            RETURNING id
-            """, host, lease, device.Id, device.Generation, villager, (double)ReviewLeaseSeconds);
+            RETURNING id,publish_checkpoint
+            """, host, lease, device.Id, device.Generation, villager, (double)ReviewLeaseSeconds, publishCheckpoint);
 
-        if (await command.ExecuteScalarAsync() is not Guid id) throw new GameError(409, "review-in-progress");
+        Guid id;
+        bool checkpointMode;
+        await using (var row = await command.ExecuteReaderAsync())
+        {
+            if (!await row.ReadAsync()) throw new GameError(409, "review-in-progress");
+            id = row.GetGuid(0); checkpointMode = row.GetBoolean(1);
+        }
         await t.CommitAsync();
-        return new { lease = id, expiresIn = ReviewLeaseSeconds };
+        return new { lease = id, expiresIn = ReviewLeaseSeconds, checkpointMode };
     }
 
     public async Task<object> HeartbeatPlacementReview(DevicePrincipal device, Guid lease)
@@ -441,6 +453,7 @@ sealed partial class GameDatabase
         if (await ReadPlacementReceipt(c, t, host, op.Id, fingerprint) is JsonElement receipt) return receipt;
         if(authority is {} active)await RequireHostedActor(c,t,active);
         await RequirePlacementLease(c, t, device, lease, villager);
+        await RequireAuditCheckpointPublished(c, t, device);
 
         var placements = await ReadPlacements(c, t, host, Guid.Empty, PlacementLimit + 1);
         int index = placements.FindIndex(entry => entry.Id == op.Placement);
@@ -452,6 +465,11 @@ sealed partial class GameDatabase
         if(op.Kind=="keep-guest")
         {
             var selected=new Placement();placement.Project(selected);
+            int displaced=0;
+            for(int i=0;i<baseCount;i++)
+                if(AnimalTown.Online.OnlineTownMerge.Overlaps(selected,town.Town.Placed[i]))displaced++;
+            if(displaced>town.Town.Ground.Length-town.Town.GroundCount)
+                throw new GameError(409,"koban-capacity-exceeded");
             try{AnimalTown.Online.OnlineTownMerge.KeepPlacement(town,selected);}
             catch(InvalidOperationException){throw new GameError(409,"placement-conflict");}
         }
@@ -478,6 +496,7 @@ sealed partial class GameDatabase
 
         await Save(c, t, host, town);
         await DeletePendingPlacement(c, t, host, placement.Id);
+        await StageAuditCheckpoint(c, t, device, lease, town);
         var result = new { placement = placement.View(), decision = op.Kind, revision = revision + 1 };
         await WritePlacementReceipt(c, t, host, op.Id, fingerprint, result);
         await using(var hosted=Cmd(c,t,"SELECT EXISTS(SELECT 1 FROM hosted_towns WHERE host=$1)",host))

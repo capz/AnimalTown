@@ -121,15 +121,27 @@ public sealed partial class GameState
     }
     // Mutate only a private candidate; SaveRepository publishes the deletion.
     // Loose items/plants and edited terrain are shared world state, not a home.
-    public void DeleteProfile(int profile)
+    public void DeleteProfile(int profile,bool reconcileOnline=false)
     {
         if((uint)profile>=ProfileCount||!Profiles[profile].Created)throw new InvalidOperationException("Villager does not exist");
         if(ProfileLocked(profile))throw new InvalidOperationException("Recover the villager’s trip before deleting this profile");
-        CaptureProfile();Town.Shop.DeleteSeller(profile);Town.JobState.ForgetProfileLocation(profile);if(Town.Jobs.Initialized){ResidentJobs.RemoveProfileData(profile);Town.Jobs.ForgetPlayer(profile);}int owner=profile==0?0:profile+6,building=BuildingWorld.PlayerBuilding(profile);
+        int owner=profile==0?0:profile+6,building=BuildingWorld.PlayerBuilding(profile);
+        if(reconcileOnline)
+        {
+            int pending=0;
+            for(int i=0;i<Town.PlacedCount;i++)if(Town.Placed[i].Owner==owner||BuildingWorld.RoomProfile(Town.Placed[i].Room)==profile)pending++;
+            if(!Town.LostAndFound.CanAddReceipts(pending))throw new InvalidOperationException("Make room in Koban before removing this resident.");
+        }
+        CaptureProfile();Town.Shop.DeleteSeller(profile);Town.JobState.ForgetProfileLocation(profile);if(Town.Jobs.Initialized){ResidentJobs.RemoveProfileData(profile);Town.Jobs.ForgetPlayer(profile);}
         BuildingWorld.Entrance(this,building,out float outsideX,out float outsideZ);
         int active=ActiveProfile,kept=0;
         for(int i=0;i<Town.PlacedCount;i++){
-            var p=Town.Placed[i];if(p.Owner==owner||BuildingWorld.RoomProfile(p.Room)==profile)continue;
+            var p=Town.Placed[i];
+            if(p.Owner==owner||BuildingWorld.RoomProfile(p.Room)==profile){
+                if(reconcileOnline&&!Town.LostAndFound.HoldDeletedPlacement(p,profile))
+                    throw new InvalidOperationException("Make room in Koban before removing this resident.");
+                continue;
+            }
             var spare=Town.Placed[kept];Town.Placed[kept++]=p;Town.Placed[i]=spare;
         }
         Town.PlacedCount=kept;Profiles[profile]=new VillagerProfile();BuildingTypes[building]=0;
@@ -164,6 +176,7 @@ public sealed partial class GameState
         NormalizeBuildingLocations();return created;
     }
     public string ProfileName(int profile)=>!IsOnlineProjection&&profile==ActiveProfile?Name:Profiles[profile].Name;
+    public const int SharedPlacementOwner=10;
     public int PlayerOwner=>ActiveProfile==0?0:ActiveProfile+6;
     public static int OwnerProfile(int owner)=>owner==0?0:owner>=7&&owner<=9?owner-6:-1;
     public bool HomePlaced(int profile)=>profile==ActiveProfile?HousePlaced:Profiles[profile].Created&&Profiles[profile].HousePlaced;

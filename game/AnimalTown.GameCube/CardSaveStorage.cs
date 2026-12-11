@@ -15,6 +15,7 @@ internal sealed class CardSaveStorage : ISaveStorage,ISaveSnapshotStorage,ISaveV
     internal CardSaveStorage(MemoryCard card,byte[] banner,byte[] icon,int device,GameState? textReuse=null,bool preserveVillagerLayout=false,bool initializeArchive=true)
     {mountedCard=card;archive=new CardArchive(card,banner,icon,device,textReuse,preserveVillagerLayout,initializeArchive);}
     internal string[] Names()=>archive.Names();
+    internal void Delete(string name)=>archive.Delete(name);
     internal bool UpdateVillagerFiles(GameState state)=>archive.UpdateVillagerFiles(state);
     internal void MigrateSettings()=>archive.MigrateSettings();
     internal void ReuseTextFrom(GameState state)=>archive.ReuseTextFrom(state);

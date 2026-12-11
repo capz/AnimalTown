@@ -24,6 +24,7 @@ internal sealed partial class TownGame
     internal void SetReviewPlacement(ReviewOutline pending,bool showPending,bool displaceConflicts)
     {
         ResetReviewPlacement();
+        FocusAuditSpot(pending);
         if(showPending&&!displaceConflicts)return;
         int selected=-1;
         // The list reviews the first pending row, and the scene appends rows
@@ -59,6 +60,7 @@ internal sealed partial class TownGame
     internal void SetReviewGround(ReviewOutline before,bool remove)
     {
         ResetReviewPlacement();
+        FocusAuditSpot(before);
         if(!remove)return;
         var town=state.Town;
         int index=town.FindGround(before.X,before.Z,before.GroundKind);
@@ -81,6 +83,7 @@ internal sealed partial class TownGame
     internal void SetReviewGroundConflict(int x,int z,GroundItem? online,bool showOnline)
     {
         ResetReviewPlacement();
+        FocusAuditSpot(new ReviewOutline(0,x,z,1,1,online?.Item??0,0,false,online?.Kind??0));
         if(!showOnline)return;
         var town=state.Town;
         int index=town.FindGround(x,z);

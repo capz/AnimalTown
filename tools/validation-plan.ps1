@@ -71,6 +71,12 @@ function Get-ValidationPlan {
             continue
         }
         if($p -match '^tests/AnimalTown.OnlineSmoke/|^tests/native-online\.(c|py)$'){$backend=$true;[void]$native.Add('online');continue}
+        if($p -match '^game/AnimalTown.GameCube/(OnlineAuditCard|OnlineApi|OnlineMenuUi(\.Audit)?|OnlinePlay(\.(Audit|CardBinding|Service))?|StartupKoban|TownGame\.Review(Officer|Placements)?)\.cs$'){
+            foreach($suite in @('ui','menu','saves')){Add-Managed $suite}
+            foreach($check in @('card','online')){[void]$native.Add($check)}
+            foreach($suite in @('attention','visibility')){[void]$rendering.Add($suite)}
+            [void]$resources.Add('memory');$backend=$true;continue
+        }
         if($p -match '^tests/AnimalTown\.(Server|Online)Checks/|^tests/server-integration\.ps1$|^tools/online-poc\.ps1$'){$backend=$true;continue}
         if($p -match '^tests/(validation-plan|validation-selection|versioning|release-publish)\.ps1$|^tools/(test-changes|select-validation|validation-plan)\.ps1$'){
             $policy=$true;continue
@@ -98,6 +104,7 @@ function Get-ValidationPlan {
         if($p -eq '.github/actions/release-tests/action.yml'){$policy=$true;continue}
         if($p -in @('tools/publish-release.ps1','tools/invoke-resource-guard.ps1')){$policy=$true;[void]$tooling.Add('depot');continue}
         if($p -eq 'tools/patch-native.ps1'){[void]$native.Add('patched');continue}
+        if($p -eq 'tools/test-native-card-background.c'){[void]$native.Add('patched');[void]$native.Add('card');continue}
         if($p -match '^(tools/patch-native-model-io\.py|tests/native-model-io\.c)$'){
             [void]$native.Add('patched');[void]$resources.Add('memory');continue
         }

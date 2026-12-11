@@ -117,7 +117,7 @@ public static class OnlineTownProjection
         { var g = town.Ground[i]; g.Item = Item(); g.X = Range(0, Town.Width - 1); g.Z = Range(0, Town.Height - 1); g.RestoreKind(Range(0, 12)); }
         town.PlacedCount = Range(0, town.Placed.Length);
         for (int i = 0; i < town.PlacedCount; i++)
-        { var p = town.Placed[i]; p.Item = Item(false); p.X = Range(0, Town.Width - 1); p.Z = Range(0, Town.Height - 1); p.Rotation = Range(0, 3); p.Room = r.Int(); p.Owner = Range(0, 9); if (!BuildingWorld.ValidSpace(p.Room)) throw new InvalidOperationException("Invalid public room."); }
+        { var p = town.Placed[i]; p.Item = Item(false); p.X = Range(0, Town.Width - 1); p.Z = Range(0, Town.Height - 1); p.Rotation = Range(0, 3); p.Room = r.Int(); p.Owner = Range(0, GameState.SharedPlacementOwner); if (!BuildingWorld.ValidSpace(p.Room)||p.Owner==GameState.SharedPlacementOwner&&p.Room!=0) throw new InvalidOperationException("Invalid public room."); }
         town.StockCount = Range(0, town.Stock.Length); town.Shop.Revision = Range(0, int.MaxValue);
         for (int i = 0; i < town.StockCount; i++) town.Stock[i] = Item();
         for (int i = 0; i < TownShop.StoredSaleCount; i++) { town.Shop.SaleItems[i] = Item(); town.Shop.SalePrices[i] = Range(0, GameState.WalletLimit); town.Shop.SaleOwners[i] = Range(0, GameState.ProfileCount - 1); }

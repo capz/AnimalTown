@@ -8,6 +8,21 @@ public enum OnlinePublicationStage
     ExistingPublication=6,ParentRevision=7,Write=8,Readback=9,Completed=10
 }
 
+// Capture the selected save on the application thread before assigning the
+// publication to a worker. None of these fields depends on live town state.
+public readonly struct OnlineCheckpointHome
+{
+    public readonly int Sequence,Seed,Profile;
+    public readonly ulong TownId,ContainerId;
+    public readonly string LinkCode;
+    public OnlineCheckpointHome(GameState state)
+    {
+        if(state.IsOnlineProjection||state.Visiting)throw new InvalidOperationException("Select your home card before returning");
+        Sequence=state.Sequence;Seed=state.Town.Seed;Profile=state.ActiveProfile;TownId=state.Town.Jobs.TownId;
+        ContainerId=state.Town.CardContainerId;LinkCode=state.Town.TownLinkCode;
+    }
+}
+
 public interface ISaveStorage
 {
     byte[] Read(string name);
@@ -173,18 +188,24 @@ public sealed partial class SaveRepository
         throw new InvalidOperationException("No valid copy of the referenced town identity");
     }
     public void VerifyRevision(GameState expected)
+        =>VerifyRevision(expected.Sequence,expected.Town.Seed,expected.Town.Jobs.TownId,expected);
+
+    public void VerifyRevision(OnlineCheckpointHome expected)
+        =>VerifyRevision(expected.Sequence,expected.Seed,expected.TownId,null);
+
+    void VerifyRevision(int sequence,int seed,ulong townId,GameState? textReuse)
     {
         var current=NewestManifest();
         if(current?.References!=null){
-            if(current.Sequence!=expected.Sequence||current.Seed!=expected.Town.Seed)throw new InvalidOperationException("Travel card changed. Recheck both towns");
+            if(current.Sequence!=sequence||current.Seed!=seed)throw new InvalidOperationException("Travel card changed. Recheck both towns");
             // CRC/reference validation still covers the complete economic
             // record. Read only its fixed header/nonce; decoding every mailbox
             // and another private town is unnecessary for this identity check.
-            if(ReferencedTownIdentity(current.References)!=expected.Town.Jobs.TownId)throw new InvalidOperationException("Travel town identity changed");
+            if(ReferencedTownIdentity(current.References)!=townId)throw new InvalidOperationException("Travel town identity changed");
             return;
         }
-        var saved=Load(expected)??throw new InvalidOperationException("Travel card was removed or changed");
-        if(saved.Sequence!=expected.Sequence||saved.Town.Jobs.TownId!=expected.Town.Jobs.TownId)throw new InvalidOperationException("Travel card changed. Recheck both towns");
+        var saved=Load(textReuse)??throw new InvalidOperationException("Travel card was removed or changed");
+        if(saved.Sequence!=sequence||saved.Town.Jobs.TownId!=townId)throw new InvalidOperationException("Travel card changed. Recheck both towns");
     }
     // Open a read-only upload cursor for the selected committed town. The
     // caller keeps the state and card exclusive until it has consumed the
@@ -249,14 +270,23 @@ public sealed partial class SaveRepository
     public GameState PublishOnlineCheckpoint(GameState expected,byte[] commit,byte[][] records)
     {
         PublicationStage=OnlinePublicationStage.SelectedHome;
-        if(expected.IsOnlineProjection||expected.Visiting)throw new InvalidOperationException("Select your home card before returning");
+        return PublishOnlineCheckpoint(new OnlineCheckpointHome(expected),commit,records,expected);
+    }
+    public GameState PublishOnlineCheckpoint(OnlineCheckpointHome expected,byte[] commit,byte[][] records)
+    {
+        PublicationStage=OnlinePublicationStage.SelectedHome;
+        return PublishOnlineCheckpoint(expected,commit,records,null);
+    }
+    GameState PublishOnlineCheckpoint(OnlineCheckpointHome expected,byte[] commit,byte[][] records,GameState? textReuse)
+    {
         PublicationStage=OnlinePublicationStage.CommittedRecords;
         SplitSaveCodec.VerifyCommitted(commit,records);
         PublicationStage=OnlinePublicationStage.Decode;
-        var candidate=SplitSaveCodec.Decode(records,null,expected.Town.Jobs);
+        var candidate=SplitSaveCodec.Decode(records,null,textReuse?.Town.Jobs);
         PublicationStage=OnlinePublicationStage.Ownership;
-        if(candidate.IsOnlineProjection||candidate.Visiting||candidate.Town.Jobs.TownId!=expected.Town.Jobs.TownId||
-            candidate.Town.Seed!=expected.Town.Seed||candidate.ActiveProfile!=expected.ActiveProfile||
+        if(candidate.IsOnlineProjection||candidate.Visiting||candidate.Town.Jobs.TownId!=expected.TownId||
+            candidate.Town.Seed!=expected.Seed||candidate.ActiveProfile!=expected.Profile||
+            textReuse==null&&(candidate.Town.CardContainerId!=expected.ContainerId||candidate.Town.TownLinkCode!=expected.LinkCode)||
             expected.Sequence==int.MaxValue||candidate.Sequence!=expected.Sequence+1)
             throw new InvalidOperationException("This online publication does not belong to the selected home card");
         PublicationStage=OnlinePublicationStage.CurrentManifest;
@@ -270,7 +300,7 @@ public sealed partial class SaveRepository
             Save(candidate,false,bindTown:false);PublicationStage=OnlinePublicationStage.Completed;return candidate;
         }
         PublicationStage=OnlinePublicationStage.ParentRevision;
-        VerifyRevision(expected);
+        VerifyRevision(expected.Sequence,expected.Seed,expected.TownId,textReuse);
         candidate.Sequence=expected.Sequence;
         PublicationStage=OnlinePublicationStage.Write;
         Save(candidate,true,bindTown:false);
@@ -384,7 +414,7 @@ public sealed partial class SaveRepository
         }
         return found;
     }
-    public GameState DeleteProfile(GameState expected,int profile)
+    public GameState DeleteProfile(GameState expected,int profile,bool reconcileOnline=false)
     {
         if((uint)profile>=GameState.ProfileCount||!expected.Profiles[profile].Created)throw new InvalidOperationException("Villager does not exist");
         if(expected.Sequence==int.MaxValue)throw new InvalidOperationException("Save sequence exhausted");
@@ -394,7 +424,7 @@ public sealed partial class SaveRepository
         // Keep serialized comparisons in their own native GC frame, so their
         // buffers can retire before the save/readback operation allocates.
         MatchSnapshot(candidate,expected);
-        candidate.DeleteProfile(profile);
+        candidate.DeleteProfile(profile,reconcileOnline);
         Save(candidate);
         // Save verifies both reference heads and mirrors before reporting success;
         // fallback cannot resurrect the deleted resident.

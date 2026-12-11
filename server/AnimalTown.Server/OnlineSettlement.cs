@@ -69,6 +69,7 @@ sealed partial class GameDatabase
         await RequireActiveDevice(c, t, device);
         string fingerprint = Hash("online-reservation:" + System.Text.Json.JsonSerializer.Serialize(request));
         if (await ReadPlacementReceipt(c, t, device.Player, request.Id, fingerprint) is { } prior) return prior;
+        await RequireAuditCheckpointPublished(c, t, device);
         await using(var review=Cmd(c,t,"SELECT EXISTS(SELECT 1 FROM offline_resident_reviews WHERE player=$1)",device.Player))
             if(await review.ExecuteScalarAsync() is true)throw new GameError(409,"resident-review-required");
         await using(var closed=Cmd(c,t,"SELECT EXISTS(SELECT 1 FROM online_town_closures WHERE player=$1)",device.Player))
@@ -134,6 +135,7 @@ sealed partial class GameDatabase
         }
         if (phase < 2)
         {
+            await RequireAuditCheckpointPublished(c, t, device);
             if (await ReviewActive(c, t, device.Player)) throw new GameError(409, "finish-review-first");
             await using (var pending = Cmd(c, t, """
                 SELECT EXISTS(SELECT 1 FROM guest_placements WHERE host=$1)
@@ -156,7 +158,7 @@ sealed partial class GameDatabase
             }
             // Publication follows the actual card sequence, independently of
             // the backend's mutation/revision counter.
-            state.Sequence = checked(sequence + 1);
+            state.Sequence = checked(Math.Max(sequence, await AuditSequenceFloor(c, t, device)) + 1);
             byte[][] records = SplitSaveCodec.Encode(state); byte[] commit = SplitSaveCodec.EncodeCommit(state, records);
             string hash = Convert.ToHexString(SHA256.HashData(CheckpointEnvelope(commit, records)));
             await using var update = Cmd(c, t, """
@@ -200,6 +202,8 @@ sealed partial class GameDatabase
                 if (await update.ExecuteNonQueryAsync() != 1) throw new GameError(409, "card-lineage-changed");
             await using (var update = Cmd(c, t, "UPDATE online_travel SET phase=3 WHERE id=$1", id)) await update.ExecuteNonQueryAsync();
             await using (var clear = Cmd(c, t, "DELETE FROM hosted_ground_changes WHERE host=$1", device.Player))
+                await clear.ExecuteNonQueryAsync();
+            await using (var clear = Cmd(c, t, "DELETE FROM online_audit_checkpoints WHERE player=$1 AND town_identity=$2 AND published", device.Player, device.Town))
                 await clear.ExecuteNonQueryAsync();
         }
         await t.CommitAsync(); return new { id, revision, phase = "complete", sha256 = fingerprint };

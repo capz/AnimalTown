@@ -49,7 +49,13 @@ sealed partial class GameDatabase
         await LockTown(c,t,device.Player);await RequireActiveDevice(c,t,device);
         var hosted=(await Load(c,t,device.Player,false)).State;
         await RequirePlacementLease(c,t,device,lease,ReviewDeviceVillager(hosted,device));
-        var review=await ReadResidentReview(c,t,device.Player);var local=review.State();var baseline=await ResidentBaseline(c,t,device.Player,review);
+        var review=await ReadResidentReview(c,t,device.Player);
+        if(await AuditCheckpointMode(c,t,device,lease))
+        {
+            await t.CommitAsync();
+            return new{id=review.Id,version=review.Version,sha256=review.Fingerprint,complete=true,entries=Array.Empty<object>(),recipients=Array.Empty<object>()};
+        }
+        var local=review.State();var baseline=await ResidentBaseline(c,t,device.Player,review);
         int changed=OnlineResidentDecisions.Changes(local,baseline);var entries=new List<object>();
         for(int index=0;index<10;index++)
         {
@@ -99,6 +105,7 @@ sealed partial class GameDatabase
         var hosted=(await Load(c,t,device.Player,false)).State;
         await RequirePlacementLease(c,t,device,lease,ReviewDeviceVillager(hosted,device));
         var review=await ReadResidentReview(c,t,device.Player);if(review.Id!=op.Review||review.Version!=op.Version)throw new GameError(409,"resident-review-changed");
+        if(await AuditCheckpointMode(c,t,device,lease))throw new GameError(409,"resident-review-is-automatic");
         var local=review.State();var baseline=await ResidentBaseline(c,t,device.Player,review);
         if((OnlineResidentDecisions.Changes(local,baseline)&(1<<op.Index))==0)throw new GameError(400,"resident-change-not-found");
         string recipient="";
@@ -127,6 +134,8 @@ sealed partial class GameDatabase
             UNION SELECT host FROM hosted_jobs WHERE player=$1 AND phase<=5
             UNION SELECT sender FROM hosted_mail WHERE host=$1 AND NOT replied
             UNION SELECT host FROM hosted_mail WHERE sender=$1 AND NOT replied
+            UNION SELECT host FROM guest_placements WHERE guest=$1
+            UNION SELECT host FROM hosted_ground_removals WHERE guest=$1
             """,owner);
         await using var rows=await read.ExecuteReaderAsync();while(await rows.ReadAsync())result.Add(rows.GetGuid(0));
         return result.OrderBy(id=>id).ToList();
@@ -144,19 +153,32 @@ sealed partial class GameDatabase
         if(await ReadPlacementReceipt(c,t,device.Player,op.Id,fingerprint) is {} receipt)return receipt;
         var hosted=(await Load(c,t,device.Player,false)).State;string villager=ReviewDeviceVillager(hosted,device);
         await RequirePlacementLease(c,t,device,lease,villager);
+        await RequireAuditCheckpointPublished(c,t,device);
         var review=await ReadResidentReview(c,t,device.Player);if(review.Id!=op.Review||review.Version!=op.Version)throw new GameError(409,"resident-review-changed");
         var baseline=await ResidentBaseline(c,t,device.Player,review);var local=review.State();
-        var recipients=review.Recipients.Select(s=>s.Length==0?default:ParseJobKey(s)).ToArray();
-        var decisions=new OnlineResidentDecisions(review.Approved,recipients);
-        var ground=await ReadHostedGroundDifferences(c,t,device.Player,local,baseline,hosted);
+        bool automatic=await AuditCheckpointMode(c,t,device,lease);
+        var decisions=automatic?OnlineResidentDecisions.Automatic(local,baseline):
+            new OnlineResidentDecisions(review.Approved,review.Recipients.Select(s=>s.Length==0?default:ParseJobKey(s)).ToArray());
+        var ground=await ReadHostedGroundDifferences(c,t,device.Player,local,baseline,hosted,automatic);
         MergeHostedGround(local,ground,await GroundChoices(c,t,device.Player,review.Id));
         bool residentsChanged=OnlineResidentDecisions.Changes(local,baseline)!=0;
-        try{OnlineTownMerge.Apply(local,baseline,hosted,DateTimeOffset.UtcNow.ToUnixTimeSeconds(),residentsChanged?decisions:null);}
+        try
+        {
+            bool reconcileResidents=residentsChanged||local.Town.LostAndFound.HasPendingDeletedPlacements;
+            OnlineTownMerge.Apply(local,baseline,hosted,DateTimeOffset.UtcNow.ToUnixTimeSeconds(),reconcileResidents?decisions:null);
+            if(automatic&&residentsChanged)await SettleResidentPlacementConflicts(c,t,device.Player,baseline,local);
+        }
         catch(InvalidOperationException){throw new GameError(409,"resident-review-capacity");}
-        if(residentsChanged)await SettleResidentEffects(c,t,device.Player,baseline,local,decisions);
+        if(residentsChanged)
+        {
+            if(automatic)await SettleDeletedVisitorObjects(c,t,device.Player,baseline,local);
+            await SettleResidentEffects(c,t,device.Player,baseline,local,decisions);
+        }
         await AcceptOfflineCheckpoint(c,t,device.Player,review.Parent,new(local,review.Commit,review.Records,review.Fingerprint),CancellationToken.None);
+        // AcceptOfflineCheckpoint has cleared the uploaded review. Its settled
+        // candidate is now eligible for promotion after verified card readback.
+        await StageAuditCheckpoint(c,t,device,lease,local,promoteOnPublish:true);
         await RequirePlacementLease(c,t,device,lease,villager);
-        await using(var clear=Cmd(c,t,"DELETE FROM offline_resident_reviews WHERE player=$1",device.Player))await clear.ExecuteNonQueryAsync();
         if(residentsChanged)
             await using(var reopen=Cmd(c,t,"DELETE FROM online_town_closures WHERE player=$1",device.Player))await reopen.ExecuteNonQueryAsync();
         // The selected resident may have changed. End the old identity's lease
@@ -164,6 +186,54 @@ sealed partial class GameDatabase
         await using(var clear=Cmd(c,t,"DELETE FROM town_review_leases WHERE host=$1 AND id=$2",device.Player,lease))await clear.ExecuteNonQueryAsync();
         var result=new{id=review.Id,revision=checked(review.Parent+1),sha256=review.Fingerprint};
         await WritePlacementReceipt(c,t,device.Player,op.Id,fingerprint,result);await t.CommitAsync();return result;
+    }
+
+    async Task SettleResidentPlacementConflicts(NpgsqlConnection c,NpgsqlTransaction t,Guid owner,GameState baseline,GameState local)
+    {
+        foreach(var pending in await ReadPlacements(c,t,owner,Guid.Empty,PlacementLimit+1))
+        {
+            var placement=new Placement();pending.Project(placement);
+            if(!OnlineResidentDecisions.RemovedProfile(local,baseline,GameState.OwnerProfile(placement.Owner))&&
+                !OnlineTownMerge.NewResidentWinsPlacement(local,baseline,placement))continue;
+            OnlineTownMerge.HoldPlacement(local,placement);
+            await DeletePendingPlacement(c,t,owner,pending.Id);
+        }
+    }
+
+    async Task SettleDeletedVisitorObjects(NpgsqlConnection c,NpgsqlTransaction t,Guid owner,GameState baseline,GameState local)
+    {
+        var deleted=new List<string>();
+        for(int p=0;p<GameState.ProfileCount;p++)
+            if(OnlineResidentDecisions.RemovedProfile(local,baseline,p))deleted.Add(JobKey(baseline.Town.Jobs.Player(p)));
+        if(deleted.Count==0)return;
+
+        var placements=new List<(Guid Host,Guid Id,Placement Item)>();
+        await using(var read=Cmd(c,t,"""
+            SELECT host,id,item,x,z,rotation,room,owner_slot FROM guest_placements
+            WHERE guest=$1 AND villager=ANY($2) ORDER BY host,id
+            """,owner,deleted.ToArray()))
+        await using(var rows=await read.ExecuteReaderAsync())while(await rows.ReadAsync())
+            placements.Add((rows.GetGuid(0),rows.GetGuid(1),new Placement{Item=rows.GetInt32(2),X=rows.GetInt32(3),Z=rows.GetInt32(4),
+                Rotation=rows.GetInt32(5),Room=rows.GetInt32(6),Owner=rows.GetInt32(7)}));
+
+        foreach(var destination in placements.GroupBy(p=>p.Host))
+        {
+            Guid host=destination.Key;
+            foreach(var entry in destination)
+            {
+                // The visitor still owns a pending item. Recover it into their
+                // home-town custody before clearing its unconfirmed overlay.
+                entry.Item.Owner=local.PlayerOwner;
+                try{OnlineTownMerge.HoldPlacement(local,entry.Item);}
+                catch(InvalidOperationException){throw new GameError(409,"resident-review-capacity");}
+                await DeletePendingPlacement(c,t,host,entry.Id);
+            }
+            if(host==owner)continue;
+            await using var hosted=Cmd(c,t,"SELECT EXISTS(SELECT 1 FROM hosted_towns WHERE host=$1)",host);
+            if(await hosted.ExecuteScalarAsync() is true)await AppendHostedEvent(c,t,host,null,1,null,[1]);
+        }
+        await using var pendingRemovals=Cmd(c,t,"DELETE FROM hosted_ground_removals WHERE guest=$1 AND villager=ANY($2)",owner,deleted.ToArray());
+        await pendingRemovals.ExecuteNonQueryAsync();
     }
 
     async Task SettleResidentEffects(NpgsqlConnection c,NpgsqlTransaction t,Guid owner,GameState baseline,GameState local,OnlineResidentDecisions decisions)
@@ -177,6 +247,7 @@ sealed partial class GameDatabase
             await using(var rows=await read.ExecuteReaderAsync())while(await rows.ReadAsync())affected.Add((rows.GetGuid(0),rows.GetGuid(1),rows.GetInt32(2),rows.GetInt32(3),rows.GetInt32(4),rows.IsDBNull(5)?null:rows.GetString(5)));
             foreach(var job in affected)
             {
+                if(decisions.IsAutomatic&&job.Player==owner&&OnlineResidentDecisions.RemovedProfile(local,baseline,job.Profile))continue;
                 var player=job.Player==owner?local:(await Load(c,t,job.Player,false)).State;
                 if(job.Pocket>=0)
                 {
@@ -209,19 +280,31 @@ sealed partial class GameDatabase
         for(int p=0;p<GameState.ProfileCount;p++)
         {
             var previous=baseline.Town.Jobs.Player(p);if(previous.IsEmpty||local.Town.Jobs.FindPlayer(previous)>=0)continue;
-            var replacement=decisions.Resolve(local,baseline,previous);int target=local.Town.Jobs.FindPlayer(replacement);
-            long mailNow=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if(!decisions.IsAutomatic)
+            {
+                var replacement=decisions.Resolve(local,baseline,previous);int target=local.Town.Jobs.FindPlayer(replacement);
+                long mailNow=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                await using(var mail=Cmd(c,t,"""
+                    UPDATE hosted_mail SET recipient_identity=$3,recipient_profile=$4,claim_token=NULL,claim_expires=NULL,
+                      next_attempt=greatest(due,$5)
+                    WHERE host=$1 AND recipient_identity=$2 AND recipient_npc<0 AND NOT replied
+                    """,owner,JobKey(previous),JobKey(replacement),target,mailNow))await mail.ExecuteNonQueryAsync();
+                await using(var mail=Cmd(c,t,"""
+                    UPDATE hosted_mail SET sender_identity=$3,claim_token=NULL,claim_expires=NULL,
+                      next_attempt=CASE WHEN returned THEN $4 WHEN delivered AND recipient_npc>=0 THEN greatest(due+86400,$4) ELSE greatest(due,$4) END
+                    WHERE sender=$1 AND sender_identity=$2 AND NOT replied
+                    """,owner,JobKey(previous),JobKey(replacement),mailNow))await mail.ExecuteNonQueryAsync();
+                await using(var jobs=Cmd(c,t,"UPDATE hosted_jobs SET phase=CASE WHEN phase<=3 THEN 7 ELSE 6 END,version=version+1 WHERE player=$1 AND villager=$2 AND phase<=5",owner,JobKey(previous)))await jobs.ExecuteNonQueryAsync();
+                continue;
+            }
             await using(var mail=Cmd(c,t,"""
-                UPDATE hosted_mail SET recipient_identity=$3,recipient_profile=$4,claim_token=NULL,claim_expires=NULL,
-                  next_attempt=greatest(due,$5)
-                WHERE host=$1 AND recipient_identity=$2 AND recipient_npc<0 AND NOT replied
-                """,owner,JobKey(previous),JobKey(replacement),target,mailNow))await mail.ExecuteNonQueryAsync();
+                DELETE FROM hosted_mail WHERE NOT replied AND sender=$1 AND sender_identity=$2
+                """,owner,JobKey(previous)))await mail.ExecuteNonQueryAsync();
             await using(var mail=Cmd(c,t,"""
-                UPDATE hosted_mail SET sender_identity=$3,claim_token=NULL,claim_expires=NULL,
-                  next_attempt=CASE WHEN returned THEN $4 WHEN delivered AND recipient_npc>=0 THEN greatest(due+86400,$4) ELSE greatest(due,$4) END
-                WHERE sender=$1 AND sender_identity=$2 AND NOT replied
-                """,owner,JobKey(previous),JobKey(replacement),mailNow))await mail.ExecuteNonQueryAsync();
-            await using(var jobs=Cmd(c,t,"UPDATE hosted_jobs SET phase=CASE WHEN phase<=3 THEN 7 ELSE 6 END,version=version+1 WHERE player=$1 AND villager=$2 AND phase<=5",owner,JobKey(previous)))await jobs.ExecuteNonQueryAsync();
+                UPDATE hosted_mail SET returned=true,claim_token=NULL,claim_expires=NULL,next_attempt=$3
+                WHERE host=$1 AND recipient_identity=$2 AND recipient_npc<0 AND NOT delivered AND NOT replied
+                """,owner,JobKey(previous),DateTimeOffset.UtcNow.ToUnixTimeSeconds()))await mail.ExecuteNonQueryAsync();
+            await using(var jobs=Cmd(c,t,"UPDATE hosted_jobs SET phase=CASE WHEN phase<=3 THEN 7 ELSE 6 END,parcel_pocket=-1,version=version+1 WHERE player=$1 AND villager=$2 AND phase<=5",owner,JobKey(previous)))await jobs.ExecuteNonQueryAsync();
         }
         await using(var clear=Cmd(c,t,"DELETE FROM hosted_job_conversations WHERE host=$1",owner))await clear.ExecuteNonQueryAsync();
     }

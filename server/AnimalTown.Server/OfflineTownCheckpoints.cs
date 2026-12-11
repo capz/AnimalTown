@@ -26,11 +26,12 @@ sealed partial class GameDatabase
         await using(var active=Cmd(connection,transaction,"""
             SELECT EXISTS(SELECT 1 FROM online_travel WHERE player=$1 AND phase<3)
               OR EXISTS(SELECT 1 FROM town_review_leases WHERE host=$1 AND expires>clock_timestamp())
+              OR EXISTS(SELECT 1 FROM online_audit_checkpoints WHERE player=$1 AND NOT published)
             """,owner))
             if(await active.ExecuteScalarAsync(cancellation) is true)throw new GameError(409,"finish-online-return-first");
         var current=await Load(connection,transaction,owner,false);
         var ground=await ReadHostedGroundDifferences(connection,transaction,owner,upload.State,baseline,current.State);
-        if(OnlineResidentDecisions.Changes(upload.State,baseline)!=0||ground.Any(change=>change.Conflict))
+        if(OnlineResidentDecisions.Changes(upload.State,baseline)!=0||upload.State.Town.LostAndFound.HasPendingDeletedPlacements||ground.Any(change=>change.Manual))
         {
             await StageResidentReview(connection,transaction,owner,parent,upload);
             return new(town,head);

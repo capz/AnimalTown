@@ -167,14 +167,20 @@ internal sealed class OnlineApi:IDisposable
         }
         finally{Array.Clear(bytes,0,bytes.Length);}
     }
-    internal async Task<OnlineCheckpointDownload> Download(string reservation,OnlineJson publication,CancellationToken cancellation)
+    internal Task<OnlineCheckpointDownload> Download(string reservation,OnlineJson publication,CancellationToken cancellation)
+        =>DownloadCheckpoint("/v1/online/reservations/"+reservation+"/checkpoint",publication,cancellation);
+
+    internal Task<OnlineCheckpointDownload> DownloadAudit(OnlineJson publication,CancellationToken cancellation)
+        =>DownloadCheckpoint("/v1/online/audit/"+publication.Field("id").Text+"/checkpoint",publication,cancellation);
+
+    async Task<OnlineCheckpointDownload> DownloadCheckpoint(string path,OnlineJson publication,CancellationToken cancellation)
     {
         var download=new OnlineCheckpointDownload(publication.Field("length").Int32,publication.Field("sha256").Text);
         try
         {
             while(download.Position<publication.Field("length").Number)
             {
-                byte[] page=await Send("GET","/v1/online/reservations/"+reservation+"/checkpoint?offset="+download.Position+"&count=16384",null,null,cancellation);
+                byte[] page=await Send("GET",path+"?offset="+download.Position+"&count=16384",null,null,cancellation);
                 try{if(page.Length==0)throw new IOException("Return checkpoint ended early.");download.Append(page,0,page.Length);DebugOverlay.WriteLine("ANIMALTOWN ONLINE DOWNLOAD offset "+download.Position+" length "+publication.Field("length").Number);}
                 finally{Array.Clear(page,0,page.Length);}
                 await Task.Delay(1,cancellation);

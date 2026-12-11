@@ -108,7 +108,8 @@ public sealed partial class GameState
         if(!existing&&actor>=1&&actor<=6)profile=-1;
         bool ownPlayer=profile>=0&&HomePlaced(profile)&&(room==0||BuildingWorld.RoomProfile(room)==profile);
         bool ownResident=actor>=1&&actor<=6&&room==15+actor;
-        if(!ownPlayer&&!ownResident)return "You can only place furniture in your own home or garden.";
+        bool sharedPlacement=existing&&actor==SharedPlacementOwner&&room==0;
+        if(!ownPlayer&&!ownResident&&!sharedPlacement)return "You can only place furniture in your own home or garden.";
         if(room==0&&!Catalog.Has(id,ItemFlags.Outdoor))return "This furniture belongs indoors.";
         int personalRoom=BuildingWorld.PersonalRoom(room),homeTier=profile>=0?HomeTier(profile):0;
         if(ownPlayer&&((personalRoom==2&&homeTier<3)||(personalRoom==3&&homeTier<4)||(personalRoom==4&&homeTier<5)))return "This room isn't available yet.";
@@ -120,11 +121,18 @@ public sealed partial class GameState
             int tx=x+i,tz=z+j;
             if(room==0)
             {
-                if(!GardenContains(profile,tx,tz))return "The whole item needs to fit inside your garden.";
-                if(tx==HomeX(profile)||tz==HomeZ(profile)||tx==HomeX(profile)+GardenWidths[HomeGardenTier(profile)]-1||tz==HomeZ(profile)+GardenHeights[HomeGardenTier(profile)]-1)
-                    return "The item would overlap your garden fence.";
-                if(tx>=HomeX(profile)+2&&tx<=HomeX(profile)+4&&tz>=HomeZ(profile)+1&&tz<=HomeZ(profile)+3)return "The item would overlap your house.";
-                if(tx==HomeX(profile)+1&&tz==HomeZ(profile)+3)return "The item would block your mailbox.";
+                if(sharedPlacement)
+                {
+                    if(!Town.Inside(tx,tz)||HomeBlocks(tx,tz))return "The town no longer has room for this furniture.";
+                }
+                else
+                {
+                    if(!GardenContains(profile,tx,tz))return "The whole item needs to fit inside your garden.";
+                    if(tx==HomeX(profile)||tz==HomeZ(profile)||tx==HomeX(profile)+GardenWidths[HomeGardenTier(profile)]-1||tz==HomeZ(profile)+GardenHeights[HomeGardenTier(profile)]-1)
+                        return "The item would overlap your garden fence.";
+                    if(tx>=HomeX(profile)+2&&tx<=HomeX(profile)+4&&tz>=HomeZ(profile)+1&&tz<=HomeZ(profile)+3)return "The item would overlap your house.";
+                    if(tx==HomeX(profile)+1&&tz==HomeZ(profile)+3)return "The item would block your mailbox.";
+                }
                 if(Town.At(tx,tz)!=0)return "Outdoor furniture needs a clear grass tile.";
             }
             else

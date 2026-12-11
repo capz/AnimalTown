@@ -15,6 +15,7 @@ internal sealed partial class TownSession
     internal bool Loaded {get;private set;}
     internal OnlineDeviceLink? OnlineCredentials {get;set;}
     internal bool OnlineRecoveryRequired {get;private set;}
+    internal bool AuditRecoveryRequired {get;private set;}
     internal int OnlineDeletionProfile=-1;
 #if ANIMALTOWN_ONLINE_PLAY
     internal OnlinePlayVisit? Online {get;set;}
@@ -117,8 +118,8 @@ internal sealed partial class TownSession
         try{
             using var card=SaveCards.Mount();
             var storage=new CardSaveStorage(card,File.ReadAllBytes(AnimalTown.ContentPaths.Asset("savebanner.rgb5a3")),File.ReadAllBytes(AnimalTown.ContentPaths.Asset("saveicon.rgb5a3")),SaveCards.Device);
-            bool linked=State.HostedCommerceLocked;
-            State=new SaveRepository(storage).DeleteProfile(State,profile);State.HostedCommerceLocked=linked;
+            bool linked=State.HostedCommerceLocked||OnlineTravelCard.ReadMounted(card)!=null;
+            State=new SaveRepository(storage).DeleteProfile(State,profile,reconcileOnline:linked);State.HostedCommerceLocked=linked;
             try{storage.UpdateVillagerFiles(State);}
             catch(Exception error){DebugOverlay.WriteLine("VILLAGER CARD CLEANUP: "+error.Message);}
             return true;
@@ -127,7 +128,7 @@ internal sealed partial class TownSession
     internal static TownSession Load()=>Load(null)!;
     internal static TownSession? Load(StartupTown? expected)
     {
-        GameState? state=null;bool damaged=false,pendingOnline=false;string status=SaveCards.Enabled?"New town - no valid save":"Playing without saving";
+        GameState? state=null;bool damaged=false,pendingOnline=false,pendingAudit=false;string status=SaveCards.Enabled?"New town - no valid save":"Playing without saving";
         if(SaveCards.Enabled)try{
             using var card=SaveCards.Mount();
             DebugOverlay.WriteLine("ANIMALTOWN TOWN LOAD CARD MOUNTED");
@@ -135,7 +136,12 @@ internal sealed partial class TownSession
             DebugOverlay.WriteLine("ANIMALTOWN TOWN LOAD ARCHIVE READY");
             var names=store.Names();bool existing=false,pending=false;
             DebugOverlay.WriteLine("ANIMALTOWN TOWN LOAD DIRECTORY READY");
-            for(int i=0;i<names.Length;i++){if(SplitSaveCodec.IsFile(names[i]))existing=true;if(names[i]==TownDataDeletion.Marker)pending=true;}
+            for(int i=0;i<names.Length;i++){
+                if(SplitSaveCodec.IsFile(names[i]))existing=true;
+                if(names[i]==TownDataDeletion.Marker)pending=true;
+                if(names[i]==TownDataDeletion.AuditMarker)pendingAudit=true;
+            }
+            pendingOnline=pendingAudit;
             if(pending){damaged=true;status="Finish town deletion in title Options.";}
             else{
                 state=new SaveRepository(store).Load();
@@ -151,9 +157,9 @@ internal sealed partial class TownSession
                     {
                         var recovery=OnlineTravelCard.ReadMounted(card);
                         DebugOverlay.WriteLine("ANIMALTOWN TOWN LOAD JOURNAL READY");
-                        state.HostedCommerceLocked=recovery!=null;
+                        state.HostedCommerceLocked=recovery!=null||pendingAudit;
                         foreach(var entry in card.GetEntries())if(TownDataDeletion.IsCredentialFile(entry.Name)){state.HostedCommerceLocked=true;break;}
-                        pendingOnline=recovery!=null&&recovery.Record.Phase!=AnimalTown.Online.OnlineTravelPhase.Ready;
+                        pendingOnline=pendingAudit||recovery!=null&&recovery.Record.Phase!=AnimalTown.Online.OnlineTravelPhase.Ready;
                     }
                     catch(Exception){pendingOnline=true;status="Keep this card. Its online recovery record could not be verified.";}
                 }
@@ -163,7 +169,7 @@ internal sealed partial class TownSession
         if(expected!=null&&(damaged||state==null))return StartupCardChanged();
         bool loaded=state!=null;
         if(state==null){long now=Clock.Timestamp;int date=NativeCalendar.Read();state=new GameState(unchecked((int)(now^(now>>32)^date*7919L)));state.Profiles[0].Created=false;}
-        return new TownSession(state,loaded,damaged,status){OnlineRecoveryRequired=pendingOnline};
+        return new TownSession(state,loaded,damaged,status){OnlineRecoveryRequired=pendingOnline,AuditRecoveryRequired=pendingAudit};
     }
     private static TownSession? StartupCardChanged()
     {

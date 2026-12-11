@@ -226,6 +226,14 @@ CREATE TABLE IF NOT EXISTS online_card_heads (
  fingerprint text NOT NULL, save_commit bytea NOT NULL,
  save_records bytea[] NOT NULL CHECK(cardinality(save_records)=7)
 );
+CREATE TABLE IF NOT EXISTS online_audit_checkpoints (
+ player uuid PRIMARY KEY REFERENCES initial_town_imports(player) ON DELETE CASCADE,
+ id uuid NOT NULL UNIQUE, town_identity text NOT NULL,
+ parent_revision bigint NOT NULL CHECK(parent_revision>0), sequence integer NOT NULL CHECK(sequence>0),
+ fingerprint text NOT NULL CHECK(length(fingerprint)=64), byte_count integer NOT NULL CHECK(byte_count>0),
+ save_commit bytea NOT NULL, save_records bytea[] NOT NULL CHECK(cardinality(save_records)=7),
+ promote_on_publish boolean NOT NULL, published boolean NOT NULL DEFAULT false
+);
 CREATE TABLE IF NOT EXISTS offline_resident_reviews (
  player uuid PRIMARY KEY REFERENCES players(id), id uuid NOT NULL UNIQUE,
  parent_revision bigint NOT NULL CHECK(parent_revision>0), fingerprint text NOT NULL,
@@ -243,6 +251,7 @@ CREATE TABLE IF NOT EXISTS offline_ground_choices (
  PRIMARY KEY(player,cell)
 );
 ALTER TABLE town_review_leases ADD COLUMN IF NOT EXISTS scene bytea CHECK(scene IS NULL OR octet_length(scene)<=98304);
+ALTER TABLE town_review_leases ADD COLUMN IF NOT EXISTS publish_checkpoint boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS online_town_closures (
  player uuid PRIMARY KEY REFERENCES players(id), town_identity text NOT NULL,
  revision bigint NOT NULL CHECK(revision>0), fingerprint text NOT NULL
