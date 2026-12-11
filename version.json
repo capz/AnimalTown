@@ -9,7 +9,7 @@
     {
       "id": "platform-font-symbols-20261211",
       "lines": [
-        "Prepare AnimalTown’s menu and dialogue font for the next DolphinDotNet SDK update.",
+        "Prepare the AnimalTown menu and dialogue font for the next DolphinDotNet SDK update.",
         "Use the renamed platform font API when its native header is available.",
         "Support the current pinned SDK through the same native font bridge.",
         "Keep existing glyph paging and font rendering behavior."
