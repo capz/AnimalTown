@@ -1103,6 +1103,15 @@
         "Choose offline play or confirm replacement when using another memory card.",
         "Preserve the town ID and link code through a confirmed online replacement."
       ]
+    },
+    {
+      "id": "embed-updater-storage-picker-20261211",
+      "lines": [
+        "Choose the update destination when multiple writable cards are detected.",
+        "The ISO includes the updater with support for writable GC Loader SD, SD Gecko, SD2SP1, SD2SP2, and MMCE.",
+        "The update goes to the chosen card's /games directory and is verified before it can boot.",
+        "Cleanup of older copies is off when the updater starts."
+      ]
     }
   ]
 }
