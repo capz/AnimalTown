@@ -104,9 +104,9 @@ internal sealed partial class TitleScreen
         var gold=new Color32(246,211,113);
         TitleArt.Rounded(ui,bubbleX+3,bubbleY+5,bubbleWidth,bubbleHeight,31,new Color32(31,47,39,125));
         ui.FillTriangle(new Vector2(253,197),new Vector2(302,152),new Vector2(312,205),TitleArt.Ink);
-        ui.FillTriangle(new Vector2(260,195),new Vector2(302,157),new Vector2(309,202),TitleArt.Cream);
         TitleArt.Rounded(ui,bubbleX,bubbleY,bubbleWidth,bubbleHeight,31,TitleArt.Ink);
         TitleArt.Rounded(ui,bubbleX+2,bubbleY+2,bubbleWidth-4,bubbleHeight-4,29,TitleArt.Cream);
+        ui.FillTriangle(new Vector2(260,195),new Vector2(302,157),new Vector2(309,202),TitleArt.Cream);
         const string twoTowns="Oh, one more thing! I see two\ntowns. Where do you want to\ngo today?";
         const string insert="Please insert a memory card.\nIf you play without saving,\nonline play is disabled.";
         string dialogue=noCards?insert:twoTowns;

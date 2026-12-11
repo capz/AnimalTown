@@ -11,15 +11,15 @@ internal sealed class StartupKoban : IDisposable
     private readonly Camera camera=new Camera(40,0,.1f,16);
     private readonly Transform room=new Transform{LocalScale=new Vector3(1.5f,1,1.5f)};
     private readonly Transform officer=new Transform{
-        LocalPosition=new Vector3(1.37f,.36f,1.08f),
-        LocalScale=new Vector3(1.92f,1.92f,1.92f)
+        LocalPosition=new Vector3(1.43f,.34f,1.08f),
+        LocalScale=new Vector3(1.78f,1.78f,1.78f)
     };
     private readonly Model?[] models=new Model?[5];
     private readonly ModelInstance?[] instances=new ModelInstance?[5];
 
     internal StartupKoban()
     {
-        camera.LookAt(new Vector3(2.42f,1.82f,4.7f),new Vector3(2.42f,1.60f,0),new Vector3(0,1,0));
+        camera.LookAt(new Vector3(2.28f,1.82f,4.7f),new Vector3(2.28f,1.08f,0),new Vector3(0,1,0));
         var koban=BuildingCatalog.Koban;
         try{
             Load(0,koban.Floor,true);
@@ -27,6 +27,11 @@ internal sealed class StartupKoban : IDisposable
             Load(2,koban.West,true);
             Load(3,koban.East,true);
             Load(4,"pugofficer",false);
+            var attendant=instances[4]!;
+            if(attendant.Model.TryGetAnimation("Idle",out _)){
+                attendant.Animator.Play("Idle",true);
+                attendant.Update(.35f);
+            }
         }catch(Exception error){
             Dispose();
             DebugOverlay.WriteLine("ANIMALTOWN STARTUP KOBAN LOAD ERROR "+error.Message);
