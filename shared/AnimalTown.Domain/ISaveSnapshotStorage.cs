@@ -32,3 +32,9 @@ public interface ISaveWritePreparationStorage
 {
     void PrepareWrite();
 }
+
+// Card-backed saves stamp an unbound town on its first successful publication.
+public interface ITownCardBindingStorage
+{
+    void PrepareTownBinding(Town town);
+}

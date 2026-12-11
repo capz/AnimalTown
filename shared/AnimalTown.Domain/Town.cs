@@ -80,6 +80,38 @@ public sealed partial class Town
         }
     }
     public int ActiveProfile {get;internal set;}
+    public ulong CardContainerId { get; private set; }
+    public string TownLinkCode { get; private set; } = "";
+    public ulong? OfflineCardContainerId { get; set; }
+
+    public void SetCardBinding(ulong containerId, string linkCode)
+    {
+        if (!ValidTownLinkCode(linkCode) || (TownLinkCode.Length != 0 && TownLinkCode != linkCode))
+            throw new InvalidOperationException("Invalid town link code");
+        CardContainerId = containerId;
+        TownLinkCode = linkCode;
+    }
+
+    public static string FormatCardBindingId(ulong value)
+    {
+        const string digits="0123456789ABCDEF";
+        var characters=new char[16];
+        for(int i=characters.Length-1;i>=0;i--)
+        {
+            characters[i]=digits[(int)(value&15)];
+            value>>=4;
+        }
+        return new string(characters);
+    }
+
+    public static bool ValidTownLinkCode(string? code)
+    {
+        if (code == null || code.Length != 32) return false;
+        foreach (char c in code)
+            if ((c < '0' || c > '9') && (c < 'A' || c > 'F')) return false;
+        return true;
+    }
+
     public Town(int seed):this(seed,null){}
     // Save readback validates terrain against the live snapshot without writing
     // to it. Other mutable records remain private to this validation town.

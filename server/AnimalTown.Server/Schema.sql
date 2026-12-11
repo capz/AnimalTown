@@ -95,6 +95,8 @@ CREATE TABLE IF NOT EXISTS initial_town_imports (
  save_commit bytea NOT NULL,
  save_records bytea[] NOT NULL CHECK(cardinality(save_records)=7)
 );
+ALTER TABLE initial_town_imports ADD COLUMN IF NOT EXISTS card_container text;
+ALTER TABLE initial_town_imports ADD COLUMN IF NOT EXISTS town_link_code text;
 CREATE TABLE IF NOT EXISTS checkpoint_uploads (
  id uuid PRIMARY KEY,
  player uuid NOT NULL UNIQUE REFERENCES players(id),
@@ -109,6 +111,9 @@ CREATE TABLE IF NOT EXISTS checkpoint_uploads (
  revision bigint
 );
 ALTER TABLE checkpoint_uploads ADD COLUMN IF NOT EXISTS parent_revision bigint CHECK(parent_revision>0);
+ALTER TABLE checkpoint_uploads ADD COLUMN IF NOT EXISTS card_container text;
+ALTER TABLE checkpoint_uploads ADD COLUMN IF NOT EXISTS town_link_code text;
+ALTER TABLE checkpoint_uploads ADD COLUMN IF NOT EXISTS replace_card boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS offline_town_checkpoints (
  player uuid PRIMARY KEY REFERENCES initial_town_imports(player),
  parent_revision bigint NOT NULL CHECK(parent_revision>0),

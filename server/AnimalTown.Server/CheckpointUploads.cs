@@ -26,6 +26,13 @@ sealed partial class GameDatabase
             await quota.ExecuteNonQueryAsync(cancellation);
         await LockTown(connection, transaction, device.Player);
         await RequireActiveDevice(connection, transaction, device);
+        bool mismatch=await IsCheckpointCardMismatch(connection,transaction,device,offer.Card,cancellation);
+        if(mismatch&&offer.Card?.Replace!=true)throw new GameError(409,"town-card-mismatch");
+        if(offer.Card!=null && offer.Card.CurrentContainer!=offer.Card.SavedContainer)
+            throw new GameError(409,"town-card-binding-not-saved");
+        string container=offer.Card?.CurrentContainer??"";
+        string linkCode=offer.Card?.LinkCode??"";
+        bool replace=offer.Card?.Replace??false;
         await using (var cleanup = Cmd(connection, transaction, """
             DELETE FROM checkpoint_uploads
             WHERE expires<=clock_timestamp() OR (player=$1 AND device<>$2)
@@ -34,7 +41,7 @@ sealed partial class GameDatabase
 
         CheckpointStatus? previous = null;
         await using (var current = Cmd(connection, transaction, """
-            SELECT id,total_bytes,received_bytes,revision,town_identity,fingerprint,parent_revision
+            SELECT id,total_bytes,received_bytes,revision,town_identity,fingerprint,parent_revision,card_container,town_link_code,replace_card
             FROM checkpoint_uploads WHERE player=$1 FOR UPDATE
             """, device.Player))
         await using (var rows = await current.ExecuteReaderAsync(cancellation))
@@ -43,7 +50,9 @@ sealed partial class GameDatabase
             {
                 previous = ReadCheckpointStatus(rows);
                 long? previousParent = rows.IsDBNull(6) ? null : rows.GetInt64(6);
-                if (previous.Length == offer.Length && rows.GetString(5) == fingerprint && previousParent == offer.ParentRevision)
+                if (previous.Length == offer.Length && rows.GetString(5) == fingerprint && previousParent == offer.ParentRevision &&
+                    (rows.IsDBNull(7) ? "" : rows.GetString(7)) == container &&
+                    (rows.IsDBNull(8) ? "" : rows.GetString(8)) == linkCode && rows.GetBoolean(9) == replace)
                 {
                     await rows.DisposeAsync();
                     await transaction.CommitAsync(cancellation);
@@ -75,9 +84,9 @@ sealed partial class GameDatabase
 
         Guid id = Guid.NewGuid();
         await using (var insert = Cmd(connection, transaction, """
-            INSERT INTO checkpoint_uploads(id,player,device,town_identity,fingerprint,total_bytes,expires,parent_revision)
-            VALUES($1,$2,$3,$4,$5,$6,clock_timestamp()+interval '30 minutes',nullif($7,0))
-            """, id, device.Player, device.Id, device.Town, fingerprint, offer.Length, offer.ParentRevision ?? 0))
+            INSERT INTO checkpoint_uploads(id,player,device,town_identity,fingerprint,total_bytes,expires,parent_revision,card_container,town_link_code,replace_card)
+            VALUES($1,$2,$3,$4,$5,$6,clock_timestamp()+interval '30 minutes',nullif($7,0),nullif($8,''),nullif($9,''),$10)
+            """, id, device.Player, device.Id, device.Town, fingerprint, offer.Length, offer.ParentRevision ?? 0,container,linkCode,replace))
             await insert.ExecuteNonQueryAsync(cancellation);
         await transaction.CommitAsync(cancellation);
         return new(id, offer.Length, 0, null, null);
@@ -244,6 +253,7 @@ sealed partial class GameDatabase
         CheckpointStatus status;
         string fingerprint;
         long? parentRevision;
+        CheckpointCardBinding? card;
         await using (var command = FindCheckpointUpload(connection, transaction, device, upload, true))
         await using (var rows = await command.ExecuteReaderAsync(cancellation))
         {
@@ -254,8 +264,10 @@ sealed partial class GameDatabase
                 throw new GameError(409, "checkpoint-offset-changed");
             fingerprint = rows.GetString(5);
             parentRevision = rows.IsDBNull(7) ? null : rows.GetInt64(7);
+            card=rows.IsDBNull(8)?null:new(rows.GetString(8),rows.GetString(8),rows.GetString(9),rows.GetBoolean(10));
         }
 
+        await transaction.SaveAsync("checkpoint_commit",cancellation);
         try
         {
             ParsedInitialTown checkpoint;
@@ -267,9 +279,24 @@ sealed partial class GameDatabase
                 checkpoint = await ReadInitialTown(body, cancellation, fingerprint);
             if (checkpoint.State.Town.Jobs.TownId.ToString("X16", CultureInfo.InvariantCulture) != device.Town)
                 throw new GameError(403, "device-town-mismatch");
+            var town=checkpoint.State.Town;
+            if (card==null ? town.TownLinkCode.Length!=0 :
+                town.TownLinkCode!=card.LinkCode || Town.FormatCardBindingId(town.CardContainerId)!=card.CurrentContainer)
+                throw new GameError(409,"town-card-binding-not-saved");
+            bool mismatch=await IsCheckpointCardMismatch(connection,transaction,device,card,cancellation);
+            if(mismatch&&card?.Replace!=true)throw new GameError(409,"town-card-mismatch");
             var receipt = parentRevision is long parent
-                ? await CommitOfflineTown(connection, transaction, device.Player, parent, checkpoint, cancellation)
+                ? card?.Replace==true
+                    ? await ReplaceCardCheckpoint(connection,transaction,device,parent,checkpoint,cancellation)
+                    : await CommitOfflineTown(connection, transaction, device.Player, parent, checkpoint, cancellation)
                 : await CommitInitialTown(connection, transaction, device.Player, checkpoint);
+            if(card!=null)
+            {
+                await using var bind=Cmd(connection,transaction,
+                    "UPDATE initial_town_imports SET card_container=$2,town_link_code=$3 WHERE player=$1",
+                    device.Player,card.CurrentContainer,card.LinkCode);
+                await bind.ExecuteNonQueryAsync(cancellation);
+            }
 
             await using (var complete = Cmd(connection, transaction, """
                 UPDATE checkpoint_uploads
@@ -284,6 +311,7 @@ sealed partial class GameDatabase
         }
         catch (GameError error) when (error.Status is >= 400 and < 500)
         {
+            await transaction.RollbackAsync("checkpoint_commit",cancellation);
             // Fully uploaded but rejected bytes cannot be repaired by appending.
             // Remove the staging atomically so the next valid offer can proceed.
             await using var clear = Cmd(connection, transaction, "DELETE FROM checkpoint_uploads WHERE id=$1", upload);
@@ -314,7 +342,7 @@ sealed partial class GameDatabase
         DevicePrincipal device, Guid upload, bool locked)
         => Cmd(connection, transaction, """
             SELECT id,total_bytes,received_bytes,revision,town_identity,fingerprint,
-                CASE WHEN writer_expires>clock_timestamp() THEN writer ELSE NULL END,parent_revision
+                CASE WHEN writer_expires>clock_timestamp() THEN writer ELSE NULL END,parent_revision,card_container,town_link_code,replace_card
             FROM checkpoint_uploads
             WHERE id=$1 AND player=$2 AND device=$3 AND town_identity=$4 AND expires>clock_timestamp()
             """ + (locked ? " FOR UPDATE" : ""), upload, device.Player, device.Id, device.Town);

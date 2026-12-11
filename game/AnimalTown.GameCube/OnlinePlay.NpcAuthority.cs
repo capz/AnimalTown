@@ -51,7 +51,7 @@ internal sealed partial class OnlinePlay
                 throw new IOException("card-lineage-changed");
             if(!SaveNpcAuthorityMarker(marker,true))return head;
             long parent=head.Field("revision").Number;
-            var uploaded=Await(api.Upload(home,parent,stopping.Token),"Sync town","Uploading and verifying this card’s offline progress…");
+            var uploaded=Await(api.Upload(home,parent,onlineCardContainer,stopping.Token),"Sync town","Uploading and verifying this card’s offline progress…");
             head=Request("GET","/v1/online/card",title:"Sync town",detail:"Verifying the acknowledged checkpoint…");
             if(head.Field("revision").Number!=uploaded.Field("revision").Number||!head.Field("residentReview").Null)
                 throw new IOException("card-lineage-changed");

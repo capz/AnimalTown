@@ -7,7 +7,7 @@ public static class SplitSaveCodec
     internal const int Magic=0x50535441;
     public const int TownData=0,HousePositions=1,ShopStates=2,PlayerVillager=3,Commit=4;
     public const int PartCount=7;
-    internal static bool IsProfileTownVersion(int version)=>version==4||version>=6&&version<=11;
+    internal static bool IsProfileTownVersion(int version)=>version==4||version>=6&&version<=12;
     public static int RecordKind(int part)=>part<4?part:part+1;
     public static int ReadVersion(byte[] bytes)=>new Reader(bytes,TownData).Version;
     internal static string[] PreviewNpcNames(byte[] bytes)
@@ -40,6 +40,19 @@ public static class SplitSaveCodec
         var r=new Reader(bytes,RecordKind(3+slot));
         return r.Version<4||r.Range(0,1)==1;
     }
+    internal static ulong ReadCardSerial(Reader reader)
+    {
+        uint low=unchecked((uint)reader.Int());
+        uint high=unchecked((uint)reader.Int());
+        return ((ulong)high<<32)|low;
+    }
+
+    static void WriteCardSerial(Writer writer,ulong serial)
+    {
+        writer.Int(unchecked((int)serial));
+        writer.Int(unchecked((int)(serial>>32)));
+    }
+
     internal sealed class Writer
     {
         private readonly byte[] bytes;private int at;
@@ -60,7 +73,7 @@ public static class SplitSaveCodec
             bytes=source;if(bytes.Length<32||bytes.Length>SaveCodec.MaximumBytes)throw new InvalidOperationException("Invalid save record size");
             if(Int()!=Magic)throw new InvalidOperationException("Wrong save record magic");Version=Int();
             CatalogVersion=Int();
-            if((Version<1||Version>11||Version>=6&&kind!=TownData)||!Catalog.SupportsVersion(CatalogVersion)||Int()!=kind)throw new InvalidOperationException("Wrong save record type or version");
+            if((Version<1||Version>12||Version>=6&&kind!=TownData)||!Catalog.SupportsVersion(CatalogVersion)||Int()!=kind)throw new InvalidOperationException("Wrong save record type or version");
             Sequence=Range(0,int.MaxValue);Seed=Int();if(Int()!=(verifiedLength==0?bytes.Length:verifiedLength))throw new InvalidOperationException("Save record length mismatch");
             if(verifiedLength==0){int crc=0;for(int i=0;i<4;i++)crc|=bytes[bytes.Length-4+i]<<(i*8);if((uint)crc!=SaveCodec.Crc(bytes,0,bytes.Length-4))throw new InvalidOperationException("Save record checksum failed");}
         }
@@ -113,12 +126,12 @@ public static class SplitSaveCodec
         var t=s.Town;
         if(part==0){
         var snow=t.Traffic.Snow?.EncodeCheckpoint();
-        const int version=11;
+        int version=t.TownLinkCode.Length==0?11:12;
         var recovery=t.LostAndFound.Encode();
         int names=0;for(int i=0;i<6;i++)names+=t.Residents[i].Name.Length;
         // Exact capacity keeps Finish from retaining a second terrain/snow
         // record beside both maximum towns during card return.
-        int capacity=400+TownPaths.PackedBytes+TileTraffic.Bytes+24*(t.GroundCount+t.PlacedCount)+
+        int capacity=400+(version==12?152:0)+TownPaths.PackedBytes+TileTraffic.Bytes+24*(t.GroundCount+t.PlacedCount)+
             4*(s.BuildingTypes.Length+names+Runs(t.Tiles)+Runs(t.Elevation)+(snow?.Length??0)+Jobs.TownJobState.EncodedWordCount+recovery.Length);
         var w=new Writer(s,TownData,capacity,version);
         w.Int(Town.Width);w.Int(Town.Height);w.Int(TownGenerator.Version);w.Int(t.Day);w.Int(t.Month);w.Rle(t.Tiles);w.Rle(t.Elevation);
@@ -133,6 +146,13 @@ public static class SplitSaveCodec
         if(version>=8)w.Int(t.DaylightLocation);
         if(version>=9){var jobs=t.JobState.Encode();w.Int(jobs.Length);for(int i=0;i<jobs.Length;i++)w.Int(jobs[i]);}
         w.Int(t.Koban.X);w.Int(t.Koban.Z);w.Int(recovery.Length);for(int i=0;i<recovery.Length;i++)w.Int(recovery[i]);
+        if(version==12)
+        {
+            WriteCardSerial(w,t.CardContainerId);
+            w.Text(t.TownLinkCode);
+            w.Int(t.OfflineCardContainerId.HasValue?1:0);
+            if(t.OfflineCardContainerId.HasValue)WriteCardSerial(w,t.OfflineCardContainerId.Value);
+        }
         return w.Finish();
         }
         if(part==1){
@@ -205,6 +225,11 @@ public static class SplitSaveCodec
             int x=r.Int(),z=r.Int();t.Koban.Restore(x,z);
             int count=r.Range(4,TownLostAndFound.MaximumEncodedWords);if(count>(records[0].Length-r.Offset-4)/4)throw new InvalidOperationException("Truncated lost-property records");
             var recovery=new int[count];for(int i=0;i<count;i++)recovery[i]=r.Int();t.LostAndFound.Decode(recovery);
+        }
+        if(r.Version>=12)
+        {
+            t.SetCardBinding(ReadCardSerial(r),r.Text(32));
+            if(r.Range(0,1)==1)t.OfflineCardContainerId=ReadCardSerial(r);
         }
         r.End();
         for(int i=0;i<GameState.ProfileCount;i++)s.Profiles[i]=ProfileCodec.Decode(s,i,records[3+i]);
