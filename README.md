@@ -1,210 +1,151 @@
 # AnimalTown
 
-GameCube village life game built on [hypercube-engine](https://github.com/capz/hypercube-engine), a custom engine built in C# for the gamecube as an experiment what is possible with the hardware limitations being what they are. Current state: early implementation; see the explicit
-[implementation status](docs/implementation-status.md) and [technical design](docs/technical-design.md).
-The product brief is [design-doc.md](design-doc.md).
+**Smalltown Forest** is a playable GameCube village-life game in active development.
+AnimalTown is the source repository and release package name. The game is written in C#
+using [Hypercube](https://github.com/capz/hypercube-engine) and
+[DolphinDotNet](https://github.com/capz/DolphinDotNet).
 
-## Downloads and releases
+## Download and play
 
-Build artifacts are delivered through [GitHub Releases](https://github.com/capz/AnimalTown/releases).
-Each PR merged to `main` builds and checks the console and backend, then
-publishes a numbered release. Versions use
-[`major.minor.patch`](docs/versioning.md): every PR merged to main increments
-minor once and resets patch to zero; major changes manually. PR prereleases use the current main version
-plus `+<12-character feature-branch commit hash>`. Rebuilding the same source/main
-snapshot keeps its version. For SD-card storage through Swiss/GC Loader,
-download `AnimalTown-VERSION.nkit.iso` and copy it directly to the card.
-Standalone SD installs use `AnimalTown-VERSION-depot.zip`; extract its `apps`
-folder to the device root and launch `apps/animaltown/default.dol`. No AnimalTown
-ISO is needed. Use SD2SP2 with a memory card in either slot, or Slot B SD Gecko
-with a memory card in Slot A;
-physical device/launcher qualification and hosted Depot permission remain pending.
-See [the app profile and release gates](docs/depot-release.md).
-The NKit ISO remains the only disc image delivered. See [NKit images](docs/nkit-images.md) for
-size savings and the exact round-trip/payload verification gates. Releases also
-contain separate .NET 10 server and compiled-tools ZIPs. All reports, checksums,
-banners, updater documentation and captures are inside `release/` in the Depot ZIP.
-The compact `update.json` release feed is also uploaded for existing updaters;
-all other downloads are ZIP or ISO files. Source and authoring kits are excluded;
-GitHub's automatic source ZIP/tar.gz links contain only this README. Clone the
-repository for source. Development status and physical hardware validation are
-recorded in the release notes.
+Get the [latest stable release](https://github.com/capz/AnimalTown/releases/latest).
 
-To publish a locally verified build, use a clean checkout, run both build commands
-below, then run `./tools/publish-release.ps1` with an authenticated GitHub CLI.
-`-PackageOnly` prepares the NKit image, archives and manifests without publishing. The publisher rejects dirty
-or mismatched console/backend/app revisions, verifies the NKit image, its conversion report and a clean app extraction, uploads into
-a draft, checks uploaded asset hashes, and only then publishes the prerelease.
-The workflow can also be rerun from GitHub Actions using **Build and release**.
+| Download | How to use it |
+| --- | --- |
+| `AnimalTown-VERSION.nkit.iso` | Boot the image in Dolphin or load it with Swiss or GC Loader. |
+| `AnimalTown-VERSION-depot.zip` | Extract `apps/` to the root of your SD device and launch `apps/animaltown/default.dol`. Keep the app files together. |
 
-## Build the GameCube ISO
+Documented standalone setups use SD2SP2 with a memory card in either slot, or a Slot B SD
+Gecko with a memory card in Slot A. Physical device and launcher qualification is still
+open. [Standalone app guide](docs/depot-release.md) ·
+[NKit image guide](docs/nkit-images.md)
 
-For a complete containerized Linux build of the game **and** backend, use the
-[Linux build image instructions](docs/linux-build.md). GitHub builds and releases
-both products using that same image; local .NET/devkit installations are optional.
+Each release also includes a .NET 10 server ZIP, a compiled-tools ZIP, and the `update.json`
+feed for the updater. Checksums and validation reports are in `release/` inside the Depot
+ZIP. Clone the repository for the full source. GitHub’s automatic source archives contain
+only this README. [Release packaging](docs/depot-release.md)
 
-Developer terrain configuration lives in [assets/terrain/terrain.json](assets/terrain/terrain.json).
-It supports seamless repeating variants and seasonal nine-slice patches; see
-[terrain authoring](docs/terrain-authoring.md). Trees use only supplied GLBs.
-The [world asset request brief](docs/world-asset-requests.md) lists exact missing
-models, dimensions, pivots and GameCube budgets within the GameCube/3DS scope.
+## Life in town
 
-Windows requirements: Git, .NET 8 and 10 SDKs, PowerShell 7 and Docker Desktop
-with Linux containers running. Native tools are pinned by image digest.
+- Create a villager from ten playable species, choose a home, and share a town with up to
+  four saved player profiles. Each profile keeps its own inventory, Bells, mail, jobs, and
+  progress. [Onboarding](docs/onboarding.md) ·
+  [Shared town profiles](docs/shared-town-profiles.md) ·
+  [Villager assets](docs/villager-assets.md)
+- Explore a seeded **128 × 120** town with rivers, bridges, ponds, cliffs and ramps. The
+  console clock drives seasons and daily changes. Villagers have their own homes and
+  routines. [Town generation](docs/town-generation.md) ·
+  [Town dimensions](docs/town-size.md) · [Building interiors](docs/building-interiors.md)
+- Fish, catch bugs, dig, plant, and furnish your home and garden. Buy from rotating shop
+  stock, list items for sale, and take on villager errands.
+  [Tools and Backpack](docs/gamecube-tools.md) · [Town shop](docs/town-shop.md)
+- Visit a distinct town on a second memory card. NPCs can independently visit other towns,
+  choose whether to stay, and return on their own schedule. Their simulated purchases and
+  gifts use their own Bells and belongings.
+  [Autonomous NPC visits](docs/npc-villager-visits.md)
+
+Move with the stick or D-pad. **A** interacts or confirms, **B** runs or cancels, **X**
+opens the Backpack, **Y** opens the map, **Z** equips a tool, and **Start** opens Settings.
+Use **L/R** to change tabs. Indoors, the C-stick turns the camera and **L** recenters it.
+[Title and controls](docs/title-menu.md) · [Building interiors](docs/building-interiors.md)
+
+### Saving
+
+Use **Start → Settings → Save Now** for ordinary town progress, or **Save & Quit** to return
+to the title. **Play without saving** starts a temporary town. A new archive needs
+**34 free memory-card blocks** and one directory entry.
+[Memory-card selection](docs/memory-cards.md)
+
+Town, houses, shop, and individual villager data are saved as separate records in the
+selected card’s archive. Incremental saves write changed records with readback and recovery
+copies. Video options and debug preferences are stored separately from town progress.
+[Incremental saves](docs/incremental-saves.md)
+
+Older 160 × 160 towns and saves without explicit dimensions require a new town. AnimalTown
+preserves those files when it rejects them on load. [Save compatibility](docs/town-size.md)
+
+## Experimental online play
+
+Standard releases have online play disabled. To test it, use a
+[prerelease](https://github.com/capz/AnimalTown/releases) whose `BUILD.txt` shows
+`Online play: True`, or build with `./tools/build-game.ps1 -OnlinePlay`. CI exercises the
+hosted HTTPS and WebSocket route. Manual Dolphin runs have exercised guest tools, saved-card
+return, and title-screen connectivity. Physical Nintendo DOL-015 reconnect, memory, and
+frame-time qualification is still open.
+[Online play scope and test gates](docs/online-play-poc.md) ·
+[Networked play development](docs/networked-play-execution.md)
+
+- **Visits.** Open your gate to mutual friends. Two guest slots are shared by human and NPC
+  visitors. An open town can receive guests while the owner’s console is off if the backend
+  and tunnel stay online. NPCs travel autonomously and have no home in the visited town. The
+  server simulates their purchases and gifts only while a human player is in the
+  destination. [Visit rules](docs/npc-villager-visits.md) ·
+  [Online play scope](docs/online-play-poc.md)
+- **Guest play.** Shop, do eligible jobs, chat, and send text mail to residents of the
+  visited town. Equip tools from your regular Backpack when a playable resident of the host
+  town has unlocked them. Guests can plant, dig, and collect finds. The host reviews tree
+  and plant removals in a town preview, and eligible finds and earnings return on the
+  guest’s card. Manage friends and blocks in-game. Use the People menu to mute players or
+  report a received chat message. [Online play scope](docs/online-play-poc.md)
+- **Linking and recovery.** An online town is bound to its memory card. With a different
+  card, you can continue offline or explicitly confirm replacing the hosted copy once
+  pending activity has settled. The town identity and link code are preserved through
+  replacement. [Memory-card binding change](https://github.com/capz/AnimalTown/pull/207)
+
+Press **Z** three times on the title screen to reveal **Debug configuration**, then use
+**Online channel** to switch between **Prod** and **Staging**. Use a separate card for
+staging to keep existing online links and pending returns on their original service. The
+title shows the selected channel and exact build, with a green connectivity dot after a
+verified health response. Azure staging uses `https://animaltown-dev.dolphindotnet.dev`
+during its configured test window. [Staging setup](docs/azure-testing.md) ·
+[Title connectivity check](https://github.com/capz/AnimalTown/pull/206)
+
+## Build and develop
+
+The [Linux build image](docs/linux-build.md) packages the game, backend, and tools with the
+same pinned toolchain used by CI. For a local build with Git, PowerShell 7, .NET 8 and 10,
+and Docker running Linux containers, use:
 
 ```powershell
-dotnet restore game/AnimalTown.GameCube --locked-mode
-dotnet tool restore
 ./tools/build-game.ps1
-```
-
-A successful console build produces `out/AnimalTown-<version>.nkit.iso` and
-`out/AnimalTown-<version>-depot.zip`,
-with bootable homebrew apploader, DOL, assets, opening.bnr, save artwork and
-BUILD.txt. Full-size source and round-trip images are temporary conversion files
-and are deleted after verification. Boot the NKit ISO directly in Dolphin/GCLoader/Swiss,
-or launch the extracted app DOL from its complete SD installation.
-Physical hardware validation remains outstanding. Rebuilds can use
-`-SkipAssets` only when converted assets already exist for the same sources.
-Dirty source is marked in all build identities. Generated assets/ISOs stay out
-of Git. Original asset sources are retained in `assets/models`.
-
-The town is 8×8 screen-sized tiles (160×160 fine cells). Existing larger towns
-crop automatically on load while keeping retained coordinates and progress.
-Outlying homes relocate with furniture, and loose possessions go to Lost & Found.
-See [town size and save migration](docs/town-size.md).
-
-Empty villager cards open [four-step onboarding](docs/onboarding.md): enter a name,
-choose a portrait, preview the actual cottage/home plot, then **Save & begin**.
-Choosing **Play without saving** at Start makes the last action **Start playing**
-and keeps a temporary town in memory instead.
-Choices stay in a discardable draft until that explicit save. Introductory
-portraits, wordmark, UI buffers and draft data are released before gameplay.
-
-Controls: stick or D-pad moves in eight directions, B run/cancel, A interact/confirm, X backpack, Y map, Z equip
-tool, Start settings; stick or D-pad selects and L/R changes menu tabs. Hold
-the stick to repeat a selection; recenter after opening a menu or changing tabs.
-Press Start and choose **Save now** in Settings to save. New towns, timed play, day rollover, travel, menus and debug actions never save automatically.
-Debug menu entries are hidden by default. Press **Z three times in a row** on the
-title screen or in the game to toggle them; other buttons or stick movement
-restart the sequence. Visibility is saved to console preferences independently
-of town data and is shared by both screens. When visible, choose
-**Debug / testing menu** in Settings (or R to its tab) for rendering, lighting,
-runtime and preview options; those in-game options last for this session.
-Use **X** to reset a debug slider; Z remains available for the visibility toggle.
-Closing an explanation returns to the same selected menu row. Memory-card
-saves use the [selected memory-card slot](docs/memory-cards.md), `AMTE/01`,
-[split records in two banks](docs/split-saves.md), banner and icon. Start defaults
-to the first usable card (A, then B); the confirmed slot is used for town data,
-options and debug settings until restart. New archives need 34 free blocks.
-Missing-card play works through **Play without saving**; save errors stay available for retry.
-
-Outdoor ground shares the supplied neutral repeating texture with configurable
-terrain/season tints: see [neutral ground](docs/neutral-ground.md).
-The [roads and paths design](docs/roads-and-paths-design.md) compares four visual
-approaches, existing-art trials and explicit texture-pruning budgets; it is a
-proposal awaiting visual approval.
-
-The [cliff kit](assets/models/terrain/cliffs/README.md) supplies eight low-poly
-GLBs, shared 128/256px soil textures and ground-material bindings. Hold L+R and
-press D-pad Up for its developer rendering preview; it does not alter the town.
-Rivers, ponds and the ocean use [opaque GX water](docs/water-rendering.md) with
-two scrolling neutral textures, depth tint and optional shoreline foam.
-Walk and run are 5% faster, with normalized diagonals and facing that follows
-travel direction. Dialogue syllables use one explicitly retired audio channel;
-an unavailable sound voice leaves text and controls responsive.
-
-## Build the separate server
-
-```powershell
 ./tools/build-server.ps1
-$env:ConnectionStrings__Game='Host=localhost;Database=animaltown;Username=animaltown;Password=YOUR_LOCAL_PASSWORD'
-dotnet out/server/AnimalTown.Server.dll --urls http://127.0.0.1:5189
 ```
 
-Use TLS ingress before exposing the service. Standard console builds leave
-online play disabled; pairing and experimental movement are staging foundations.
-Do not deploy this as a finished online game. Build a server image with
-`docker build -f server/AnimalTown.Server/Dockerfile -t animaltown-server .`.
+Console outputs are `out/AnimalTown-<version>.nkit.iso` and
+`out/AnimalTown-<version>-depot.zip`. The server uses ASP.NET Core and PostgreSQL. For the
+disposable local stack or a persistent Cloudflare tunnel, follow the
+[online backend guide](docs/online-poc-running.md). The compiled server bundle includes the
+hosting scripts.
 
-The [online play PoC backlog](docs/online-play-poc.md) records the agreed scope,
-existing backend coverage, Cloudflare HTTPS/WebSocket transport, dependencies
-and Dolphin/DOL-015 acceptance gates. It includes chat, eligible guest jobs and
-resident mail. The [multiplayer status](docs/multiplayer-first-slice.md) records
-the current staging implementation; the
-[earlier networking brief](docs/networking-implementation-plan.md) remains
-historical architecture context where the newer scope has not superseded it.
-
-## Checks
+### Validation and releases
 
 ```powershell
-./tools/test-changes.ps1
+./tools/restore-validation.ps1
+./tools/test-changes.ps1 -BaseRef origin/main
 ```
 
-See [change validation](docs/change-validation.md) for targeted checks, plan-only
-inspection and explicit full runs. Releases record their selected checks.
+`validation.lock.json` pins the separate
+[AnimalTown.Validation](https://github.com/capz/AnimalTown.Validation) harness. Use
+`-PlanOnly` to inspect the selected checks. The release workflow runs
+**Tests → Build → Release**, packages the verified console binaries with the matching
+backend and tools, and publishes them to GitHub Releases. Main releases advance the minor
+version per merged PR. Development builds use the current main version plus the feature
+commit hash. [Change validation](docs/change-validation.md) ·
+[Versioning](docs/versioning.md)
 
-For a backend-only run, `./tests/server-integration.ps1` starts and removes a local
-PostgreSQL test container. It uses ports 55439 and 5189. To check a disc boot
-manually, open the built NKit ISO in Dolphin or use a GameCube loader.
-`tools/patch-native.ps1` adds the small
-RTC bridge, sector-aligned card reader fix and card diagnostics to the pinned native bundle, configures the managed heap, and hides startup diagnostics;
-it fails if the expected AOT signature changes.
+### Current development
 
-The native IPL font API is supplied by [DolphinDotNet PR #145](https://github.com/capz/DolphinDotNet/pull/145), included in the pinned DolphinDotNet.Sdk NuGet package. Its CI checks pass. Firmware font data is read on the console and is never bundled on disc.
-# Terrain and village life
+- **Console performance.** Current work targets terrain preparation, winter movement, and
+  model loading within GameCube memory budgets. Villager texture maps are capped at 128 ×
+  128, and generated low-poly trees are used at runtime. The coarse-first texture experiment
+  is disabled while its memory and frame-time gates remain open.
+  [Winter movement](docs/winter-movement-preparation.md) ·
+  [Villager assets](docs/villager-assets.md) ·
+  [Model texture experiment](docs/model-texture-streaming.md)
+- **Online qualification.** The hosted visit and return flow is playable in development
+  builds. Remaining work includes exact-candidate multiplayer captures and physical
+  broadband adapter and performance testing.
+  [Acceptance plan](docs/networked-play-execution.md) ·
+  [Online play backlog](docs/online-play-poc.md)
 
-See the [terrain/villager update](docs/terrain-villager-update.md) for 2m cube/ramp sections, new-town water coverage, villager journeys, persistent names, the RTC clock, clipping and save v5 compatibility.
-
-# Texture resolution
-
-New towns use a [seeded acre-template generator](docs/town-generation.md), with
-connected rivers, two crossings, ponds and shoreline variants. Existing saves
-retain their terrain. Developer previews: `town-preview . OUTPUT_DIR SEED COUNT`.
-
-The offline [texture/UV repacker](docs/texture-repacker.md) stacks exact flat
-colours, packs textured charts, and checks appearance before writing a new GLB.
-Use `repack-textures . INPUT OUTPUT --size256` or `--sizeOriginal`.
-The [human-driven editor design](docs/uv-editor-design.md) describes the proposed
-interactive workflow; the current command-line tool supports rotated chart matches.
-
-General texture decoding defaults to a 256-pixel maximum edge.
-`TextureResolution.Size32`, `Size64`, `Size128`, `Size256`, `Size512` and `Size1024`
-select square bounds for standalone textures and repeating floors.
-`Size256Wide`, `Size128Wide` and `Size64Wide` select **512×256**, **256×128** and
-**128×64** bounds. Both axes are enforced; sources retain their aspect ratio and
-smaller sources are never enlarged. Wide and square policies have separate cache
-identities. Model loading accepts only the existing cooked square variants
-(128/256/512/1024); unsupported policies fail before attempting file I/O.
-
-New towns use [NH-inspired cliff generation](docs/cliff-generation.md): varied
-connected outlines across acre boundaries, with inset upper terraces and natural
-ramps. Saved towns retain their stored terrain.
-
-Player and NPC villagers load **128px** model textures by default. Villagers ship
-only `-tex128.dndmodel` and the optional 256px `.dndmodel`; 512/1024px requests
-are rejected before loading. `ModelResources.LoadAsync("fox")` selects the
-128px package; passing `TextureResolution.Size256` selects the optional 256px one.
-Both are cooked directly from the original GLB with base plus one half-size mip.
-Incremental and `-SkipAssets` builds remove stale oversized villager packages.
-Other model types retain their 128/256/512/1024 variants. No model texture is
-resized or upscaled on the console.
-
-`TextureCache.Load(path, false, TextureResolution.Size256)` and
-`TextureCache.LoadFloor(path, TextureResolution.Size256)` apply the same policy
-to standalone and repeating-floor textures. Cache identity includes resolution,
-source URI and commit. UI atlases remain lossless 128-pixel pages to preserve
-font/icon coordinates. The texture cache is bounded to 4 MiB, and active default
-floor textures to 4 MiB. Larger options are per asset; native model budgets still
-apply and selecting 1024 for every model is not a supported whole-scene budget.
-
-
-Building and interior gameplay is documented in [building-interiors.md](docs/building-interiors.md).
-A near a doormat enters/exits; C-stick turns the indoor view and L recentres it.
-NPC villagers visit homes and resume their journeys independently of the player's
-location. New exterior/interior models use validated definitions and shared door logic.
-
-The lightweight [title menu](docs/title-menu.md) defers town assets until Start, saves startup debug options in a separate **dev config** memory-card item, and launches the standalone updater through Update.
-
-The [updater cleanup and debug build proposal](docs/updater-cleanup-and-debug-builds.md)
-describes safe retirement of old images and selecting development builds in-game.
+See the [design brief](design-doc.md), [technical design](docs/technical-design.md), and
+[terrain authoring guide](docs/terrain-authoring.md) for a deeper look at the project.
