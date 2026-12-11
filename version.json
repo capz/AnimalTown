@@ -1148,6 +1148,15 @@
         "Resume remaining decisions after card removal and verify the settled town save before play continues.",
         "Settle resident changes automatically and keep displaced or unsettled objects safe at Koban."
       ]
+    },
+    {
+      "id": "shared-native-font-and-uv-20261211",
+      "lines": [
+        "Use shared DolphinDotNet code for the console font and UV diagnostics.",
+        "Load the same six IA8 font pages and keep the town currency glyph in AnimalTown.",
+        "Use the SDK's indexed mesh helper for UV islands and seam edges.",
+        "Keep the existing compiler package pin and validate both native helpers with SDK fixtures."
+      ]
     }
   ]
 }
