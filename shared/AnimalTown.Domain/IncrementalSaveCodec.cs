@@ -89,6 +89,12 @@ internal static class IncrementalSaveCodec
         // restoring all words from the same committed reference manifest.
         if(r.Version>=9)for(int i=0;i<=Jobs.TownJobState.EncodedWordCount;i++){positions[at++]=r.Offset;r.Int();}
         if(r.Version>=11){r.Int();r.Int();r.SkipWords(r.Range(4,TownLostAndFound.MaximumEncodedWords));}
+        if(r.Version>=12)
+        {
+            r.SkipWords(2);
+            r.SkipText(32);
+            if(r.Range(0,1)==1)r.SkipWords(2);
+        }
         r.End();return positions;
     }
     internal static byte[][] Restore(Manifest m,byte[][] wire,out bool hasRuntimeClock,out long runtimeClock)

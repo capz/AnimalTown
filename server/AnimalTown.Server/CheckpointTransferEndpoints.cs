@@ -3,6 +3,8 @@ internal static class CheckpointTransferEndpoints
     public static void MapCheckpointTransfers(this WebApplication app, GameDatabase database)
     {
         var routes = app.MapGroup("/v1/towns/{id:guid}/checkpoint-uploads").WithMetadata(ApiAccess.DeviceOnly);
+        routes.MapPost("/card-binding", (HttpContext context, Guid id, CheckpointCardBinding card) =>
+            database.CheckpointBindingStatus(Owner(context,id),card,context.RequestAborted));
         routes.MapPost("", (HttpContext context, Guid id, CheckpointOffer offer) =>
             database.StartCheckpointUpload(Owner(context, id), offer, context.RequestAborted));
         routes.MapGet("/{upload:guid}", (HttpContext context, Guid id, Guid upload) =>
@@ -28,7 +30,8 @@ internal static class CheckpointTransferEndpoints
     }
 }
 
-sealed record CheckpointOffer(int Length, string Sha256, long? ParentRevision = null);
+sealed record CheckpointCardBinding(string CurrentContainer, string SavedContainer, string LinkCode, bool Replace = false);
+sealed record CheckpointOffer(int Length, string Sha256, long? ParentRevision = null, CheckpointCardBinding? Card = null);
 sealed record CheckpointStatus(Guid Id, int Length, int Offset, long? Revision, string? Town)
 {
     public bool Completed => Revision.HasValue;

@@ -1085,6 +1085,15 @@
         "Retain the original package layout expected by AnimalTown's building model code.",
         "Apply the same model-loading policy to release builds and their host admission checks."
       ]
+    },
+    {
+      "id": "town-memory-card-binding-20261210",
+      "lines": [
+        "Keep each town linked to its memory card for online play.",
+        "Save the card container ID and a stable link code in the town file.",
+        "Choose offline play or confirm replacement when using another memory card.",
+        "Preserve the town ID and link code through a confirmed online replacement."
+      ]
     }
   ]
 }

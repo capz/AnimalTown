@@ -71,6 +71,8 @@ sealed partial class GameDatabase
         var upload = await ReadInitialTown(request.Body, request.HttpContext.RequestAborted);
         await using var connection = await source.OpenConnectionAsync();
         await using var transaction = await connection.BeginTransactionAsync();
+        if(upload.State.Town.TownLinkCode.Length!=0)
+            throw new GameError(409,"town-card-binding-required");
         var result = await CommitInitialTown(connection, transaction, owner, upload);
         await transaction.CommitAsync();
         return result;
