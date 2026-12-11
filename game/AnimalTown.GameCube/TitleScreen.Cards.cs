@@ -107,13 +107,13 @@ internal sealed partial class TitleScreen
         TitleArt.Rounded(ui,bubbleX,bubbleY,bubbleWidth,bubbleHeight,31,TitleArt.Ink);
         TitleArt.Rounded(ui,bubbleX+2,bubbleY+2,bubbleWidth-4,bubbleHeight-4,29,TitleArt.Cream);
         ui.FillTriangle(new Vector2(260,195),new Vector2(302,157),new Vector2(309,202),TitleArt.Cream);
-        const string twoTowns="Oh, one more thing! I see two\ntowns. Where do you want to\ngo today?";
-        const string insert="Please insert a memory card.\nIf you play without saving,\nonline play is disabled.";
+        const string twoTowns="Oh, one more thing!\n\nI see two towns. Where do\nyou want to go today?";
+        const string insert="Please insert a memory card.\n\nIf you play without saving,\nonline play is disabled.";
         string dialogue=noCards?insert:twoTowns;
         var heading=cardHeading!;
         float scale=Math.Min(.73f,293/heading.Measure(dialogue));
         var ink=heading.GlyphBounds(dialogue,scale);
-        heading.Draw(ui,dialogue,305-ink.X,bubbleY+(bubbleHeight-ink.Height)*.5f-ink.Y,TitleArt.Ink,scale);
+        heading.Draw(ui,dialogue,305-ink.X,bubbleY+(bubbleHeight-ink.Height)*.5f-ink.Y-7,TitleArt.Ink,scale);
 
         StartupRow(0,noCards?"Check for a card":townA!.Name,noCards?"":"Slot A",254,gold);
         StartupRow(1,noCards?"Continue without saving":townB!.Name,noCards?"":"Slot B",311,gold);

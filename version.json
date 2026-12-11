@@ -1121,6 +1121,15 @@
         "Recheck both slots after inserting a card, or start a local session without saving.",
         "Verify the selected town before loading and keep online play disabled in temporary sessions."
       ]
+    },
+    {
+      "id": "koban-startup-framing-and-dialogue-20261211",
+      "lines": [
+        "See more of the Koban counter when choosing a town at startup.",
+        "The attendant faces the player in both memory-card prompts.",
+        "The opening line has its own paragraph for easier reading.",
+        "Both prompts share the same camera and reuse the Koban and attendant assets."
+      ]
     }
   ]
 }

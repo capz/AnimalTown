@@ -3,23 +3,28 @@ using AnimalTown;
 using Dolphin.Diagnostics;
 using Dolphin.Graphics;
 
-// A close, fixed view of the existing Koban. Only the visible shell and
+// A fixed view of the existing Koban. Only the visible shell and
 // attendant are resident, and the title releases them before opening a town.
 internal sealed class StartupKoban : IDisposable
 {
     private readonly Renderer renderer=new Renderer(GraphicsDevice.Default);
-    private readonly Camera camera=new Camera(40,0,.1f,16);
+    private readonly Camera camera=new Camera(48,0,.1f,16);
+    private readonly RenderSettings lighting=new RenderSettings{Ambient=new Color32(157,152,145),LightCount=1};
     private readonly Transform room=new Transform{LocalScale=new Vector3(1.5f,1,1.5f)};
     private readonly Transform officer=new Transform{
-        LocalPosition=new Vector3(1.43f,.34f,1.08f),
+        LocalPosition=new Vector3(1.23f,.34f,1.08f),
         LocalScale=new Vector3(1.78f,1.78f,1.78f)
     };
     private readonly Model?[] models=new Model?[5];
     private readonly ModelInstance?[] instances=new ModelInstance?[5];
+    private readonly Material ceilingMaterial=new Material{Cull=CullMode.None,Color=new Color32(192,174,145)};
+    private Mesh? ceiling;
 
     internal StartupKoban()
     {
-        camera.LookAt(new Vector3(2.28f,1.82f,4.7f),new Vector3(2.28f,1.08f,0),new Vector3(0,1,0));
+        var eye=new Vector3(2.31f,1.86f,5.75f);
+        camera.LookAt(eye,new Vector3(eye.X,.90f,0),new Vector3(0,1,0));
+        lighting.Lights[0]=new SceneLight(LightKind.Directional,new Color32(122,119,114),Vector3.Zero,new Vector3(-.45f,-.42f,-.80f));
         var koban=BuildingCatalog.Koban;
         try{
             Load(0,koban.Floor,true);
@@ -27,14 +32,45 @@ internal sealed class StartupKoban : IDisposable
             Load(2,koban.West,true);
             Load(3,koban.East,true);
             Load(4,"pugofficer",false);
+            // The game normally views interiors from above with no ceiling.
+            // Close the top of the existing shell for the wider counter view.
+            ceiling=Mesh.Create(new[]{
+                new VertexPositionColor(new Vector3(0,2.8f,0),Color32.White),
+                new VertexPositionColor(new Vector3(4,2.8f,0),Color32.White),
+                new VertexPositionColor(new Vector3(4,2.8f,4),Color32.White),
+                new VertexPositionColor(new Vector3(0,2.8f,4),Color32.White)
+            },new ushort[]{0,1,2,0,2,3});
             var attendant=instances[4]!;
             if(attendant.Model.TryGetAnimation("Idle",out _)){
                 attendant.Animator.Play("Idle",true);
                 attendant.Update(.35f);
             }
+            FacePlayer(attendant,eye);
         }catch(Exception error){
             Dispose();
             DebugOverlay.WriteLine("ANIMALTOWN STARTUP KOBAN LOAD ERROR "+error.Message);
+        }
+    }
+
+    private void FacePlayer(ModelInstance attendant,Vector3 eye)
+    {
+        var toEye=eye-officer.LocalPosition;
+        float yaw=(float)Math.Atan2(toEye.X,toEye.Z);
+        officer.LocalRotation=new Quaternion(0,(float)Math.Sin(yaw*.5f),0,(float)Math.Cos(yaw*.5f));
+
+        // Aim the posed head's +Z axis at the camera from the attendant's eyes.
+        var localEye=new Vector3(0,toEye.Y,(float)Math.Sqrt(toEye.X*toEye.X+toEye.Z*toEye.Z))*(1/officer.LocalScale.Y);
+        for(int node=0;node<attendant.Model.NodeCount;node++){
+            if(attendant.Model.GetNodeName(node)!="Head")continue;
+            var head=new float[16];
+            attendant.GetNodeTransform(node,head);
+            var offset=localEye-new Vector3(head[12],head[13],head[14]);
+            float x=offset.X*head[0]+offset.Y*head[1]+offset.Z*head[2];
+            float y=offset.X*head[4]+offset.Y*head[5]+offset.Z*head[6]-.13f;
+            float z=offset.X*head[8]+offset.Y*head[9]+offset.Z*head[10];
+            float length=(float)Math.Sqrt(x*x+y*y+z*z);
+            attendant.SetNodeOffset(node,Vector3.Zero,new Quaternion(-y,x,0,length+z),Vector3.One);
+            return;
         }
     }
 
@@ -51,8 +87,9 @@ internal sealed class StartupKoban : IDisposable
     internal void Draw()
     {
         if(instances[4]==null)return;
-        renderer.Begin3D(camera);
+        renderer.Begin3D(camera,lighting);
         try{
+            renderer.DrawMesh(ceiling!,ceilingMaterial,room);
             for(int i=0;i<4;i++)renderer.DrawModel(instances[i]!,room);
             renderer.DrawModel(instances[4]!,officer);
         }finally{renderer.End3D();}
@@ -60,6 +97,7 @@ internal sealed class StartupKoban : IDisposable
 
     public void Dispose()
     {
+        ceiling?.Dispose();ceiling=null;
         for(int i=0;i<models.Length;i++){
             instances[i]?.Dispose();instances[i]=null;
             models[i]?.Dispose();models[i]=null;
