@@ -111,11 +111,8 @@ Use `-EnablePlay` for authorized PoC gameplay in either hosting mode. Optional
 `-Port` and `-DatabasePort` select initial loopback ports; existing installations
 keep their recorded values in `private.env`.
 
-Normal ISO and Depot builds leave online play out. The PR test workflow enables
-it on prerelease candidates when the selected checks exercise online play or
-online review. A local candidate can use `tools/build-game.ps1 -OnlinePlay`.
-Record the physical DOL-015 results before enabling the feature in standard
-builds.
+The ISO and Depot app both include online play. Select **Options → Online channel**
+on the title screen to choose Prod or Azure Staging. Physical DOL-015 qualification is ongoing.
 
 A successful card sync can delegate resident departures to the test host.
 Residents decide independently whether to visit. Human and NPC guests share

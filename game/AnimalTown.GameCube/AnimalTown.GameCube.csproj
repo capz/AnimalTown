@@ -1,11 +1,8 @@
 <Project Sdk="DolphinDotNet.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
   <PropertyGroup Condition="'$(DepotProfile)' == 'true'"><DefineConstants>$(DefineConstants);ANIMALTOWN_DEPOT</DefineConstants></PropertyGroup>
-  <PropertyGroup Condition="'$(AnimalTownOnlinePairing)' == 'true' Or '$(AnimalTownOnlinePlay)' == 'true'">
-    <DefineConstants>$(DefineConstants);ANIMALTOWN_ONLINE_PAIRING</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(AnimalTownOnlinePlay)' == 'true'">
-    <DefineConstants>$(DefineConstants);ANIMALTOWN_ONLINE_PLAY</DefineConstants>
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);ANIMALTOWN_ONLINE_PAIRING;ANIMALTOWN_ONLINE_PLAY</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <!-- Keep experimental model texture splitting offline until its memory and frame-time gates pass. -->

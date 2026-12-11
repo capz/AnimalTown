@@ -317,6 +317,9 @@ if($revisions -notmatch "(?m)^Version: $versionPattern\r?$" -or $serverBuild -no
    $serverBuild -notmatch "(?m)^Server source: $commit\r?$" -or $serverBuild -notmatch '(?m)^Dirty: False\r?$'){
     throw 'Console and backend must both be clean builds of the release commit'
 }
+if($revisions -cnotmatch '(?m)^Online pairing: True\r?$' -or $revisions -cnotmatch '(?m)^Online play: True\r?$'){
+    throw 'Console release requires online pairing and gameplay'
+}
 $nkit=Join-Path $out "AnimalTown-$version.nkit.iso"
 $depot=Join-Path $out "AnimalTown-$version-depot.zip"
 $package=Join-Path $out "releases/$tag"

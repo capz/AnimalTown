@@ -16,9 +16,6 @@ inputs:
   build-image:
     description: Pinned Linux builder image for the console candidate
     required: false
-  online-candidate:
-    description: Allow experimental online play on PR builds that change the online client
-    default: 'false'
 runs:
   using: composite
   steps:
@@ -65,7 +62,6 @@ runs:
       if: inputs.full-pipeline == 'true'
       env:
         ANIMALTOWN_BUILD_IMAGE: ${{ inputs.build-image }}
-        ALLOW_ONLINE_CANDIDATE: ${{ inputs.online-candidate }}
       shell: bash
       run: |
         # Target tests runs the planned host suites and builds the release candidate.
@@ -74,19 +70,21 @@ runs:
         if [ "$(jq -r '.backend' out/validation-plan.json)" != true ]; then
           compose+=(--no-deps)
         fi
-        build_args=(-Target tests)
-        if [[ "$ALLOW_ONLINE_CANDIDATE" == true ]] && jq -e '.onlineCandidate == true' out/validation-plan.json >/dev/null; then
-          build_args+=(-OnlinePlay)
-        fi
-        "${compose[@]}" builder pwsh -NoLogo -NoProfile -File tools/build-linux.ps1 "${build_args[@]}"
+        "${compose[@]}" builder pwsh -NoLogo -NoProfile -File tools/build-linux.ps1 -Target tests
         python3 - <<'PY'
         import json
         from pathlib import Path
+        from zipfile import ZipFile
         root=Path('out');version=json.loads((root/'version.json').read_text())['version']
         expected=f'AnimalTown-{version}.nkit.iso'
         assert sorted(p.name for p in root.glob('*.iso'))==[expected], 'Console build must retain only its NKit ISO'
         depot=root/f'AnimalTown-{version}-depot.zip'
         assert depot.is_file() and depot.stat().st_size>0, 'Standalone Depot runtime package is missing'
+        with ZipFile(depot) as app:
+            for name in ('online-roots.pem', 'online-roots.txt', 'mbedTLS-LICENSE.txt', 'Jitterentropy-LICENSE.txt'):
+                disc_file = root / 'disc' / name
+                assert disc_file.stat().st_size > 0, f'Missing networking file on disc: {name}'
+                assert app.read('apps/animaltown/' + name) == disc_file.read_bytes(), f'Depot networking file differs: {name}'
         assert not any((root/'disc-work').rglob('*.iso')), 'Temporary source ISO was not removed'
         assert not any((root/'nkit-work').rglob('*.iso')), 'Temporary round-trip ISO was not removed'
         PY

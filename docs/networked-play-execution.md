@@ -27,7 +27,7 @@ The later main includes online completion in
 in [#196](https://github.com/capz/AnimalTown/pull/196). The earlier candidate
 failures below remain historical evidence; they do not describe the current
 merge state. Current main's expanded tools, NPCs, review recovery, authoritative
-mute loading and disabled-by-default online builds remain authoritative.
+mute loading remain authoritative.
 The named-tunnel hosting follow-up in
 [#195](https://github.com/capz/AnimalTown/pull/195) is also preserved, with its
 updated launcher checks copied byte-for-byte into the external payload.
@@ -509,7 +509,6 @@ The coupled source-publisher regressions run with the existing release-bundle
 check group, or its policy fallback when that group is not selected.
 
 `build-linux -PrepareResources` remains the explicit preparation opt-in.
-Ordinary offline package/publication and the disabled-by-default `-OnlinePlay`
-switch retain their current behavior. No full-collection timing or storage
+Ordinary packages include online play. No full-collection timing or storage
 bounds are selected here, and development captures do not establish hardware
 qualification.
