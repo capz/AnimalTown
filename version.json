@@ -1166,6 +1166,15 @@
         "Use the SDK's indexed mesh helper for UV islands and seam edges.",
         "Keep the existing compiler package pin and validate both native helpers with SDK fixtures."
       ]
+    },
+    {
+      "id": "selective-backend-pr-validation-20261211",
+      "lines": [
+        "Get faster checks for server-only changes.",
+        "Run the existing PostgreSQL checks for a narrow set of server changes.",
+        "Keep both GameCube builds mandatory before publishing a release.",
+        "Show the selected validation lane and its reason in GitHub Actions."
+      ]
     }
   ]
 }

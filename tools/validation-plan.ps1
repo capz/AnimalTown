@@ -1,3 +1,23 @@
+# Explicit pilot for changes which do not alter any console build input.
+# All paths must already exist and be modified in place; callers must reject
+# additions, removals, renames, and type/mode changes.
+function Get-ServerOnlyPullRequestLane {
+    param([string[]]$ChangedPaths=@())
+    $serverOnly=@(
+        'server/AnimalTown.Server/HostedCalendar.cs',
+        'server/AnimalTown.Server/HostedNpcCommerce.cs',
+        'server/AnimalTown.Server/HostedNpcVisits.cs',
+        'server/AnimalTown.Server/HostedSimulation.cs'
+    )
+    $foundServer=$false
+    foreach($path in $ChangedPaths){
+        if($path -cin $serverOnly){$foundServer=$true;continue}
+        if($path -ceq 'version.json' -or $path -ceq 'README.md' -or $path -cmatch '^docs/[a-zA-Z0-9_./-]+\.md$'){continue}
+        return $false
+    }
+    return $foundServer
+}
+
 # Pure path-to-check routing; conservative fallback for new production paths.
 function Get-ValidationPlan {
     param([string[]]$ChangedPaths=@(),[switch]$Full,[switch]$ForceRelease,[string]$Commit='',[string]$BaseRef='')
