@@ -131,7 +131,7 @@ function Get-ValidationPlan {
         if($p -match '^shared/AnimalTown.Domain/HelipadFlight\.cs$'){
             Add-Managed 'buildings';Add-Managed 'movement';continue
         }
-        if($p -match '^game/AnimalTown.GameCube/(OnlinePairing|OnlineDeviceLink|OnlineCredentialCard)\.cs$'){
+        if($p -match '^game/AnimalTown.GameCube/(OnlinePairing|OnlineDeviceLink|OnlineCredentialCard|OnlineServiceStatus)\.cs$'){
             Add-Managed 'menu';Add-Managed 'ui';Add-Managed 'saves'
             if($p -match 'OnlineCredentialCard\.cs$'){[void]$native.Add('card')}
             continue
