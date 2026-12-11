@@ -10,7 +10,7 @@ using Dolphin.Timing;
 // The approved boards use the game's existing fonts, cream panels, leaf focus
 // and seafoam backdrop. The approved review layout adds a read-only world pane;
 // ordinary card/TLS setup does not retain a town renderer.
-internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
+internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
 {
     readonly Draw2D ui=new Draw2D(GraphicsDevice.Default,new Draw2DOptions{Width=640,Height=480,VertexCapacity=8192,SpriteCapacity=UiFont.BatchCapacity});
     readonly UiFont font=UiFont.LoadSystem(),heading=UiFont.Load("gorditas-bold");
@@ -27,6 +27,7 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
     internal void Set(string title,string subtitle,string details,string[]? rows=null,string hint="B: back")
     {
         if(title!="Town review"&&icons!=null){TextureCache.Release(icons);icons=null;}
+        auditDialogue="";
         preview=0;selectionChanged=null;reviewComparison=reviewHasBefore=false;
         reviewWorld?.SetReviewOutlines(OnlinePlacementPreview.NoOutlines);reviewWorld?.ResetReviewPlacement();
         this.title=title;this.subtitle=subtitle;this.details=details;this.rows=rows??new string[0];this.hint=hint;paragraphs.Set(details);reviewParagraphs.Set(details);selected=0;rowDetails=null;
@@ -54,7 +55,11 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
     {reviewWorld?.SetReviewGround(before,remove);ReviewComparison(remove?outlines:OnlinePlacementPreview.NoOutlines);}
     internal void ReviewGroundConflict(int x,int z,GroundItem? online,ReviewOutline[] before,bool showOnline)
     {reviewWorld?.SetReviewGroundConflict(x,z,online,showOnline);ReviewComparison(showOnline?before:OnlinePlacementPreview.NoOutlines);}
-    internal void EndReview(){reviewWorld?.Dispose();reviewWorld=null;selectionChanged=null;}
+    internal void EndReview()
+    {
+        reviewWorld?.ReleaseAuditOfficer();
+        reviewWorld?.Dispose();reviewWorld=null;selectionChanged=null;auditDialogue="";
+    }
     internal void PreviewItem(int item)
     {if(!Catalog.Valid(item))throw new ArgumentOutOfRangeException(nameof(item));icons??=TextureCache.Load(ContentPaths.Asset("item-icons.dndtex"),true);preview=item;}
     private void Draw()
@@ -81,11 +86,13 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
     {float measured=font.Measure(value,scale);if(measured>width)scale*=width/measured;font.Draw(ui,value,x,y,color,scale);}
     public void SubmitFramePart()
     {
+        auditCounter?.Draw();
         ui.Begin();
-        if(reviewWorld!=null){DrawReviewPanel();FrameProfile.Draw(ui);ui.End();return;}
+        if(auditCounter!=null){DrawAuditCounter();FinishFrame();return;}
+        if(reviewWorld!=null){if(AuditOnLocation&&!reviewLoading)DrawAuditDecision();else DrawReviewPanel();FinishFrame();return;}
         for(int y=8;y<480;y+=48)for(int x=8;x<640;x+=48)TitleArt.Ellipse(ui,x,y,2,2,new Color32(177,216,205));
         TitleArt.Panel(ui,44,24,552,432);
-        if(entry!=null){DrawEntry();FrameProfile.Draw(ui);ui.End();return;}
+        if(entry!=null){DrawEntry();FinishFrame();return;}
         float scale=Math.Min(.95f,500/heading.Measure(title));heading.Draw(ui,title,74,45,TitleArt.Ink,scale);
         Text(subtitle,76,94,.72f,488,TitleArt.Leaf);
         int count=Math.Min(rows.Length,4);float start=count==4?136:count==3?235:count>0?292:0;
@@ -106,7 +113,7 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
             Text(rows[i],84,start+10+i*53,.9f,tag.Length==0?472:315,TitleArt.Ink);
             if(tag.Length!=0)Text(tag,413,start+12+i*53,.68f,141,TitleArt.Leaf);
         }
-        Text(hint,74,429,.68f,500,TitleArt.Ink);FrameProfile.Draw(ui);ui.End();
+        Text(hint,74,429,.68f,500,TitleArt.Ink);FinishFrame();
     }
     void DrawReviewPanel()
     {
@@ -122,7 +129,7 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
             TitleArt.Rounded(ui,336,start+i*47,288,42,14,i==selected?new Color32(221,231,188):new Color32(236,226,197));
             Text(rows[i],350,start+12+i*47,.75f,260,TitleArt.Ink);
         }
-        Text(hint,340,452,.58f,280,TitleArt.Ink);
+        if(!auditSaving)Text(auditDialogue.Length==0?hint:"D-pad / A: choose",340,452,.58f,280,TitleArt.Ink);
         TitleArt.Rounded(ui,12,15,296,32,14,TitleArt.Cream);
         string comparison=reviewHasBefore?"Before: outline   After: solid":reviewComparison?"After: current town":"Current town";
         Text(comparison,24,23,.68f,270,TitleArt.Ink);
@@ -132,11 +139,15 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
     }
     internal int Choose(Action? tick=null,bool canBack=true,long until=long.MaxValue)
     {
+        bool audit=auditCounter!=null||auditDialogue.Length!=0;
+        bool confirmReady=true;
         while(true)
         {
             if(Clock.Timestamp>=until)return -2;
             var pad=Present(tick);
-            if(canBack&&pad.B.WasPressed)return -1;
+            if(canBack&&!audit&&pad.B.WasPressed)return -1;
+            if(audit&&pad.A.IsHeld&&!pad.A.WasPressed)confirmReady=false;
+            if(!pad.A.IsHeld)confirmReady=true;
             if(reviewWorld!=null)reviewWorld.InspectReview(pad);
             int direction=navigation.Read("online",0,reviewWorld==null?pad.Stick.X:0,reviewWorld==null?pad.Stick.Y:0,(int)pad.PressedButtons,Clock.Timestamp,true);
             if(rows.Length>0)
@@ -144,9 +155,9 @@ internal sealed class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
                 if(direction==MenuNavigation.Up)selected=(selected+rows.Length-1)%rows.Length;
                 if(direction==MenuNavigation.Down)selected=(selected+1)%rows.Length;
                 if(direction!=0)selectionChanged?.Invoke(selected);
-                if(pad.A.WasPressed)return selected;
+                if(confirmReady&&pad.A.WasPressed)return selected;
             }
-            else if(pad.A.WasPressed)return 0;
+            else if(confirmReady&&pad.A.WasPressed)return 0;
         }
     }
     internal string? EditService(string current)=>EditEntry(current.StartsWith("https://")?current.Substring(8):"",false);

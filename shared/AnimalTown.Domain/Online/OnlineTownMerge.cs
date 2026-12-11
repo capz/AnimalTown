@@ -19,9 +19,11 @@ public static class OnlineTownMerge
         if(residents!=null)residents.Validate(local,baseline,hosted);
         else if(OnlineResidentDecisions.Changes(local,baseline)!=0||OnlineResidentDecisions.Changes(hosted,baseline)!=0)
             throw new InvalidOperationException("Review the offline resident changes before synchronizing.");
+        bool automatic=residents?.IsAutomatic==true;
         var earned=new long[GameState.ProfileCount];
         for(int p=0;p<GameState.ProfileCount;p++)
         {
+            if(automatic&&OnlineResidentDecisions.RemovedProfile(local,baseline,p))continue;
             var before=baseline.Profiles[p];var remote=hosted.Profiles[p];
             // Without an active card reservation, only passive consignment
             // earnings can change private currency. Never replay a remote
@@ -47,7 +49,8 @@ public static class OnlineTownMerge
             if(residents!=null)
             {
                 var owner=baseline.Town.Jobs.Player(p);if(owner.IsEmpty)continue;
-                target=local.Town.Jobs.FindPlayer(residents.Resolve(local,baseline,owner));
+                var resolved=residents.Resolve(local,baseline,owner);if(resolved.IsEmpty)continue;
+                target=local.Town.Jobs.FindPlayer(resolved);
                 long proceeds=hosted.Town.Shop.Proceeds[p]-baseline.Town.Shop.Proceeds[p];
                 if(proceeds<0)
                 {
@@ -62,14 +65,22 @@ public static class OnlineTownMerge
         // Existing town possessions are protected by the hosted command
         // boundary. A committed Keep can add a placement; its decision stands
         // and any overlapping offline possession is retained in the koban.
+        if(automatic)ReconcileDeletedPlacements(local,baseline,hosted);
         for(int i=0;i<baseline.Town.PlacedCount;i++)
             if(Find(hosted,baseline.Town.Placed[i])<0)
+            {
+                if(automatic&&OnlineResidentDecisions.RemovedProfile(local,baseline,GameState.OwnerProfile(baseline.Town.Placed[i].Owner)))continue;
                 throw new InvalidOperationException("A shared possession changed outside this card lineage.");
+            }
         for(int i=0;i<hosted.Town.PlacedCount;i++)
         {
             var placed=hosted.Town.Placed[i];
-            if(Find(baseline,placed)>=0||Find(local,placed)>=0)continue;
-            KeepPlacement(local,placed);
+            if(Find(baseline,placed)>=0)continue;
+            bool lostOwner=automatic&&OnlineResidentDecisions.RemovedProfile(local,baseline,GameState.OwnerProfile(placed.Owner));
+            if(!lostOwner&&Find(local,placed)>=0)continue;
+            if(lostOwner||automatic&&NewResidentWinsPlacement(local,baseline,placed))
+                HoldPlacement(local,placed);
+            else KeepPlacement(local,placed);
         }
         local.Town.LostAndFound.MergeHostedAdditions(baseline.Town,hosted.Town);
         local.RestoreProfile(local.ActiveProfile);
@@ -96,8 +107,13 @@ public static class OnlineTownMerge
         for(int i=0;i<TownShop.StoredSaleCount;i++)
         {
             bool unchanged=a.SaleItems[i]==b.SaleItems[i]&&a.SalePrices[i]==b.SalePrices[i]&&a.SaleOwners[i]==b.SaleOwners[i];
-            bool removedOwner=b.SaleItems[i]!=0&&local.Town.Jobs.FindPlayer(baseline.Town.Jobs.Player(b.SaleOwners[i]))<0;
+            bool removedOwner=b.SaleItems[i]!=0&&OnlineResidentDecisions.RemovedProfile(local,baseline,b.SaleOwners[i]);
             if(removedOwner&&a.SaleItems[i]==0)continue; // Offline deletion already discarded the old unsold possession.
+            if(residents.IsAutomatic&&h.SaleItems[i]!=0&&OnlineResidentDecisions.RemovedProfile(local,baseline,h.SaleOwners[i]))
+            {
+                if(unchanged){a.SaleItems[i]=0;a.SalePrices[i]=0;a.SaleOwners[i]=0;}
+                continue;
+            }
             if(!unchanged&&(a.SaleItems[i]!=h.SaleItems[i]||a.SalePrices[i]!=h.SalePrices[i]||a.SaleOwners[i]!=h.SaleOwners[i]))
                 throw new InvalidOperationException("Review the changed listing before synchronizing.");
             a.SaleItems[i]=h.SaleItems[i];a.SalePrices[i]=h.SalePrices[i];
@@ -120,6 +136,123 @@ public static class OnlineTownMerge
     static bool Same(Placement a,Placement b)=>a.Item==b.Item&&a.X==b.X&&a.Z==b.Z&&a.Rotation==b.Rotation&&a.Room==b.Room&&a.Owner==b.Owner;
     static int Find(GameState state,Placement p)
     {for(int i=0;i<state.Town.PlacedCount;i++)if(Same(state.Town.Placed[i],p))return i;return -1;}
+
+    static (int[] Matches,bool[] Used) MatchDeletedPlacements(GameState local,GameState baseline)
+    {
+        // Deleting a linked profile stages its decorations as unclaimable custody.
+        // Match settled items first, then match items moved since the last checkpoint
+        // as a multiset. The save has no per-placement IDs for offline furniture.
+        var matches=new int[baseline.Town.PlacedCount];
+        var used=new bool[local.Town.GroundCount];
+        for(int i=0;i<matches.Length;i++)matches[i]=-1;
+        for(int pass=0;pass<2;pass++)
+            for(int i=0;i<matches.Length;i++)
+            {
+                var placed=baseline.Town.Placed[i];int owner=GameState.OwnerProfile(placed.Owner);
+                if(matches[i]>=0||!OnlineResidentDecisions.RemovedProfile(local,baseline,owner))continue;
+                for(int ground=0;ground<used.Length;ground++)
+                {
+                    var receipt=local.Town.LostAndFound.RecoveryAt(ground);
+                    if(used[ground]||receipt?.Source!=TownRecoverySource.ProfileDeletion||receipt.CustodyOwner!=owner||receipt.Item!=placed.Item)continue;
+                    if(pass==0&&(receipt.X!=placed.X||receipt.Z!=placed.Z||receipt.Room!=placed.Room||receipt.Rotation!=placed.Rotation))continue;
+                    used[ground]=true;matches[i]=ground;break;
+                }
+            }
+        return (matches,used);
+    }
+
+    // Capacity recovery may expose genuinely new objects, whose destination is
+    // already Koban. Matching settled items stay hidden for reconciliation.
+    public static void ExposeNewDeletedCustody(GameState local,GameState baseline)
+    {
+        if(!local.Town.LostAndFound.HasPendingDeletedPlacements)return;
+        var (_,used)=MatchDeletedPlacements(local,baseline);
+        for(int i=0;i<used.Length;i++)
+            if(!used[i]&&local.Town.LostAndFound.RecoveryAt(i)?.Source==TownRecoverySource.ProfileDeletion)
+                local.Town.LostAndFound.ClearRecovery(i);
+    }
+
+    static void ReconcileDeletedPlacements(GameState local,GameState baseline,GameState hosted)
+    {
+        var (matches,used)=MatchDeletedPlacements(local,baseline);
+        var consumed=new bool[used.Length];
+        for(int i=0;i<matches.Length;i++)
+        {
+            var placed=baseline.Town.Placed[i];
+            if(!OnlineResidentDecisions.RemovedProfile(local,baseline,GameState.OwnerProfile(placed.Owner)))continue;
+            int held=matches[i];
+            if(Find(hosted,placed)<0){if(held>=0)consumed[held]=true;continue;}
+            if(placed.Room==0&&local.Town.PlacedCount<local.Town.Placed.Length&&!GroundOverlaps(local,placed)&&
+                local.CanPlace(placed.Item,placed.X,placed.Z,placed.Rotation,0,GameState.SharedPlacementOwner,existing:true))
+            {
+                var shared=local.Town.Placed[local.Town.PlacedCount++];
+                shared.Item=placed.Item;shared.X=placed.X;shared.Z=placed.Z;shared.Rotation=placed.Rotation;shared.Room=0;shared.Owner=GameState.SharedPlacementOwner;
+                if(held>=0)consumed[held]=true;
+            }
+            else if(held<0)HoldPlacement(local,placed);
+        }
+        for(int i=consumed.Length-1;i>=0;i--)
+        {
+            if(consumed[i])local.Town.RemoveGround(i);
+            else if(local.Town.LostAndFound.RecoveryAt(i)?.Source==TownRecoverySource.ProfileDeletion)
+                local.Town.LostAndFound.ClearRecovery(i);
+        }
+    }
+
+    static bool GroundOverlaps(GameState local,Placement placement)
+    {
+        BuildingWorld.Footprint(placement,out int width,out int depth);
+        for(int i=0;i<local.Town.GroundCount;i++)
+        {
+            var item=local.Town.Ground[i];
+            if(item.Kind!=4&&item.X>=placement.X&&item.X<placement.X+width&&item.Z>=placement.Z&&item.Z<placement.Z+depth)return true;
+        }
+        return false;
+    }
+
+    public static bool NewResidentWinsPlacement(GameState local,GameState baseline,Placement placement)
+    {
+        for(int i=0;i<local.Town.PlacedCount;i++)
+        {
+            var item=local.Town.Placed[i];
+            if(OnlineResidentDecisions.IsNewProfile(local,baseline,GameState.OwnerProfile(item.Owner))&&Overlaps(item,placement))return true;
+        }
+        if(placement.Room!=0)return false;
+        BuildingWorld.Footprint(placement,out int width,out int depth);
+        for(int z=placement.Z;z<placement.Z+depth;z++)for(int x=placement.X;x<placement.X+width;x++)
+            if(NewResidentWinsGround(local,baseline,x,z))return true;
+        return false;
+    }
+
+    public static bool NewResidentWinsGround(GameState local,GameState baseline,int x,int z)
+    {
+        for(int p=0;p<GameState.ProfileCount;p++)
+            if(OnlineResidentDecisions.IsNewProfile(local,baseline,p)&&local.GardenContains(p,x,z))return true;
+        int ground=local.Town.FindGround(x,z);
+        if(ground>=0&&!local.Town.Ground[ground].IsGenerated&&OnlineResidentDecisions.IsNewProfile(local,baseline,local.Town.Ground[ground].Owner))
+        {
+            int previous=baseline.Town.FindGround(x,z);
+            if(previous<0)return true;
+            var current=local.Town.Ground[ground];var before=baseline.Town.Ground[previous];
+            if(current.Item!=before.Item||current.PackedKind!=before.PackedKind||current.Day!=before.Day||current.Owner!=before.Owner)return true;
+        }
+        for(int i=0;i<local.Town.PlacedCount;i++)
+        {
+            var item=local.Town.Placed[i];
+            if(item.Room!=0||!OnlineResidentDecisions.IsNewProfile(local,baseline,GameState.OwnerProfile(item.Owner)))continue;
+            BuildingWorld.Footprint(item,out int width,out int depth);
+            if(x>=item.X&&x<item.X+width&&z>=item.Z&&z<item.Z+depth)return true;
+        }
+        return false;
+    }
+
+    public static void HoldPlacement(GameState local,Placement placement)
+    {
+        int owner=GameState.OwnerProfile(placement.Owner);
+        if((uint)owner>=GameState.ProfileCount||!local.Profiles[owner].Created)owner=local.Town.ResidentOwner;
+        if(!local.Town.LostAndFound.Add(placement.Item,placement.X,placement.Z,owner,local.Town.Day,false,out _))
+            throw new InvalidOperationException("Make room in Koban before synchronizing.");
+    }
     public static bool Overlaps(Placement a,Placement b)
     {
         if(a.Room!=b.Room)return false;

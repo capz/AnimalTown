@@ -19,6 +19,7 @@ internal sealed partial class OnlinePlay
         using(var card=SaveCards.Mount())
             onlineCardContainer=card.ReadContainerSerial();
         var town=home.Town;
+        if(auditRequired)OnlineAuditCard.VerifyService(home,onlineCardContainer,api.Origin,api.Account);
         if(town.OfflineCardContainerId==onlineCardContainer)
         {
             if(!HasPendingReturn)home.HostedCommerceLocked=false;
@@ -49,6 +50,7 @@ internal sealed partial class OnlinePlay
         var check=Request("POST",path,OnlineApi.CardBinding(home,onlineCardContainer),
             "Sync town","Checking this town’s memory card…");
         if(!check.Field("mismatch").Flag)return true;
+        if(auditRequired)throw new IOException("town-card-changed");
 
         Ui.Set("Different memory card","This town was linked on another memory card.",
             "To use this town online as-is, insert the original memory card.",

@@ -68,6 +68,7 @@ sealed partial class GameDatabase
         string fingerprint = Hash("ground-review:" + villager + ":" + JsonSerializer.Serialize(op));
         if (await ReadPlacementReceipt(c, t, host, op.Id, fingerprint) is JsonElement receipt) return receipt;
         await RequirePlacementLease(c, t, device, lease, villager);
+        await RequireAuditCheckpointPublished(c, t, device);
         await RequireTownGroundWritable(c, t, host);
         int cell;
         int[] before;
@@ -92,6 +93,7 @@ sealed partial class GameDatabase
         }
         await using (var delete = Cmd(c, t, "DELETE FROM hosted_ground_removals WHERE host=$1 AND id=$2", host, op.Removal))
             await delete.ExecuteNonQueryAsync();
+        await StageAuditCheckpoint(c, t, device, lease, town);
         var result = new { removal = op.Removal, approved = op.Approve, revision = op.Approve ? revision + 1 : revision };
         await WritePlacementReceipt(c, t, host, op.Id, fingerprint, result);
         await RequirePlacementLease(c, t, device, lease, villager);

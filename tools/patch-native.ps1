@@ -310,6 +310,10 @@ $readyMarker='status.comment_addr = 0;'
 if(([regex]::Matches($cardSource,[regex]::Escape($readyMarker))).Count -ne 1){throw 'Pinned SDK card journal marker changed'}
 $cardSource=$cardSource.Replace($readyMarker,'status.comment_addr = 0; status.banner_fmt = CARD_BANNER_NONE; status.icon_fmt = CARD_ICON_NONE; status.icon_speed = 0; status.icon_addr = UINT32_MAX;')
 $cardSource="extern int animaltown_card_debug;`n"+$cardSource
+$cardHeader='#include <ogc/card.h>'
+if(([regex]::Matches($cardSource,[regex]::Escape($cardHeader))).Count -ne 1){throw 'Pinned SDK card API include changed'}
+Copy-Item -LiteralPath (Join-Path $Root 'tools/native-card-background.inc') -Destination (Join-Path $nativeRoot 'include/native-card-background.inc') -Force
+$cardSource=$cardSource.Replace($cardHeader,$cardHeader+"`n"+'#include "native-card-background.inc"')
 $stage=0
 foreach($operation in @('txn_read','txn_write','txn_ready','txn_metadata')) {
     $stage++
@@ -320,9 +324,28 @@ foreach($operation in @('txn_read','txn_write','txn_ready','txn_metadata')) {
 $storagePath=Join-Path $nativeRoot 'source/storage.c'
 $storageSource="extern int animaltown_card_debug;`n"+[IO.File]::ReadAllText($storagePath)
 if(([regex]::Matches($storageSource,'bool dnd_card_mount\(')).Count -ne 1){throw 'Pinned card container native hook changed'}
+$cardBarrier=@'
+#ifdef DND_GAMECUBE_STORAGE
+extern void animaltown_card_wait_io(void);
+#else
+static void animaltown_card_wait_io(void) {}
+#endif
+'@
+$storageSource=$cardBarrier+"`n"+$storageSource
+foreach($function in @('card_arguments','dnd_card_mount','dnd_card_entries','dnd_card_read_serials','dnd_storage_unmount')){
+    $start='\b'+$function+'\([^{};]*\) \{'
+    if(([regex]::Matches($storageSource,$start)).Count -ne 1){throw "Pinned SDK card operation changed: $function"}
+    $wait=if($function -eq 'dnd_storage_unmount'){'if(d==4||d==5)animaltown_card_wait_io();'}else{'animaltown_card_wait_io();'}
+    $storageSource=[regex]::Replace($storageSource,$start,[Text.RegularExpressions.MatchEvaluator]{param($match) $match.Value+"`n  "+$wait})
+}
 $storageSource=$storageSource.Replace('fail(-rc, "Memory card write failed.");','{ animaltown_card_debug=animaltown_card_debug*1000-rc; fail(-rc, "Memory card write failed."); }')
 [IO.File]::WriteAllText($storagePath,$storageSource)
 if($IsLinux -and !$SkipTests){
+    $cardBackgroundCheck=Join-Path $Root 'out/native-card-background-check'
+    & cc -std=c11 -O2 -Wall -Wextra -Werror "-I$(Join-Path $nativeRoot 'include')" (Join-Path $Root 'tools/test-native-card-background.c') -o $cardBackgroundCheck
+    if($LASTEXITCODE){throw 'Background memory-card fixture compilation failed'}
+    & $cardBackgroundCheck
+    if($LASTEXITCODE){throw 'Background memory-card fixture failed'}
     & python3 (Join-Path $Root 'tests/profile-capture-size.py') --source-root $Root --native-root $nativeRoot --output "$nativeRoot-capture-size-proof"
     if($LASTEXITCODE){throw 'Capture PPC layout/constructor storage proof failed'}
 }

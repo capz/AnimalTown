@@ -136,7 +136,7 @@ public static class SaveCodec
             s.Town.GroundCount++;
         }
         int count=Range(b,ref p,0,256);s.Town.PlacedCount=0;
-        for(int i=0;i<count;i++){var q=s.Town.Placed[i];q.Item=Range(b,ref p,1,Catalog.Items.Length-1);q.X=Get(b,ref p);q.Z=Get(b,ref p);q.Rotation=Range(b,ref p,0,3);q.Room=Range(b,ref p,0,version>=8?43:version>=7?25:4);q.Owner=Range(b,ref p,0,version>=8?9:version>=7?6:0);s.Town.PlacedCount++;}
+        for(int i=0;i<count;i++){var q=s.Town.Placed[i];q.Item=Range(b,ref p,1,Catalog.Items.Length-1);q.X=Get(b,ref p);q.Z=Get(b,ref p);q.Rotation=Range(b,ref p,0,3);q.Room=Range(b,ref p,0,version>=8?43:version>=7?25:4);q.Owner=Range(b,ref p,0,version>=8?GameState.SharedPlacementOwner:version>=7?6:0);s.Town.PlacedCount++;}
         if(version>=5){
             Range(b,ref p,1,TownGenerator.Version);int elevationRuns=Range(b,ref p,1,Town.Cells),cell=0;
             for(int i=0;i<elevationRuns;i++){int packed=Get(b,ref p),mode=(int)((uint)packed>>24),length=packed&0xffffff;if(mode>TerrainElevation.MaximumMode||length==0||length>Town.Cells-cell)throw new InvalidOperationException("Invalid saved elevation");for(int j=0;j<length;j++){if(snapshot!=null){if(s.Town.Elevation[cell]!=mode)throw new InvalidOperationException("Readback elevation differs from snapshot");}else s.Town.Elevation[cell]=(byte)mode;cell++;}}

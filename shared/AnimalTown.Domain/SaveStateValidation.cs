@@ -18,7 +18,7 @@ internal static class SaveStateValidation
         for(int i=0;i<t.GroundCount;i++){var g=t.Ground[i];Require(Catalog.Valid(g.Item)&&g.X>=0&&g.X<Town.Width&&g.Z>=0&&g.Z<Town.Height&&g.Owner>=0&&g.Owner<GameState.ProfileCount);}
         BuildingSave.Decode(s,BuildingSave.Encode(s));
         int placed=t.PlacedCount;t.PlacedCount=0;
-        for(int i=0;i<placed;i++){var p=t.Placed[i];Require(p.Item>0&&p.Item<Catalog.Items.Length&&p.Owner>=0&&p.Owner<=9&&s.CanPlace(p.Item,p.X,p.Z,p.Rotation,p.Room,p.Owner,true));t.PlacedCount++;}
+        for(int i=0;i<placed;i++){var p=t.Placed[i];Require(p.Item>0&&p.Item<Catalog.Items.Length&&p.Owner>=0&&p.Owner<=GameState.SharedPlacementOwner&&s.CanPlace(p.Item,p.X,p.Z,p.Rotation,p.Room,p.Owner,true));t.PlacedCount++;}
         s.NormalizeBuildingLocations();s.CaptureProfile();t.NotifyTerrainChanged();s.ActivateSavedVisitor();return s;
     }
 }

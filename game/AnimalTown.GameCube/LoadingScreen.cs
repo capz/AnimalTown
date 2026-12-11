@@ -21,6 +21,7 @@ internal sealed class LoadingScreen : IDisposable,Hypercube.GameCube.IFrameScene
     }
     internal static void Pulse()
     {
+        if(!Dolphin.Threading.Tasks.Scheduler.IsApplicationThread)return;
         if(GraphicsDevice.Default.IsFrameActive)return;
         if(flight!=null)flight.Draw();else current?.Frame(null,null);
     }

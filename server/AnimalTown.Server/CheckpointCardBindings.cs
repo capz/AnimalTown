@@ -48,6 +48,7 @@ sealed partial class GameDatabase
     async Task<InitialTownReceipt> ReplaceCardCheckpoint(NpgsqlConnection connection,NpgsqlTransaction transaction,
         DevicePrincipal device,long parent,ParsedInitialTown upload,CancellationToken cancellation)
     {
+        await RequireAuditCheckpointPublished(connection,transaction,device);
         await using (var head = Cmd(connection,transaction,"SELECT revision FROM online_card_heads WHERE player=$1",device.Player))
             if (await head.ExecuteScalarAsync(cancellation) is not long actual || actual != parent)
                 throw new GameError(409,"card-lineage-changed");
@@ -76,6 +77,7 @@ sealed partial class GameDatabase
             UPDATE hosted_jobs SET phase=7,version=version+1 WHERE host=$1 AND phase<=3;
             DELETE FROM online_town_closures WHERE player=$1;
             DELETE FROM hosted_ground_changes WHERE host=$1;
+            DELETE FROM online_audit_checkpoints WHERE player=$1 AND published;
             """,device.Player))
             await reset.ExecuteNonQueryAsync(cancellation);
 

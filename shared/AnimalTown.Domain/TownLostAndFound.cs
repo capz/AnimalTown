@@ -1,7 +1,7 @@
 using AnimalTown.Jobs;
 namespace AnimalTown;
 
-internal enum TownRecoverySource { Ground,Placement,Yield }
+internal enum TownRecoverySource { Ground,Placement,Yield,ProfileDeletion }
 
 // Original placement/ground data is linked to the exact custody item by its
 // monotonic ID. The town's lazy table follows every compact-array swap.
@@ -26,18 +26,21 @@ public sealed class TownLostAndFound
     private int sequence;
     private TownRecoveryRecord?[]? recoveries;
     internal TownLostAndFound(Town town){this.town=town;}
-    public int Count{get{int n=0;for(int i=0;i<town.GroundCount;i++)if(town.Ground[i].Kind==4)n++;for(int i=0;i<town.Jobs.Rewards.Length;i++)if(Deferred(i))n++;return n;}}
+    public int Count{get{int n=0;for(int i=0;i<town.GroundCount;i++)if(Available(i))n++;for(int i=0;i<town.Jobs.Rewards.Length;i++)if(Deferred(i))n++;return n;}}
     private int RecoveryCount{get{int n=0;for(int i=0;i<town.GroundCount;i++)if(town.Ground[i].RecoveryId!=0)n++;return n;}}
     public bool HasState=>sequence!=0||RecoveryCount!=0;
+    public bool HasPendingDeletedPlacements
+    {get{for(int i=0;i<town.GroundCount;i++)if(RecoveryAt(i)?.Source==TownRecoverySource.ProfileDeletion)return true;return false;}}
     public int EncodedWordCount=>HeaderWords+RecordWords*RecoveryCount;
     internal bool CanRecord=>sequence<int.MaxValue;
     internal bool CanAddReceipts(int count)=>count>=0&&count<=town.Ground.Length-town.GroundCount&&count<=int.MaxValue-sequence;
     private bool Deferred(int slot)=>(uint)slot<town.Jobs.Rewards.Length&&town.Jobs.Rewards[slot].State==JobRewardState.Custody&&town.Jobs.Rewards[slot].Item!=0;
+    internal bool Available(int index)=>(uint)index<town.GroundCount&&town.Ground[index].Kind==4&&RecoveryAt(index)?.Source!=TownRecoverySource.ProfileDeletion;
     public int IndexAt(int row)
-    {if(row<0)return -1;for(int i=0;i<town.GroundCount;i++)if(town.Ground[i].Kind==4&&row--==0)return i;for(int i=0;i<town.Jobs.Rewards.Length;i++)if(Deferred(i)&&row--==0)return town.Ground.Length+i;return -1;}
-    public int ItemAt(int index)=>(uint)index<town.GroundCount?(town.Ground[index].Kind==4?town.Ground[index].Item:0):Deferred(index-town.Ground.Length)?town.Jobs.Rewards[index-town.Ground.Length].Item:0;
-    public int RecoveryIdAt(int index)=>(uint)index<town.GroundCount&&town.Ground[index].Kind==4?town.Ground[index].RecoveryId:0;
-    public bool WrappedAt(int index)=>(uint)index<town.GroundCount&&town.Ground[index].Kind==4&&town.Ground[index].Wrapped;
+    {if(row<0)return -1;for(int i=0;i<town.GroundCount;i++)if(Available(i)&&row--==0)return i;for(int i=0;i<town.Jobs.Rewards.Length;i++)if(Deferred(i)&&row--==0)return town.Ground.Length+i;return -1;}
+    public int ItemAt(int index)=>Available(index)?town.Ground[index].Item:Deferred(index-town.Ground.Length)?town.Jobs.Rewards[index-town.Ground.Length].Item:0;
+    public int RecoveryIdAt(int index)=>Available(index)?town.Ground[index].RecoveryId:0;
+    public bool WrappedAt(int index)=>Available(index)&&town.Ground[index].Wrapped;
     internal bool ClaimDeferred(GameState player,int index)
     {
         int slot=index-town.Ground.Length;if(!Deferred(slot))return false;var r=town.Jobs.Rewards[slot];
@@ -57,7 +60,7 @@ public sealed class TownLostAndFound
     private void ClearCustodyJob(JobIdentity id)
     {int job=town.Jobs.FindJob(id);if(job>=0&&(!town.Jobs.Jobs[job].Shared||town.Jobs.Jobs[job].Template==JobTemplate.FavorLetter))town.Jobs.Jobs[job]=default;}
     public int FindRecovery(int recoveryId)
-    {if(recoveryId<=0)return -1;for(int i=0;i<town.GroundCount;i++)if(town.Ground[i].Kind==4&&town.Ground[i].RecoveryId==recoveryId)return i;return -1;}
+    {if(recoveryId<=0)return -1;for(int i=0;i<town.GroundCount;i++)if(Available(i)&&town.Ground[i].RecoveryId==recoveryId)return i;return -1;}
     internal TownRecoveryRecord? RecoveryAt(int index)=>recoveries!=null&&(uint)index<town.GroundCount?recoveries[index]:null;
     internal void ClearRecovery(int index)
     {town.Ground[index].RecoveryId=0;if(recoveries!=null)recoveries[index]=null;}
@@ -71,6 +74,14 @@ public sealed class TownLostAndFound
     {var g=town.Ground[index];Record(index,new TownRecoveryRecord(++sequence,TownRecoverySource.Ground,g.Item,g.X,g.Z,g.Kind,g.Owner,g.Day,0,0,g.Wrapped,g.Owner));}
     internal void RecordPlacement(int index,Placement p)
     {var g=town.Ground[index];Record(index,new TownRecoveryRecord(++sequence,TownRecoverySource.Placement,p.Item,p.X,p.Z,-1,p.Owner,g.Day,p.Rotation,p.Room,false,g.Owner));}
+    internal bool HoldDeletedPlacement(Placement placement,int profile)
+    {
+        if(!CanRecord||!Add(placement.Item,placement.X,placement.Z,profile,town.Day,false,out _))return false;
+        int index=town.GroundCount-1;var ground=town.Ground[index];
+        Record(index,new TownRecoveryRecord(++sequence,TownRecoverySource.ProfileDeletion,placement.Item,placement.X,placement.Z,
+            -1,placement.Owner,ground.Day,placement.Rotation,placement.Room,false,profile));
+        return true;
+    }
     internal void RecordYield(int index)
     {var g=town.Ground[index];Record(index,new TownRecoveryRecord(++sequence,TownRecoverySource.Yield,g.Item,g.X,g.Z,-1,g.Owner,g.Day,0,0,g.Wrapped,g.Owner));}
     internal bool Add(int item,int x,int z,int owner,int day,bool wrapped,out GroundItem? custody)
@@ -126,10 +137,11 @@ public sealed class TownLostAndFound
         int count=data[3],at=HeaderWords;var indexes=new int[count];var records=new TownRecoveryRecord[count];
         for(int n=0;n<count;n++){
             int index=data[at++],id=data[at++],source=data[at++],item=data[at++],x=data[at++],z=data[at++],kind=data[at++],owner=data[at++],day=data[at++],rotation=data[at++],room=data[at++],wrapped=data[at++],custodyOwner=data[at++];
-            if((uint)index>=town.GroundCount||id<=0||id>data[2]||(uint)source>2||!Catalog.Valid(item)||!town.Inside(x,z)||(uint)custodyOwner>=GameState.ProfileCount||(uint)wrapped>1)throw new InvalidOperationException("Invalid custody identity");
+            if((uint)index>=town.GroundCount||id<=0||id>data[2]||(uint)source>3||!Catalog.Valid(item)||!town.Inside(x,z)||(uint)custodyOwner>=GameState.ProfileCount||(uint)wrapped>1)throw new InvalidOperationException("Invalid custody identity");
             for(int i=0;i<n;i++)if(indexes[i]==index||records[i].Id==id)throw new InvalidOperationException("Duplicate custody identity");
-            if(source==(int)TownRecoverySource.Placement){
-                if(kind!=-1||!Catalog.Has(item,ItemFlags.Place)||(uint)owner>9||(uint)rotation>3||!BuildingWorld.ValidSpace(room)||wrapped!=0)throw new InvalidOperationException("Invalid recovered placement");
+            if(source==(int)TownRecoverySource.Placement||source==(int)TownRecoverySource.ProfileDeletion){
+                if(kind!=-1||!Catalog.Has(item,ItemFlags.Place)||(uint)owner>GameState.SharedPlacementOwner||(uint)rotation>3||!BuildingWorld.ValidSpace(room)||wrapped!=0)throw new InvalidOperationException("Invalid recovered placement");
+                if(source==(int)TownRecoverySource.ProfileDeletion&&GameState.OwnerProfile(owner)!=custodyOwner&&BuildingWorld.RoomProfile(room)!=custodyOwner)throw new InvalidOperationException("Invalid deleted resident custody");
             }else{
                 if((uint)owner>=GameState.ProfileCount||custodyOwner!=owner||rotation!=0||room!=0||(source==(int)TownRecoverySource.Ground?(uint)kind>3:kind!=-1))throw new InvalidOperationException("Invalid recovered ground item");
             }

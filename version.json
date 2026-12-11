@@ -1121,6 +1121,15 @@
         "Use Left or Right to choose, then press A to save the channel on the selected memory card.",
         "Keep the title badge and protect linked or recovery cards from accidental switching."
       ]
+    },
+    {
+      "id": "koban-connected-town-audit-20261211",
+      "lines": [
+        "Review pending town changes with the Koban officer before playing online.",
+        "Inspect each change in town and save confirmed choices to the home card in the background.",
+        "Resume remaining decisions after card removal and verify the settled town save before play continues.",
+        "Settle resident changes automatically and keep displaced or unsettled objects safe at Koban."
+      ]
     }
   ]
 }

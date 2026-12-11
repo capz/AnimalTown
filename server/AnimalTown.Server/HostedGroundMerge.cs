@@ -1,16 +1,27 @@
 using System.Text.Json;
 using AnimalTown;
+using AnimalTown.Online;
 using Npgsql;
 
 sealed record GroundConflictOperation(Guid Id, Guid Review, int Cell, string Stamp, bool KeepOnline);
 
 sealed partial class GameDatabase
 {
-    sealed record GroundDifference(int Cell, GroundItem? Local, GroundItem? Online, bool Fits, bool Conflict)
+    sealed record GroundDifference(int Cell, GroundItem? Local, GroundItem? Online, bool Fits, bool Conflict,bool KeepLocal,bool StableStamp)
     {
         public int X=>Cell%Town.Width;
         public int Z=>Cell/Town.Width;
-        public string Stamp=>Hash(Cell+":"+Signature(Local)+":"+Signature(Online)+":"+Fits);
+        public bool Manual=>Conflict&&!KeepLocal;
+        string Contents=>Cell+":"+Signature(Local)+":"+Signature(Online);
+        public string Stamp=>StableStamp?Hash(Contents):Hash(Contents+":"+Fits);
+        public bool Accepts((string Stamp,bool KeepOnline) choice)
+        {
+            if(choice.KeepOnline&&!Fits)return false;
+            // Legacy receipts encoded capacity in the stamp. Moving to the
+            // mandatory review must not forget a confirmed keep-local choice.
+            return choice.Stamp==Stamp||StableStamp&&(choice.Stamp==Hash(Contents+":"+Fits)||
+                !choice.KeepOnline&&choice.Stamp==Hash(Contents+":"+!Fits));
+        }
         static string Signature(GroundItem? item)=>item==null?"empty":string.Join(',',GroundSignature(item));
     }
 
@@ -23,7 +34,7 @@ sealed partial class GameDatabase
     static bool SameGround(GroundItem? a,GroundItem? b)=>a==null?b==null:GroundMatches(b,GroundSignature(a));
 
     static async Task<List<GroundDifference>> ReadHostedGroundDifferences(NpgsqlConnection c,NpgsqlTransaction t,
-        Guid host,GameState local,GameState baseline,GameState online)
+        Guid host,GameState local,GameState baseline,GameState online,bool automaticResidents=false)
     {
         // Restrict reconciliation to cells committed by hosted ground edits.
         var differences=new List<GroundDifference>();
@@ -39,7 +50,8 @@ sealed partial class GameDatabase
             bool needsSlot=index<0||independent&&saved?.IsHole!=true;
             bool fits=after==null||(!needsSlot||local.Town.GroundCount<local.Town.Ground.Length)&&
                 !local.AnyGardenContains(x,z)&&TownItemActions.GroundEditFits(local,after.Kind,x,z,index);
-            differences.Add(new(cell,saved,after,fits,!fits||independent));
+            bool conflict=!fits||independent;
+            differences.Add(new(cell,saved,after,fits,conflict,automaticResidents&&conflict&&OnlineTownMerge.NewResidentWinsGround(local,baseline,x,z),automaticResidents));
         }
         return differences;
     }
@@ -55,16 +67,23 @@ sealed partial class GameDatabase
     }
 
     static void MergeHostedGround(GameState local,List<GroundDifference> differences,
-        Dictionary<int,(string Stamp,bool KeepOnline)>? choices=null)
+        Dictionary<int,(string Stamp,bool KeepOnline)>? choices=null,bool allowPending=false,bool applyAutomatic=true)
     {
         foreach(var difference in differences)
         {
-            bool keepOnline=true;
+            bool keepOnline=!difference.KeepLocal;
             if(difference.Conflict)
             {
-                if(choices==null||!choices.TryGetValue(difference.Cell,out var choice)||choice.Stamp!=difference.Stamp)
-                    throw new GameError(409,"ground-conflict-review-required");
-                keepOnline=choice.KeepOnline;
+                if(difference.Manual)
+                {
+                    if(choices==null||!choices.TryGetValue(difference.Cell,out var choice)||!difference.Accepts(choice))
+                    {
+                        if(allowPending)continue;
+                        throw new GameError(409,"ground-conflict-review-required");
+                    }
+                    keepOnline=choice.KeepOnline;
+                }
+                else if(!applyAutomatic)continue;
                 var displaced=keepOnline?difference.Local:difference.Online;
                 if(displaced!=null&&!local.Town.LostAndFound.HoldDisplacedGround(displaced))
                     throw new GameError(409,"resident-review-capacity");
@@ -80,6 +99,15 @@ sealed partial class GameDatabase
         local.Town.NotifyObjectsChanged();
     }
 
+    async Task<GameState> ResidentAuditCandidate(NpgsqlConnection c,NpgsqlTransaction t,Guid owner,ResidentReview review,
+        GameState hosted,bool applyAutomatic=false)
+    {
+        var local=review.State();var baseline=await ResidentBaseline(c,t,owner,review);
+        var differences=await ReadHostedGroundDifferences(c,t,owner,local,baseline,hosted,automaticResidents:true);
+        MergeHostedGround(local,differences,await GroundChoices(c,t,owner,review.Id),allowPending:true,applyAutomatic:applyAutomatic);
+        return local;
+    }
+
     public async Task<object> ListGroundConflict(DevicePrincipal device,Guid lease)
     {
         Guid host=device.Player;
@@ -88,9 +116,10 @@ sealed partial class GameDatabase
         var online=(await Load(c,t,host,false)).State;
         await RequirePlacementLease(c,t,device,lease,ReviewDeviceVillager(online,device));
         var upload=await ReadResidentReview(c,t,host);
-        var differences=await ReadHostedGroundDifferences(c,t,host,upload.State(),await ResidentBaseline(c,t,host,upload),online);
+        bool automatic=await AuditCheckpointMode(c,t,device,lease);
+        var differences=await ReadHostedGroundDifferences(c,t,host,upload.State(),await ResidentBaseline(c,t,host,upload),online,automatic);
         var choices=await GroundChoices(c,t,host,upload.Id);
-        var pending=differences.FirstOrDefault(d=>d.Conflict&&(!choices.TryGetValue(d.Cell,out var choice)||choice.Stamp!=d.Stamp));
+        var pending=differences.FirstOrDefault(d=>d.Manual&&(!choices.TryGetValue(d.Cell,out var choice)||!d.Accepts(choice)));
         await t.CommitAsync();
         static object? View(GroundItem? g)=>g==null?null:new { item=g.Item,kind=g.Kind,hole=g.IsHole,wrapped=g.Wrapped };
         return new { review=upload.Id,entry=pending==null?null:new { pending.Cell,pending.X,pending.Z,pending.Stamp,pending.Fits,
@@ -108,16 +137,19 @@ sealed partial class GameDatabase
         if(await ReadPlacementReceipt(c,t,host,op.Id,fingerprint) is JsonElement receipt)return receipt;
         var online=(await Load(c,t,host,false)).State;string villager=ReviewDeviceVillager(online,device);
         await RequirePlacementLease(c,t,device,lease,villager);
+        await RequireAuditCheckpointPublished(c,t,device);
         var upload=await ReadResidentReview(c,t,host);
         if(upload.Id!=op.Review)throw new GameError(409,"ground-conflict-changed");
-        var differences=await ReadHostedGroundDifferences(c,t,host,upload.State(),await ResidentBaseline(c,t,host,upload),online);
-        var selected=differences.Find(d=>d.Cell==op.Cell&&d.Conflict);
+        bool automatic=await AuditCheckpointMode(c,t,device,lease);
+        var differences=await ReadHostedGroundDifferences(c,t,host,upload.State(),await ResidentBaseline(c,t,host,upload),online,automatic);
+        var selected=differences.Find(d=>d.Cell==op.Cell&&d.Manual);
         if(selected==null||selected.Stamp!=op.Stamp||op.KeepOnline&&!selected.Fits)
             throw new GameError(409,"ground-conflict-changed");
         await using(var write=Cmd(c,t,"""
             INSERT INTO offline_ground_choices(player,review,cell,stamp,keep_online) VALUES($1,$2,$3,$4,$5)
             ON CONFLICT(player,cell) DO UPDATE SET review=excluded.review,stamp=excluded.stamp,keep_online=excluded.keep_online
             """,host,upload.Id,op.Cell,op.Stamp,op.KeepOnline))await write.ExecuteNonQueryAsync();
+        if(automatic)await StageAuditCheckpoint(c,t,device,lease,await ResidentAuditCandidate(c,t,host,upload,online),fromResidentReview:true);
         var result=new { cell=op.Cell,keepOnline=op.KeepOnline };
         await WritePlacementReceipt(c,t,host,op.Id,fingerprint,result);
         await RequirePlacementLease(c,t,device,lease,villager);

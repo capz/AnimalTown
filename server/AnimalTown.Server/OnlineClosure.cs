@@ -12,6 +12,7 @@ sealed partial class GameDatabase
         await LockTown(c,t,device.Player);await RequireActiveDevice(c,t,device);
         string hash=Hash("online-closure:"+device.Town+":"+JsonSerializer.Serialize(request));
         if(await ReadPlacementReceipt(c,t,device.Player,request.Id,hash) is {} prior)return prior;
+        await RequireAuditCheckpointPublished(c,t,device);
         await using(var head=Cmd(c,t,"SELECT EXISTS(SELECT 1 FROM online_card_heads WHERE player=$1 AND revision=$2 AND fingerprint=$3)",device.Player,request.Revision,request.Fingerprint))
             if(await head.ExecuteScalarAsync() is not true)throw new GameError(409,"card-lineage-changed");
         var state=(await Load(c,t,device.Player,false)).State;ReviewDeviceVillager(state,device);

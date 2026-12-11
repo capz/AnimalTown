@@ -18,6 +18,8 @@ internal sealed partial class OnlinePlay
             try
             {
                 origin=OnlinePairing.ReadOrigin();
+                if(auditRequired&&journal!=null&&journal.Record.Origin!=origin)
+                    throw new IOException("original-service-required");
                 if(HasPendingReturn&&journal!.Record.Origin!=origin)
                 {
                     Ui.Set("Recover online progress","The service address changed.","Relink the same account. The hosted service must prove it holds this town’s pending return.",
@@ -33,7 +35,7 @@ internal sealed partial class OnlinePlay
                     bool unavailable=OnlinePairing.Run(session);
                     if(session.OnlineCredentials==null)
                     {
-                        if(!unavailable)return false;
+                        if(!unavailable&&!auditRequired)return false;
                         throw new IOException("service-connection-unavailable");
                     }
                 }
@@ -43,12 +45,17 @@ internal sealed partial class OnlinePlay
                 open=ServiceGateOpen();
                 return true;
             }
-            catch(OperationCanceledException){return false;}
+            catch(OperationCanceledException error)
+            {
+                if(!auditRequired)return false;
+                DropService();RetryAudit(error);
+            }
             catch(Exception error)
             {
                 if(!IsServiceFailure(error))throw;
                 DebugOverlay.WriteLine("ANIMALTOWN ONLINE SERVICE FAILED "+FailureKind(error));
                 DropService();
+                if(auditRequired){RetryAudit(error);continue;}
                 if(!RecoverService(origin))return false;
             }
         }

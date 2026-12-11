@@ -28,6 +28,7 @@ internal static class TownDataStorage
     {
 #if ANIMALTOWN_ONLINE_PLAY
         var session=TownSession.Load();
+        if(session.AuditRecoveryRequired){Status="Finish the town audit before erasing this town.";return;}
         if(session.Loaded&&!session.Damaged&&OnlinePlay.CloseLastResident(config,session,true)){Delete(true);return;}
         Status="Town kept. Finish online returns and closure before erasing.";
 #else

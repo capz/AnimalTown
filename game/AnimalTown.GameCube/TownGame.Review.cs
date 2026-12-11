@@ -122,6 +122,7 @@ internal sealed partial class TownGame
             else if (outline.Item == PineChairItem) DrawReviewOutline(outline, ChairOutline, ChairEdges, .16f);
             else DrawReviewOutline(outline, BoxOutline, BoxEdges, .16f);
         }
+        DrawAuditOfficer();
         FlushReviewOutlines();
     }
 
@@ -196,6 +197,8 @@ internal sealed partial class TownGame
     {
         if(!BuildingWorld.ValidSpace(space))throw new ArgumentOutOfRangeException(nameof(space));
         room=space;reviewX=x;reviewZ=z;state.X=x;state.Z=z;reviewInputAt=Clock.Timestamp;
+        auditReviewSpot=null;
+        PlaceAuditOfficer();
         state.Town.NotifyObjectsChanged();
     }
     internal void InspectReview(ControllerState pad)
@@ -204,15 +207,17 @@ internal sealed partial class TownGame
         float x=Math.Abs(pad.Stick.X)>.18f?pad.Stick.X:0,z=Math.Abs(pad.Stick.Y)>.18f?-pad.Stick.Y:0;
         if(room==0)
         {
-            state.X=Math.Clamp(state.X+x*seconds*3,Math.Max(.5f,reviewX-4),Math.Min(Town.Width-.5f,reviewX+4));
-            state.Z=Math.Clamp(state.Z+z*seconds*3,Math.Max(.5f,reviewZ-4),Math.Min(Town.Height-.5f,reviewZ+4));
+            float range=reviewUi?.AuditOnLocation==true?1.35f:4;
+            state.X=Math.Clamp(state.X+x*seconds*3,Math.Max(.5f,reviewX-range),Math.Min(Town.Width-.5f,reviewX+range));
+            state.Z=Math.Clamp(state.Z+z*seconds*3,Math.Max(.5f,reviewZ-range),Math.Min(Town.Height-.5f,reviewZ+range));
         }
         else indoorCamera.Tick(pad.Stick.X,false);
     }
     void BeginReviewViewport()
     {
-        device.SetViewport(0,0,device.Width/2,device.Height);
-        device.SetScissor(0,0,device.Width/2,device.Height);
+        int width=reviewUi!.AuditOnLocation?device.Width:device.Width/2;
+        device.SetViewport(0,0,width,device.Height);
+        device.SetScissor(0,0,width,device.Height);
     }
     void SubmitReviewUi()
     {
