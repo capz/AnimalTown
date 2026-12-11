@@ -7,6 +7,15 @@
   "baseCommit": "7e3dd9599709f553d13d538a320a13f3d410e861",
   "requestSummaries": [
     {
+      "id": "platform-font-symbols-20261211",
+      "lines": [
+        "Prepare AnimalTown’s menu and dialogue font for the next DolphinDotNet SDK update.",
+        "Use the renamed platform font API when its native header is available.",
+        "Support the current pinned SDK through the same native font bridge.",
+        "Keep existing glyph paging and font rendering behavior."
+      ]
+    },
+    {
       "id": "snow-rim-spread-setting-20261210",
       "lines": [
         "Adjust how far the snow rim light reaches toward the player from Debug / testing.",

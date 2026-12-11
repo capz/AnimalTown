@@ -80,13 +80,13 @@ internal sealed class UiFont
         var result=new CachedTexture{Source=key,Atlas=true,SourceWidth=512,SourceHeight=256,Pages=new Texture2D[6],FontMetrics=info};
         try{
             for(int i=0;i<6;i++){
-                if(AnimalTown.GameCube.NativeTexturePages.IplPage(i,pixels,info)!=1)throw new IOException("Firmware font extraction failed");
+                if(AnimalTown.GameCube.NativeTexturePages.PlatformPage(i,pixels,info)!=1)throw new IOException("Firmware font extraction failed");
                 if(i==5)AddCurrency(pixels);
                 result.SourceHash=(result.SourceHash^AnimalTown.TexturePixels.Hash(pixels))*16777619;
                 var page=Texture2D.CreateNative(128,128,NativeTextureFormat.Ia8,true);result.Pages[i]=page;page.ReplaceNative(pixels);
             }
         }catch{for(int i=0;i<6;i++)result.Pages[i]?.Dispose();throw;}
-        finally{AnimalTown.GameCube.NativeTexturePages.IplPage(-1,pixels,info);}
+        finally{AnimalTown.GameCube.NativeTexturePages.PlatformPage(-1,pixels,info);}
         return new UiFont(TextureCache.Store(result));
     }
     private static void AddCurrency(byte[] pixels)
