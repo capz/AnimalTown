@@ -198,7 +198,7 @@ internal sealed partial class TownGame
     {
         if(!BuildingWorld.ValidSpace(space))throw new ArgumentOutOfRangeException(nameof(space));
         room=space;reviewX=x;reviewZ=z;state.X=x;state.Z=z;reviewInputAt=Clock.Timestamp;
-        auditReviewSpot=null;
+        hasAuditReviewSpot=false;
         PlaceAuditOfficer();
         state.Town.NotifyObjectsChanged();
     }

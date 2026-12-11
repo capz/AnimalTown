@@ -9,10 +9,10 @@ internal sealed partial class TownGame
     private Model? auditOfficerModel;
     private ModelInstance? auditOfficer;
     private Transform? auditOfficerPose;
-    private bool auditOfficerAttempted,auditOfficerPlaced;
+    private bool auditOfficerAttempted,auditOfficerPlaced,hasAuditReviewSpot;
     private float auditOfficerX,auditOfficerZ,auditCameraAspect;
     private Vector3 auditCameraEye;
-    private ReviewOutline? auditReviewSpot;
+    private ReviewOutline auditReviewSpot;
     internal Vector2 AuditOfficerScreen {get;private set;}=new Vector2(157,184);
     internal Vector2 AuditSpotScreen {get;private set;}=new Vector2(238,273);
     internal bool AuditOfficerAvailable=>auditOfficer!=null&&auditOfficerPlaced;
@@ -54,13 +54,14 @@ internal sealed partial class TownGame
     private void FocusAuditSpot(ReviewOutline spot)
     {
         auditReviewSpot=spot;
+        hasAuditReviewSpot=true;
         PlaceAuditOfficer();
     }
 
     private Vector2 AuditSpot()
     {
-        if(auditReviewSpot is ReviewOutline spot&&spot.Room==room)
-            return new Vector2(spot.X+spot.Width*.5f,spot.Z+spot.Depth*.5f);
+        if(hasAuditReviewSpot&&auditReviewSpot.Room==room)
+            return new Vector2(auditReviewSpot.X+auditReviewSpot.Width*.5f,auditReviewSpot.Z+auditReviewSpot.Depth*.5f);
         return new Vector2(reviewX,room==0?Math.Max(.5f,reviewZ-.8f):reviewZ);
     }
 
@@ -69,7 +70,7 @@ internal sealed partial class TownGame
         auditOfficerPlaced=false;
         if(auditOfficer==null)return;
         var spot=AuditSpot();
-        float width=auditReviewSpot?.Width??1,depth=auditReviewSpot?.Depth??1;
+        float width=hasAuditReviewSpot?auditReviewSpot.Width:1,depth=hasAuditReviewSpot?auditReviewSpot.Depth:1;
         for(int ring=0;ring<3;ring++)
         {
             float margin=.95f+ring*.5f;
@@ -132,8 +133,9 @@ internal sealed partial class TownGame
         var viewport=new Viewport(0,0,640,480);
         AuditOfficerScreen=ProjectAudit(SurfacePoint(auditOfficerX,auditOfficerZ,1.52f),viewport,AuditOfficerScreen);
         AuditSpotScreen=ProjectAudit(SurfacePoint(spot.X,spot.Y,.56f),viewport,AuditSpotScreen);
-        if(auditReviewSpot is ReviewOutline outline&&outline.Room==room)
+        if(hasAuditReviewSpot&&auditReviewSpot.Room==room)
         {
+            var outline=auditReviewSpot;
             float x=outline.X,z=outline.Z,w=outline.Width,d=outline.Depth;
             var a=SurfacePoint(x,z,.035f);var b=SurfacePoint(x+w,z,.035f);
             var c=SurfacePoint(x+w,z+d,.035f);var e=SurfacePoint(x,z+d,.035f);
@@ -152,31 +154,5 @@ internal sealed partial class TownGame
         return previous;
     }
 
-    // The audited chair uses the seat and back dimensions of its dashed silhouette.
-    private bool DrawAuditPlacement(Placement placement)
-    {
-        if(reviewUi?.AuditOnLocation!=true||placement.Item!=PineChairItem)return false;
-        var wood=new Color32(186,134,76);
-        var seat=new Color32(204,157,92);
-        AuditChairPart(placement,.16f,0,.14f,.12f,.46f,.12f,wood);
-        AuditChairPart(placement,.70f,0,.14f,.12f,.46f,.12f,wood);
-        AuditChairPart(placement,.16f,0,.70f,.12f,1.02f,.12f,wood);
-        AuditChairPart(placement,.70f,0,.70f,.12f,1.02f,.12f,wood);
-        AuditChairPart(placement,.14f,.43f,.12f,.70f,.11f,.72f,seat);
-        AuditChairPart(placement,.24f,.83f,.70f,.52f,.14f,.12f,wood);
-        AuditChairPart(placement,.24f,.65f,.70f,.52f,.09f,.12f,wood);
-        return true;
-    }
-
-    private void AuditChairPart(Placement placement,float x,float y,float z,float w,float h,float d,Color32 color)
-    {
-        switch(placement.Rotation&3)
-        {
-            case 1:(x,z,w,d)=(1-z-d,x,d,w);break;
-            case 2:(x,z)=(1-x-w,1-z-d);break;
-            case 3:(x,z,w,d)=(z,1-x-w,d,w);break;
-        }
-        Box(placement.X+x,y,placement.Z+z,w,h,d,color);
-    }
 }
 #endif

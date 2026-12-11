@@ -1384,9 +1384,6 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             if(reviewUi!=null&&!ShowReviewPlacement(index))continue;
 #endif
             var q=state.Town.Placed[index];if(q.Room!=room)continue;
-#if ANIMALTOWN_ONLINE_PLAY
-            if(DrawAuditPlacement(q))continue;
-#endif
             Box(q.X,0,q.Z,.7f,.7f,.7f,new Color32(176,119,81));
         }
         if(batchedDrawing)boxes.Flush();
