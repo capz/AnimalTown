@@ -199,7 +199,7 @@ tabs and an attached tail, drawn through the batched GX 2D API. A reusable
 balloon supports name tab, typewriter text, choices, world chat anchoring and
 50-line history.
 Gorditas Bold for titles/major headings, and the native IPL firmware font for
-all remaining text. SDK `IplFont.Load` and the `Draw2D.DrawText` overload read
+all remaining text. SDK `PlatformFont.Load` and the `Draw2D.DrawText` overload read
 the console firmware through libogc; no firmware font bytes enter the ISO.
 Gorditas is baked offline; no TTF rasterizer enters the console. See `docs/visual-identity.md`
 for the original doorway/seed mark and shared colour/shape tokens.

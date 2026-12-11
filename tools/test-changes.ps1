@@ -41,7 +41,7 @@ $commands=@{
     content='python3 tests/native-content-startup.py'
     card='cc -std=c11 -Wall -Wextra -Werror tests/native-card-read.c -o /tmp/animaltown-card-read && /tmp/animaltown-card-read && cc -std=c11 -Wall -Wextra -Werror tests/native-card-mount.c -o /tmp/animaltown-card-mount && /tmp/animaltown-card-mount && cc -std=c11 -Wall -Wextra -Werror -Ivendor/card-store-sdk/include vendor/card-store-sdk/tests/card_blocks_test.c -o /tmp/animaltown-card-blocks && /tmp/animaltown-card-blocks'
     uv='cc -std=c11 -Wall -Wextra -Werror tests/native-uv-topology.c -o /tmp/animaltown-uv-topology && /tmp/animaltown-uv-topology'
-    texture='cc -std=c11 -Wall -Wextra -Werror -Iout/sdk-native/include tests/native-texture-pages.c -o /tmp/animaltown-texture-pages && /tmp/animaltown-texture-pages'
+    texture='cc -std=c11 -Wall -Wextra -Werror -Danimaltown_ipl_page=animaltown_platform_page -Iout/sdk-native/include tests/native-texture-pages.c -o /tmp/animaltown-texture-pages && /tmp/animaltown-texture-pages'
     voices='cc -std=c11 -Wall -Wextra -Werror -Iout/sdk-native/include tests/native-dialogue-voices.c out/sdk-native/source/audio.c -lm -o /tmp/animaltown-dialogue-voices && /tmp/animaltown-dialogue-voices'
     'frame-profile'='dotnet run --project tests/AnimalTown.Checks -c Release -- --qualification-packets out/profile-qualification-packets.json && python3 tests/frame-profile-streaming.py && python3 docs/performance/check_guest_clock.py && python3 tests/profile-qualification.py out/profile-qualification-packets.json'
     'release-bundle'='python3 tests/release-bundle.py && python3 tests/resource-release-publish.py'
