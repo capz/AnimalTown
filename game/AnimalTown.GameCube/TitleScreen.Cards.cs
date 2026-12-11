@@ -16,17 +16,19 @@ internal sealed partial class TitleScreen
     private bool ChooseStartCard()
     {
         selectedStartupTown=null;
-        RefreshCards();
-        if(SaveCards.TryAutoSelect(cardA!,cardB!)){
+        var a=SaveCards.Inspect(4);var b=SaveCards.Inspect(5);
+        cardA=a;cardB=b;cardMessage="";
+        DebugOverlay.WriteLine("ANIMALTOWN SAVE CARD A "+a.Status+" / B "+b.Status);
+        if(SaveCards.TryAutoSelect(a,b)){
             DebugOverlay.WriteLine("ANIMALTOWN SAVE CARD AUTO "+SaveCards.Device);
             return FinishCardChoice();
         }
-        noCards=!cardA!.Present&&!cardB!.Present;
+        noCards=!a.Present&&!b.Present;
         townA=townB=null;
-        if(cardA.CanSave&&cardB.CanSave){
-            townA=SaveCards.ReadStartupTown(cardA);
+        if(a.CanSave&&b.CanSave){
+            townA=SaveCards.ReadStartupTown(a);
             AnimalTown.GameCube.NativeTexturePages.Collect();
-            townB=SaveCards.ReadStartupTown(cardB);
+            townB=SaveCards.ReadStartupTown(b);
             AnimalTown.GameCube.NativeTexturePages.Collect();
         }
         bool twoTowns=townA!=null&&townB!=null;
@@ -34,16 +36,11 @@ internal sealed partial class TitleScreen
         else{cardScene?.Dispose();cardScene=null;}
         cardHeading??=UiFont.Load("gorditas-bold");
         cardOpen=true;
-        cardChoice=noCards?0:twoTowns?(SaveCards.Chosen&&SaveCards.Device==5?1:0):SaveCards.DefaultChoice(cardA,cardB);
+        cardChoice=noCards?0:twoTowns?(SaveCards.Chosen&&SaveCards.Device==5?1:0):SaveCards.DefaultChoice(a,b);
         if(noCards)DebugOverlay.WriteLine("ANIMALTOWN SAVE CARD INSERT PROMPT");
         if(twoTowns)DebugOverlay.WriteLine("ANIMALTOWN SAVE CARD TOWNS "+townA!.Name+" / "+townB!.Name);
         DebugOverlay.WriteLine("ANIMALTOWN SAVE CARD CHOOSER default "+cardChoice);
         return false;
-    }
-    private void RefreshCards()
-    {
-        cardA=SaveCards.Inspect(4);cardB=SaveCards.Inspect(5);cardMessage="";
-        DebugOverlay.WriteLine("ANIMALTOWN SAVE CARD A "+cardA.Status+" / B "+cardB.Status);
     }
     private void CloseCards()
     {

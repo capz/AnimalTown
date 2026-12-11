@@ -4,7 +4,7 @@ using Dolphin.IO;
 using File=System.IO.File;
 
 // The resident updater reads dvd:/version.md before releasing the source disc,
-// then installs the published image in the GC Loader /games directory.
+// then installs the published image in /games on the selected writable card.
 internal static class UpdaterLaunch
 {
     internal static bool Available=>ContentBootstrap.DiscInstallation;
