@@ -13,9 +13,19 @@ bool dnd_gc_card_mount(int device, const char *game, const char *company) {
   if(!card_initialized){CARD_Init(game,company);card_initialized=true;}
   void *area=memalign(32,CARD_WORKAREA);
   if(!area){animaltown_card_mount_error=-2001;return false;}
+#ifdef GEKKO
+  /* The SDK sets this flag on unmount and checks it on every card read. */
+  card_removed[slot]=false;
+  int rc=CARD_Mount(slot,area,card_detached);
+  if(rc>=0&&card_removed[slot])rc=CARD_ERROR_NOCARD;
+#else
   int rc=CARD_Mount(slot,area,NULL);
+#endif
   if(rc<0){
     animaltown_card_mount_error=rc;
+#ifdef GEKKO
+    card_removed[slot]=true;
+#endif
     CARD_Unmount(slot);
     free(area);
     return false;
@@ -23,8 +33,14 @@ bool dnd_gc_card_mount(int device, const char *game, const char *company) {
   workareas[slot]=area;
   strcpy(games[slot],game);strcpy(companies[slot],company);
   rc=dnd_gc_card_recover(device);
+#ifdef GEKKO
+  if(rc>=0&&card_removed[slot])rc=CARD_ERROR_NOCARD;
+#endif
   if(rc<0){
     animaltown_card_recovery_error=rc;
+#ifdef GEKKO
+    card_removed[slot]=true;
+#endif
     CARD_Unmount(slot);
     free(area);workareas[slot]=NULL;
     return false;
