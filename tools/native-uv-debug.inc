@@ -1,6 +1,7 @@
 /* Game-owned diagnostic hook for imported villagers/buildings only. Included
  * after the pinned SDK model renderer; the SDK checkout remains unmodified. */
 #include "dnd_model_uv_topology.h"
+#include <stdlib.h>
 typedef struct {int token;unsigned meshes;DndModelUvTopology *mesh;} TownUvCache;
 static TownUvCache town_uv_cache[DND_MODEL_SLOTS];
 static int town_uv_flags;
