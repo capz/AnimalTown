@@ -1,10 +1,11 @@
 /* Game-owned diagnostic hook for imported villagers/buildings only. Included
  * after the pinned SDK model renderer; the SDK checkout remains unmodified. */
-#include "animaltown_uv_topology.h"
-typedef struct {int token;unsigned meshes;TownUvTopology *mesh;} TownUvCache;
+#include "dnd_model_uv_topology.h"
+#include <stdlib.h>
+typedef struct {int token;unsigned meshes;DndModelUvTopology *mesh;} TownUvCache;
 static TownUvCache town_uv_cache[DND_MODEL_SLOTS];
 static int town_uv_flags;
-static void town_uv_clear(void){for(unsigned i=0;i<DND_MODEL_SLOTS;i++){TownUvCache *c=&town_uv_cache[i];for(unsigned j=0;j<c->meshes;j++)town_uv_free(&c->mesh[j]);free(c->mesh);memset(c,0,sizeof(*c));}}
+static void town_uv_clear(void){for(unsigned i=0;i<DND_MODEL_SLOTS;i++){TownUvCache *c=&town_uv_cache[i];for(unsigned j=0;j<c->meshes;j++)dnd_model_uv_free(&c->mesh[j]);free(c->mesh);memset(c,0,sizeof(*c));}}
 int animaltown_uv_mode(int flags){
   if(flags<0||flags>3||dnd_device_active()||dnd_model_frame_active)return -1;
   if(!flags){town_uv_flags=0;town_uv_clear();return 0;}
@@ -12,8 +13,8 @@ int animaltown_uv_mode(int flags){
     for(unsigned i=0;i<DND_MODEL_SLOTS;i++){DndModel *m=dnd_models[i];if(!m||!m->ready)continue;TownUvCache *c=&town_uv_cache[i];
       if(m->meshes>4096)goto fail;
       c->mesh=calloc(m->meshes,sizeof(*c->mesh));if(!c->mesh)goto fail;c->meshes=m->meshes;c->token=m->token;
-      for(unsigned j=0;j<m->meshes;j++){DndMesh *mesh=&m->mesh[j];if(bytes>1024*1024||mesh->indices>75000)goto fail;
-        if(town_uv_build(mesh->data,mesh->vertices,mesh->index,mesh->indices,&c->mesh[j])<0)goto fail;
+      for(unsigned j=0;j<m->meshes;j++){DndMesh *mesh=&m->mesh[j];if(bytes>1024*1024||mesh->indices>DND_MODEL_UV_MAX_INDICES)goto fail;
+        if(dnd_model_uv_build(mesh->data,mesh->vertices,mesh->index,mesh->indices,&c->mesh[j])<0)goto fail;
         bytes+=mesh->indices/3*4+mesh->indices*8;if(bytes>1024*1024)goto fail;
       }
     }
@@ -45,7 +46,7 @@ static void town_uv_draw(DndInstance *in,const float world[16],int filter,int on
     float object[16],mv[16];if(mesh->skin<0)dnd_model_multiply(object,world,in->global+(unsigned)mesh->node*16);else memcpy(object,world,64);dnd_model_multiply(mv,frame_view,object);
     Mtx matrix;for(int r=0;r<3;r++)for(int c=0;c<4;c++)matrix[r][c]=mv[c*4+r];GX_LoadPosMtxImm(matrix,GX_PNMTX0);GX_SetCurrentMtx(GX_PNMTX0);
     float determinant=object[0]*(object[5]*object[10]-object[9]*object[6])-object[4]*(object[1]*object[10]-object[9]*object[2])+object[8]*(object[1]*object[6]-object[5]*object[2]);GX_SetCullMode(mat->two?GX_CULL_NONE:determinant<0?GX_CULL_FRONT:GX_CULL_BACK);
-    TownUvTopology *t=&cache->mesh[mi];unsigned total=lines?t->edges*2:mesh->indices;
+    DndModelUvTopology *t=&cache->mesh[mi];unsigned total=lines?t->edges*2:mesh->indices;
     if(!lines)dnd_performance_add_triangles(mesh->indices/3);
     for(unsigned first=0;first<total;){unsigned count=total-first,limit=lines?65534:65535;if(count>limit)count=limit;GX_Begin(lines?GX_LINES:GX_TRIANGLES,GX_VTXFMT0,(u16)count);dnd_performance_add_draw(0);
       for(unsigned j=0;j<count;j++){unsigned n=first+j,index=lines?t->edge[n]:dnd_model_u32(mesh->index+n*4);GXColor c=lines?(GXColor){20,24,32,255}:town_uv_color(t->island[n/3],mi);town_uv_position(in,mi,index,lines?.001f:0);GX_Color4u8(c.r,c.g,c.b,c.a);}GX_End();first+=count;

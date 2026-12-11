@@ -235,7 +235,16 @@ $modelGraphics=$modelGraphics.Replace($drawSignature,$drawSignature.Replace('dra
 $modelGraphics+="`n#include `"animaltown_uv_debug.inc`"`n"
 [IO.File]::WriteAllText($modelGraphicsPath,$modelGraphics)
 Copy-Item -LiteralPath (Join-Path $Root 'tools/native-uv-debug.inc') -Destination (Join-Path $nativeRoot 'source/animaltown_uv_debug.inc') -Force
-Copy-Item -LiteralPath (Join-Path $Root 'tools/native-uv-topology.h') -Destination (Join-Path $nativeRoot 'source/animaltown_uv_topology.h') -Force
+# The game compiler package is pinned independently. Stage the reusable helpers
+# from the existing SDK submodule alongside that compiler's native runtime.
+$nativeSdk=Join-Path $Root 'vendor/card-store-sdk'
+$nativeHelpers=@('include/dnd_model_uv_topology.h','source/model_uv_topology.c')
+if(!(Test-Path -LiteralPath (Join-Path $nativeRoot 'include/dnd_platform_font_pages.h') -PathType Leaf)){
+    $nativeHelpers+=@('include/dnd_ipl_font_pages.h','source/ipl_font_pages.c')
+}
+foreach($file in $nativeHelpers){
+    Copy-Item -LiteralPath (Join-Path $nativeSdk $file) -Destination (Join-Path $nativeRoot $file) -Force
+}
 $entryPath=Join-Path $nativeRoot 'source/main.c'
 $entrySource=[IO.File]::ReadAllText($entryPath)
 foreach($signature in @('dnd_platform_init();','managed_heap_memory[DND_MANAGED_HEAP_BYTES]')){
