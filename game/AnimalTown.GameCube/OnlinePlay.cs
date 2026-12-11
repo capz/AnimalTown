@@ -319,7 +319,7 @@ internal sealed partial class OnlinePlay:IDisposable
             if(head.Field("residentReview").Field("sha256").Text!=Fingerprint())throw new IOException("card-lineage-changed");
             RequireAudit();
             if(!Review())return false;
-            head=Request("GET","/v1/online/card",title:"Sync town",detail:"Verifying your reviewed resident changes…");
+            head=Request("GET","/v1/online/card",title:"Sync town",detail:"Verifying your saved town changes…");
             if(!head.Field("residentReview").Null)throw new IOException("resident-review-required");
         }
         if(hostNpcVisits&&!releasedNpcAuthority)head=SynchronizeNpcAuthority(npcAuthority,head);
@@ -400,7 +400,8 @@ internal sealed partial class OnlinePlay:IDisposable
         {
             RequireAudit();
             if(started.Optional("checkpointMode")?.Flag!=true)throw new IOException("audit-save-service-update-required");
-            var status=Request("GET","/v1/online/card",title:"Town review",detail:"Checking for offline resident changes…");
+            if(!AuditIntroduction())return 2;
+            var status=Request("GET","/v1/online/card",title:"Town review",detail:"Checking for changes around town…");
             if(!status.Field("residentReview").Null)
             {
                 int outcome=ReviewResidents(lease,status.Optional("groundConflicts")?.Flag==true);
@@ -417,7 +418,6 @@ internal sealed partial class OnlinePlay:IDisposable
                 var entries=page.Field("entries").Children;if(entries.Count==0)return 1;
                 var entry=entries[0];int item=entry.Field("item").Int32;
                 if(!Catalog.Valid(item))throw new FormatException("Invalid reviewed item.");
-                if(!AuditIntroduction())return 2;
                 LoadReviewScene(lease);
                 string itemName=Catalog.Items[item].Name;
                 var preview=new OnlinePlacementPreview(entry);
@@ -478,7 +478,6 @@ internal sealed partial class OnlinePlay:IDisposable
             bool available=entry.Field("available").Flag;
             string name=kind==2?Catalog.Items[item].Name:item==2?"Palm tree":item==Catalog.PineSapling?"Pine tree":
                 item==Catalog.CherrySapling?"Cherry blossom tree":Catalog.Items[item].Name+" tree";
-            if(!AuditIntroduction())return 2;
             LoadReviewScene(lease);
             Ui.Set(kind==3?"Tree removal":"Plant removal","Requested by "+entry.Field("villager").Text,
                 available?"If approved, it goes to Koban for replanting.\nGuests wait during review.":"This spot has changed since the request.",
@@ -515,7 +514,6 @@ internal sealed partial class OnlinePlay:IDisposable
             if((uint)x>=Town.Width||(uint)z>=Town.Height)throw new FormatException("Invalid ground review position.");
             var local=ReviewGroundItem(entry.Field("local"),x,z);var online=ReviewGroundItem(entry.Field("online"),x,z);
             bool empty=local==null&&online==null, fits=entry.Field("fits").Flag&&!empty;
-            if(!AuditIntroduction())return 2;
             LoadReviewScene(lease);
             Ui.Set("Choose this spot","Card and online town changes",
                 empty?"The find is gone from both saves.\nYour saved pockets stay as they are.":

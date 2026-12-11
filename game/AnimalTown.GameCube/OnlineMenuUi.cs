@@ -22,7 +22,7 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
     ChatEntry? entry;
     bool friendCodeEntry;
     CachedTexture? icons;int preview;
-    TownGame? reviewWorld;string reviewSubject="Current town";bool reviewLoading,reviewComparison,reviewHasBefore;
+    TownGame? reviewWorld;string reviewSubject="Current town";bool reviewLoading,reviewFrameReady,reviewComparison,reviewHasBefore;
     Action<int>? selectionChanged;
     internal void Set(string title,string subtitle,string details,string[]? rows=null,string hint="B: back")
     {
@@ -65,7 +65,7 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
     private void Draw()
     {
         UiNoise.Prepare();
-        if(reviewWorld!=null){reviewWorld.AdvanceLoading();reviewWorld.AdvanceResidency();reviewWorld.Draw();reviewWorld.AdvanceResidency(true);return;}
+        if(reviewWorld!=null){reviewFrameReady=false;reviewWorld.AdvanceLoading();reviewWorld.AdvanceResidency();reviewWorld.Draw();reviewWorld.AdvanceResidency(true);return;}
         Hypercube.GameCube.FrameRenderer.Draw(GraphicsDevice.Default,new Color32(149,198,186),this);
     }
     internal ControllerState Present(Action? tick=null)
@@ -89,7 +89,12 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
         auditCounter?.Draw();
         ui.Begin();
         if(auditCounter!=null){DrawAuditCounter();FinishFrame();return;}
-        if(reviewWorld!=null){if(AuditOnLocation&&!reviewLoading)DrawAuditDecision();else DrawReviewPanel();FinishFrame();return;}
+        if(reviewWorld!=null)
+        {
+            reviewFrameReady=!reviewLoading;
+            if(AuditOnLocation&&reviewFrameReady)DrawAuditDecision();else DrawReviewPanel();
+            FinishFrame();return;
+        }
         for(int y=8;y<480;y+=48)for(int x=8;x<640;x+=48)TitleArt.Ellipse(ui,x,y,2,2,new Color32(177,216,205));
         TitleArt.Panel(ui,44,24,552,432);
         if(entry!=null){DrawEntry();FinishFrame();return;}
@@ -135,7 +140,8 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
         Text(comparison,24,23,.68f,270,TitleArt.Ink);
         TitleArt.Rounded(ui,12,398,296,66,16,TitleArt.Cream);
         Text(reviewSubject,24,412,.72f,270,TitleArt.Ink);
-        Text(reviewLoading?"Loading the current scene…":"Stick: inspect the current scene",24,439,.6f,270,TitleArt.Ink);
+        string sceneHint=reviewWorld?.ReviewSceneFailed==true?"The current scene is unavailable":reviewLoading?"Loading the current scene…":"Stick: inspect the current scene";
+        Text(sceneHint,24,439,.6f,270,TitleArt.Ink);
     }
     internal int Choose(Action? tick=null,bool canBack=true,long until=long.MaxValue)
     {
@@ -146,6 +152,11 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
             if(Clock.Timestamp>=until)return -2;
             var pad=Present(tick);
             if(canBack&&!audit&&pad.B.WasPressed)return -1;
+            if(audit&&reviewWorld!=null&&!reviewFrameReady&&!reviewWorld.ReviewSceneFailed)
+            {
+                confirmReady=!pad.A.IsHeld;
+                continue;
+            }
             if(audit&&pad.A.IsHeld&&!pad.A.WasPressed)confirmReady=false;
             if(!pad.A.IsHeld)confirmReady=true;
             if(reviewWorld!=null)reviewWorld.InspectReview(pad);

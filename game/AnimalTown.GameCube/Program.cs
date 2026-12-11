@@ -474,13 +474,16 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
                 DebugOverlay.WriteLine("ANIMALTOWN BUILDINGS LOAD READY");
                 return;
             }
-            PrepareActorDemand();modelResidency.Require(state,villagers.Doors,Clock.Timestamp,uvDebug!=0||requestedUv>=0);
-            if(!PumpVillagerAssets(Clock.Timestamp+2000)||!PrepareStartupResidency()||!NeededVillagersReady)return;
-            if(actors[0]==null)throw new InvalidOperationException("Selected player model was not prepared");
-            if(uvDebug!=0&&!modelResidency.AllReady)return;
-            // UV regions require the fully loaded model set. Enabling them in
-            // the constructor would leave an empty cache and hide the actors.
-            if(uvDebug!=0&&NativeRenderProbe.Uv(uvDebug)!=uvDebug){uvDebug=0;saveStatus="UV preview unavailable: not enough memory.";}
+            if(!AuditSceneryOnly)
+            {
+                PrepareActorDemand();modelResidency.Require(state,villagers.Doors,Clock.Timestamp,uvDebug!=0||requestedUv>=0);
+                if(!PumpVillagerAssets(Clock.Timestamp+2000)||!PrepareStartupResidency()||!NeededVillagersReady)return;
+                if(actors[0]==null)throw new InvalidOperationException("Selected player model was not prepared");
+                if(uvDebug!=0&&!modelResidency.AllReady)return;
+                // UV regions require the fully loaded model set. Enabling them in
+                // the constructor would leave an empty cache and hide the actors.
+                if(uvDebug!=0&&NativeRenderProbe.Uv(uvDebug)!=uvDebug){uvDebug=0;saveStatus="UV preview unavailable: not enough memory.";}
+            }
             resourcesReady=true;
             DebugOverlay.WriteLine("BUILDINGS READY native bytes "+buildings.ResidentBytes);
             int populationMask=1<<state.Species,populationActors=1;
@@ -556,6 +559,18 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(loadingFailed)LoadingScreen.Draw("Could not load town assets.\n"+(session.Draft!=null||session.Flight.Active?"B: return to the title.":"Restart with a valid disc."),font);
         else LoadingScreen.Draw();
     }
+    private bool AuditSceneryOnly
+    {
+        get
+        {
+#if ANIMALTOWN_ONLINE_PLAY
+            // The read-only audit camera renders the attendant and scenery without actor packages.
+            return auditOfficerAttempted;
+#else
+            return false;
+#endif
+        }
+    }
     // Two opportunities per presented frame overlap DMA with drawing.
     // Executable work shares one millisecond after demand/sampling. All actual
     // preparation, including that bookkeeping, is charged to preparation telemetry.
@@ -609,12 +624,15 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         // Share the same grant, but offer exterior guards their opportunity
         // before an indivisible model step can consume the remaining credit.
         visualMemory.PrepareOptionalBuildings(state,villagers.Doors,buildings,Clock.Timestamp,deadline,
-            !terrainExitReady||!ForegroundVillagersReady||!modelLod.FullForSpace(state,villagers.Doors,room));
-        try{PumpVillagerAssets(deadline);}
-        catch(Exception error){loadingFailed=true;resourcesReady=false;loadingLabel="Could not load town assets. Restart with a valid disc.";DebugOverlay.WriteLine("ANIMALTOWN ASSET LOAD FAILED "+error.Message);return;}
-        modelResidency.Pump(at,allowDemotion,deadline);
-        modelLod.Pump(Clock.Timestamp,deadline);
-        PumpVillagerVisuals();
+            !terrainExitReady||!SceneVillagersReady);
+        if(!AuditSceneryOnly)
+        {
+            try{PumpVillagerAssets(deadline);}
+            catch(Exception error){loadingFailed=true;resourcesReady=false;loadingLabel="Could not load town assets. Restart with a valid disc.";DebugOverlay.WriteLine("ANIMALTOWN ASSET LOAD FAILED "+error.Message);return;}
+            modelResidency.Pump(at,allowDemotion,deadline);
+            modelLod.Pump(Clock.Timestamp,deadline);
+            PumpVillagerVisuals();
+        }
         int changedActors=modelLod.ConsumeChangedActors();
 #if ANIMALTOWN_ONLINE_PLAY
         PrepareOnlineActors(Clock.Timestamp,true);
@@ -623,7 +641,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         residencyBudget.End();
         if(modelResidency.Failures!=residencyFailures){residencyFailures=modelResidency.Failures;TextureCache.TrimUnused();}
         if(requestedUv>=0&&modelResidency.AllReady&&modelLod.FullReady){int next=requestedUv;requestedUv=-1;ApplyUv(next);}
-        modelSceneReady=room==0||NeededVillagersReady&&buildings.ReadyForSpace(state,room)&&modelLod.FullForSpace(state,villagers.Doors,room);
+        modelSceneReady=room==0||buildings.ReadyForSpace(state,room)&&RoomVillagersReady;
         UpdatePortalReadiness();
         FrameProfile.Add(2,Clock.Timestamp-at);
     }
@@ -638,7 +656,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         modelResidency.RequireForView(state,villagers.Doors,now,waterInspection,uvDebug!=0||requestedUv>=0,outdoorModelLookahead?0:-1);
         modelLod.Paused=uvDebug!=0||loadingModel!=null&&modelResidency.Priority(loadingSpecies)==0||!modelResidency.ReadyForScene;
         modelLod.Require(state,actorVisibility,uvDebug!=0||requestedUv>=0,villagers.Doors);
-        modelSceneReady=room==0||NeededVillagersReady&&buildings.ReadyForSpace(state,room)&&modelLod.FullForSpace(state,villagers.Doors,room);
+        modelSceneReady=room==0||buildings.ReadyForSpace(state,room)&&RoomVillagersReady;
         UpdatePortalReadiness();
     }
     private void ConfigureBuildingDemand()
@@ -1224,7 +1242,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         ConfigureBuildingDemand();buildings.PrepareDemand(state,villagers.Doors,Clock.Timestamp,visualMemory.Pressure.UnderPressure);
         PrepareActorDemand();
         modelResidency.Require(state,villagers.Doors,Clock.Timestamp,uvDebug!=0||requestedUv>=0,outdoorModelLookahead?0:-1);
-        modelSceneReady=ForegroundVillagersReady&&buildings.ReadyForSpace(state,room)&&modelLod.FullForSpace(state,villagers.Doors,room)&&!buildings.RequiredWorkPending;
+        modelSceneReady=SceneVillagersReady&&buildings.ReadyForSpace(state,room)&&!buildings.RequiredWorkPending;
         FrameProfile.End(2,residencyAt);
         if(!modelSceneReady){modelResidency.WaitForScene();DrawLoading();return;}
         UpdateWeather();terrain.RoughOcean=weather.RoughOcean(room);terrain.SeasonOverride=renderDebug.SeasonOverride;
@@ -1267,7 +1285,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if((weather.Raining(room)||weather.Snowing(room))&&villagers.Doors.PlayerFade<1)rain.Prepare(state,(Clock.Timestamp-sessionStart)/1000000.0,cachedPlayerHeight,weather.Snowing(room));
         else rain.Dispose();
         PrepareFoliage(environmentTint);
-        for(int actor=1;actor<actors.Length;actor++)if(actorVisibility.Visible[actor]&&(actors[actor]==null||!visualOverrides[actor]&&!modelResidency.Ready(state.NpcSpecies(actor-1))))actorVisibility.Visible[actor]=false;
+        if(AuditSceneryOnly)Array.Clear(actorVisibility.Visible,0,actorVisibility.Visible.Length);
+        else for(int actor=1;actor<actors.Length;actor++)if(actorVisibility.Visible[actor]&&(actors[actor]==null||!visualOverrides[actor]&&!modelResidency.Ready(state.NpcSpecies(actor-1))))actorVisibility.Visible[actor]=false;
         modelLod.Require(state,actorVisibility,uvDebug!=0||requestedUv>=0,villagers.Doors);
         UpdateAnimationFrame();
         if((renderDebug.ForceAttention||attendingVillager>=0)&&villagers.Doors.PlayerFade<1)attention.Prepare();
@@ -1283,6 +1302,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         FrameProfile.SceneState(0);
         phase=FrameProfile.Start();Hypercube.GameCube.FrameRenderer.Draw(device,room==0?TownLights.Tint(weather.Raining(room)?new Color32(112,143,151):new Color32(149,198,186),environmentTint):new Color32(32,40,39),this);FrameProfile.End(9,phase+preparedSubmitMicroseconds);
     }
+    private bool SceneVillagersReady=>AuditSceneryOnly||ForegroundVillagersReady&&modelLod.FullForSpace(state,villagers.Doors,room);
+    private bool RoomVillagersReady=>AuditSceneryOnly||NeededVillagersReady&&modelLod.FullForSpace(state,villagers.Doors,room);
     private int preparedEnvironmentTint,preparedLampStrength,preparedShadowStrength,tracedLightingMinute=-1;private long preparedSubmitMicroseconds;
     public void SubmitFramePart()
     {

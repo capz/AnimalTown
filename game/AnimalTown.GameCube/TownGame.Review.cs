@@ -77,6 +77,7 @@ internal sealed partial class TownGame
         reviewUi=ui;reviewCamera=new Camera(CylinderWorld.CameraFieldOfView,device.Display.AspectRatio*.5f,CylinderWorld.Near,CylinderWorld.Far);
         screen="review";clockFade=default;
     }
+    internal bool ReviewSceneFailed=>loadingFailed;
     internal void UpdateReview(GameState scene)
     {ResetReviewPlacement();OnlineTownProjection.Update(state,scene);}
 
