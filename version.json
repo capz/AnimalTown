@@ -1193,6 +1193,15 @@
         "Keep the existing cancellation deadline and no-publish verification.",
         "Add coverage for live, zombie, and reaped child processes on Linux."
       ]
+    },
+    {
+      "id": "gamecube-snow-rim-color-20261213",
+      "lines": [
+        "Fix snow turning black when rim strength is enabled on GameCube.",
+        "Start with the configured snow brightness and add the angular highlight before applying the town lighting.",
+        "Configure only the texture coordinates used by the snow pass.",
+        "Keep snow darkness, rim spread, relief, and path cutouts working with existing settings."
+      ]
     }
   ]
 }
