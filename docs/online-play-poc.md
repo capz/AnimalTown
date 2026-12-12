@@ -63,9 +63,7 @@ ownership remain enforced.
 | Atomic stock/listing purchases, receipts, grants and custody | [Town shop](../server/AnimalTown.Server/TownShop.cs), [API](../server/AnimalTown.Server/Program.cs), [town items](../server/AnimalTown.Server/TownItems.cs) | Route managed towns through the hosted command boundary and settle the home card. |
 | Local chat, jobs, letters and save recovery | [Chat](../game/AnimalTown.GameCube/TownGame.Chat.cs), [job service](../shared/AnimalTown.Domain/Jobs/VillagerJobService.cs), [mail](../shared/AnimalTown.Domain/Jobs/VillagerJobService.Mail.cs), [save repository](../shared/AnimalTown.Domain/SaveRepository.cs) | Authenticated remote commands, per-participant state, delivery and receipts. Local mail currently rejects visitors. |
 
-The PR pipeline builds online-capable prerelease candidates when selected online
-checks require one. Standard builds leave online play out until physical
-qualification. Direct managed builds can pass `AnimalTownOnlinePlay=true`. The PoC uses
+All console builds include pairing and online play. The game uses
 validated HTTPS/WSS; the older raw-TLS staging listener is not its public route.
 Backend gameplay mutations require the explicit `-EnablePlay` hosting option.
 Playable target qualification remains open until measured on the actual
