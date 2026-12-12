@@ -97,3 +97,20 @@ full coverage is requested.
 
 Automated validation runs without the Dolphin emulator. Record manual gameplay
 and physical hardware results against the exact release artifacts tested.
+
+### Backend-only pull request pilot
+
+The required `pipeline` reports its selected lane and why. PRs that modify existing
+allowlisted hosted simulation, calendar, NPC commerce or NPC visit server source
+files get the existing PostgreSQL integration suite without building or
+publishing a console candidate. Only ordinary in-place file modifications
+qualify; mixed client, wire, startup, asset, schema, package or CI changes, and
+new/deleted/renamed files, keep the existing release selection. Explicit
+`workflow_dispatch` and main pushes still build and qualify both profiles before
+publishing. Title/online UI stays on the existing candidate path until there is
+a verified narrower boot and persistence check.
+
+To compare classification with today's coverage, set the repository variable
+`ANIMALTOWN_PR_VALIDATION_SHADOW=true`: both console builds still run for
+eligible PRs, and the summary records that the backend-only route would have
+applied. This is also the rollback switch.

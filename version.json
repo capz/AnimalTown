@@ -1175,6 +1175,24 @@
         "New cards default to Prod. Choose Staging in Options to use the Azure development server.",
         "The release build verifies native networking for both executables and records it in BUILD.txt."
       ]
+    },
+    {
+      "id": "selective-backend-pr-validation-20261211",
+      "lines": [
+        "Get faster checks for server-only changes.",
+        "Run the existing PostgreSQL checks for a narrow set of server changes.",
+        "Keep both GameCube builds mandatory before publishing a release.",
+        "Show the selected validation lane and its reason in GitHub Actions."
+      ]
+    },
+    {
+      "id": "ci-cancellation-test-race-20261212",
+      "lines": [
+        "Make the release checks reliable when a test process exits during cancellation.",
+        "Accept a reaped or zombie preflight process, but still reject one that survives.",
+        "Keep the existing cancellation deadline and no-publish verification.",
+        "Add coverage for live, zombie, and reaped child processes on Linux."
+      ]
     }
   ]
 }
