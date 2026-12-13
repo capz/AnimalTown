@@ -29,10 +29,14 @@ public static class JobLetterGrader
         grade=new JobLetterGrade(normalized,scalars,length,length>=5&&hasLetter&&!repeated,present);return true;
     }
     public static bool TryNormalize(string input,out string normalized,out int scalarCount)
+        =>TryNormalize(input,JobRulesV1.LetterMaximumScalars,out normalized,out scalarCount);
+    internal static bool TryNormalizeNotice(string input,out string normalized,out int scalarCount)
+        =>TryNormalize(input,JobRulesV1.NoticeMaximumScalars,out normalized,out scalarCount);
+    private static bool TryNormalize(string input,int maximumScalars,out string normalized,out int scalarCount)
     {
         normalized="";scalarCount=0;
-        if(input.Length>JobRulesV1.LetterMaximumScalars*JobUnicodeTables.MaximumCanonicalExpansion*2)return false;
-        var values=new int[JobRulesV1.LetterMaximumScalars*JobUnicodeTables.MaximumCanonicalExpansion];int count=0;
+        if(input.Length>maximumScalars*JobUnicodeTables.MaximumCanonicalExpansion*2)return false;
+        var values=new int[maximumScalars*JobUnicodeTables.MaximumCanonicalExpansion];int count=0;
         for(int i=0;i<input.Length;i++){
             int cp=input[i];
             if(cp>=0xd800&&cp<=0xdbff){if(i+1>=input.Length||input[i+1]<0xdc00||input[i+1]>0xdfff)return false;cp=0x10000+((cp-0xd800)<<10)+input[++i]-0xdc00;}
@@ -46,7 +50,7 @@ public static class JobLetterGrader
             if(composed!=0)values[starter]=composed;
             else{if(cc==0)starter=output;values[output++]=cp;lastClass=cc;}
         }
-        if(output>JobRulesV1.LetterMaximumScalars)return false;
+        if(output>maximumScalars)return false;
         var chars=new char[output*2];int at=0;
         for(int i=0;i<output;i++){int cp=values[i];if(cp<65536)chars[at++]=(char)cp;else{cp-=0x10000;chars[at++]=(char)(0xd800+(cp>>10));chars[at++]=(char)(0xdc00+(cp&1023));}}
         normalized=new string(chars,0,at);scalarCount=output;return true;

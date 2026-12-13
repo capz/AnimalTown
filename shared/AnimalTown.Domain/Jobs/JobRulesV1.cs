@@ -45,7 +45,7 @@ public static class JobRulesV1
     // Retain the original save slots and reward rows for chains already in
     // progress. New referrals must use MaximumBorrowers instead.
     internal const int MaximumRecordedBorrowers=4;
-    public const int RetentionDays=3,FlowersToAdd=4,MaximumMatureFlowers=20,MinimumEmptyFlowerCells=4,LetterMaximumScalars=1000;
+    public const int RetentionDays=3,FlowersToAdd=4,MaximumMatureFlowers=20,MinimumEmptyFlowerCells=4,LetterMaximumScalars=200,NoticeMaximumScalars=1000;
     public const int SecondsPerDay=86400,HouseFurnitureDenominator=10,DefaultMoneyPower=0,DefaultWalletLimit=99999;
     public const int DefaultMinimumFriendship=0,DefaultMaximumFriendship=127,SuccessFriendship=3,RefusalFriendship=-3,AbandonFriendship=-3,SupplyCancelFriendship=-1;
     public const int ClothingTimeoutFriendship=-5,PropertyTimeoutFriendship=-5,TravelTimeoutFriendship=-1,RetrievalSeekingTimeoutFriendship=0,RetrievalReturningTimeoutFriendship=-2;

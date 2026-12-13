@@ -36,7 +36,7 @@ public sealed partial class OfflineJobLedger
     {
         ObjectDay=r.Int();NoticeNext=r.Range(0,NoticeCapacity-1);for(int i=0;i<HomeFloors.Length;i++){HomeFloors[i]=r.Range(0,Catalog.Items.Length-1);HomeWalls[i]=r.Range(0,Catalog.Items.Length-1);}
         for(int i=0;i<World.Length;i++){var o=new JobWorldObject{Kind=(JobWorldKind)r.Range(0,3)};if(o.Kind==JobWorldKind.Empty)continue;o.Id=r.Key(false);o.Builder=r.Key();o.X=r.Range(0,Town.Width*1000-1)/1000f;o.Z=r.Range(0,Town.Height*1000-1)/1000f;o.Radius=r.Range(1000,12000)/10000f;o.CreatedAt=r.Long();o.Acre=r.Range(0,Town.ScreenColumns*Town.ScreenRows-1);World[i]=o;}
-        for(int i=0;i<Notices.Length;i++){var id=r.Key();if(id.IsEmpty)continue;Notices[i]=new TownNotice{Id=id,Author=r.Key(false),At=r.Long(),Text=r.Text(1000)};}
+        for(int i=0;i<Notices.Length;i++){var id=r.Key();if(id.IsEmpty)continue;Notices[i]=new TownNotice{Id=id,Author=r.Key(false),At=r.Long(),Text=r.Text(JobRulesV1.NoticeMaximumScalars)};}
     }
 }
 public sealed partial class VillagerJobService
@@ -46,9 +46,9 @@ public sealed partial class VillagerJobService
         if(!Enabled)return new JobOutcome(JobResult.NotAvailable);
         ulong fingerprint=MailFingerprint(JobCommandKind.PostNotice,default,0,0,body);
         if(MailReceipt(sequence,fingerprint,out var prior))return prior;
-        if(!JobLetterGrader.TryGrade(body,false,out var grade)||grade.ScalarCount==0)return CommitMail(sequence,fingerprint,new JobOutcome(JobResult.InvalidLetter));
+        if(!JobLetterGrader.TryNormalizeNotice(body,out var normalized,out int scalars)||scalars==0)return CommitMail(sequence,fingerprint,new JobOutcome(JobResult.InvalidLetter));
         if(!ledger.CanAllocate(1))return CommitMail(sequence,fingerprint,new JobOutcome(JobResult.InvalidIdentity));
-        var id=ledger.Allocate();ledger.Notices[ledger.NoticeNext]=new TownNotice{Id=id,Author=ledger.Player(state.ActiveProfile),At=Now,Text=grade.NormalizedBody};ledger.NoticeNext=(ledger.NoticeNext+1)%OfflineJobLedger.NoticeCapacity;
+        var id=ledger.Allocate();ledger.Notices[ledger.NoticeNext]=new TownNotice{Id=id,Author=ledger.Player(state.ActiveProfile),At=Now,Text=normalized};ledger.NoticeNext=(ledger.NoticeNext+1)%OfflineJobLedger.NoticeCapacity;
         if(state.Tutorial==6)state.Tutorial=7;
         return CommitMail(sequence,fingerprint,new JobOutcome(JobResult.Ok,id));
     }

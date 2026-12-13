@@ -20,7 +20,7 @@ internal sealed partial class TownGame
     private void OpenLetterComposer(bool notice=false,int paper=-1,int gift=-1)
     {
         letterReturnScreen=screen=="item"?"menu":screen;letterReturnTab=screen=="item"?0:menuTab;letterReturnSelection=screen=="item"?slot:selected;
-        ResetJobConversation();composingNotice=notice;letterEntry=new ChatEntry(JobRulesV1.LetterMaximumScalars,true);letterDraft="";RefreshLetterPreview();letterStatus="";letterGift=gift;
+        ResetJobConversation();composingNotice=notice;letterEntry=new ChatEntry(notice?JobRulesV1.NoticeMaximumScalars:JobRulesV1.LetterMaximumScalars,true);letterDraft="";RefreshLetterPreview();letterStatus="";letterGift=gift;
         letterPaper=notice?-1:paper>=0?paper:PocketMenu.WritingPaper(state,gift);
         letterRecipient=0;letterCursor=0;screen=notice?"letter-compose":"letter-recipient";
     }

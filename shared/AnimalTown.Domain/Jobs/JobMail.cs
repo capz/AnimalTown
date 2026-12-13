@@ -26,7 +26,7 @@ public sealed partial class OfflineJobLedger
     {if((uint)profile>=GameState.ProfileCount||(uint)slot>=MailboxCapacity||Mail.Length==0)return default;return Mail[profile*MailboxCapacity+slot];}
     internal void StoreBody(ref JobMailRecord mail,int[] words)
     {
-        if(words.Length>1001)throw new InvalidOperationException("Packed letter exceeds its bound");
+        if(words.Length>JobTextBody.MaximumWireWords)throw new InvalidOperationException("Packed letter exceeds its bound");
         if(words.Length>BodySlabWords){JobMemory.Reclaim();mail.Body=words;mail.BodyOffset=0;mail.BodyWords=words.Length;return;}
         if(mailBodyArena==null||words.Length>mailBodyArena.Length-mailBodyUsed){JobMemory.Reclaim();mailBodyArena=new int[BodySlabWords];mailBodyUsed=0;}
         Array.Copy(words,0,mailBodyArena,mailBodyUsed,words.Length);mail.Body=mailBodyArena;mail.BodyOffset=mailBodyUsed;mail.BodyWords=words.Length;mailBodyUsed+=words.Length;
@@ -49,7 +49,7 @@ public sealed partial class OfflineJobLedger
         for(int n=0;n<count;n++){
             int at=r.Range(0,Mail.Length-1);if(seen!=null?seen[at]:Mail[at].State!=JobMailState.Empty)throw new InvalidOperationException("Duplicate saved letter slot");if(seen!=null)seen[at]=true;
             var m=new JobMailRecord{Id=r.Key(false),Owner=r.Key(false),Sender=r.Key(false),Recipient=r.Key(false),Reservation=r.Key(),State=(JobMailState)r.Range(1,2),Gift=r.Range(0,Catalog.Items.Length-1),ReplyText=r.Range(0,255),Read=r.Range(0,1)==1,Reply=r.Range(0,1)==1,SentAt=r.Long(),DueAt=r.Long(),Body=null};
-            var prior=ReadbackBody(at,m.Id);m.Body=r.Block(1001,prior.Body,prior.BodyOffset,prior.BodyWords,out m.BodyOffset,out m.BodyWords);
+            var prior=ReadbackBody(at,m.Id);m.Body=r.Block(JobTextBody.MaximumWireWords,prior.Body,prior.BodyOffset,prior.BodyWords,out m.BodyOffset,out m.BodyWords);
             if((m.State==JobMailState.Inbox)!=(at<InboxCount)||m.DueAt<m.SentAt||!m.Reply&&m.Body==null)throw new InvalidOperationException("Invalid saved letter envelope");
             if(m.Body!=null){
                 JobTextBody.Validate(m.Body,m.BodyOffset,m.BodyWords);

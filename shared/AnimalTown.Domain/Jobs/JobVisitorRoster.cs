@@ -57,11 +57,11 @@ public sealed partial class OfflineJobLedger
         reader.Skip(reader.Range(0,OwnerCount*GameState.MaximumPockets)*5);
         reader.Skip(reader.Range(0,OwnerCount*RelationsPerPlayer)*7);
         int letters=reader.Range(0,InboxCount+OutboxCapacity);
-        for(int i=0;i<letters;i++){reader.Skip(30);reader.Skip(reader.Range(0,1001));}
+        for(int i=0;i<letters;i++){reader.Skip(30);reader.Skip(reader.Range(0,JobTextBody.MaximumWireWords));}
 
         reader.Skip(2+GameState.ProfileCount*2);
         for(int i=0;i<WorldCapacity;i++)if(reader.Range(0,3)!=0)reader.Skip(14);
-        for(int i=0;i<NoticeCapacity;i++)if(!reader.Key().IsEmpty){reader.Skip(6);SkipRosterText(reader,1000);}
+        for(int i=0;i<NoticeCapacity;i++)if(!reader.Key().IsEmpty){reader.Skip(6);SkipRosterText(reader,JobRulesV1.NoticeMaximumScalars);}
 
         reader.Skip(18); // Trip receipt preceding its optional portable profile.
         if(reader.Range(0,1)!=0){

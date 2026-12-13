@@ -23,8 +23,9 @@ transient and do not enter the memory-card save.
 ## Letters and notice-board messages
 
 Letter writing uses the same QWERTY keyboard, key styling, stick/D-pad navigation
-and A/X/L/R controls as chat. Letter and notice drafts retain their 1,000-character
-limit. **R** inserts a space; the keyboard's **NL** key replaces chat's selectable
+and A/X/L/R controls as chat. Letters are limited to 200 Unicode scalars after normalization, both offline and
+online. Notice-board drafts still allow 1,000 characters; chat is unchanged.
+Existing saves containing longer letters are not supported by this limit. **R** inserts a space; the keyboard's **NL** key replaces chat's selectable
 SP key and inserts a line break without taking over the global Z gesture.
 
 Letters keep **Y** for choosing a present. **START** opens the existing send

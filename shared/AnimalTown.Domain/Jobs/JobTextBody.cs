@@ -4,7 +4,10 @@ namespace AnimalTown.Jobs;
 // scalar. The disjoint negative tag preserves old three-byte scalar bodies.
 internal static class JobTextBody
 {
-    private const int BitsTag=-1002;
+    private const int BitsTag=-1002; // Keep the existing wire tag base.
+    private const int MaximumScalars=JobRulesV1.LetterMaximumScalars;
+    internal const int MaximumWireWords=1+MaximumScalars; // One word per 4-byte UTF-8 scalar.
+
     private static int PackedWords(int count)=>1+(count*21+31)/32;
     private static int Count(int tag)=>tag<=BitsTag?BitsTag-tag:-1-tag;
     private static void PutScalar(int[] data,int index,int cp)
@@ -15,7 +18,7 @@ internal static class JobTextBody
     }
     internal static int[] Pack(string text,int scalars)
     {
-        if(scalars<0||scalars>1000)throw new InvalidOperationException("Packed letter exceeds its scalar bound");
+        if(scalars<0||scalars>MaximumScalars)throw new InvalidOperationException("Packed letter exceeds its scalar bound");
         var sizing=new JobWireWriter();sizing.Text(text);
         if(sizing.Count<=PackedWords(scalars)){var utf8=new int[sizing.Count];new JobWireWriter(utf8).Text(text);return utf8;}
         var data=new int[PackedWords(scalars)];data[0]=BitsTag-scalars;int at=0;
@@ -27,10 +30,10 @@ internal static class JobTextBody
         if(words<0)words=body.Length;
         if(words<1)throw new InvalidOperationException("Empty packed letter");
         int tag=body[offset];
-        if(tag>=0){if(tag>4000||words!=1+(tag+3)/4)throw new InvalidOperationException("Invalid UTF-8 letter length");var r=new JobWireReader(body,offset,words);r.ValidateText(1000);r.End();return;}
-        if(tag<BitsTag-1000)throw new InvalidOperationException("Invalid scalar-packed letter tag");
+        if(tag>=0){if(tag>MaximumScalars*4||words!=1+(tag+3)/4)throw new InvalidOperationException("Invalid UTF-8 letter length");var r=new JobWireReader(body,offset,words);r.ValidateText(MaximumScalars);r.End();return;}
+        if(tag<BitsTag-MaximumScalars)throw new InvalidOperationException("Invalid scalar-packed letter tag");
         int count=Count(tag),expected=tag<=BitsTag?PackedWords(count):1+(count*3+3)/4;
-        if(count<0||count>1000||words!=expected)throw new InvalidOperationException("Invalid scalar-packed letter");
+        if(count<0||count>MaximumScalars||words!=expected)throw new InvalidOperationException("Invalid scalar-packed letter");
         for(int i=0;i<count;i++){int cp=Scalar(body,offset,i);if(cp>0x10ffff||cp>=0xd800&&cp<=0xdfff)throw new InvalidOperationException("Invalid packed Unicode scalar");}
     }
     private static int Byte(int[] body,int offset,int index)=>(int)((uint)body[offset+1+index/4]>>(index%4*8)&255);
@@ -62,8 +65,8 @@ internal static class JobTextBody
     internal static string Unpack(int[] body,int offset=0,int words=-1)
     {
         if(words<0)words=body.Length;
-        if(body[offset]>=0){var r=new JobWireReader(body,offset,words);string text=r.Text(1000);r.End();return text;}
-        int count=Count(body[offset]);var chars=new char[count*2];int at=0;
+        if(body[offset]>=0){var r=new JobWireReader(body,offset,words);string text=r.Text(MaximumScalars);r.End();return text;}
+        int count=Count(body[offset]);if(count<0||count>MaximumScalars)throw new InvalidOperationException("Packed letter exceeds its scalar bound");var chars=new char[count*2];int at=0;
         for(int i=0;i<count;i++){int cp=Scalar(body,offset,i);if(cp<65536)chars[at++]=(char)cp;else{cp-=0x10000;chars[at++]=(char)(0xd800+(cp>>10));chars[at++]=(char)(0xdc00+(cp&1023));}}
         return new string(chars,0,at);
     }
