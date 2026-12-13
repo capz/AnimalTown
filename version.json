@@ -1213,6 +1213,15 @@
       ]
     },
     {
+      "id": "separate-villager-plots-20261213",
+      "lines": [
+        "Each playable villager now saves their home plot in their own save file.",
+        "The shared house record keeps only the homes of computer-controlled residents.",
+        "Empty slots use a small vacancy marker without personal data.",
+        "Existing towns keep their villagers and home locations when saved again."
+      ]
+    },
+    {
       "id": "title-link-town-20261213",
       "lines": [
         "Link a saved town from the title screen using your phone.",
@@ -1222,12 +1231,12 @@
       ]
     },
     {
-      "id": "separate-villager-plots-20261213",
+      "id": "menu-atlas-aram-20261213",
       "lines": [
-        "Each playable villager now saves their home plot in their own save file.",
-        "The shared house record keeps only the homes of computer-controlled residents.",
-        "Empty slots use a small vacancy marker without personal data.",
-        "Existing towns keep their villagers and home locations when saved again."
+        "Menu artwork now frees up memory while you explore town.",
+        "Menu headings and item icons load when their screens need them.",
+        "Reopening menus can reuse the artwork from auxiliary memory.",
+        "The clock and everyday text stay ready during play."
       ]
     },
     {
