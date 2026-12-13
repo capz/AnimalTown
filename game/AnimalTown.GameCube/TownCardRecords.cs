@@ -99,6 +99,11 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
     private static void Tail(byte[] index){if(Get(index,4)==1)Array.Clear(index,At(LegacyMaximumRecords),(MaximumRecords-LegacyMaximumRecords)*Stride);}
     private static bool EqualName(byte[] index,int at,string key)
     {for(int i=0;i<key.Length;i++)if(index[at+i]!=key[i])return false;return index[at+key.Length]==0;}
+    private static string OtherInboxCopy(string name)
+    {
+        var chars=new char[10];for(int i=0;i<9;i++)chars[i]=name[i];
+        chars[9]=name[9]=='0'?'1':'0';return new string(chars);
+    }
     private static void Seal(byte[] b)=>Put(b,BlockBytes-4,(int)Hash(b,0,BlockBytes-4));
     private static void Match(byte[] a,byte[] b){for(int i=0;i<a.Length;i++)if(a[i]!=b[i])throw new IOException("Card block readback failed");}
     private void Alive(){if(faulted)throw new IOException("Reopen the card after an interrupted operation");}
@@ -240,7 +245,7 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
         // Pack small records into one new page, copying every live neighbor.
         // Both old checkpoints stay untouched until the new root is verified.
         bool inbox=AnimalTown.MailboxPages.IsPageFile(name);
-        string? otherInboxCopy=inbox?name.Substring(0,9)+(name[9]=='0'?'1':'0'):null;
+        string? otherInboxCopy=inbox?OtherInboxCopy(name):null;
         if(index>=LegacyMaximumRecords||inbox)Put(next,4,2);
         if(pages==1){
             for(int i=0;i<MaximumRecords;i++)if(i!=index&&root[At(i)]!=0){
