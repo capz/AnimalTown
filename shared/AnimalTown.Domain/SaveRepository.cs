@@ -101,7 +101,7 @@ public sealed partial class SaveRepository
     {
         var m=IncrementalSaveCodec.Read(commit,bank);
         var parts=IncrementalSaveCodec.Restore(m,ReadReferenced(m),out bool hasClock,out long clock);
-        return SplitSaveCodec.Decode(parts,snapshot,textMemo,m.Sequences[2],hasClock,clock);
+        return SplitSaveCodec.Decode(parts,snapshot,textMemo,m.Sequences[2],hasClock,clock,m.Inbox,m.Inbox==null?null:MailboxReader());
     }
     public GameState? Load()=>Load(null);
     // Read the foreign town's committed resident roster without constructing
@@ -226,7 +226,7 @@ public sealed partial class SaveRepository
             // from the canonical upload bytes.
             if(!MatchesCurrent(expected,current.References,streaming:true))
                 throw new InvalidOperationException("Save your latest town changes before uploading");
-            return new TownCheckpointExport(expected);
+            return new TownCheckpointExport(expected,mailboxReader:storage.Read);
         }
 
         var header=new SplitSaveCodec.Reader(current.Commit,SplitSaveCodec.Commit);
@@ -321,7 +321,9 @@ public sealed partial class SaveRepository
             // An I/O exception may follow a durable publication. Only the exact
             // same snapshot may adopt that sequence and finish mirror repair.
             if(current.References==null||!MatchesCurrent(state,current.References))throw new InvalidOperationException("The town on this card has changed. Reload before saving.");
-            state.Sequence=current.Sequence;Save(state,false,bindTown);return;
+            state.Sequence=current.Sequence;
+            if(current.References.Inbox!=null)state.Town.Jobs.AdoptMailbox(current.References.Inbox,MailboxReader());
+            Save(state,false,bindTown);return;
         }
         if(current!=null&&current.References==null)SplitSaveCodec.VerifyCommitted(current.Commit,ReadParts(current.Bank));
         if(bindTown&&storage is ITownCardBindingStorage binding)binding.PrepareTownBinding(state.Town);
@@ -330,6 +332,8 @@ public sealed partial class SaveRepository
         try{
             var m=new IncrementalSaveCodec.Manifest{Sequence=state.Sequence,Seed=state.Town.Seed,Bank=current==null?state.Sequence%2:1-current.Bank};
             bool changed=forcePublication||current?.References==null;
+            var modified=new bool[MailboxPages.Count];
+            changed=PrepareMailbox(state,current?.References,m,modified,previous==int.MaxValue)||changed;
             for(int i=0;i<IncrementalSaveCodec.Count;i++)changed=SavePart(state,i,current?.References,m,previous==int.MaxValue)||changed;
             if(!changed){state.Sequence=previous;m.Sequence=previous;}
             else if(previous==int.MaxValue)throw new InvalidOperationException("Save sequence exhausted");
@@ -338,6 +342,12 @@ public sealed partial class SaveRepository
             // temporaries in SavePart's separate native GC frame.
             if(changed)DecodeReference(commit,m.Bank,state.Town);
             Publish(SplitSaveCodec.FileName(SplitSaveCodec.Commit,m.Bank),commit);
+            if(m.Inbox!=null)
+            {
+                // Adopt before mirror writes can replace an old body source.
+                state.Town.Jobs.AdoptMailbox(m.Inbox,MailboxReader());
+                MirrorMailbox(state,m.Inbox,modified);
+            }
             // The new manifest is complete before repairing any old primary.
             // A cut during mirror repair always leaves its new references intact.
             for(int i=0;i<IncrementalSaveCodec.Count;i++)RepairCopy(m,i);
@@ -360,12 +370,12 @@ public sealed partial class SaveRepository
     private static void ReuseReference(IncrementalSaveCodec.Manifest current,IncrementalSaveCodec.Manifest next,int part)
     {next.Banks[part]=current.Banks[part];next.Sequences[part]=current.Sequences[part];next.Lengths[part]=current.Lengths[part];next.Checksums[part]=current.Checksums[part];}
     private bool MatchesCurrent(GameState state,IncrementalSaveCodec.Manifest current,bool streaming=false)
-    {for(int i=0;i<IncrementalSaveCodec.Count;i++)if(!MatchesCurrentPart(state,current,i,streaming))return false;return true;}
+    {if(!MailboxMatches(state,current.Inbox))return false;for(int i=0;i<IncrementalSaveCodec.Count;i++)if(!MatchesCurrentPart(state,current,i,streaming))return false;return true;}
     private bool MatchesCurrentPart(GameState state,IncrementalSaveCodec.Manifest current,int part,bool streaming)
-    {var encoded=IncrementalSaveCodec.Encode(state,part);if((streaming||current.Lengths[part]>8192)&&storage is ISaveSnapshotStorage){LargeReference(current,part,encoded,out bool same);return same;}return IncrementalSaveCodec.SamePayload(ReadReference(current,part),encoded);}
+    {var encoded=IncrementalSaveCodec.Encode(state,part,current.Inbox!=null,storage.Read);if((streaming||current.Lengths[part]>8192)&&storage is ISaveSnapshotStorage){LargeReference(current,part,encoded,out bool same);return same;}return IncrementalSaveCodec.SamePayload(ReadReference(current,part),encoded);}
     private bool SavePart(GameState state,int part,IncrementalSaveCodec.Manifest? current,IncrementalSaveCodec.Manifest next,bool exhausted)
     {
-        var encoded=IncrementalSaveCodec.Encode(state,part);
+        var encoded=IncrementalSaveCodec.Encode(state,part,next.Inbox!=null,storage.Read);
         if(current!=null){
             if(current.Lengths[part]>8192&&storage is ISaveSnapshotStorage){LargeReference(current,part,encoded,out bool same);if(same){ReuseReference(current,next,part);return false;}}
             else{var existing=ReadReference(current,part,true);if(IncrementalSaveCodec.SamePayload(existing,encoded)){IncrementalSaveCodec.Reference(next,part,current.Banks[part],existing);return false;}}
@@ -423,7 +433,15 @@ public sealed partial class SaveRepository
         // snapshot remains untouched until both verified banks are committed.
         // Keep serialized comparisons in their own native GC frame, so their
         // buffers can retire before the save/readback operation allocates.
-        MatchSnapshot(candidate,expected);
+        var current=NewestManifest();
+        if(current?.References?.Inbox!=null)
+        {
+            expected.CaptureProfile();
+            if(current.Sequence!=expected.Sequence||current.Seed!=expected.Town.Seed||candidate.Town.Jobs.TownId!=expected.Town.Jobs.TownId||
+                !MatchesCurrent(expected,current.References))
+                throw new InvalidOperationException("The selected town has changed. Reload before deleting a villager.");
+        }
+        else MatchSnapshot(candidate,expected);
         candidate.DeleteProfile(profile,reconcileOnline);
         Save(candidate);
         // Save verifies both reference heads and mirrors before reporting success;
