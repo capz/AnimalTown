@@ -1229,6 +1229,15 @@
         "The title screen explains how to prepare older towns without an ID.",
         "Enter the town and use Save & Quit once before linking those saves."
       ]
+    },
+    {
+      "id": "on-demand-mailbox-pages-20261213",
+      "lines": [
+        "Your mailbox loads ten letters at a time.",
+        "Opening a mailbox reads only the displayed page for the current villager.",
+        "Saved letter text stays on the memory card during ordinary play and position-only saves.",
+        "Mailbox and inventory changes commit together, including attached presents."
+      ]
     }
   ]
 }

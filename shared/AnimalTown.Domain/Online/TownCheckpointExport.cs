@@ -11,21 +11,22 @@ public sealed class TownCheckpointExport : IDisposable
     private readonly int[] lengths=new int[SplitSaveCodec.PartCount];
     private readonly uint[] checksums=new uint[SplitSaveCodec.PartCount];
     private readonly int sequence;
+    private readonly Func<string,byte[]>? mailboxReader;
     private int part=-1,recordOffset;
 
     public int Length {get;}
     public int Position {get;private set;}
     internal byte[] CommitBytes=>record!;
 
-    internal TownCheckpointExport(GameState snapshot,ICheckpointRecordVerifier? verify=null)
+    internal TownCheckpointExport(GameState snapshot,ICheckpointRecordVerifier? verify=null,Func<string,byte[]>? mailboxReader=null)
     {
-        this.snapshot=snapshot;
+        this.snapshot=snapshot;this.mailboxReader=mailboxReader;
         sequence=snapshot.Sequence;
         var commit=new SplitSaveCodec.Writer(snapshot,SplitSaveCodec.Commit,128);
         int total=0;
         for(int index=0;index<SplitSaveCodec.PartCount;index++)
         {
-            Describe(snapshot,index,verify,out int length,out uint checksum);
+            Describe(snapshot,index,verify,mailboxReader,out int length,out uint checksum);
             lengths[index]=length;checksums[index]=checksum;
             commit.Int(length);commit.Int(unchecked((int)checksum));
             total=AddRecord(total,length);
@@ -43,9 +44,9 @@ public sealed class TownCheckpointExport : IDisposable
 
     // Encoding and verification finishes in a separate frame, so a previous
     // encoded component cannot remain a native collector root on the next one.
-    private static void Describe(GameState state,int part,ICheckpointRecordVerifier? verify,out int length,out uint checksum)
+    private static void Describe(GameState state,int part,ICheckpointRecordVerifier? verify,Func<string,byte[]>? mailboxReader,out int length,out uint checksum)
     {
-        byte[] bytes=SplitSaveCodec.EncodePart(state,part);
+        byte[] bytes=SplitSaveCodec.EncodePart(state,part,mailboxReader:mailboxReader);
         verify?.Verify(part,bytes);
         length=bytes.Length;checksum=FooterChecksum(bytes);
     }
@@ -62,7 +63,7 @@ public sealed class TownCheckpointExport : IDisposable
         // Neither a changed record nor its prefix leaves the cursor.
         if(state.Sequence!=sequence)throw new InvalidOperationException("The checkpoint changed during upload");
         state.CaptureProfile();
-        byte[] next=SplitSaveCodec.EncodePart(state,part);
+        byte[] next=SplitSaveCodec.EncodePart(state,part,mailboxReader:mailboxReader);
         if(next.Length!=lengths[part]||FooterChecksum(next)!=checksums[part])
             throw new InvalidOperationException("The checkpoint changed during upload");
         return next;

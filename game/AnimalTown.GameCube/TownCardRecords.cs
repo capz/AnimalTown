@@ -1,5 +1,5 @@
 // Derived from the pinned DolphinDotNet CardRecordStore (GPL-2.0-only).
-// Same wire format; AnimalTown extends the bounded backing-file ceiling for mail.
+// Directory v2 adds more record slots and lazy inbox extents. v1 stays readable.
 using System;
 using System.IO;
 using Dolphin.Storage;
@@ -9,7 +9,8 @@ using Dolphin.Storage;
 /// The backing file must be exclusively owned for this instance's lifetime.</summary>
 internal sealed class TownCardRecords : AnimalTown.ISaveStorage
 {
-    public const int BlockBytes=8192,MaximumRecords=64;
+    public const int BlockBytes=8192,MaximumRecords=128;
+    private const int LegacyMaximumRecords=64;
     private const int Header=32,Stride=48,Magic=0x31525444;
     private readonly ICardBlockStorage storage;
     private byte[] root,previous;
@@ -41,13 +42,14 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
     private static string Name(byte[] b,int at){int n=0;while(n<32&&b[at+n]!=0)n++;var c=new char[n];for(int i=0;i<n;i++)c[i]=(char)b[at+i];return new string(c);}
     private static void Key(string key){if(key==null||key.Length<1||key.Length>31)throw new ArgumentException("Record name must be 1..31 ASCII characters");for(int i=0;i<key.Length;i++)if(key[i]<32||key[i]>126)throw new ArgumentException("Record name must be ASCII");}
     private static int At(int i)=>Header+i*Stride;
-    private bool Valid(byte[] b)
+    private bool Valid(byte[] b,bool directoryOnly)
     {
-        if(Get(b,0)!=Magic||Get(b,4)!=1||Get(b,8)<1||Get(b,12)!=storage.Blocks||Get(b,BlockBytes-4)!=(int)Hash(b,0,BlockBytes-4))return false;
-        for(int i=0;i<MaximumRecords;i++){
+        if(Get(b,0)!=Magic||(Get(b,4)!=1&&Get(b,4)!=2)||Get(b,8)<1||Get(b,12)!=storage.Blocks||Get(b,BlockBytes-4)!=(int)Hash(b,0,BlockBytes-4))return false;
+        int limit=Get(b,4)==1?LegacyMaximumRecords:MaximumRecords;
+        for(int i=0;i<limit;i++){
             int at=At(i);if(b[at]==0)continue;
             string name=Name(b,at);try{Key(name);}catch(ArgumentException){return false;}
-            for(int j=0;j<i;j++)if(Name(b,At(j))==name)return false;
+            for(int j=0;j<i;j++)if(EqualName(b,At(j),name))return false;
             int page=Get(b,at+32),offset=Get(b,at+36),length=Get(b,at+40);
             if(page<2||page>=storage.Blocks||offset<0||offset>=BlockBytes||length<0||length>(storage.Blocks-page)*BlockBytes-offset)return false;
             int pages=(offset+length+BlockBytes-1)/BlockBytes;
@@ -57,6 +59,10 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
                 int current=page*BlockBytes+offset;
                 if(current<start+Math.Max(1,size)&&start<current+Math.Max(1,length))return false;
             }
+            // The root protects the extent metadata. An inbox page has its
+            // own CRC in the committed town manifest and is verified on demand.
+            if(AnimalTown.MailboxPages.IsPageFile(name)){if(offset+length>BlockBytes||length<44)return false;continue;}
+            if(directoryOnly)continue;
             uint crc=2166136261;int done=0;
             for(int p=0;p<pages;p++){
                 storage.Read(page+p,scratch);int begin=p==0?offset:0,count=Math.Min(length-done,BlockBytes-begin);
@@ -66,12 +72,12 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
         }
         return true;
     }
-    public TownCardRecords(ICardBlockStorage storage,bool initialize=false)
+    public TownCardRecords(ICardBlockStorage storage,bool initialize=false,bool directoryOnly=false)
     {
         this.storage=storage??throw new ArgumentNullException("storage");
         if(storage.Blocks<6||storage.Blocks>2048)throw new ArgumentOutOfRangeException("storage");
         root=new byte[BlockBytes];previous=new byte[BlockBytes];storage.Read(0,root);storage.Read(1,previous);
-        bool a=Valid(root),b=Valid(previous);
+        bool a=Valid(root,directoryOnly),b=Valid(previous,directoryOnly);
         if(!a&&!b){
             if(!initialize)throw new IOException("No verified card checkpoint; existing data retained");
             var empty=new byte[BlockBytes];Put(empty,0,Magic);Put(empty,4,1);Put(empty,8,1);Put(empty,12,storage.Blocks);Seal(empty);
@@ -88,7 +94,11 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
         }
         if(b&&(!a||Get(previous,8)>Get(root,8))){var swap=root;root=previous;previous=swap;bank=1;}
         if(!a||!b)Array.Clear(previous,0,previous.Length);
+        Tail(root);Tail(previous);
     }
+    private static void Tail(byte[] index){if(Get(index,4)==1)Array.Clear(index,At(LegacyMaximumRecords),(MaximumRecords-LegacyMaximumRecords)*Stride);}
+    private static bool EqualName(byte[] index,int at,string key)
+    {for(int i=0;i<key.Length;i++)if(index[at+i]!=key[i])return false;return index[at+key.Length]==0;}
     private static void Seal(byte[] b)=>Put(b,BlockBytes-4,(int)Hash(b,0,BlockBytes-4));
     private static void Match(byte[] a,byte[] b){for(int i=0;i<a.Length;i++)if(a[i]!=b[i])throw new IOException("Card block readback failed");}
     private void Alive(){if(faulted)throw new IOException("Reopen the card after an interrupted operation");}
@@ -102,7 +112,8 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
     {Alive();var next=(byte[])root.Clone();Put(next,16,0x32435241);Put(next,20,epoch);Put(next,24,growth);Put(next,28,phase);try{Publish(next);}catch{faulted=true;throw;}}
     public int AvailableBlocks
     {get{Alive();var used=new bool[storage.Blocks];used[0]=used[1]=true;Protect(root,used);Protect(previous,used);int n=0;for(int i=2;i<used.Length;i++)if(!used[i])n++;return n;}}
-    private int Find(string name){for(int i=0;i<MaximumRecords;i++)if(Name(root,At(i))==name)return i;return -1;}
+    private int Find(string name){for(int i=0;i<MaximumRecords;i++)if(EqualName(root,At(i),name))return i;return -1;}
+    internal bool Contains(string name){Alive();Key(name);return Find(name)>=0;}
     public string[] Names()
     {Alive();int count=0;for(int i=0;i<MaximumRecords;i++)if(root[At(i)]!=0)count++;var names=new string[count];count=0;for(int i=0;i<MaximumRecords;i++)if(root[At(i)]!=0)names[count++]=Name(root,At(i));return names;}
     public byte[] Read(string name)
@@ -169,7 +180,7 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
     {
         source=target=pages=0;var after=new bool[used.Length];
         for(int i=0;i<MaximumRecords;i++){
-            int at=At(i);if(root[at]==0)continue;int start=Get(root,at+32),count=1;bool valid=true;
+            int at=At(i);if(root[at]==0||AnimalTown.MailboxPages.IsPageFile(Name(root,at)))continue;int start=Get(root,at+32),count=1;bool valid=true;
             for(int j=0;j<MaximumRecords;j++)if(root[At(j)]!=0){int p=Get(root,At(j)+32),n=Math.Max(1,(Get(root,At(j)+36)+Get(root,At(j)+40)+BlockBytes-1)/BlockBytes);if(p==start){if(j<i){valid=false;break;}count=Math.Max(count,n);}}
             if(!valid)continue;
             // Packed neighbours with the same first page move together. Refuse
@@ -228,11 +239,17 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
         int group=-1;
         // Pack small records into one new page, copying every live neighbor.
         // Both old checkpoints stay untouched until the new root is verified.
+        bool inbox=AnimalTown.MailboxPages.IsPageFile(name);
+        string? otherInboxCopy=inbox?name.Substring(0,9)+(name[9]=='0'?'1':'0'):null;
+        if(index>=LegacyMaximumRecords||inbox)Put(next,4,2);
         if(pages==1){
             for(int i=0;i<MaximumRecords;i++)if(i!=index&&root[At(i)]!=0){
+                if(AnimalTown.MailboxPages.IsPageFile(Name(root,At(i)))!=inbox)continue;
                 int candidate=Get(root,At(i)+32),size=Math.Max(1,bytes.Length);
                 for(int j=0;j<MaximumRecords;j++)if(j!=index&&root[At(j)]!=0&&Get(root,At(j)+32)==candidate){
-                    int n=Get(root,At(j)+40);if(Get(root,At(j)+36)+n>BlockBytes){size=BlockBytes+1;break;}size+=Math.Max(1,n);
+                    int n=Get(root,At(j)+40);
+                    if(Get(root,At(j)+36)+n>BlockBytes||otherInboxCopy!=null&&EqualName(root,At(j),otherInboxCopy)){size=BlockBytes+1;break;}
+                    size+=Math.Max(1,n);
                 }
                 if(size<=BlockBytes){group=candidate;break;}
             }

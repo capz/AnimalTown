@@ -419,7 +419,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
 #if ANIMALTOWN_ONLINE_PLAY
         if(session.Online!=null)NativeFrame.OnlineProbe(50);
 #endif
-        LoadingScreen.Finish();ReleaseChatEntry();ReleaseLetterEntry();ClearChatPresentation();
+        LoadingScreen.Finish();ReleaseChatEntry();ReleaseLetterEntry();CloseMailbox();ClearChatPresentation();
         dialogueVoice.Stop();syllable.Dispose();
         Model? unadopted=null;
         loadingCancellation?.Cancel();
@@ -967,7 +967,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(selected==1){Say("Fern",state.Withdraw((int)Math.Min(1000,state.Savings))?"Withdrawal complete.":"No room in wallet, or insufficient savings.");return;}
         if(selected==2){Say("Fern",RepayLoan()?"Loan repayment complete.":"No payment is possible.");return;}
         if(selected==3){Say("Fern","Lost property is kept at the koban. Visit its counter or shelves to collect it.");return;}
-        if(selected==4){screen="mail";selected=0;return;}
+        if(selected==4){OpenMailbox();return;}
         if(selected==5&&JobsLive){OpenLetterComposer();return;}
         if(selected==5){if(state.Tutorial==4){state.CreditTutorial(4);if(state.MailCount<128)state.Mail[state.MailCount++]=-19;}Say("Fern","Your letter has been sent. A reply will arrive tomorrow.");return;}
         if(JobsLive){OpenTravel();return;}
@@ -1657,8 +1657,15 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         Panel(45,75,550,350);string title=screen=="menu"?tabs[menuTab]:screen=="post"?"Town hall":screen=="mail"?"Mailbox":"Koban / Lost and Found";
         Heading(title,68,91,ink);
         int total=screen=="menu"?TabCount():screen=="mail"?Math.Max(1,state.MailCount):screen=="lost"?Math.Max(1,LostCount()):7;
-        bool compact=screen=="menu"&&(menuTab==SettingsTab||menuTab==TestingTab);int page=compact?9:8,step=compact?24:29;float rowScale=compact?1.2f:1.4f;int first=selected/page*page;
+        bool compact=screen=="menu"&&(menuTab==SettingsTab||menuTab==TestingTab);int page=screen=="mail"?MailboxPages.PageSize:compact?9:8,step=screen=="mail"?22:compact?24:29;float rowScale=screen=="mail"?1.1f:compact?1.2f:1.4f;int first=selected/page*page;
         for(int i=first;i<Math.Min(total,first+page);i++){float y=131+(i-first)*step;if(i==selected){Rounded(57,y,520,step-2,(step-2)*.5f,new Color32(221,231,188));Strong("> "+RowLabel(i),68,y,ink,rowScale);}else Text("  "+RowLabel(i),68,y,ink,rowScale);}
+        if(screen=="mail")
+        {
+            if(state.MailCount>0)Text((first+1)+"-"+Math.Min(total,first+page)+" of "+total,460,100,ink,.9f);
+            if(mailPageStatus.Length!=0)Text(mailPageStatus,65,363,ink,.9f);
+            Text("Left/Right: page   Up/Down: choose   A: open   B: close",65,392,ink,1);
+            return;
+        }
         Text(screen=="lost"?(state.Visiting?"Town residents may collect these items. B close":"A collect   X undo visitor removal   B close"):
             TestingFocused(SeasonPreviewOption)?"Left/Right: choose   A: apply   B: close":
             TestingFocused(TimePreviewOption)?"Left/Right: 15 min   A: apply   X: select Live   B: close":
