@@ -19,10 +19,11 @@ public static class MailboxPages
     internal static int Page(int slot)=>slot/OfflineJobLedger.MailboxCapacity*PerProfile+slot%OfflineJobLedger.MailboxCapacity/PageSize;
     internal static int First(int page)=>page/PerProfile*OfflineJobLedger.MailboxCapacity+page%PerProfile*PageSize;
     internal static int Slots(int page)=>Math.Min(PageSize,OfflineJobLedger.MailboxCapacity-(page%PerProfile)*PageSize);
-    internal static string Name(int page,int bank)=>"AT-Mail"+(char)('0'+page/10)+(char)('0'+page%10)+(char)('0'+bank);
+    internal static string Name(int page,int bank)=>new string(new[]{
+        'A','T','-','M','a','i','l',(char)('0'+page/10),(char)('0'+page%10),(char)('0'+bank)});
     public static bool IsPageFile(string name)
     {
-        if(name.Length!=10||!name.StartsWith("AT-Mail",StringComparison.Ordinal)||name[9]!='0'&&name[9]!='1')return false;
+        if(name.Length!=10||!name.StartsWith("AT-Mail")||name[9]!='0'&&name[9]!='1')return false;
         int a=name[7]-'0',b=name[8]-'0';return (uint)a<=9&&(uint)b<=9&&a*10+b<Count;
     }
 
