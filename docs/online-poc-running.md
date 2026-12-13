@@ -73,8 +73,15 @@ A start without named tunnel settings uses a temporary Cloudflare Quick Tunnel.
 Use `-NoTunnel` for loopback-only checks. Without `-EnablePlay`, gameplay
 mutation commands remain disabled.
 
-Create each PoC account, then establish mutual friends using the same public
-origin. The helper prompts for its password without saving it or displaying
+Choose **Link town** on the title screen with a saved town. Scan the QR code
+or visit the displayed HTTPS address and enter the eight digits. The phone
+page accepts an existing login or a new account name (up to 16 characters)
+and password (12–128 characters). Approve only the code on your own console.
+The QR fragment carries the code, never the console polling secret. The
+console saves the credentials on the selected card after approval.
+
+You can also register with the helper. Skip Register for an existing account.
+Establish mutual friends using the same public origin. The helper prompts for its password without saving it or displaying
 account tokens:
 
 ```powershell

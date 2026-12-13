@@ -46,6 +46,12 @@ internal static class Program
         var session=TownSession.Load(selectedTown);LoadingScreen.Finish();
         if(session==null)return;
         if(saveConfig&&!session.Damaged)DevConfigStorage.Save(config);
+#if ANIMALTOWN_ONLINE_PAIRING
+        if(TitleScreen.LinkRequested){
+            OnlinePairing.Run(session);
+            return;
+        }
+#endif
         DebugOverlay.WriteLine("ANIMALTOWN TOWN LOAD READY");
         FrameProfile.Checkpoint(2);
         try{

@@ -19,19 +19,24 @@ internal sealed partial class TitleScreen
         var a=SaveCards.Inspect(4);var b=SaveCards.Inspect(5);
         cardA=a;cardB=b;cardMessage="";
         DebugOverlay.WriteLine("ANIMALTOWN SAVE CARD A "+a.Status+" / B "+b.Status);
-        if(SaveCards.TryAutoSelect(a,b)){
+        if(!Linking&&SaveCards.TryAutoSelect(a,b)){
             DebugOverlay.WriteLine("ANIMALTOWN SAVE CARD AUTO "+SaveCards.Device);
             return FinishCardChoice();
         }
         noCards=!a.Present&&!b.Present;
         townA=townB=null;
-        if(a.CanSave&&b.CanSave){
+        if(Linking||a.CanSave&&b.CanSave){
             townA=SaveCards.ReadStartupTown(a);
             AnimalTown.GameCube.NativeTexturePages.Collect();
             townB=SaveCards.ReadStartupTown(b);
             AnimalTown.GameCube.NativeTexturePages.Collect();
         }
         bool twoTowns=townA!=null&&townB!=null;
+        if(Linking&&!twoTowns){
+            selectedStartupTown=townA??townB;
+            if(selectedStartupTown!=null)SaveCards.Select(townA!=null?a:b);
+            return FinishCardChoice();
+        }
         if(noCards||twoTowns)cardScene??=new StartupKoban();
         else{cardScene?.Dispose();cardScene=null;}
         cardHeading??=UiFont.Load("gorditas-bold");

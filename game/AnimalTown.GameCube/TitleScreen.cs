@@ -42,7 +42,15 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     private const int DeleteOptionRow=VideoOptionCount;
 #endif
     private const int OptionCount=DeleteOptionRow+1;
-    private int OptionsIndex=>UpdaterLaunch.Available?2:1;
+    internal static bool LinkRequested {get;private set;}
+#if ANIMALTOWN_ONLINE_PAIRING
+    private const int UpdateIndex=2;
+    private bool Linking=>selected==1;
+#else
+    private const int UpdateIndex=1;
+    private bool Linking=>false;
+#endif
+    private int OptionsIndex=>UpdaterLaunch.Available?UpdateIndex+1:UpdateIndex;
     private int DebugIndex=>OptionsIndex+1;
     private int MenuCount=>DebugIndex+(options.ShowDebugMenus?1:0);
     private int lastTitleLayout=-1;
@@ -64,7 +72,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     }
     internal static bool Run(DevConfig config,UserOptions options,out StartupTown? selectedTown,out bool saveConfig)
     {
-        OnlineEraseRequested=false;
+        OnlineEraseRequested=false;LinkRequested=false;
         selectedTown=null;saveConfig=false;
         using var title=new TitleScreen(config,options);
         if(TownDataStorage.Status.Length>0){title.status=TownDataStorage.Status;TownDataStorage.Status="";}
@@ -112,7 +120,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
 #endif
                 continue;
             }
-            if(title.selected==0){
+            if(title.selected==0||title.Linking){
                 if(title.ChooseStartCard()&&title.StartTown(out selectedTown,out saveConfig))return true;
                 continue;
             }
@@ -130,6 +138,13 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     private bool StartTown(out StartupTown? selectedTown,out bool saveConfig)
     {
         selectedTown=selectedStartupTown;saveConfig=false;
+        if(Linking){
+            if(selectedTown==null){status="Insert a card with a saved town. Choose Start to create one.";return false;}
+            saveConfig=dirty;
+            LinkRequested=true;
+            LoadingScreen.Draw();
+            return true;
+        }
         if(selectedTown==null&&TownDataStorage.Pending()){status="Finish town deletion in Options before starting.";return false;}
         DevConfigStorage.ApplyGlobal(config);LoadingScreen.Draw();
         if(selectedTown==null)Save();
@@ -162,17 +177,21 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         int panelHeight=showStatus?456:264+MenuCount*40,panelY=(480-panelHeight)/2;
         int contentOffset=(4-MenuCount)*21+(showStatus?0:24),logoY=28+contentOffset,menuY=244+contentOffset;
         TitleArt.Panel(ui,104,panelY,432,panelHeight);
-        TitleArt.Logo(ui,logo,new RectF(TitleColumnX,logoY,TitleColumnWidth,180));
+        int trim=showStatus&&MenuCount==5?22:0;
+        TitleArt.Logo(ui,logo,new RectF(TitleColumnX,logoY+trim,TitleColumnWidth,180-trim));
         const string tagline="A little life, well rooted.";
         CenteredText(tagline,new RectF(TitleColumnX,212+contentOffset,TitleColumnWidth,26),TitleArt.Ink,1.1f);
         MenuRow(0,"Start",menuY);
-        if(UpdaterLaunch.Available)MenuRow(1,"Update",menuY+TitleRowStep);
+#if ANIMALTOWN_ONLINE_PAIRING
+        MenuRow(1,"Link town",menuY+TitleRowStep);
+#endif
+        if(UpdaterLaunch.Available)MenuRow(UpdateIndex,"Update",menuY+TitleRowStep*UpdateIndex);
         MenuRow(OptionsIndex,"Options",menuY+TitleRowStep*OptionsIndex);
         if(options.ShowDebugMenus)MenuRow(DebugIndex,"Debug configuration",menuY+TitleRowStep*DebugIndex);
         int layout=MenuCount+(showStatus?8:0);
         if(!optionsOpen&&!debugOpen&&!cardOpen&&layout!=lastTitleLayout){
             lastTitleLayout=layout;
-            DebugOverlay.WriteLine("ANIMALTOWN TITLE LAYOUT rows "+MenuCount+" status "+(showStatus?1:0)+" panel 104,"+panelY+",432,"+panelHeight+" logo 140,"+logoY+",360,180 menu 140,"+menuY+",360,34 step 42");
+            DebugOverlay.WriteLine("ANIMALTOWN TITLE LAYOUT rows "+MenuCount+" status "+(showStatus?1:0)+" panel 104,"+panelY+",432,"+panelHeight+" logo 140,"+(logoY+trim)+",360,"+(180-trim)+" menu 140,"+menuY+",360,34 step 42");
         }
         if(optionsOpen)DrawOptions();
         else if(debugOpen)DrawDebug();

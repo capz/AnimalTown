@@ -1211,6 +1211,15 @@
         "Start with a fresh save if an old town contains longer letters.",
         "Town notice board posts and chat retain their existing limits."
       ]
+    },
+    {
+      "id": "title-link-town-20261213",
+      "lines": [
+        "Link a saved town from the title screen using your phone.",
+        "Scan a QR code or enter the eight-digit code on the service page.",
+        "Sign in or create an account and approve the link.",
+        "The selected memory card remembers the link for future visits."
+      ]
     }
   ]
 }
