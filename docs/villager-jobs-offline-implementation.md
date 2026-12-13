@@ -1,5 +1,9 @@
 # Offline resident jobs implementation
 
+> The measurements below used the former 1,000-scalar letter limit. New builds
+> cap saved letters at 200 scalars (at most 532 packed bytes per body). These
+> historical timings and card sizes do not describe the new cap.
+
 Implementation and qualification record for [the full phased plan](villager-jobs-offline-plan.md).
 The UI set was explicitly approved on 20 November 2026; see
 [the mockups](concepts/villager-jobs-ui-mockups.md).

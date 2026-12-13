@@ -1202,6 +1202,15 @@
         "Configure only the texture coordinates used by the snow pass.",
         "Keep snow darkness, rim spread, relief, and path cutouts working with existing settings."
       ]
+    },
+    {
+      "id": "letter-limit-200-20261213",
+      "lines": [
+        "Letters can now contain up to 200 characters.",
+        "The game applies the same limit to offline and online mail.",
+        "Start with a fresh save if an old town contains longer letters.",
+        "Town notice board posts and chat retain their existing limits."
+      ]
     }
   ]
 }

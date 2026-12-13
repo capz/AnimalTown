@@ -34,10 +34,10 @@ public sealed partial class OfflineJobLedger
         reader.Skip(reader.Range(0,OwnerCount*GameState.MaximumPockets)*5);
         reader.Skip(reader.Range(0,OwnerCount*RelationsPerPlayer)*7);
         int letters=reader.Range(0,InboxCount+OutboxCapacity);
-        for(int letter=0;letter<letters;letter++){reader.Skip(30);reader.Skip(reader.Range(0,1001));}
+        for(int letter=0;letter<letters;letter++){reader.Skip(30);reader.Skip(reader.Range(0,JobTextBody.MaximumWireWords));}
         reader.Skip(2+GameState.ProfileCount*2);
         for(int item=0;item<WorldCapacity;item++)if(reader.Range(0,3)!=0)reader.Skip(14);
-        for(int item=0;item<NoticeCapacity;item++)if(!reader.Key().IsEmpty){reader.Skip(6);SkipNpcPreviewText(reader,1000);}
+        for(int item=0;item<NoticeCapacity;item++)if(!reader.Key().IsEmpty){reader.Skip(6);SkipNpcPreviewText(reader,JobRulesV1.NoticeMaximumScalars);}
         reader.Skip(18);
         if(reader.Range(0,1)!=0)
         {
