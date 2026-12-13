@@ -1229,6 +1229,15 @@
         "The title screen explains how to prepare older towns without an ID.",
         "Enter the town and use Save & Quit once before linking those saves."
       ]
+    },
+    {
+      "id": "clock-play-status-20261213",
+      "lines": [
+        "Check the icon beside the time to see how you are playing.",
+        "A white globe means you are playing online.",
+        "An amber cross marks a lost connection while the game reconnects.",
+        "A white house means you are playing locally."
+      ]
     }
   ]
 }
