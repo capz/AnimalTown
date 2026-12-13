@@ -118,6 +118,8 @@ if (!$SkipAssets) {
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-mips-restore',$projectRoot)
 if($testModels){Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-lod-check',$projectRoot)}
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-lod',$projectRoot)
+if($testModels){Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-mips-check',$projectRoot)}
+Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-mips',$projectRoot)
 if($testModels){Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-memory-check',$projectRoot)}
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-memory',$projectRoot)
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-body-audit',$projectRoot)
@@ -175,6 +177,9 @@ if($testBuildings){
     RunNative '.' 'sh' (@('-c','cc -DANIMALTOWN_RETAIN_BUILDINGS -std=c11 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/native/include tests/native-building-assets.c out/native/source/model.c out/native/source/model_animation.c out/native/source/verified_copy.c out/native/source/aram.c -Wl,--gc-sections -lm -o /tmp/animaltown-building-retained && /tmp/animaltown-building-retained "$@"','building-retained')+$buildingResidentParts)
 }
 if($testModels){
+    $villagerModels=@(Get-ChildItem out/disc -Filter '*-tex64-mip0.bin' | ForEach-Object {"out/disc/"+$_.Name.Replace('-tex64-mip0.bin','-tex128.dndmodel')})
+    $villagerModels+=@($lodAudit.models|ForEach-Object {"out/disc/$($_.species)-lod1-tex128.dndmodel"})
+    RunNative '.' 'sh' (@('-c','cc -std=c11 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/native/include -Iout/native/source tools/test-villager-mips.c out/native/source/model_animation.c out/native/source/verified_copy.c out/native/source/aram.c -Wl,--gc-sections -lm -o /tmp/animaltown-villager-mips && /tmp/animaltown-villager-mips "$@"','villager-mips')+$villagerModels)
     $residentNativeModels=@(@('fox','bunny','giraffe','cat','hamster','spaniel')|ForEach-Object{"out/disc/$($_)-tex128.dndmodel"})
     RunNative '.' 'sh' (@('-c','cc -std=c11 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/native/include tests/native-resident-models.c out/native/source/model.c out/native/source/model_animation.c out/native/source/verified_copy.c out/native/source/aram.c -Wl,--gc-sections -lm -o /tmp/animaltown-resident-models && /tmp/animaltown-resident-models "$@"','resident-models')+$residentNativeModels)
 }

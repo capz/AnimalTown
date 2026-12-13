@@ -1238,6 +1238,15 @@
         "The title screen explains how to prepare older towns without an ID.",
         "Enter the town and use Save & Quit once before linking those saves."
       ]
+    },
+    {
+      "id": "villager-mip-residency-20261213",
+      "lines": [
+        "Villagers appear with a small texture first and sharpen as you approach.",
+        "Distant villagers use 32 px and keep their 64 px texture ready after releasing 128 px.",
+        "Choose a maximum villager texture size in the debug menu.",
+        "Loading screens explain memory waits and show how much memory is needed and available."
+      ]
     }
   ]
 }
