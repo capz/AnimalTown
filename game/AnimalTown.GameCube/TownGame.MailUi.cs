@@ -99,13 +99,9 @@ internal sealed partial class TownGame
     }
     private bool InboxInput(ControllerState p)
     {
+        // The global menu shortcuts own the destination after leaving mail.
         if(p.B.WasPressed||p.Start.WasPressed||p.X.WasPressed||p.Y.WasPressed)
-        {
-            CloseMailbox();
-            screen=p.Start.WasPressed||p.X.WasPressed?"menu":p.Y.WasPressed?"map":"world";
-            if(screen=="menu"){menuTab=p.Start.WasPressed?SettingsTab:0;selected=0;}
-            return true;
-        }
+        {CloseMailbox();return false;}
         int count=Math.Max(1,state.MailCount);
         selected=Math.Min(selected,count-1);
         int direction=menuNavigation.Read(screen,-1,p.Stick.X,p.Stick.Y,(int)p.PressedButtons,Clock.Timestamp,true);
