@@ -10,6 +10,7 @@ internal static class IncrementalSaveCodec
         internal int Sequence,Seed,Bank;
         internal readonly int[] Banks=new int[Count],Sequences=new int[Count],Lengths=new int[Count];
         internal readonly uint[] Checksums=new uint[Count];
+        internal MailboxPages.Reference[]? Inbox;
     }
     internal static Manifest Read(byte[] bytes,int bank)
     {
@@ -20,12 +21,30 @@ internal static class IncrementalSaveCodec
             if(r.Int()!=SplitSaveCodec.RecordKind(i))throw new InvalidOperationException("Invalid save reference kind/order");
             m.Banks[i]=r.Range(0,1);m.Sequences[i]=r.Range(0,m.Sequence);m.Lengths[i]=r.Range(32,SaveCodec.MaximumBytes);m.Checksums[i]=(uint)r.Int();
         }
+        if(r.HasMore)
+        {
+            if(r.Int()!=0x3142584d)throw new InvalidOperationException("Unknown inbox index");
+            m.Inbox=new MailboxPages.Reference[MailboxPages.Count];
+            for(int i=0;i<m.Inbox.Length;i++)
+            {
+                int mask=r.Range(0,(1<<MailboxPages.Slots(i))-1);
+                if(mask!=0)m.Inbox[i]=new MailboxPages.Reference{Mask=mask,Bank=r.Range(0,1),Length=r.Range(44,MailboxPages.MaximumBytes),Checksum=(uint)r.Int()};
+            }
+        }
         r.End();return m;
     }
     internal static byte[] Commit(GameState s,Manifest m)
     {
-        var w=new SplitSaveCodec.Writer(s,SplitSaveCodec.Commit,256,5);
+        var w=new SplitSaveCodec.Writer(s,SplitSaveCodec.Commit,256+(m.Inbox==null?0:4+16*MailboxPages.Count),5);
         for(int i=0;i<Count;i++){w.Int(SplitSaveCodec.RecordKind(i));w.Int(m.Banks[i]);w.Int(m.Sequences[i]);w.Int(m.Lengths[i]);w.Int((int)m.Checksums[i]);}
+        if(m.Inbox!=null)
+        {
+            w.Int(0x3142584d);
+            foreach(var page in m.Inbox)
+            {
+                w.Int(page.Mask);if(page.Mask!=0){w.Int(page.Bank);w.Int(page.Length);w.Int((int)page.Checksum);}
+            }
+        }
         return w.Finish();
     }
     internal static void Reference(Manifest m,int part,int bank,byte[] bytes)
@@ -47,9 +66,9 @@ internal static class IncrementalSaveCodec
         for(int i=0;i<a.Length-4;i++)if((i<16||i>=20)&&a[i]!=b[i])return false;
         return true;
     }
-    internal static byte[] Encode(GameState s,int part)
-    {int guest=s.SuspendVisitor();try{return EncodeResidentPart(s,part);}finally{s.ResumeVisitor(guest);}}
-    private static byte[] EncodeResidentPart(GameState s,int part)
+    internal static byte[] Encode(GameState s,int part,bool externalInbox=false,Func<string,byte[]>? mailboxReader=null)
+    {int guest=s.SuspendVisitor();try{return EncodeResidentPart(s,part,externalInbox,mailboxReader);}finally{s.ResumeVisitor(guest);}}
+    private static byte[] EncodeResidentPart(GameState s,int part,bool externalInbox,Func<string,byte[]>? mailboxReader)
     {
         if(part==Count-1){
             var w=new SplitSaveCodec.Writer(s,Residents,320+4*(Jobs.TownJobState.EncodedWordCount+1));
@@ -60,7 +79,7 @@ internal static class IncrementalSaveCodec
             if(s.Town.Jobs.Initialized){long clock=s.Town.Jobs.Watermark;w.Int(JobClockMarker);w.Int((int)clock);w.Int((int)(clock>>32));}
             return w.Finish();
         }
-        var bytes=SplitSaveCodec.EncodePart(s,part,runtimeProjection:part==2);
+        var bytes=SplitSaveCodec.EncodePart(s,part,runtimeProjection:part==2,externalInbox:externalInbox,mailboxReader:mailboxReader);
         if(part==0){var offsets=RuntimeOffsets(bytes);for(int i=0;i<offsets.Length;i++)Put(bytes,offsets[i],0);Checksum(bytes);}
         return bytes;
     }

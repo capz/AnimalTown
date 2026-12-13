@@ -1211,6 +1211,15 @@
         "Start with a fresh save if an old town contains longer letters.",
         "Town notice board posts and chat retain their existing limits."
       ]
+    },
+    {
+      "id": "on-demand-mailbox-pages-20261213",
+      "lines": [
+        "Your mailbox loads ten letters at a time.",
+        "Opening a mailbox reads only the displayed page for the current villager.",
+        "Saved letter text stays on the memory card during ordinary play and position-only saves.",
+        "Mailbox and inventory changes commit together, including attached presents."
+      ]
     }
   ]
 }
