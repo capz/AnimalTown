@@ -101,28 +101,31 @@ internal static class TextureCache
         for(int i=e.OwnedPages;i<e.Pages.Length;i++)e.Pages[i]?.Dispose();
         e.OwnedPages=e.LeasedPages=0;
     }
-    internal static CachedTexture Load(string path,bool atlas=false,TextureResolution resolution=TexturePolicy.Default)
+    internal static CachedTexture Load(string path,bool atlas=false,TextureResolution resolution=TexturePolicy.Default,UiAtlasBacking? backing=null)
     {
         // Disc URI + build commit identifies immutable original bytes before I/O.
         // Hash records the exact source package; policy/layout are separate keys.
         string key=BuildInfo.Commit+":"+path+":texture-v3:"+TexturePolicy.Width(resolution)+"x"+TexturePolicy.Height(resolution);
         var cached=Find(key,atlas);if(cached!=null)return cached;
-        var loaded=LoadAndDecode(key,path,atlas,resolution);AnimalTown.GameCube.NativeTexturePages.Collect();return loaded;
+        var restored=backing?.Restore(key);
+        if(restored!=null)return restored;
+        var loaded=LoadAndDecode(key,path,atlas,resolution,backing);AnimalTown.GameCube.NativeTexturePages.Collect();return loaded;
     }
-    private static CachedTexture LoadAndDecode(string key,string path,bool atlas,TextureResolution resolution)
+    private static CachedTexture LoadAndDecode(string key,string path,bool atlas,TextureResolution resolution,UiAtlasBacking? backing)
     {
         if(!atlas)return Decode(key,File.ReadAllBytes(path),false,resolution);
         using var stream=File.OpenRead(path);var source=new TextureAtlasStream(stream);
         var entry=new CachedTexture{Source=key,SourceHash=source.SourceHash,SourceWidth=source.Width,SourceHeight=source.Height,Atlas=true,Pages=new Texture2D[source.Columns*source.Rows]};
         try{
             for(int y=0;y<source.Rows;y++)for(int x=0;x<source.Columns;x++){
-                entry.Pages[y*source.Columns+x]=UploadAtlasPage(source.ReadPage(x,y));
+                int index=y*source.Columns+x;
+                entry.Pages[index]=UploadAtlasPage(source.ReadPage(x,y),source,index,backing);
                 AnimalTown.GameCube.NativeTexturePages.Collect();
             }
-        }catch{Dispose(entry);throw;}
+        }catch{backing?.Dispose();Dispose(entry);throw;}
         return Store(entry);
     }
-    private static Texture2D UploadAtlasPage(byte[] page)
+    private static Texture2D UploadAtlasPage(byte[] page,TextureAtlasStream source,int index,UiAtlasBacking? backing)
     {
         int format=TexturePixels.Int(page,8);
         // Keep the existing alpha/colour canonicalization and GPU formats.
@@ -130,7 +133,16 @@ internal static class TextureCache
         if(format!=3&&format!=4&&format!=5)format=6;
         int width=TexturePixels.Width(page),height=TexturePixels.Height(page);var rgba=new byte[width*height*4];
         TexturePixels.Resample(page,0,0,width,height,rgba,width,height);
-        var pixels=TexturePixels.Encode(rgba,width,height,format);var texture=Texture2D.CreateNative(width,height,(NativeTextureFormat)format,true);
+        var pixels=TexturePixels.Encode(rgba,width,height,format);
+        if(backing!=null&&width==TextureAtlasStream.Edge&&height==TextureAtlasStream.Edge){
+            if(index==0)backing.Begin(source,format,pixels.Length);
+            backing.StorePage(index,pixels);
+        }
+        return UploadPixels(width,height,format,pixels);
+    }
+    internal static Texture2D UploadPixels(int width,int height,int format,byte[] pixels)
+    {
+        var texture=Texture2D.CreateNative(width,height,(NativeTextureFormat)format,true);
         try{texture.ReplaceNative(pixels);return texture;}catch{texture.Dispose();throw;}
     }
     internal static CachedTexture LoadFloor(string path,TextureResolution resolution=TexturePolicy.Default,bool repeat=false,bool repeatV=true,byte[]? source=null)

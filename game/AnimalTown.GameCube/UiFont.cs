@@ -72,7 +72,7 @@ internal sealed class UiFont
         }
         layoutWidths[slot]=Math.Max(max,x);return slot;
     }
-    internal void Release()=>TextureCache.Release(texture);
+    internal void Release(bool evict=false)=>TextureCache.Release(texture,evict);
     internal static UiFont LoadSystem()
     {
         const string key="firmware:IPL/ascii-acorn-paged-v3";var cached=TextureCache.Find(key,true);if(cached!=null)return new UiFont(cached);
@@ -105,11 +105,12 @@ internal sealed class UiFont
             pixels[at]=(byte)((covered*255+8)/16);pixels[at+1]=255;
         }
     }
-    internal static UiFont Load(string name)
+    internal static UiFont Load(string name,UiAtlasBacking? backing=null)
     {
-        var metrics=File.ReadAllBytes(AnimalTown.ContentPaths.Asset(name+".metrics"));
+        var metrics=backing?.Metrics??File.ReadAllBytes(AnimalTown.ContentPaths.Asset(name+".metrics"));
         if(metrics.Length!=784||metrics[0]!=65||metrics[1]!=84||metrics[2]!=70||metrics[3]!=50)throw new IOException("Invalid font metrics");
-        return new UiFont(TextureCache.Load(AnimalTown.ContentPaths.Asset(name+".dndtex"),true),metrics);
+        if(backing!=null)backing.Metrics=metrics;
+        return new UiFont(TextureCache.Load(AnimalTown.ContentPaths.Asset(name+".dndtex"),true,backing:backing),metrics);
     }
     private int Index(char c)=>firmware!=null&&c=='\u00a4'?95:c>=32&&c<128?c-32:'?'-32;
     private int Get(int at)=>metrics[at]|metrics[at+1]<<8;
