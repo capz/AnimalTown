@@ -75,7 +75,8 @@ sequence; holding Z does not repeat it. Hiding an open debug panel closes it and
 preserves its settings, while navigation skips hidden rows and tabs.
 Up/Down selects and A activates; START also activates the focused Start option.
 
-**Link town** uses an existing save. With two readable towns, choose the home
+**Link town** uses an existing save. New towns get their ID on the first save.
+For an older town missing its ID, enter the town and use **Save & Quit**. With two readable towns, choose the home
 card first. The game checks the selected town again after releasing the title
 screen and before saving credentials. Scan the QR code or type the displayed
 address and eight-digit code. Sign in or create an account on your phone,
