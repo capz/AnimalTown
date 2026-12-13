@@ -9,11 +9,12 @@ replace(header,'  struct DndModelResidency *residency;','  struct DndModelReside
 replace(header,'#endif','DndTexture *animaltown_model_texture(DndModel *model,unsigned texture);\n#endif')
 model=root/'source/model.c'
 replace(model,'static void drop_textures(DndModel *m) {','#include "native-model-textures.inc"\nstatic void drop_textures(DndModel *m) {')
-replace(model,'      DndTexture *t = &m->texture[i];','      DndTexture *t = &m->texture[i];\n      town_model_texture_drop(m,i);\n      if(m->town_textures)m->town_textures->drawn=0;')
+replace(model,'      DndTexture *t = &m->texture[i];','      DndTexture *t = &m->texture[i];\n      town_model_texture_drop(m);')
 replace(model,'  dnd_model_free(m->texture, &m->bytes);','  dnd_model_free(m->texture, &m->bytes);\n  dnd_model_free(m->town_textures, &m->bytes);')
 replace(model,'    ALLOC(clip, m->clips, DndClip);','    ALLOC(clip, m->clips, DndClip);\n    if(!town_model_textures_init(m,package))return false;')
+replace(model,'    if (!texture_acquire(m, t, data))\n      return false;','    if (!texture_acquire(m, t, data))\n      return false;\n    if(!restoring)town_model_share_mid(m);')
 residency=root/'source/model_residency.inc'
-replace(residency,'    DndTexture *t=&m->texture[w->texture++];','    unsigned texture=w->texture++;DndTexture *t=&m->texture[texture];\n    town_model_texture_drop(m,texture);\n    if(m->town_textures)m->town_textures->drawn=0;')
+replace(residency,'    DndTexture *t=&m->texture[w->texture++];','    DndTexture *t=&m->texture[w->texture++];\n    town_model_texture_drop(m);')
 graphics=root/'source/model_graphics.c'
 replace(graphics,'DndTexture *tx = &model->texture[mat->texture];','DndTexture *tx = animaltown_model_texture(model,(unsigned)mat->texture);')
 replace(graphics,'DndTexture *tx=&model->texture[mat->secondary];','DndTexture *tx=animaltown_model_texture(model,(unsigned)mat->secondary);')

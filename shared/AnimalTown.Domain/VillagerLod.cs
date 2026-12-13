@@ -18,6 +18,13 @@ public static class VillagerLod
             (z-focusZ-CylinderWorld.CameraBack)*RenderView.ForwardZ;
         return depth<=.1f?float.MaxValue:ModelHeight*480/(2*RenderView.TanY*depth);
     }
+    // A small dead band around each mip boundary prevents repeated reads
+    // when an actor animates or the camera rocks across the threshold.
+    public static int TextureEdge(float pixels,int previous)
+    {
+        if(pixels>=(previous==128?60:68))return 128;
+        return pixels>=(previous>=64?30:36)?64:32;
+    }
     public static int Select(float pixels,int previous)=>previous==0?(pixels<=CoarsePixels?1:0):(pixels>=FullPixels?0:1);
     public static int SelectAnimation(float pixels,int previous)=>previous==0?(pixels<=AnimationCoarsePixels?1:0):(pixels>=AnimationFullPixels?0:1);
     public static float DepthAtPixels(float pixels)=>ModelHeight*480/(2*RenderView.TanY*pixels);

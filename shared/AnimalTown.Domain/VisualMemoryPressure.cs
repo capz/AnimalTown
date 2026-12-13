@@ -20,6 +20,9 @@ public sealed class VisualMemoryPressure
     private long waitingUntil;
     public int ReservedBytes {get;private set;}
     public int WaitingPeakBytes=>waitingPeak;
+    public int SpendableBytes=>Math.Max(0,FreeBytes-SafetyBytes-ReservedBytes);
+    // A low watermark alone is normal on console and does not imply a stall.
+    public int BlockedBytes(long now)=>waitingPeak>SpendableBytes?waitingPeak:now<RetryAt?FailedRequestBytes:0;
     public bool RequiresObservation {get;private set;}=true;
     public void Observe(int freeBytes,int failures,int failedRequestBytes,long now)
     {

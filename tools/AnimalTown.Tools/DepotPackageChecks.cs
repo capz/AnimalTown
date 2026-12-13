@@ -47,11 +47,11 @@ internal static class DepotPackageChecks
             // fixtures rather than supplying a placeholder .bin or weakening
             // package validation for these new assets.
             foreach(string species in VillagerAppearance.Models){
-                byte[] fixture=ModelLodChecks.Grid();
+                byte[] fixture=ModelTextureMipChecks.Fixture();
                 File.WriteAllBytes(Path.Combine(disc,species+"-tex128.dndmodel"),fixture);
                 File.WriteAllBytes(Path.Combine(disc,species+".dndmodel"),fixture);
             }
-            ModelLodCooker.CookAll(root);ModelMemoryCooker.Cook(root);ModelMemoryCooker.Validate(root);
+            ModelLodCooker.CookAll(root);ModelTextureMips.Run(root,false);ModelMemoryCooker.Cook(root);ModelMemoryCooker.Validate(root);
             using(var image=WaterTextureArtChecks.Fixture(1))File.WriteAllBytes(Path.Combine(disc,WaterTextureCatalog.DiscName(1)),WaterTextureArt.Encode(image,1));
             Check(DepotPackage.Payload(disc).Contains(WaterTextureCatalog.DiscName(1)),"valid optional water artwork enters the closed payload");
             foreach(string unwanted in new[]{"animal-town-updater.dol","roots.pem","entropy.bin","sunshine-water.dndtex","water-unknown.dndtex","source.glb","other.DOL"})File.WriteAllText(Path.Combine(disc,unwanted),"must not ship");
@@ -74,10 +74,19 @@ internal static class DepotPackageChecks
             try{
                 foreach(int marker in new[]{0x41544d31,0x41544d32}){
                     var marked=(byte[])originalCandidate.Clone();BinaryPrimitives.WriteInt32BigEndian(marked.AsSpan(112,4),marker);File.WriteAllBytes(splitCandidate,marked);
-                    Reject(()=>DepotPackage.Payload(disc),"direct Depot packaging rejects cached experimental split-model markers");
+                    Reject(()=>ModelTextureMips.Validate(disc),"reject stale model metadata");
                 }
             }finally{File.WriteAllBytes(splitCandidate,originalCandidate);}
+            string page=Path.Combine(disc,ModelTextureMips.PageName("fox",64));
+            byte[] pristine=File.ReadAllBytes(page);
+            try{
+                File.WriteAllBytes(page,new byte[pristine.Length]);
+                Reject(()=>ModelTextureMips.Validate(disc),"reject mismatched mid mip");
+            }finally{File.WriteAllBytes(page,pristine);}
+            string orphan=Path.Combine(disc,"orphan-tex128-mip0.bin");File.WriteAllBytes(orphan,pristine);
+            Reject(()=>ModelTextureMips.Validate(disc),"reject orphan mip");File.Delete(orphan);
             using(var archive=ZipFile.OpenRead(zip)){
+                foreach(int edge in new[]{64,128})Check(archive.GetEntry("apps/animaltown/"+ModelTextureMips.PageName("fox",edge))?.Length==edge*edge*4,"independent mip in Depot");
                 Check(archive.Entries.All(e=>e.FullName.StartsWith("apps/animaltown/",StringComparison.Ordinal)),"exact installed app directory");
                 Check(archive.Entries.Count(e=>e.FullName.EndsWith(".dol",StringComparison.OrdinalIgnoreCase))==1,"exactly one playable executable");
                 Check(archive.GetEntry("apps/animaltown/mbedTLS-LICENSE.txt")==null&&

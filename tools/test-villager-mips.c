@@ -1,0 +1,68 @@
+/* Exercise the patched loader and GX cache with the actual shipping atlases. */
+#include "model.c"
+#include <assert.h>
+#include <stdio.h>
+
+static bool active;
+bool dnd_device_active(void){return active;}
+void dnd_fs_close(int token){(void)token;}
+static DndArray *read_asset(const char *path) {
+    FILE *f=fopen(path,"rb");assert(f&&!fseek(f,0,SEEK_END));
+    long n=ftell(f);assert(n>0&&n<=3*1024*1024&&!fseek(f,0,SEEK_SET));
+    DndArray *a=calloc(1,sizeof(*a)+n);assert(a);a->length=n;a->element_size=1;
+    assert(fread(a->data,1,n,f)==(size_t)n&&!fclose(f));return a;
+}
+static void drain(int token,int cancel) {
+    for(unsigned step=0;step<100000;step++){
+        int result=dnd_model_residency_step(token,8192,32,cancel);
+        if(result==1||result==-3)return;
+        assert(result==0||result==2);(void)dnd_aram_service_broker();
+    }
+    assert(!"ARAM transfer timeout");
+}
+int main(int argc,char **argv) {
+    assert(argc>=23&&dnd_aram_initialize(0));
+    DndArray *info=calloc(1,sizeof(*info)+16);assert(info);info->length=info->element_size=4;
+    int *report=(int*)info->data;
+    for(int file=1;file<argc;file++){
+        const char *path=argv[file],*suffix=strstr(path,"-tex128.dndmodel");assert(suffix);
+        const char *lod=strstr(path,"-lod1-");if(lod)suffix=lod;
+        DndArray *package=read_asset(path);
+        int token=dnd_model_begin_bytes(package,3*1024*1024);assert(token);
+        DndModel *m=dnd_model_find(token,false);assert(m&&m->town_textures&&m->textures==1);
+        unsigned baseline=m->bytes,coarse=texture_cache_bytes;
+        assert(animaltown_model_texture_state(token,128,info)==-1);
+        assert(animaltown_model_texture(m,0)->width==32&&coarse==4096+32);
+        assert(animaltown_model_texture_state(token,32,info)==-1);
+        for(int edge=64;edge<=128;edge*=2){
+            assert(animaltown_model_texture_state(token,128,info)==edge);
+            char name[256];snprintf(name,sizeof(name),"%.*s-tex%d-mip0.bin",(int)(suffix-path),path,edge);
+            DndArray *page=read_asset(name);
+            assert(report[3]==edge*edge*4&&report[0]>=report[2]+report[3]);
+            unsigned before=m->bytes;
+            page->data[0]^=1;assert(animaltown_model_texture_apply(token,edge,page)==-1);page->data[0]^=1;
+            m->budget=m->bytes;assert(animaltown_model_texture_apply(token,edge,page)==-2);m->budget=3*1024*1024;
+            active=true;assert(animaltown_model_texture_apply(token,edge,page)==-1);active=false;
+            assert(m->bytes==before&&animaltown_model_texture_apply(token,edge,page)==1);
+            DndTexture *t=animaltown_model_texture(m,0);
+            assert(t->width==(unsigned)edge&&t->levels==(edge==64?2u:3u)&&!memcmp(t->data,page->data,page->length));
+            assert(m->bytes==before+report[2]);free(page);
+        }
+        void *warm=m->town_textures->mid.data;
+        assert(animaltown_model_texture_state(token,32,info)==-1&&animaltown_model_texture(m,0)->width==32);
+        assert(!m->town_textures->high.data&&warm&&m->town_textures->mid.data==warm&&m->bytes==baseline+20512);
+        assert(animaltown_model_texture_state(token,64,info)==-1&&animaltown_model_texture(m,0)->data==warm);
+        int shared=dnd_model_begin_bytes(package,3*1024*1024);assert(shared&&animaltown_model_retain(shared)==1);
+        DndModel *other=dnd_model_find(shared,false);
+        assert(other->town_textures->mid.data==warm&&animaltown_model_texture(other,0)->width==32);
+        assert(!dnd_model_dispose(shared)&&!memcmp(package->data,m->package,package->length));
+        int instance=dnd_model_instance(token,512*1024),aram=dnd_aram_allocate(package->length);assert(instance&&aram);
+        assert(!dnd_model_residency_begin(token,aram,0));drain(token,0);assert(!m->ready&&!texture_cache_bytes);
+        assert(!dnd_model_residency_begin(token,aram,1));drain(token,1);assert(!m->ready&&!texture_cache_bytes);
+        assert(!dnd_model_residency_begin(token,aram,1));drain(token,0);
+        assert(m->ready&&texture_cache_bytes==coarse&&animaltown_model_texture_state(token,128,info)==-1);
+        assert(!dnd_model_instance_dispose(instance)&&!dnd_aram_dispose(aram));
+        assert(!dnd_model_dispose(token)&&!texture_cache_bytes&&!dnd_model_live_handles());free(package);
+    }
+    free(info);printf("Verified three-level villager cache, warm return and ARAM lifecycle on %d packages\n",argc-1);
+}

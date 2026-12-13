@@ -486,3 +486,6 @@ if($IsLinux){
     & $memoryWrappingCheck
     if($LASTEXITCODE){throw 'Native MEM1 allocation alias fixture failed'}
 }
+
+& python3 (Join-Path $Root 'tools/patch-model-textures.py') $nativeRoot
+if($LASTEXITCODE){throw 'Villager mip streaming patch failed'}
