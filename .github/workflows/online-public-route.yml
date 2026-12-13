@@ -1,13 +1,8 @@
 name: Online public route
 
+# Public reachability depends on external tunnel provisioning. Keep this
+# fixture opt-in; regular PR validation still covers local integration.
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/online-public-route.yml'
-      - 'server/**'
-      - 'shared/AnimalTown.Domain/Online/**'
-      - 'tests/AnimalTown.OnlineChecks/**'
-      - 'tests/server-integration.ps1'
   workflow_dispatch:
 
 permissions:
@@ -15,18 +10,17 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: online-public-${{ github.event.pull_request.number || github.ref }}
+  group: online-public-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   public-route:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           submodules: true
           persist-credentials: false
