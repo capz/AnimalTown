@@ -59,6 +59,17 @@ internal static class ModelMemoryCooker
         Put(0,ModelMemoryCatalog.Magic);Put(4,ModelMemoryCatalog.Version);Put(8,ModelMemoryCatalog.Count);Put(12,ModelMemoryCatalog.Stride);
         for(int i=0;i<ModelMemoryCatalog.Count;i++){int at=16+i*ModelMemoryCatalog.Stride;Put(at,plan.PackageBytes);Put(at+4,unchecked((int)plan.PackageHash));Put(at+8,plan.SharedBytes);Put(at+12,plan.InstanceBytes);Put(at+16,plan.OneInstancePeak);Put(at+20,plan.TwoInstancePeak);}
         var catalog=new ModelMemoryCatalog(bytes);if(catalog.StartupPeak(0,false)!=plan.OneInstancePeak||catalog.StartupPeak(0,true)!=plan.TwoInstancePeak)throw new InvalidDataException("Model memory catalog roundtrip failed");
+        if(catalog.FilePeak(0,1,false)!=plan.SharedBytes+plan.InstanceBytes+ModelMemoryPlan.LoadGuardBytes||
+            catalog.FilePeak(0,2,true)!=plan.TwoInstancePeak)throw new InvalidDataException("Incorrect direct file or retained player peak");
+        var memory=new VisualMemoryPressure();
+        memory.Observe(VisualMemoryPressure.SafetyBytes+4096,0,0,0);
+        if(!memory.UnderPressure||memory.BlockedBytes(0)!=0||memory.SpendableBytes!=4096)throw new InvalidDataException("Low watermark reported as a stall");
+        if(!memory.TryReserve(1024,0,true,out int ticket)||memory.TryReserve(4096,0,true,out _)||
+            memory.BlockedBytes(1)!=4096||memory.SpendableBytes!=3072)throw new InvalidDataException("Missing essential memory wait");
+        memory.Cancel(ticket);memory.Observe(VisualMemoryPressure.SafetyBytes+4096,0,0,2);
+        if(memory.BlockedBytes(2)!=0)throw new InvalidDataException("Recovered wait was not cleared");
+        memory.AllocationFailed(2048,3);
+        if(memory.BlockedBytes(4)!=2048||memory.BlockedBytes(3+VisualMemoryPressure.FailureBackoffUs)!=0)throw new InvalidDataException("Incorrect allocator failure wait");
         bool rejected=false;try{catalog.ValidatePackage(0,source.Length+32);}catch(InvalidOperationException){rejected=true;}if(!rejected)throw new InvalidDataException("Mismatched model package accepted");
         Put(16+16,plan.OneInstancePeak-1);rejected=false;try{_ = new ModelMemoryCatalog(bytes);}catch(InvalidOperationException){rejected=true;}if(!rejected)throw new InvalidDataException("Understated model allocation plan accepted");
         source[170]^=1;rejected=false;try{_ = ModelMemoryPlan.Estimate(source);}catch(InvalidOperationException){rejected=true;}if(!rejected)throw new InvalidDataException("Corrupt model memory source accepted");

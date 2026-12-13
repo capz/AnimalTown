@@ -31,6 +31,13 @@ internal sealed class StartupModelAdmission
         catalog??=new ModelMemoryCatalog(File.ReadAllBytes(ContentPaths.Asset("villager-memory.bin")));
         return catalog.StartupPeak(species,instanceCount);
     }
+    internal int FilePeak(int species,int instanceCount,bool compact)
+    {
+        catalog??=new ModelMemoryCatalog(File.ReadAllBytes(ContentPaths.Asset("villager-memory.bin")));
+        return catalog.FilePeak(species,instanceCount,compact);
+    }
+    internal bool BeginFile(int species,int instanceCount,bool compact,long now)
+        =>Reserve(species,FilePeak(species,instanceCount,compact),now);
     internal bool Begin(int species,bool selected,long now)
         =>Begin(species,selected?2:1,now);
     internal bool Begin(int species,int instanceCount,long now)

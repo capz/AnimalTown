@@ -7,12 +7,11 @@ internal static class TextureAudit
 {
     internal static void Run(string root)
     {
-        ModelTextureMips.AssertNoCompanions(Path.Combine(root,"out/disc"));
+        ModelTextureMips.Validate(Path.Combine(root,"out/disc"));
         ModelMemoryCooker.Validate(root);
         var records=new List<object>();int models=0;
         foreach(string path in Directory.GetFiles(Path.Combine(root,"out/disc"),"*.dndmodel").Order())
         {
-            ModelTextureMips.AssertNotSplit(path);
             byte[] bytes=File.ReadAllBytes(path);int Read(int at)=>checked((int)BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(at,4)));
             if(Read(0)!=0x444e444d||Read(8)!=bytes.Length||Read(12)!=6)throw new InvalidDataException("Invalid model texture audit header");
             string stem=Path.GetFileNameWithoutExtension(path);int marker=stem.LastIndexOf("-tex",StringComparison.Ordinal);int limit=marker<0?256:int.Parse(stem.Substring(marker+4));
@@ -29,11 +28,18 @@ internal static class TextureAudit
             {
                 int width=Read(at),height=Read(at+4),levels=Read(at+8),size=Read(at+24);at+=28;
                 if(width<4||height<4||width>limit||height>limit||size<0||at+size>start+length)throw new InvalidDataException("Model texture exceeds selected resolution: "+path);
-                int expectedLevels=Math.Min(width,height)>=8?2:1;
+                bool streamed=TexturePolicy.IsVillagerModel(model)&&marker>=0;
+                if(streamed!=(Read(112)==ModelTextureMips.Marker))throw new InvalidDataException("Unexpected streaming marker: "+path);
+                int expectedLevels=streamed?1:Math.Min(width,height)>=8?2:1;
                 if(levels!=expectedLevels)throw new InvalidDataException("Model texture must carry base plus one half-size mip when dimensions allow: "+path);
                 records.Add(new{source="dvd:/"+Path.GetFileName(path)+"#texture="+i,sourceSha,width,height,levels,residentBytes=size,payloadSha=Convert.ToHexString(SHA256.HashData(bytes.AsSpan(at,size)))});at+=size;
             }
             if(at!=start+length)throw new InvalidDataException("Model texture section trailing bytes");models++;
+        }
+        foreach(string model in VillagerAppearance.Models)foreach(int edge in new[]{64,128}){
+            string name=ModelTextureMips.PageName(model,edge);
+            byte[] page=File.ReadAllBytes(Path.Combine(root,"out/disc",name));
+            records.Add(new{source="dvd:/"+name,width=edge,height=edge,levels=1,bytes=page.Length,payloadSha=Convert.ToHexString(SHA256.HashData(page)),policy="optional-villager-rgba8"});
         }
         foreach(string path in Directory.GetFiles(Path.Combine(root,"out/disc"),"*.dndtex").Order())
         {

@@ -10,9 +10,54 @@ internal sealed partial class TownGame
     private int loadingSpecies=-1,loadingActors;
     private CancellationTokenSource? loadingCancellation;
 
+    private readonly ModelTextureResidency modelTextures=new ModelTextureResidency();
+    private readonly int[] speciesEdges=new int[VillagerSpecies.Count];
+    private int villagerMipLimit=128;
+    private void AdjustVillagerMip(int direction)
+    {
+        if(direction>0)villagerMipLimit=villagerMipLimit==128?32:villagerMipLimit*2;
+        else villagerMipLimit=villagerMipLimit==32?128:villagerMipLimit/2;
+        DebugOverlay.WriteLine("ANIMALTOWN VILLAGER MIP LIMIT "+villagerMipLimit);
+    }
+    private void PumpVillagerTextures(long deadline,bool allowRead)
+    {
+        Array.Clear(speciesEdges,0,speciesEdges.Length);
+        for(int actor=0;actor<actors.Length;actor++){
+            int slot=VillagerSpecies.Count+actor;
+            if(actors[actor]==null||!actorVisibility.Visible[actor]||!ActorAssetsReady(actor)){
+                if(visualOverrides[actor])modelTextures.Demand(slot,actors[actor]?.Model,null,0);
+                else modelTextures.Forget(slot);
+                continue;
+            }
+            int edge=actorVisibility.TextureEdges[actor];
+            if(visualOverrides[actor]){
+                int appearance=visualSwap!.Selection.Current(state,actor);
+                modelTextures.Demand(slot,actors[actor]!.Model,VillagerAppearance.Models[appearance],villagerMipLimit==32?0:Math.Min(edge,villagerMipLimit));
+            }else{
+                int species=actor==0?state.Species:state.NpcSpecies(actor-1);
+                speciesEdges[species]=Math.Max(speciesEdges[species],edge);
+                modelTextures.Forget(slot);
+            }
+        }
+#if ANIMALTOWN_ONLINE_PLAY
+        if(onlineActors!=null)foreach(var remote in onlineActors){
+            if(remote.Instance==null||remote.Room!=room||!Visible(remote.X,remote.Z,1.8f))continue;
+            if(room==0){
+                var center=CylinderWorld.Surface(remote.Z,state.Z,TerrainElevation.At(state.Town,remote.X,remote.Z)+.9f);
+                remote.TextureEdge=VillagerLod.TextureEdge(VillagerLod.PixelHeight(center.Y,center.Z,state.Z,cachedPlayerHeight),remote.TextureEdge);
+            }else remote.TextureEdge=128;
+            speciesEdges[remote.Species]=Math.Max(speciesEdges[remote.Species],remote.TextureEdge);
+        }
+#endif
+        for(int i=0;i<models.Length;i++)
+            modelTextures.Demand(i,models[i],modelNames[i],villagerMipLimit==32?0:Math.Min(speciesEdges[i],villagerMipLimit));
+        modelTextures.Pump(Clock.Timestamp,deadline,allowRead&&villagerMipLimit>32);
+    }
+
     private void PrepareActorDemand()
     {
-        modelResidency.BackgroundNpcRestores=room==0&&screen!=VillagerVisualScreen&&uvDebug==0&&requestedUv<0&&!villagers.Doors.Busy(0);
+        modelResidency.BackgroundNpcRestores=OutdoorPlay;
+        modelResidency.SceneryReady=terrain.Ready&&!buildings.RequiredWorkPending;
         cachedPlayerHeight=PlayerHeight();
         if(room!=0)indoorCamera.Configure(BuildingWorld.Definition(state,BuildingWorld.Building(room)));
         int opaque=0;
@@ -46,8 +91,8 @@ internal sealed partial class TownGame
     // screen. The draw path already omits unready actors until their model and
     // instance are published. Player, room/portal and explicit model-inspector
     // readiness retain their existing strict gates.
-    private bool ForegroundVillagersReady=>ActorAssetsReady(0)&&
-        (room==0&&screen!=VillagerVisualScreen&&uvDebug==0&&requestedUv<0||NeededVillagersReady);
+    private bool OutdoorPlay=>room==0&&screen!=VillagerVisualScreen&&uvDebug==0&&requestedUv<0&&!villagers.Doors.Busy(0);
+    private bool ForegroundVillagersReady=>ActorAssetsReady(0)&&(OutdoorPlay||NeededVillagersReady);
     private bool PumpVillagerAssets(long deadline)
     {
         if(loadingModel!=null){
@@ -69,7 +114,7 @@ internal sealed partial class TownGame
         }
         if(Clock.Timestamp>=deadline)return false;
         for(int rank=0;rank<3;rank++){
-        if(Clock.Timestamp>=deadline)return false;
+        if(Clock.Timestamp>=deadline||rank>0&&!NeededVillagersReady)return false;
         for(int order=0;order<models.Length;order++){
             int species=ModelStartup.SpeciesAt(state.Species,order);
             if(models[species]!=null||!modelResidency.Required(species)||modelResidency.Priority(species)!=rank)continue;
@@ -77,15 +122,17 @@ internal sealed partial class TownGame
             loadingLabel="Preparing visible villagers";
             int actorMask=modelResidency.InstanceActorsForLoad(state,species,rank);
             int count=StartupInstanceCount(species,actorMask);
-            int peak=startupAdmission.Peak(species,count);
+            int peak=startupAdmission.FilePeak(species,count,species==state.Species);
             if(!modelResidency.CanAdmitBackgroundPackage(species,peak,rank,Clock.Timestamp)){if(rank==0)return false;continue;}
             if(rank==0){if(!PrepareStartupResidency(peak)||Clock.Timestamp>=deadline)return false;}
             else if(modelResidency.PendingSpecies>=0||!ModelResidency.CanAdmitColdLookahead(visualMemory.Pressure,rank,peak,Clock.Timestamp))continue;
-            if(!startupAdmission.Begin(species,count,Clock.Timestamp)){
+            if(!startupAdmission.BeginFile(species,count,species==state.Species,Clock.Timestamp)){
                 if(startupWaitingSpecies!=species){
                     startupWaitingSpecies=species;
                     DebugOverlay.WriteLine("ANIMALTOWN STARTUP ADMISSION WAIT "+species+" free "+visualMemory.Pressure.FreeBytes+" reserved "+visualMemory.Pressure.ReservedBytes+" requested "+visualMemory.Pressure.WaitingPeakBytes);
                 }
+                // A smaller actor may still fit while this species waits.
+                if(rank==0&&OutdoorPlay&&ActorAssetsReady(0))continue;
                 return false;
             }
             startupWaitingSpecies=-1;
@@ -109,7 +156,7 @@ internal sealed partial class TownGame
         for(int actor=0;actor<actors.Length;actor++){
             if((instanceMask&(1<<actor))==0||ActorAssetsReady(actor))continue;
             int species=actor==0?state.Species:state.NpcSpecies(actor-1);
-            if(!modelResidency.Ready(species)){if(rank==0)return false;continue;}
+            if(!modelResidency.Ready(species))continue;
             if(rank==1&&!ModelResidency.CanAdmitLookahead(visualMemory.Pressure,1,startupAdmission.GuardedInstancePeak(species),Clock.Timestamp))continue;
             if(!modelResidency.TryLockReplacement(species)){if(rank==0)return false;continue;}
             try{

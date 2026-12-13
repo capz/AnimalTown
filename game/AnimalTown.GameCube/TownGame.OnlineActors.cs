@@ -9,6 +9,7 @@ internal sealed partial class TownGame
 {
     sealed class OnlineActorView
     {
+        internal int TextureEdge;
         internal ModelInstance? Instance;internal int Species=-1,Clip=-2,Room;
         internal bool Drawn;
         internal float X,Z,Yaw,FromX,FromZ,ToX,ToZ;internal long ChangedAt,AnimatedAt;

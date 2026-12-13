@@ -1,62 +1,81 @@
-/* Coarse canonical DNMD/ARAM data never changes. Detail owns independent
- * ordinary shared-cache leases, published/retired only between GX frames. */
-typedef struct {DndTexture image;float density;} TownTextureDetail;
-struct TownModelTextures {unsigned mask,drawn;TownTextureDetail detail[];};
+/* The immutable model/ARAM package owns the 32px base. Extra cache leases
+ * hold 64+32 and 128+64+32 GX chains, never a second model or instance. */
+struct TownModelTextures {
+    DndTexture mid,high;
+    unsigned mid_hash,high_hash,drawn,wanted;
+};
+_Static_assert(sizeof(struct TownModelTextures)<=160,"Update ModelMemoryPlan descriptor allowance");
 static bool town_model_textures_init(DndModel *m,const unsigned char *package) {
-    if(dnd_model_u32(package+112)!=0x41544d32u)return true;
-    unsigned mask=dnd_model_u32(package+116);
-    if(m->textures>32 || (m->textures<32 && (mask>>m->textures)) || !mask)return false;
-    m->town_textures=dnd_model_alloc(sizeof(*m->town_textures)+m->textures*sizeof(TownTextureDetail),&m->bytes,m->budget);
+    if(dnd_model_u32(package+112)!=0x41544d33u)return true;
+    if(m->textures!=1)return false;
+    m->town_textures=dnd_model_alloc(sizeof(*m->town_textures),&m->bytes,m->budget);
     if(!m->town_textures)return false;
-    m->town_textures->mask=mask;
-    for(unsigned i=0;i<m->textures;i++){
-        float density=dnd_model_f32(package+(i<8?120+i*4:152));
-        m->town_textures->detail[i].density=isfinite(density)&&density>0?density:1;
-    }
+    m->town_textures->mid_hash=dnd_model_u32(package+116);
+    m->town_textures->high_hash=dnd_model_u32(package+120);
     return true;
 }
-static void town_model_texture_drop(DndModel *m,unsigned i) {
-    if(!m->town_textures)return;
-    DndTexture *t=&m->town_textures->detail[i].image;
-    if(t->data){
-        m->bytes-=(t->size+63u)&~31u;
-        if(--texture_cache[t->cache].refs==0){
-            dnd_model_free(texture_cache[t->cache].data,&texture_cache_bytes);
-            texture_cache[t->cache].data=NULL;
-        }
-        memset(t,0,sizeof(*t));
-        dnd_model_mark_texture_publication();
+static unsigned town_detail_charge(const DndTexture *t) {
+    return t->data?(t->size+63u)&~31u:0;
+}
+/* The geometric LOD loader publishes a separate model. Carry the warm
+ * middle cache lease across that overlap without copying any pixel data. */
+static void town_model_share_mid(DndModel *m) {
+    struct TownModelTextures *d=m->town_textures;
+    if(!d)return;
+    for(int i=0;i<DND_MODEL_SLOTS;i++){
+        DndModel *other=dnd_models[i];
+        if(!other||other==m||!other->ready||other->residency||!other->town_textures)continue;
+        struct TownModelTextures *old=other->town_textures;
+        if(!old->mid.data||old->mid_hash!=d->mid_hash||old->high_hash!=d->high_hash||
+           other->texture[0].data!=m->texture[0].data)continue;
+        unsigned charge=town_detail_charge(&old->mid);
+        if(charge>m->budget-m->bytes)return;
+        d->mid=old->mid;texture_cache[d->mid.cache].refs++;m->bytes+=charge;
+        return;
     }
 }
+static void town_detail_release(DndModel *m,DndTexture *t) {
+    if(!t->data)return;
+    m->bytes-=town_detail_charge(t);
+    if(--texture_cache[t->cache].refs==0){
+        dnd_model_free(texture_cache[t->cache].data,&texture_cache_bytes);
+        texture_cache[t->cache].data=NULL;
+    }
+    memset(t,0,sizeof(*t));
+    dnd_model_mark_texture_publication();
+}
+static void town_model_texture_drop(DndModel *m) {
+    struct TownModelTextures *d=m->town_textures;
+    if(!d)return;
+    town_detail_release(m,&d->high);
+    town_detail_release(m,&d->mid);
+    d->drawn=d->wanted=0;
+}
 DndTexture *animaltown_model_texture(DndModel *m,unsigned i) {
-    if(m->town_textures){
-        m->town_textures->drawn|=1u<<i;
-        if(m->town_textures->detail[i].image.data)return &m->town_textures->detail[i].image;
+    struct TownModelTextures *d=m->town_textures;
+    if(d){
+        if(!d->drawn){d->drawn=1;return &m->texture[i];}
+        if(d->wanted>=128&&d->high.data)return &d->high;
+        if(d->wanted>=64&&d->mid.data)return &d->mid;
     }
     return &m->texture[i];
 }
-int animaltown_model_texture_state(int token,float pixels,DndArray *info) {
+int animaltown_model_texture_state(int token,float target,DndArray *info) {
     if(!info||info->element_size!=4||info->length!=4||dnd_device_active())return -1;
     int *out=(int*)info->data;out[0]=out[1]=out[2]=out[3]=0;
     DndModel *m=dnd_model_find(token,false);
     if(!m||!m->town_textures||!m->ready||m->residency||m->restoring)return -1;
-    int next=-1;
-    for(unsigned i=0;i<m->textures;i++){
-        if(!(m->town_textures->mask&(1u<<i)))continue;
-        DndTexture *base=&m->texture[i],*detail=&m->town_textures->detail[i].image;
-        float threshold=m->town_textures->detail[i].density*.75f;
-        /* Texel-footprint hysteresis is independent of geometry LOD. Hidden
-         * models immediately release optional detail without any I/O. */
-        if(detail->data&&pixels<threshold*.75f)town_model_texture_drop(m,i);
-        if(detail->data)out[1]+=(int)((detail->size+63u)&~31u);
-        else if(next<0&&pixels>threshold&&(m->town_textures->drawn&(1u<<i))){
-            if(base->levels!=1||base->width>64||base->height>64||base->size!=base->width*base->height*4)continue;
-            unsigned charge=(base->size*5+63u)&~31u;
-            unsigned source=base->size*4+32;
-            out[0]=(int)(charge+source+16*1024);out[2]=(int)charge;out[3]=(int)source;next=(int)i;
-        }
-    }
-    return next;
+    struct TownModelTextures *d=m->town_textures;
+    if(target<=0){town_model_texture_drop(m);return -1;}
+    d->wanted=target>=128?128:target>=64?64:32;
+    if(d->wanted<128)town_detail_release(m,&d->high);
+    out[1]=(int)(town_detail_charge(&d->mid)+town_detail_charge(&d->high));
+    if(!d->drawn||d->wanted==32||d->high.data||(d->wanted==64&&d->mid.data))return -1;
+    int edge=d->mid.data?128:64;
+    int source=edge*edge*4;
+    int charge=source+(int)(d->mid.data?d->mid.size:m->texture[0].size)+32;
+    out[0]=charge+source+16*1024;out[2]=charge;out[3]=source;
+    return edge;
 }
 /* Assemble directly into the shared GPU allocation. The coarse mip is already
  * resident, so it is never read again and no full-chain staging copy exists. */
@@ -82,20 +101,21 @@ static bool town_texture_acquire(DndModel *m,DndTexture *t,const unsigned char *
 #endif
     dnd_model_mark_texture_publication();texture_cache[slot].refs=1;t->cache=slot;t->data=copy;m->bytes+=charge;return true;
 }
-int animaltown_model_texture_apply(int token,int index,DndArray *source) {
+int animaltown_model_texture_apply(int token,int edge,DndArray *source) {
     DndModel *m=dnd_model_find(token,false);
-    if(!m||!m->town_textures||!m->ready||m->residency||m->restoring||dnd_device_active()||index<0||
-       (unsigned)index>=m->textures||!(m->town_textures->mask&(1u<<index))||!(m->town_textures->drawn&(1u<<index))||
-       !source||source->element_size!=1)return -1;
-    DndTexture *base=&m->texture[index],*detail=&m->town_textures->detail[index].image;
+    if(!m||!m->town_textures||!m->ready||m->residency||m->restoring||dnd_device_active()||
+       (edge!=64&&edge!=128)||!source||source->element_size!=1)return -1;
+    struct TownModelTextures *d=m->town_textures;
+    DndTexture *base=edge==64?&m->texture[0]:&d->mid;
+    DndTexture *detail=edge==64?&d->mid:&d->high;
     if(detail->data)return 0;
-    unsigned w=base->width*2,h=base->height*2,size=base->size*5,fine_bytes=base->size*4;
-    const unsigned char *p=source->data;
-    if(base->levels!=1||w>128||h>128||source->length!=32+fine_bytes||
-       dnd_model_u32(p)!=0x414d4950u||dnd_model_u32(p+4)!=1||dnd_model_u32(p+8)!=w||dnd_model_u32(p+12)!=h||
-       dnd_model_u32(p+16)!=fine_bytes||dnd_model_u32(p+20)!=base->hash||dnd_model_u32(p+28)!=0)return -1;
-    unsigned fine_hash=dnd_model_hash(p+32,fine_bytes);if(fine_hash!=dnd_model_u32(p+24))return -1;
-    *detail=*base;detail->width=w;detail->height=h;detail->levels=2;detail->size=size;detail->data=NULL;detail->cache=-1;
-    if(!town_texture_acquire(m,detail,p+32,fine_bytes,base,fine_hash)){memset(detail,0,sizeof(*detail));return -2;}
+    unsigned w=(unsigned)edge,bytes=w*w*4;
+    if(!d->drawn||d->wanted<w||!base->data||base->width!=w/2||base->height!=w/2||
+       source->length!=bytes||base->size!=(edge==64?4096u:20480u))return -1;
+    unsigned hash=dnd_model_hash(source->data,bytes);
+    if(hash!=(edge==64?d->mid_hash:d->high_hash))return -1;
+    *detail=*base;detail->width=w;detail->height=w;detail->levels=base->levels+1;
+    detail->size=bytes+base->size;detail->data=NULL;detail->cache=-1;
+    if(!town_texture_acquire(m,detail,source->data,bytes,base,hash)){memset(detail,0,sizeof(*detail));return -2;}
     return 1;
 }
