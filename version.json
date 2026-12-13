@@ -1222,6 +1222,15 @@
       ]
     },
     {
+      "id": "menu-atlas-aram-20261213",
+      "lines": [
+        "Menu artwork now frees up memory while you explore town.",
+        "Menu headings and item icons load when their screens need them.",
+        "Reopening menus can reuse the artwork from auxiliary memory.",
+        "The clock and everyday text stay ready during play."
+      ]
+    },
+    {
       "id": "link-town-first-save-20261213",
       "lines": [
         "New towns can link immediately after their first save.",
