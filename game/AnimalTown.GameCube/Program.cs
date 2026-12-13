@@ -48,6 +48,10 @@ internal static class Program
         if(saveConfig&&!session.Damaged)DevConfigStorage.Save(config);
 #if ANIMALTOWN_ONLINE_PAIRING
         if(TitleScreen.LinkRequested){
+            if(!session.State.Town.Jobs.Initialized){
+                TownDataStorage.Status="Open the town and use Save & Quit before linking.";
+                return;
+            }
             OnlinePairing.Run(session);
             return;
         }

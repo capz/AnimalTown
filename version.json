@@ -1229,6 +1229,15 @@
         "Reopening menus can reuse the artwork from auxiliary memory.",
         "The clock and everyday text stay ready during play."
       ]
+    },
+    {
+      "id": "link-town-first-save-20261213",
+      "lines": [
+        "New towns can link immediately after their first save.",
+        "The first save now keeps the same town ID used in online play.",
+        "The title screen explains how to prepare older towns without an ID.",
+        "Enter the town and use Save & Quit once before linking those saves."
+      ]
     }
   ]
 }

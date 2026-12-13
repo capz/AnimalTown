@@ -78,6 +78,12 @@ internal sealed partial class TownSession
         if(Draft==null)return;
         State=Draft.Restore();Draft.Dispose();Draft=null;
     }
+    internal static ulong NewTownId(GameState state)
+    {
+        ulong nonce=unchecked((ulong)Clock.Timestamp^((ulong)(uint)state.Town.Seed<<32)^0x9e3779b97f4a7c15UL);
+        nonce=unchecked((nonce^(nonce>>30))*0xbf58476d1ce4e5b9UL);nonce=unchecked((nonce^(nonce>>27))*0x94d049bb133111ebUL);nonce^=nonce>>31;
+        return nonce==0?1:nonce;
+    }
     internal bool SaveOnboarding()
     {
         if(Draft==null)return false;
@@ -96,6 +102,15 @@ internal sealed partial class TownSession
             for(int i=0;i<names.Length;i++)if(SplitSaveCodec.IsFile(names[i]))files=true;
             if(TownDataDeletion.Pending(names)){OnboardingSaveError="Finish town deletion in title Options first.";return false;}
             phase="save set";
+            // The very first save can be opened from Link town before gameplay
+            // ever runs. Capture the identity and binding in the retry snapshot too.
+            if(!Loaded){
+                var candidate=Draft.State;
+                if(!candidate.Town.Jobs.Initialized)candidate.EnsureJobIdentities(NewTownId(candidate));
+                store.PrepareTownBinding(candidate.Town);
+                if(candidate.Town.CardContainerId!=card.ReadContainerSerial())
+                    throw new InvalidOperationException("The town on this card has changed. Return to the title and reload.");
+            }
             Draft.Commit(new SaveRepository(store),files,names);State=Draft.State;Draft.Dispose();Draft=null;Loaded=true;
             try{store.UpdateVillagerFiles(State);}
             catch(Exception error){DebugOverlay.WriteLine("VILLAGER CARD MIGRATION: "+error.Message);}
