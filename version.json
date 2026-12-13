@@ -1216,7 +1216,7 @@
       "id": "separate-villager-plots-20261213",
       "lines": [
         "Each playable villager now saves their home plot in their own save file.",
-        "The shared house record keeps only computer-controlled residents’ homes.",
+        "The shared house record keeps only the homes of computer-controlled residents.",
         "Empty slots use a small vacancy marker without personal data.",
         "Existing towns keep their villagers and home locations when saved again."
       ]
