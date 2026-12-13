@@ -1211,6 +1211,15 @@
         "Start with a fresh save if an old town contains longer letters.",
         "Town notice board posts and chat retain their existing limits."
       ]
+    },
+    {
+      "id": "separate-villager-plots-20261213",
+      "lines": [
+        "Each playable villager now saves their home plot in their own save file.",
+        "The shared house record keeps only computer-controlled residents’ homes.",
+        "Empty slots use a small vacancy marker without personal data.",
+        "Existing towns keep their villagers and home locations when saved again."
+      ]
     }
   ]
 }
