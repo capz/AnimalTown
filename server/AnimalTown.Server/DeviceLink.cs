@@ -139,43 +139,101 @@ static class DeviceLinkPage
           <meta charset="utf-8">
           <meta name="viewport" content="width=device-width, initial-scale=1">
           <title>Link AnimalTown</title>
+          <link rel="stylesheet" href="/link.css">
           <script src="/link.js" defer></script>
         </head>
         <body>
-          <h1>Link AnimalTown</h1>
-          <p>Sign in and enter the eight-digit code shown on your GameCube.</p>
-          <form id="link" method="post">
-            <p><label>Account name <input name="name" required maxlength="16" autocomplete="username"></label></p>
-            <p><label>Password <input name="password" type="password" required maxlength="128" autocomplete="current-password"></label></p>
-            <p><label>GameCube code <input name="code" required inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="one-time-code"></label></p>
-            <button type="submit">Link GameCube</button>
-          </form>
-          <p id="status" role="status"></p>
+          <main>
+            <h1>Link AnimalTown</h1>
+            <p>Only approve a code you can see on your own GameCube.</p>
+            <form id="link" method="post">
+              <label>GameCube code
+                <input name="code" required inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" placeholder="8 digits">
+              </label>
+              <label>Account name
+                <input name="name" required maxlength="16" autocomplete="username">
+              </label>
+              <label>Password
+                <input name="password" type="password" required maxlength="128" autocomplete="current-password">
+              </label>
+              <small hidden>Use 12 to 128 characters for your password.</small>
+              <button type="submit">Sign in and link town</button>
+              <button type="button">Create a new account</button>
+            </form>
+            <p id="status" role="status"></p>
+          </main>
         </body>
         </html>
+        """;
+
+    public const string Style = """
+        * { box-sizing: border-box }
+        body {
+          margin: 0; color: #31483e; font: 1rem/1.45 system-ui, sans-serif;
+          background: radial-gradient(#bbe7ca 3px, transparent 4px) 0 0/28px 28px #98d7bb;
+        }
+        main {
+          width: min(94%, 26rem); margin: 5vh auto; padding: 1.5rem;
+          border-radius: 2rem; background: #fff5dd; box-shadow: 4px 6px #31483e55;
+        }
+        h1 { margin: 0; font-size: 1.75rem; text-align: center }
+        label { display: block; margin-top: .8rem; font-weight: 650 }
+        input, button { width: 100%; padding: .7rem; font: inherit; color: inherit }
+        input { border: 1px solid #827b64; border-radius: .65rem; margin-top: .2rem }
+        input[name=code] { text-align: center; letter-spacing: .15em; font-size: 1.3rem }
+        button { border: 0; border-radius: 2rem; margin-top: .7rem; background: #ece2c5; font-weight: 700 }
+        button[type=submit] { background: #356954; color: white; margin-top: 1.3rem }
+        button:disabled { opacity: .65 }
+        #status { font-weight: 650; margin-bottom: 0 }
+        #status:empty { margin: 0 }
         """;
 
     public const string Script = """
         const form = document.getElementById("link");
         const status = document.getElementById("status");
-        const submit = form.querySelector("button");
+        const submit = form.querySelector("[type=submit]");
+        const toggle = form.querySelector("[type=button]");
+        const password = form.elements.password;
+        let creating = false;
+        const match = /^#code=([0-9]{8})$/.exec(location.hash);
+        if (match) {
+          form.elements.code.value = match[1];
+          history.replaceState(null, "", location.pathname);
+        }
+
+        function setMode(register) {
+          creating = register;
+          password.autocomplete = register ? "new-password" : "current-password";
+          password.minLength = register ? 12 : 0;
+          form.querySelector("small").hidden = !register;
+          submit.textContent = register ? "Create account and link town" : "Sign in and link town";
+          toggle.textContent = register ? "Use an existing account" : "Create a new account";
+          status.textContent = "";
+        }
+        toggle.addEventListener("click", () => setMode(!creating));
+
         form.addEventListener("submit", async event => {
           event.preventDefault();
-          submit.disabled = true;
-          status.textContent = "";
+          if (submit.disabled) return;
+          const fields = new FormData(form);
+          for (const field of form.elements) field.disabled = true;
+          status.textContent = "Connecting…";
+          let created = false;
           try {
-            const fields = new FormData(form);
-            const login = await fetch("/v1/auth/token", {
+            const login = await fetch(creating ? "/v1/auth/register" : "/v1/auth/token", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ name: fields.get("name"), password: fields.get("password") })
             });
             if (!login.ok) {
-              status.textContent = login.status === 401
-                ? "Check your account name and password."
-                : "Sign-in is temporarily unavailable. Try again.";
+              status.textContent = login.status === 401 ? "Check your account name and password."
+                : login.status === 409 ? "That name is taken. Sign in or choose another name."
+                : login.status === 400 ? "Check your name and password length."
+                : "Please wait a moment and try again.";
               return;
             }
+            created = creating;
+            if (created) setMode(false);
             const { token } = await login.json();
             const approval = await fetch("/v1/account/link", {
               method: "POST",
@@ -185,16 +243,16 @@ static class DeviceLinkPage
             if (approval.ok) {
               form.reset();
               form.hidden = true;
-              status.textContent = "GameCube linked. Return to AnimalTown.";
+              status.textContent = "Link approved. Return to AnimalTown and wait for the memory card save.";
             } else {
-              status.textContent = approval.status === 404
-                ? "Check the code or request a new one on your GameCube."
-                : "Linking is temporarily unavailable. Try again.";
+              status.textContent = (created ? "Account created. " : "") + (approval.status === 404
+                ? "Check the code and account, or request a new code on your GameCube."
+                : "Linking is temporarily unavailable. Try again.");
             }
           } catch {
-            status.textContent = "Couldn't reach AnimalTown. Try again.";
+            status.textContent = (created ? "Account created. " : "") + "Couldn't reach AnimalTown. Try again.";
           } finally {
-            submit.disabled = false;
+            for (const field of form.elements) field.disabled = false;
           }
         });
         """;

@@ -108,9 +108,10 @@ app.MapDelete("/v1/account/devices/{device:guid}",async(HttpContext c,Guid devic
 app.MapGet("/link",(HttpContext c)=>
 {
     c.Response.Headers.CacheControl="no-store";
-    c.Response.Headers.ContentSecurityPolicy="default-src 'none'; script-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
+    c.Response.Headers.ContentSecurityPolicy="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
     return Results.Content(DeviceLinkPage.Html,"text/html; charset=utf-8");
 });
+app.MapGet("/link.css",()=>Results.Content(DeviceLinkPage.Style,"text/css; charset=utf-8"));
 app.MapGet("/link.js",()=>Results.Content(DeviceLinkPage.Script,"text/javascript; charset=utf-8"));
 app.MapGet("/v1/me",(Delegate)(async(HttpContext c)=>await db.Profile(Me(c)))).WithMetadata(ApiAccess.AccountOrDevice);
 app.MapGet("/v1/inventory",(Delegate)(async(HttpContext c)=>await db.Profile(Me(c))));

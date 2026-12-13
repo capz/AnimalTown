@@ -30,8 +30,8 @@ colors remain in place. See the
 [approved sources and native-format checks](../assets/textures/branding/README.md).
 
 The title logo and menu buttons share a centered 360-pixel column. The cream
-panel fits the visible content: 432×384 with three menu entries, or 432×424
-with Debug visible. The group is centered vertically, with 36 pixels of side
+panel measures 432×384 with three entries, 432×424 with four and 432×464
+with five. The group is centered vertically, with 36 pixels of side
 padding and 24–25 pixels above and below. The 34-pixel menu pills have eight
 pixels between them, and their labels use actual glyph bounds for centering.
 Status messages expand the panel to 432×456 and move the group up to reserve
@@ -67,13 +67,21 @@ After identity selection, the dot background and sprout cover staged game
 loading. See [shared town profiles](shared-town-profiles.md). A held confirmation button cannot accept the next game
 screen because the controller edge was consumed by the title.
 
-The title normally has three entries: Start, Update and Options. Press Z three
+The title offers Start, Link town, Update (when available) and Options. Press Z three
 times consecutively to toggle Debug configuration and the in-game debug entry/tab.
 The visibility flag is stored in console preferences, defaults to hidden for new
 or v1 records, and survives restart and town deletion. Other inputs interrupt the
 sequence; holding Z does not repeat it. Hiding an open debug panel closes it and
 preserves its settings, while navigation skips hidden rows and tabs.
 Up/Down selects and A activates; START also activates the focused Start option.
+
+**Link town** uses an existing save. With two readable towns, choose the home
+card first. The game checks the selected town again after releasing the title
+screen and before saving credentials. Scan the QR code or type the displayed
+address and eight-digit code. Sign in or create an account on your phone,
+verify the code and approve. Wait for the console to confirm the card save.
+The code expires after five minutes. B cancels setup. Returning players use
+their saved device credentials for the same town and service.
 
 Options opens a cream modal with Video, Language and Data sections. Video offers
 480p/576p resolution and Yes/No widescreen choices, aligned on the right of each

@@ -12,11 +12,13 @@ internal sealed class LoadingScreen : IDisposable,Hypercube.GameCube.IFrameScene
     private readonly Draw2D ui=new Draw2D(GraphicsDevice.Default,new Draw2DOptions{Width=640,Height=480,VertexCapacity=1024,SpriteCapacity=UiFont.BatchCapacity});
     private readonly TitleBackdrop background=new TitleBackdrop();
     private readonly bool performance=DebugOverlay.PerformanceVisible,text=DebugOverlay.TextVisible;
-    internal static void Draw(string? error=null,UiFont? font=null)
+    private OnlineLinkPanel? link;
+    internal static void Draw(string? error=null,UiFont? font=null,OnlineLinkPanel? panel=null)
     {
         if(flight!=null&&error==null){flight.Draw();return;}
         if(flight!=null)Finish();
         if(current==null)current=new LoadingScreen();
+        current.link=panel;
         current.Frame(error,font);
     }
     internal static void Pulse()
@@ -42,7 +44,7 @@ internal sealed class LoadingScreen : IDisposable,Hypercube.GameCube.IFrameScene
     {
         DebugOverlay.PerformanceVisible=false;DebugOverlay.TextVisible=false;
         string? error=frameError;UiFont? font=frameFont;ui.Begin();background.Draw(ui);
-        Sprout(frameNow);
+        if(link!=null)link.Draw(ui);else Sprout(frameNow);
         if(error!=null&&font!=null){TitleArt.Panel(ui,90,182,460,116);font.Draw(ui,error,112,209,TitleArt.Ink,.9f);}
         FrameProfile.Draw(ui);
         ui.End();
