@@ -23,9 +23,7 @@ internal sealed partial class TownGame
     {
         if(state.IsOnlineProjection)return;
         if(session.Draft!=null)return;
-        ulong nonce=unchecked((ulong)Clock.Timestamp^((ulong)(uint)state.Town.Seed<<32)^0x9e3779b97f4a7c15UL);
-        nonce=unchecked((nonce^(nonce>>30))*0xbf58476d1ce4e5b9UL);nonce=unchecked((nonce^(nonce>>27))*0x94d049bb133111ebUL);nonce^=nonce>>31;
-        state.ResidentJobs.Enable(nonce==0?1:nonce,JobNow);state.ResidentJobs.Travel=new RememberedTownRoutes(state.Town.Jobs);
+        state.ResidentJobs.Enable(TownSession.NewTownId(state),JobNow);state.ResidentJobs.Travel=new RememberedTownRoutes(state.Town.Jobs);
     }
     private string JobNpcName(JobIdentity id)
     {int npc=state.Town.Jobs.FindNpc(id);return npc>=0?state.Town.Residents[npc].Name:state.Town.Jobs.KnownName(id);}
