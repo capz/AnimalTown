@@ -141,7 +141,8 @@ static void town_debug_overlay(const DndDrawVertex *vertices,const uint16_t *ind
     if(snow){
         const uint8_t *depth=animaltown_snow_mask(),*paths=animaltown_path_mask();
         int stage=1;
-        GX_SetNumTexGens(depth?7:paths?6:0);
+        int path_coord=depth?GX_TEXCOORD6:GX_TEXCOORD5;
+        GX_SetNumTexGens((u8)(paths?path_coord+1:depth?6:0));
         if(depth)town_snow_bind(depth,&bindings);
         GX_SetVtxDesc(GX_VA_TEX0,GX_DIRECT);GX_SetVtxAttrFmt(GX_VTXFMT0,GX_VA_TEX0,GX_TEX_ST,GX_F32,0);
         GX_SetTevSwapModeTable(GX_TEV_SWAP1,GX_CH_RED,GX_CH_GREEN,GX_CH_BLUE,GX_CH_RED);
@@ -151,7 +152,7 @@ static void town_debug_overlay(const DndDrawVertex *vertices,const uint16_t *ind
         GX_SetTevAlphaIn(GX_TEVSTAGE0,GX_CA_ZERO,GX_CA_ZERO,GX_CA_ZERO,GX_CA_RASA);
         GX_SetTevAlphaOp(GX_TEVSTAGE0,GX_TEV_ADD,GX_TB_ZERO,GX_CS_SCALE_1,GX_TRUE,GX_TEVREG0);
         town_snow_cutout(stage++,depth!=NULL);
-        if(paths)town_snow_paths(stage++,paths,&bindings);
+        if(paths)town_snow_paths(stage++,path_coord,paths,&bindings);
         GX_SetNumTevStages((u8)(stage+1));GX_SetTevDirect((u8)stage);
         GX_SetTevSwapMode((u8)stage,GX_TEV_SWAP0,GX_TEV_SWAP0);
         GX_SetTevOrder((u8)stage,GX_TEXCOORD_NULL,GX_TEXMAP_NULL,GX_COLOR_NULL);
