@@ -28,6 +28,7 @@ internal sealed class OnlinePairing
     private string secret="",displayedStatus="",display="";
     private long expires,nextPoll;
     private int interval;
+    private OnlineLinkPanel? panel;
     private bool finished,renewing,relinkOffered,cardWriteFailed,serviceUnavailable;
     private OnlineCredentialStore.Snapshot? remembered;
 
@@ -96,7 +97,7 @@ internal sealed class OnlinePairing
                         string? reply=request.GetAwaiter().GetResult();
                         if(!leaving)
                         {
-                            if(reply!=null)ReadReply(reply);
+                            if(reply!=null)ReadReply(reply,font);
                             else OfferRelink();
                         }
                     }
@@ -115,14 +116,17 @@ internal sealed class OnlinePairing
                 if(leaving&&request==null)return;
                 if(!finished&&!leaving&&secret.Length!=0&&request==null)
                 {
-                    if(now>=expires)Complete("The code expired. Reopen Online for a new code.");
+                    if(now>=expires)Complete("The code expired. Try again for a new code.");
                     else if(now>=nextPoll)request=Post(client,PollPath,"{\"secret\":\""+secret+"\"}",cancel.Token);
                 }
 
                 if(displayedStatus!=status){
                     text.Set(status);display=text.Window(0,text.Lines);displayedStatus=status;
                 }
-                LoadingScreen.Draw(display,font);
+                if(panel!=null&&!finished&&!leaving){
+                    panel.Update((int)((expires-now+MicrosecondsPerSecond-1)/MicrosecondsPerSecond));
+                    LoadingScreen.Draw(panel:panel);
+                }else LoadingScreen.Draw(display,font);
                 RuntimeOptions.Wait();
                 FrameProfile.CompleteSetupFrame();
                 Controller.Update();
@@ -237,7 +241,7 @@ internal sealed class OnlinePairing
         }finally{Array.Clear(bytes,0,bytes.Length);}
     }
 
-    private void ReadReply(string json)
+    private void ReadReply(string json,UiFont font)
     {
         var reply=LinkReply.Read(json);
         long now=Clock.Timestamp;
@@ -249,7 +253,7 @@ internal sealed class OnlinePairing
             secret=reply.Secret;interval=reply.Interval;
             expires=now+reply.ExpiresIn*MicrosecondsPerSecond;
             nextPoll=now+interval*MicrosecondsPerSecond;
-            status="Open "+origin+VerifyPath+"\nCode: "+reply.Code+"\nB: cancel";
+            panel=new OnlineLinkPanel(font,session.State.Town.Name,origin,VerifyPath,reply.Code);
             return;
         }
         if(!renewing&&reply.Status=="pending"){nextPoll=now+interval*MicrosecondsPerSecond;return;}
@@ -270,7 +274,7 @@ internal sealed class OnlinePairing
         long deadline=session.OnlineCredentials.AccessExpiresAt;
         FrameProfile.QualificationEvent(1,unchecked((uint)deadline),unchecked((uint)((ulong)deadline>>32)));
         DebugOverlay.WriteLine("ANIMALTOWN ONLINE LINK SAVED");
-        Complete("Online link saved.");
+        Complete("Town linked. Saved to "+SaveCards.Slot+".");
     }
 
     private void Remember(OnlineCardCredential credential)
@@ -283,7 +287,7 @@ internal sealed class OnlinePairing
     private void OfferRelink()
     {
         relinkOffered=true;
-        status="Your saved link has expired.\nA: get a new link code\nB: return to town";
+        status="Your saved link has expired.\nA: get a new link code\nB: back";
     }
 
     private static string RotationId(byte[] entropy)
@@ -304,7 +308,7 @@ internal sealed class OnlinePairing
     private void Complete(string message)
     {
         finished=true;secret="";
-        status=message+"\nA / B: return to town";
+        status=message+"\nA / B: back";
     }
 
     private static string TownIdentity(ulong id)

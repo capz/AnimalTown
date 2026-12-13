@@ -1213,6 +1213,15 @@
       ]
     },
     {
+      "id": "title-link-town-20261213",
+      "lines": [
+        "Link a saved town from the title screen using your phone.",
+        "Scan a QR code or enter the eight-digit code on the service page.",
+        "Sign in or create an account and approve the link.",
+        "The selected memory card remembers the link for future visits."
+      ]
+    },
+    {
       "id": "separate-villager-plots-20261213",
       "lines": [
         "Each playable villager now saves their home plot in their own save file.",
