@@ -215,7 +215,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private float observedPlayerX,observedPlayerZ,observedEyeX,observedEyeY,observedEyeZ,observedTargetX,observedTargetY,observedTargetZ;
     private uint observedNpcDraw,observedPendingNpcDraw,observedRemoteDraw;
     private readonly Draw2D ui;
-    private readonly UiFont font,headingFont,strongFont;
+    private readonly UiFont font,strongFont;
+    private readonly UiAtlasBacking headings=new UiAtlasBacking(),icons=new UiAtlasBacking();
+    private UiFont headingFont=null!;
     private CachedTexture itemIcons=null!;
     private readonly Transform worldRoot=new Transform(),transform=new Transform(),identity=new Transform();
     private readonly TerrainRenderer terrain;
@@ -312,7 +314,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         // Font batches contain at most 128 quads / 768 vertices. Canvas fills
         // flush automatically; retained panel geometry has its own native mesh.
         ui=new Draw2D(device,new Draw2DOptions{Width=640,Height=480,VertexCapacity=1024,SpriteCapacity=UiFont.BatchCapacity});
-        font=UiFont.LoadSystem();strongFont=font;clockHud=new FloatingClockHud(font);headingFont=UiFont.Load("gorditas-bold");cube=Cube();
+        font=UiFont.LoadSystem();strongFont=font;clockHud=new FloatingClockHud(font);cube=Cube();
         boxes=new BoxBatch(renderer,cube);for(int i=0;i<modelPoses.Length;i++)modelPoses[i]=new Transform{Parent=worldRoot};
         for(int i=0;i<appliedClips.Length;i++)appliedClips[i]=-2;
         LoadingScreen.Pulse();
@@ -440,7 +442,12 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         startupAdmission.Cancel();
         jobScene.Dispose();attention.Dispose();rain.Dispose();foliage.Dispose();trees.Dispose();droppedItems.Dispose();buildings.Dispose();terrain.Dispose();fences.Dispose();helipad.Dispose();
         clockHud.Dispose();uiShapes.Dispose();mapBackground.Dispose();cube.Dispose();ui.Dispose();
-        font.Release();headingFont.Release();if(itemIcons!=null)TextureCache.Release(itemIcons);card?.Dispose();card=null;
+        font.Release();
+        headingFont?.Release();
+        if(itemIcons!=null)TextureCache.Release(itemIcons);
+        headings.Dispose();
+        icons.Dispose();
+        card?.Dispose();card=null;
         NativeRenderProbe.Uv(0);
         NativeWorldDiagnostics.PrepareEdges(0);
         if(NativeShadows.Shutdown()!=1)throw new InvalidOperationException("Shadow shutdown failed");
@@ -1301,7 +1308,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         phase=FrameProfile.Start();
         if(clockFade.Opacity>0)clockHud.Prepare(townClock);
         uiShapes.Prepare(screen,screen=="menu"?menuTab:-1,batchedDrawing&&!visualMemory.Pressure.UnderPressure);
-        if(itemIcons==null&&(screen=="item"||screen=="sell"||screen=="job-select"||screen=="menu"&&menuTab==0))itemIcons=TextureCache.Load(ContentPaths.Asset("item-icons.dndtex"),true);
+        PrepareMenuTextures(Clock.Timestamp);
         if((batchedDrawing&&screen=="map")||(runningMinimap.Opacity>0&&screen=="world"&&room==0))
             mapBackground.Prepare(state.Town);
         modelUsed=0;FrameProfile.End(8,phase);
@@ -1309,6 +1316,25 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         UiNoise.Prepare();preparedSubmitMicroseconds=0;preparedEnvironmentTint=environmentTint;preparedLampStrength=lampStrength;preparedShadowStrength=sunlight;
         FrameProfile.SceneState(0);
         phase=FrameProfile.Start();Hypercube.GameCube.FrameRenderer.Draw(device,room==0?TownLights.Tint(weather.Raining(room)?new Color32(112,143,151):new Color32(149,198,186),environmentTint):new Color32(32,40,39),this);FrameProfile.End(9,phase+preparedSubmitMicroseconds);
+    }
+    // Resolve demand before either AA pass. Dropping the entire heading font
+    // also retires its cached glyph and batch references to the old pages.
+    private void PrepareMenuTextures(long now)
+    {
+        bool pressure=visualMemory.Pressure.UnderPressure;
+        bool needHeading=screen!="world"&&screen!="dialogue";
+        bool needIcons=screen=="item"||screen=="sell"||screen=="job-select"||
+            screen=="menu"&&(menuTab==0||state.IsOnlineProjection);
+        if(icons.ShouldRelease(needIcons,now,pressure)&&itemIcons!=null){
+            TextureCache.Release(itemIcons,evict:true);
+            itemIcons=null!;
+        }
+        if(headings.ShouldRelease(needHeading,now,pressure)&&headingFont!=null){
+            headingFont.Release(evict:true);
+            headingFont=null!;
+        }
+        if(needHeading&&headingFont==null)headingFont=UiFont.Load("gorditas-bold",headings);
+        if(needIcons&&itemIcons==null)itemIcons=TextureCache.Load(ContentPaths.Asset("item-icons.dndtex"),true,backing:icons);
     }
     private bool SceneVillagersReady=>AuditSceneryOnly||ForegroundVillagersReady&&modelLod.FullForSpace(state,villagers.Doors,room);
     private bool RoomVillagersReady=>AuditSceneryOnly||NeededVillagersReady&&modelLod.FullForSpace(state,villagers.Doors,room);

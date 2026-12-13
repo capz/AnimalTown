@@ -1220,6 +1220,15 @@
         "Sign in or create an account and approve the link.",
         "The selected memory card remembers the link for future visits."
       ]
+    },
+    {
+      "id": "menu-atlas-aram-20261213",
+      "lines": [
+        "Menu artwork now frees up memory while you explore town.",
+        "Menu headings and item icons load when their screens need them.",
+        "Reopening menus can reuse the artwork from auxiliary memory.",
+        "The clock and everyday text stay ready during play."
+      ]
     }
   ]
 }
