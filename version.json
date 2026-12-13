@@ -1229,6 +1229,15 @@
         "Empty slots use a small vacancy marker without personal data.",
         "Existing towns keep their villagers and home locations when saved again."
       ]
+    },
+    {
+      "id": "link-town-first-save-20261213",
+      "lines": [
+        "New towns can link immediately after their first save.",
+        "The first save now keeps the same town ID used in online play.",
+        "The title screen explains how to prepare older towns without an ID.",
+        "Enter the town and use Save & Quit once before linking those saves."
+      ]
     }
   ]
 }
