@@ -21,9 +21,9 @@ replace(graphics,'DndTexture *tx=&model->texture[mat->secondary];','DndTexture *
 shutil.copyfile(here/'native-model-textures.inc',root/'include/native-model-textures.inc')
 generated=root/'source/generated_program.c';s=generated.read_text()
 for method,args,call in (
-    ('State','intptr_t a0, float a1, intptr_t a2','animaltown_model_texture_state(token,a1,(DndArray*)a2)'),
+    ('State','intptr_t a0, double a1, intptr_t a2','animaltown_model_texture_state(token,a1,(DndArray*)a2)'),
     ('Apply','intptr_t a0, intptr_t a1, intptr_t a2','animaltown_model_texture_apply(token,(int)a1,(DndArray*)a2)')):
-    pattern=r'intptr_t (dnd_value_AnimalTown_GameCube_NativeModelTextures_'+method+r'_[a-z0-9]+)\([^\n]*\) \{.*?\n\}'
+    pattern=r'intptr_t (dnd_value_AnimalTown_GameCube_NativeModelTextures_'+method+r'_[a-z0-9]+)\('+re.escape(args)+r'\) \{.*?\n\}'
     assert len(re.findall(pattern,s,re.S))==1,'Texture bridge changed: '+method
     body='intptr_t \\1('+args+') { int32_t token=0;if(!a0)return -1;memcpy(&token,(uint8_t*)a0+sizeof(DndObject),4);return '+call+'; }'
     s=re.sub(pattern,body,s,flags=re.S)
