@@ -79,7 +79,8 @@ public static class SplitSaveCodec
     {
         private readonly byte[] bytes;private int at;
         internal readonly int Sequence,Seed,Version,CatalogVersion;
-        internal readonly uint Checksum;
+        // Keep the signed 32-bit representation across native field loads.
+        internal readonly int Checksum;
         internal Reader(byte[] source,int kind,int verifiedLength=0)
         {
             bytes=source;if(bytes.Length<32||bytes.Length>SaveCodec.MaximumBytes)throw new InvalidOperationException("Invalid save record size");
@@ -87,7 +88,7 @@ public static class SplitSaveCodec
             CatalogVersion=Int();
             if((Version<1||Version>12||Version>=6&&kind!=TownData&&!(kind==Commit&&Version==6))||!Catalog.SupportsVersion(CatalogVersion)||Int()!=kind)throw new InvalidOperationException("Wrong save record type or version");
             Sequence=Range(0,int.MaxValue);Seed=Int();if(Int()!=(verifiedLength==0?bytes.Length:verifiedLength))throw new InvalidOperationException("Save record length mismatch");
-            if(verifiedLength==0){int crc=0;for(int i=0;i<4;i++)crc|=bytes[bytes.Length-4+i]<<(i*8);Checksum=(uint)crc;if(Checksum!=SaveCodec.Crc(bytes,0,bytes.Length-4))throw new InvalidOperationException("Save record checksum failed");}
+            if(verifiedLength==0){int crc=0;for(int i=0;i<4;i++)crc|=bytes[bytes.Length-4+i]<<(i*8);if((uint)crc!=SaveCodec.Crc(bytes,0,bytes.Length-4))throw new InvalidOperationException("Save record checksum failed");Checksum=crc;}
         }
         internal int Int(){if(at>bytes.Length-8)throw new InvalidOperationException("Truncated save record");int n=0;for(int i=0;i<4;i++)n|=bytes[at++]<<(i*8);return n;}
         internal int Range(int min,int max){int n=Int();if(n<min||n>max)throw new InvalidOperationException("Save record value outside range");return n;}

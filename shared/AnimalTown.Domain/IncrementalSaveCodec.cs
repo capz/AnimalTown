@@ -33,12 +33,12 @@ internal static class IncrementalSaveCodec
     {
         var r=new SplitSaveCodec.Reader(bytes,SplitSaveCodec.RecordKind(part));
         if(!PartVersion(part,r.Version)||r.Seed!=m.Seed||r.Sequence>m.Sequence)throw new InvalidOperationException("Invalid reusable save record");
-        m.Banks[part]=bank;m.Sequences[part]=r.Sequence;m.Lengths[part]=bytes.Length;m.Checksums[part]=r.Checksum;
+        m.Banks[part]=bank;m.Sequences[part]=r.Sequence;m.Lengths[part]=bytes.Length;m.Checksums[part]=(uint)r.Checksum;
     }
     internal static void Verify(Manifest m,int part,byte[] bytes)
     {
         var r=new SplitSaveCodec.Reader(bytes,SplitSaveCodec.RecordKind(part));
-        if(!PartVersion(part,r.Version)||r.Seed!=m.Seed||r.Sequence!=m.Sequences[part]||bytes.Length!=m.Lengths[part]||r.Checksum!=m.Checksums[part])throw new InvalidOperationException("Save reference mismatch");
+        if(!PartVersion(part,r.Version)||r.Seed!=m.Seed||r.Sequence!=m.Sequences[part]||bytes.Length!=m.Lengths[part]||(uint)r.Checksum!=m.Checksums[part])throw new InvalidOperationException("Save reference mismatch");
     }
     private static bool PartVersion(int part,int version)=>part==0?SplitSaveCodec.IsProfileTownVersion(version):version==4;
     internal static bool SamePayload(byte[] a,byte[] b)
