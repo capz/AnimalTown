@@ -58,7 +58,7 @@ public sealed partial class VillagerJobService
             ledger.EnsureMail();
             if(message.BodyWords>0)
             {
-                var body=new int[message.BodyWords];Array.Copy(message.Body!,message.BodyOffset,body,0,body.Length);ledger.StoreBody(ref message,body);
+                var body=new int[message.BodyWords];var packed=remote.ResolveBody(message,null,out int offset);Array.Copy(packed!,offset,body,0,body.Length);message.CardBodySlot=0;ledger.StoreBody(ref message,body);
             }
             if(!InsertIncoming(profile,message))
             {
