@@ -1310,6 +1310,15 @@
         "Keep your snowfall and rim settings when you turn snow back on.",
         "The debug card remembers your choice. Older cards start with snow on."
       ]
+    },
+    {
+      "id": "startup-splash-widescreen-20261214",
+      "lines": [
+        "Both startup logos keep their original proportions in widescreen.",
+        "The DolphinDotNet and Hypercube Engine logos use the active video mode from the first splash.",
+        "The game uses its standard 4:3 display mode when video preferences are unavailable.",
+        "Both logos retain their centered placement, backgrounds and fade timings."
+      ]
     }
   ]
 }
