@@ -76,3 +76,20 @@ scheduled returns with one card, and reconciliation after either card is
 removed or swapped. Inject failures around publication and prove that retries
 preserve the resident and every committed item or Bell. Run the existing
 console build and card travel checks before merging.
+
+### Travel postcards
+
+Hosted villagers can randomly choose any open, eligible online town. Blocks,
+gate removals, destination capacity and the usual resident commitments still
+apply. Human discovery happens through a postcard after a scheduled return.
+A postcard lets its recipient enter that town while its gate is available.
+Friends can continue to use the normal friend list.
+
+Every player house has a postcard pinboard. The mailbox and the pinboard
+have independent storage. Each villager's pinboard keeps four travel
+postcards in newest-first order and replaces the oldest on the next delivery.
+The memory card stores the town, sender, text, arrival time, nullable read
+timestamp and a 128 × 96 image in a separate on-demand record. The console
+renders each image once from the outdoor scene saved at the NPC's departure
+and releases the scene before displaying the viewer. Previously downloaded
+postcards can still be read offline.

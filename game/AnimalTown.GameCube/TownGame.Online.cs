@@ -251,7 +251,7 @@ internal sealed partial class TownGame
         if(p.R.WasPressed){OpenChat();chatEntry!.RestoreDraft(visit.ChatDraft);return;}
         if(p.X.WasPressed){menuTab=0;selected=0;screen="menu";visit.RefreshTools();return;}
         if(p.Y.WasPressed){screen="map";return;}
-        if(!p.A.WasPressed)return;
+        if(!p.A.WasPressed||TryOpenPostcardPinboard())return;
         if(room==TownShop.Room){int fixture=ShopLayout.Near(state,state.X,state.Z);if(fixture>=0&&fixture!=ShopLayout.Counter){OpenOnlineShop(fixture);return;}}
         int door=villagers.Doors.Nearby(state,0,facingYaw);
         if(door>=0){OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.EnterRoom,A=door});return;}

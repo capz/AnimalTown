@@ -222,6 +222,11 @@ internal sealed partial class TownGame
     }
     void SubmitReviewUi()
     {
+        if (reviewUi!.PhotographingPostcard)
+        {
+            reviewUi.CopyPostcardPicture(device);
+            return;
+        }
         device.SetViewport(0,0,device.Width,device.Height);
         device.SetScissor(0,0,device.Width,device.Height);
         reviewUi!.SubmitFramePart();

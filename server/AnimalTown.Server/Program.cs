@@ -80,6 +80,7 @@ app.MapGet("/v1/gameplay", (HttpContext c) => gameplay.AcceptWebSocket(c)).WithM
 app.MapGet("/health",()=>new{service="AnimalTown.Server",protocol=1,catalog=Catalog.Version});
 app.MapOnlineControl(db);
 app.MapHostedNpcVisits(db);
+app.MapTravelPostcards(db);
 app.MapPost("/v1/gameplay/tickets", (HttpContext c,LiveTicketRequest request) =>
     gameplay.Issue((DevicePrincipal)c.Items["device"]!,request)).WithMetadata(ApiAccess.DeviceOnly);
 app.MapPost("/v1/online/gate/open", (Delegate)((HttpContext c) =>
@@ -248,7 +249,7 @@ sealed partial class GameDatabase(NpgsqlDataSource source)
         }
         await using var cmd=Cmd(c,t,add?"INSERT INTO friends VALUES($1,$2) ON CONFLICT DO NOTHING":"DELETE FROM friends WHERE sender=$1 AND recipient=$2",me,other);
         await cmd.ExecuteNonQueryAsync();
-        if(!add)await RecallVisitsBetween(c,t,me,other);
+        if(!add)await RecallVisitsBetween(c,t,me,other,blocked:false);
         await t.CommitAsync();
         return new{ok=true};
     }
@@ -258,7 +259,7 @@ sealed partial class GameDatabase(NpgsqlDataSource source)
         await LockVisitParticipants(c,t,me,other);
         if(device is not null)await RequireActiveDevice(c,t,device);
         await using(var cmd=Cmd(c,t,add?"INSERT INTO blocks VALUES($1,$2) ON CONFLICT DO NOTHING":"DELETE FROM blocks WHERE blocker=$1 AND blocked=$2",me,other))await cmd.ExecuteNonQueryAsync();
-        if(add)await RecallVisitsBetween(c,t,me,other);
+        if(add)await RecallVisitsBetween(c,t,me,other,blocked:true);
         await t.CommitAsync();return new{ok=true};
     }
     public async Task<object> List(Guid seller,ListingRequest l)

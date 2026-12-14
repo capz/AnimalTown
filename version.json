@@ -1310,6 +1310,15 @@
         "Keep your snowfall and rim settings when you turn snow back on.",
         "The debug card remembers your choice. Older cards start with snow on."
       ]
+    },
+    {
+      "id": "villager-travel-postcards-20261214",
+      "lines": [
+        "Discover towns through travel postcards from your neighbours.",
+        "Check the pinboard in your house to read postcards and visit their towns.",
+        "The pinboard keeps four postcards and automatically replaces the oldest.",
+        "Saved postcards include a small picture from the villager's visit."
+      ]
     }
   ]
 }

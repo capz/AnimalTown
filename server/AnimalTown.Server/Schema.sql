@@ -382,3 +382,18 @@ ALTER TABLE hosted_npc_visits ADD COLUMN IF NOT EXISTS commerce_progress integer
 CREATE INDEX IF NOT EXISTS active_hosted_npc_visits ON hosted_npc_visits(host,return_at) WHERE ended_at IS NULL;
 CREATE INDEX IF NOT EXISTS hosted_npc_return_notices ON hosted_npc_visits(ended_at,id)
  WHERE ended_at IS NOT NULL AND NOT return_notified;
+
+-- A completed NPC trip supplies one immutable public scene to all its recipients.
+ALTER TABLE hosted_npc_visits ADD COLUMN IF NOT EXISTS postcard_scene bytea;
+ALTER TABLE visits ADD COLUMN IF NOT EXISTS postcard_town varchar(16);
+CREATE TABLE IF NOT EXISTS travel_postcards (
+ trip uuid NOT NULL REFERENCES hosted_npc_visits(id),
+ recipient varchar(33) NOT NULL,
+ home uuid NOT NULL REFERENCES players(id),
+ home_town varchar(16) NOT NULL,
+ town_name text NOT NULL,
+ message text NOT NULL,
+ sent_at timestamptz NOT NULL,
+ PRIMARY KEY(trip,recipient)
+);
+CREATE INDEX IF NOT EXISTS travel_postcards_inbox ON travel_postcards(home,home_town,recipient,sent_at DESC,trip DESC);

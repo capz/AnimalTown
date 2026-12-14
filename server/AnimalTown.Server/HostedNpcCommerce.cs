@@ -32,8 +32,7 @@ sealed partial class GameDatabase
                   AND (a.player=$1 OR EXISTS (
                     SELECT 1 FROM visits v WHERE v.id=a.visit AND v.host=$1 AND v.guest=a.player
                       AND NOT v.ended AND v.expires>clock_timestamp()
-                      AND EXISTS(SELECT 1 FROM friends f WHERE f.sender=$1 AND f.recipient=a.player)
-                      AND EXISTS(SELECT 1 FROM friends f WHERE f.sender=a.player AND f.recipient=$1)))
+                      AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.blocker=$1 AND b.blocked=a.player) OR (b.blocker=a.player AND b.blocked=$1))))
             )
             """, host, connected))
             if (await presence.ExecuteScalarAsync(stop) is not true) return default;

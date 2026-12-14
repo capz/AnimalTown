@@ -56,7 +56,15 @@ internal sealed partial class OnlinePlay:IDisposable
     {
         if(!SaveCards.Enabled)return true;
         using var flow=new OnlinePlay(config,session);
-        try{return flow.Show(recoveryOnly);}
+        try
+        {
+            if (!recoveryOnly && session.PostcardsRequested)
+            {
+                session.PostcardsRequested = false;
+                return flow.ShowPostcards();
+            }
+            return flow.Show(recoveryOnly);
+        }
         catch(Exception error)
         {
             DebugOverlay.WriteLine("ANIMALTOWN ONLINE FLOW FAILED "+FailureKind(error));
@@ -113,7 +121,15 @@ internal sealed partial class OnlinePlay:IDisposable
     void EnsureAccess(bool forceRenewal=false)
     {
         if(reviewLeaseActive)return;
-        if(!forceRenewal&&session.OnlineCredentials!=null&&session.OnlineCredentials.AccessExpiresAt>Clock.Timestamp+20000000)return;
+        if(!forceRenewal&&session.OnlineCredentials!=null&&session.OnlineCredentials.AccessExpiresAt>Clock.Timestamp+20000000)
+        {
+            if(api==null)
+            {
+                api=new OnlineApi(session.OnlineCredentials);
+                Await(api.Initialize(stopping.Token),"Online","Opening your secure connection…");
+            }
+            return;
+        }
         session.Online?.Disconnect();ReleaseUi();api?.Dispose();session.OnlineCredentials=null;
         OnlinePairing.Run(session);
         if(session.OnlineCredentials==null)throw new IOException("device-authorization-expired");
@@ -192,17 +208,13 @@ internal sealed partial class OnlinePlay:IDisposable
                     continue;
                 }
             }
-            else{Request("POST","/v1/online/gate/open","{}","Your gate","Opening your town to mutual friends…");open=true;}
-            try
+            else{Request("POST","/v1/online/gate/open","{}","Your gate","Opening your town to friends and postcard visitors…");open=true;}
+            if(!TravelTo(host,visit))return false;
+            if(session.PostcardsRequested)
             {
-                Reserve(host,visit);
-                Play(host,visit);
+                session.PostcardsRequested=false;
+                return ShowPostcards();
             }
-            finally
-            {
-                if(visit!=Empty)EndGuestVisit(visit);
-            }
-            if(!FinishReturn())return false;
             if(!ReadServiceGate(out open))return false;
         }
         return !toTitle&&!auditRequired&&(journal==null||journal.Record.Phase==OnlineTravelPhase.Ready);
@@ -759,6 +771,20 @@ internal sealed partial class OnlinePlay:IDisposable
             session.Online=null;session.RestoreOnlineHome(home);
         }
     }
+    bool TravelTo(string host, string visit)
+    {
+        try
+        {
+            Reserve(host, visit);
+            Play(host, visit);
+        }
+        finally
+        {
+            if (visit != Empty) EndGuestVisit(visit);
+        }
+        return FinishReturn();
+    }
+
     void EndGuestVisit(string membership)
     {
         try{Request("POST","/v1/online/visits/"+membership+"/end","{}","Heading home","Leaving the visited town…");}

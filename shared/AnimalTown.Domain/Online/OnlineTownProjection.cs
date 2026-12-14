@@ -8,7 +8,13 @@ public static class OnlineTownProjection
     public const int MaximumBytes = 96 * 1024;
     const int Magic = 0x3357544f;
     const int PreviousMagic = 0x3257544f;
-    public static int Write(GameState state, byte[] bytes)
+    public static int Write(GameState state, byte[] bytes) => Write(state, bytes, sceneryOnly: false);
+
+    // Postcard recipients need outdoor scenery, not personal names, indoor
+    // belongings, resident activity or shop state.
+    public static int WritePostcardScene(GameState state, byte[] bytes) => Write(state, bytes, sceneryOnly: true);
+
+    private static int Write(GameState state, byte[] bytes, bool sceneryOnly)
     {
         var w = new OnlinePacketWriter(bytes); var town = state.Town;
         w.Int(Magic); w.Int(town.Seed); w.Long(unchecked((long)town.Jobs.TownId));
@@ -20,19 +26,23 @@ public static class OnlineTownProjection
         state.CaptureProfile();
         for (int i = 0; i < GameState.ProfileCount; i++)
         {
-            var p = state.Profiles[i]; w.Byte(p.Created ? (byte)1 : (byte)0); w.Text(p.Name, 32);
-            var resident=town.Jobs.Player(i);w.Long(unchecked((long)resident.Town));w.Long(unchecked((long)resident.Serial));
+            var p = state.Profiles[i]; w.Byte(p.Created ? (byte)1 : (byte)0); w.Text(sceneryOnly ? "" : p.Name, 32);
+            var resident=sceneryOnly ? default : town.Jobs.Player(i);w.Long(unchecked((long)resident.Town));w.Long(unchecked((long)resident.Serial));
             w.Int(p.HousePlaced ? 1 : 0); w.Int(p.HouseX); w.Int(p.HouseZ); w.Int(p.HouseTier);
             w.Int(p.GardenTier); w.Int(p.Roof); w.Int(p.Wall); w.Int(p.Fence); w.Int(p.Mailbox); w.Int(p.Exterior);
         }
         for (int i = 0; i < BuildingWorld.Count; i++) w.Int(state.BuildingTypes[i]);
         for (int i = 0; i < Town.SavedVillagerCount; i++)
         {
-            var v = town.Residents[i]; var id = town.Jobs.Npc(i);
+            var v = town.Residents[i];
+            var id = sceneryOnly ? new Jobs.JobIdentity(town.Jobs.TownId, (ulong)(i + 1)) : town.Jobs.Npc(i);
             w.Long(unchecked((long)id.Town)); w.Long(unchecked((long)id.Serial));
-            w.Text(v.Name, 32); w.Text(v.Phrase, 64); w.Int(town.Jobs.Species(i)); w.Int(town.Jobs.Outfit(i));
-            w.Int(v.HomeX); w.Int(v.HomeZ); w.Int(v.Space); w.Int((int)(v.PosX * 65536)); w.Int((int)(v.PosZ * 65536));
-            w.Int((int)(v.Yaw * 65536));
+            w.Text(sceneryOnly ? "" : v.Name, 32); w.Text(sceneryOnly ? "" : v.Phrase, 64);
+            w.Int(sceneryOnly ? 0 : town.Jobs.Species(i)); w.Int(sceneryOnly ? 0 : town.Jobs.Outfit(i));
+            w.Int(v.HomeX); w.Int(v.HomeZ); w.Int(sceneryOnly ? 0 : v.Space);
+            w.Int((int)((sceneryOnly ? v.HomeX : v.PosX) * 65536));
+            w.Int((int)((sceneryOnly ? v.HomeZ : v.PosZ) * 65536));
+            w.Int(sceneryOnly ? 0 : (int)(v.Yaw * 65536));
         }
         int visibleGround = 0;
         for (int i = 0; i < town.GroundCount; i++) if (town.Ground[i].Kind != 4) visibleGround++;
@@ -44,14 +54,28 @@ public static class OnlineTownProjection
             // Custody is private. Ordinary visible ground objects are public.
             w.Int(g.Item); w.Int(g.X); w.Int(g.Z); w.Int(g.PackedKind);
         }
-        w.Int(town.PlacedCount);
+        int visiblePlacements = 0;
+        for (int i = 0; i < town.PlacedCount; i++)
+            if (!sceneryOnly || town.Placed[i].Room == 0) visiblePlacements++;
+        w.Int(visiblePlacements);
         for (int i = 0; i < town.PlacedCount; i++)
         {
-            var p = town.Placed[i]; w.Int(p.Item); w.Int(p.X); w.Int(p.Z); w.Int(p.Rotation); w.Int(p.Room); w.Int(p.Owner);
+            var p = town.Placed[i];
+            if (sceneryOnly && p.Room != 0) continue;
+            w.Int(p.Item); w.Int(p.X); w.Int(p.Z); w.Int(p.Rotation); w.Int(p.Room); w.Int(p.Owner);
         }
-        w.Int(town.StockCount); w.Int(town.Shop.Revision);
-        for (int i = 0; i < town.StockCount; i++) w.Int(town.Stock[i]);
-        for (int i = 0; i < TownShop.StoredSaleCount; i++) { w.Int(town.Shop.SaleItems[i]); w.Int(town.Shop.SalePrices[i]); w.Int(town.Shop.SaleOwners[i]); }
+        w.Int(sceneryOnly ? 0 : town.StockCount); w.Int(sceneryOnly ? 0 : town.Shop.Revision);
+        if (!sceneryOnly) for (int i = 0; i < town.StockCount; i++) w.Int(town.Stock[i]);
+        for (int i = 0; i < TownShop.StoredSaleCount; i++)
+        {
+            w.Int(sceneryOnly ? 0 : town.Shop.SaleItems[i]); w.Int(sceneryOnly ? 0 : town.Shop.SalePrices[i]);
+            w.Int(sceneryOnly ? 0 : town.Shop.SaleOwners[i]);
+        }
+        if (sceneryOnly)
+        {
+            w.Byte(0); w.Long(0); w.Long(0); w.Byte(0);
+            return w.Count;
+        }
         w.Byte(town.LegacyResidentPresent ? (byte)1 : (byte)0);
         w.Long(unchecked((long)state.HostedNpcAway.Town)); w.Long(unchecked((long)state.HostedNpcAway.Serial));
         int guests = 0;

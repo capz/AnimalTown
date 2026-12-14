@@ -612,7 +612,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         {
 #if ANIMALTOWN_ONLINE_PLAY
             // The read-only audit camera renders the attendant and scenery without actor packages.
-            return auditOfficerAttempted;
+            return auditOfficerAttempted || reviewUi?.PhotographingPostcard == true;
 #else
             return false;
 #endif
@@ -1135,7 +1135,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     {
         if(JobsLive&&room==0&&Math.Abs(state.X-43)<2&&Math.Abs(state.Z-13)<2){OpenNoticeBoard();return;}
         int x=(int)state.X,z=(int)state.Z,tx=x+faceX,tz=z+faceZ;
-        if(villagers.Doors.Busy(0))return;
+        if(villagers.Doors.Busy(0)||TryOpenPostcardPinboard())return;
         int door=villagers.Doors.Nearby(state,0,facingYaw);
         if(door>=0){if(!buildings.Ready(state.BuildingTypes[door])){Say("Home","This home is unavailable right now.");return;}if(!villagers.Doors.Request(state,0,door))Say("Door","Please wait for the doorway to clear.");return;}
         if(room!=0){
@@ -1447,6 +1447,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         }
         if(room!=0){
             DrawJobRoomCoverings();
+            DrawPostcardPinboard();
             if(!indoorCamera.WallVisible(2)){
                 float size=BuildingWorld.Size(state,room),scale=size/4;
                 Box(size*.5f-.63f*scale,0,size,.08f,2.23f,.08f,new Color32(133,80,48));
@@ -1690,7 +1691,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(screen=="world"&&room!=0){Panel(205,371,410,61);Text("C-stick turn view / L recenter",220,380,ink,.95f);Text(buildingPrompt.Name(state,BuildingWorld.Building(room)),220,402,ink,1.1f);}
         if(screen=="world"){
             int door=villagers.Doors.Nearby(state,0,facingYaw);
-            if(door>=0||villagers.Doors.Busy(0)){
+            if(PostcardPinboardInReach())DoorPopover("Travel postcards",true);
+            else if(door>=0||villagers.Doors.Busy(0)){
                 bool action=!villagers.Doors.Busy(0);
                 string label=action?room==0?buildingPrompt.Enter(state,door):"Exit":villagers.Doors.Actors[0].Phase==DoorPhase.Waiting?"Waiting at door":"Through the doorway";
                 DoorPopover(label,action);

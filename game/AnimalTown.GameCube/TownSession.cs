@@ -19,6 +19,7 @@ internal sealed partial class TownSession
     internal int OnlineDeletionProfile=-1;
 #if ANIMALTOWN_ONLINE_PLAY
     internal OnlinePlayVisit? Online {get;set;}
+    internal bool PostcardsRequested;
     GameState? onlineHome;
     internal static TownSession Review(GameState projection)
     {if(!projection.IsOnlineProjection)throw new InvalidOperationException("Expected a public review scene.");return new TownSession(projection,true,false,"Town review");}
@@ -135,7 +136,7 @@ internal sealed partial class TownSession
             var storage=new CardSaveStorage(card,File.ReadAllBytes(AnimalTown.ContentPaths.Asset("savebanner.rgb5a3")),File.ReadAllBytes(AnimalTown.ContentPaths.Asset("saveicon.rgb5a3")),SaveCards.Device);
             bool linked=State.HostedCommerceLocked||OnlineTravelCard.ReadMounted(card)!=null;
             State=new SaveRepository(storage).DeleteProfile(State,profile,reconcileOnline:linked);State.HostedCommerceLocked=linked;
-            try{storage.UpdateVillagerFiles(State);}
+            try{storage.Delete(AnimalTown.Online.TravelPostcards.RecordName(profile));storage.UpdateVillagerFiles(State);}
             catch(Exception error){DebugOverlay.WriteLine("VILLAGER CARD CLEANUP: "+error.Message);}
             return true;
         }catch(Exception){return false;}

@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Text;
 using AnimalTown;
 using AnimalTown.Jobs;
+using AnimalTown.Online;
 using Dolphin.Storage;
 
 static void Require(bool ok,string reason){if(!ok)throw new Exception(reason);}
@@ -135,6 +136,29 @@ for(int cut=0;cut<writeCount;cut++)
     Require(retried.Pockets.Contains(1)&&retried.MailCount==127&&retried.ResidentJobs.ReadLetter(0)==Body(0,127),"same-session retry did not settle the gift and layout at "+cut);
     cuts++;
 }
+var postcardOwner = loaded.Town.Jobs.Player(0);
+var postcardOrigin = loaded.Town.Jobs.Player(1);
+var picture = new byte[TravelPostcards.ScreenshotBytes];
+picture[0] = 0xff;
+picture[^1] = 0x7f;
+var postcards = new TravelPostcard[TravelPostcards.Capacity];
+for (int i = 0; i < postcards.Length; i++)
+    postcards[i] = new TravelPostcard(Guid.NewGuid().ToString("D"), "Willow Bay", "Pip",
+        "0000000001020304/0000000000000005", "I saw the water from the shore.", now - i * 86400,
+        i == 0 ? now : null, picture);
+string postcardRecord = TravelPostcards.RecordName(0);
+var postcardBytes = TravelPostcards.Encode(postcardOwner, postcards);
+var postcardStore = new MailStore(new Blocks(32), initialize: true);
+postcardStore.Write(postcardRecord, postcardBytes);
+var readPostcards = TravelPostcards.Decode(postcardOwner, postcardStore.Read(postcardRecord));
+Require(readPostcards.Length == 4 && readPostcards[0].ReadAt == now && readPostcards[1].ReadAt == null &&
+    readPostcards[3].SentAt == postcards[3].SentAt && readPostcards[3].Screenshot.SequenceEqual(picture) &&
+    readPostcards[3].Villager == "Pip" && readPostcards[3].Text == postcards[3].Text, "postcard record round-trip");
+Require(TravelPostcards.Decode(postcardOrigin, postcardBytes).Length == 0, "another villager's postcards were loaded");
+try { TravelPostcards.Decode(postcardOwner, postcardBytes[..^1]); throw new Exception("accepted a truncated postcard record"); }
+catch (InvalidOperationException) {}
+Console.WriteLine("Travel postcard record checks passed: four bounded screenshots, separate owner, read timestamps and truncation.");
+
 Console.WriteLine("Mailbox card checks passed: 512 letters, zero body-sector reads at boot/position save, one sector per page, "+cuts+" power-loss/retry cases, canonical export and corruption recovery.");
 
 sealed class MailStore : ISaveStorage,IPagedMailboxStorage
