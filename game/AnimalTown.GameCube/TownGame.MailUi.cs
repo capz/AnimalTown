@@ -131,7 +131,7 @@ internal sealed partial class TownGame
     private void RefreshNotice()
     {
         if(ReadingReleaseNotice){
-            noticeHeading="What's new · AnimalTown "+releaseNoticeVersion;
+            noticeHeading="What's new in AnimalTown "+releaseNoticeVersion;
             letterBody=releaseNoticeText;
         }else{
             var n=state.Town.Jobs.Notice(noticeSelection-ReleaseNoticeSlots);
