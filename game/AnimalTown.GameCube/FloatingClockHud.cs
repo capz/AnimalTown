@@ -9,15 +9,17 @@ internal sealed class FloatingClockHud : IDisposable
     private const float Left=32,Bottom=430,TimeScale=1.8f,DateScale=.82f,Gap=7;
     private static readonly Color32 Shadow=new Color32(18,35,27,150);
     private readonly UiFont font;
+    private readonly ClockPlayIcon playIcon=new ClockPlayIcon();
     private Geometry2D? badge;
     private string time="",date="",day="";
     private RectF timeBounds,dateBounds,dayBounds;
     private float width,rowHeight,badgeWidth,badgeX,rowY,ruleY,timeY;
     internal FloatingClockHud(UiFont font){this.font=font;}
-    internal void Trim(){badge?.Dispose();badge=null;day="";}
+    internal void Trim(){playIcon.Dispose();badge?.Dispose();badge=null;day="";}
     public void Dispose()=>Trim();
-    internal void Prepare(TownClock clock)
+    internal void Prepare(TownClock clock,ClockPlayStatus status)
     {
+        playIcon.Prepare(status);
         if(time==clock.Time&&date==clock.MonthDay&&day==clock.Weekday)return;
         bool dateChanged=date!=clock.MonthDay||day!=clock.Weekday;
         time=clock.Time;date=clock.MonthDay;day=clock.Weekday;
@@ -34,7 +36,7 @@ internal sealed class FloatingClockHud : IDisposable
             rowHeight=nextHeight;badgeWidth=nextWidth;
         }
         badgeX=Left+dateBounds.Width+Gap;
-        width=Math.Max(timeBounds.Width+.6f,dateBounds.Width+Gap+badgeWidth);
+        width=Math.Max(timeBounds.Width+12+ClockPlayIcon.Size,dateBounds.Width+Gap+badgeWidth);
         rowY=Bottom-rowHeight;ruleY=rowY-6;timeY=ruleY-5-timeBounds.Height;
     }
     private static void Outline(Geometry2DBuilder b,float width,float height,float x,float y,Color32 color)
@@ -66,6 +68,7 @@ internal sealed class FloatingClockHud : IDisposable
         var shadow=Shadow;
         shadow.A=(byte)(shadow.A*opacity/255);
         Label(ui,time,Left-timeBounds.X,timeY-timeBounds.Y,TimeScale,white,shadow,.6f);
+        playIcon.Draw(ui,Left+timeBounds.Width+12,timeY+(timeBounds.Height-ClockPlayIcon.Size)*.5f,opacity,shadow);
         ui.FillRectangle(new RectF(Left+1,ruleY+1,width,1.5f),shadow);
         ui.FillRectangle(new RectF(Left,ruleY,width,1.5f),white);
         Label(ui,date,Left-dateBounds.X,rowY+(rowHeight-dateBounds.Height)*.5f-dateBounds.Y,DateScale,white,shadow);
