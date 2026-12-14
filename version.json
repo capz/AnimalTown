@@ -1249,6 +1249,15 @@
       ]
     },
     {
+      "id": "clock-play-status-20261213",
+      "lines": [
+        "Check the icon beside the time to see how you are playing.",
+        "A white globe means you are playing online.",
+        "An amber cross marks a lost connection while the game reconnects.",
+        "A white house means you are playing locally."
+      ]
+    },
+    {
       "id": "villager-pressure-fallback-20261214",
       "lines": [
         "Villagers switch to 32 px when the game needs memory.",

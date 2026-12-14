@@ -85,7 +85,7 @@ internal sealed partial class OnlinePlay
         {
             string detail=HasPendingReturn?"The replacement service must verify your pending return.":"A replacement address requires linking again.";
             Ui.Set("Couldn’t reach the service","Keep your home card in "+SaveCards.Slot,"The saved address is unavailable.\n"+detail,
-                new[]{"Retry connection","Change service","Return to title"},"A: choose   B: back");
+                new[]{"Retry connection","Change service","Return to title"},"A: choose   B: back",unreachable:true);
             int choice=Ui.Choose();
             if(choice<0||choice==2){toTitle=true;return false;}
             if(choice==0)return true;

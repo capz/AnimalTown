@@ -74,7 +74,7 @@ internal sealed partial class OnlinePlay:IDisposable
             return "socket "+socket.ErrorCode+" tls "+Dolphin.Network.TlsConfiguration.LastErrorCode;
         return error is OperationCanceledException?"cancelled":error is TimeoutException?"timeout":error is FormatException?"reply":error is OutOfMemoryException?"memory":error is IOException?"io":error is InvalidOperationException?"operation":error is ArgumentException?"argument":error is IndexOutOfRangeException?"index":error is NullReferenceException?"null-reference":error is NotSupportedException?"unsupported":"runtime";
     }
-    OnlineMenuUi Ui=>ui??=new OnlineMenuUi();
+    OnlineMenuUi Ui=>ui??=new OnlineMenuUi(session);
     T Await<T>(Task<T> request,string title="Travelling",string detail="Connecting…")
     {
         PumpRequest(request,title,detail);
@@ -747,7 +747,7 @@ internal sealed partial class OnlinePlay:IDisposable
                         try{Connect(visit,true);break;}
                         catch(Exception error)
                         {
-                            Ui.Set("Travelling","Your accepted progress is safe.",Describe(error),new[]{"Reconnect","Return home"},"A: choose");
+                            Ui.Set("Travelling","Your accepted progress is safe.",Describe(error),new[]{"Reconnect","Return home"},"A: choose",unreachable:true);
                             if(Ui.Choose(null,false)==0)continue;visit.ReturnRequested=true;break;
                         }
                     }

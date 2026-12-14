@@ -24,8 +24,17 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
     CachedTexture? icons;int preview;
     TownGame? reviewWorld;string reviewSubject="Current town";bool reviewLoading,reviewFrameReady,reviewComparison,reviewHasBefore;
     Action<int>? selectionChanged;
-    internal void Set(string title,string subtitle,string details,string[]? rows=null,string hint="B: back")
+    private readonly TownSession session;
+    private readonly ClockPlayIcon lostIcon=new ClockPlayIcon();
+    private TownClock? recoveryClock;
+    private bool unavailable,showClock;
+    private long nextClockRead;
+
+    internal OnlineMenuUi(TownSession session){this.session=session;}
+
+    internal void Set(string title,string subtitle,string details,string[]? rows=null,string hint="B: back",bool unreachable=false)
     {
+        unavailable=unreachable;
         if(title!="Town review"&&icons!=null){TextureCache.Release(icons);icons=null;}
         auditDialogue="";
         preview=0;selectionChanged=null;reviewComparison=reviewHasBefore=false;
@@ -66,6 +75,19 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
     {
         UiNoise.Prepare();
         if(reviewWorld!=null){reviewFrameReady=false;reviewWorld.AdvanceLoading();reviewWorld.AdvanceResidency();reviewWorld.Draw();reviewWorld.AdvanceResidency(true);return;}
+        // The world renderer is released before reconnect. Keep the time and
+        // cross visible through the handoff, even during snapshot recovery.
+        var visit=session.Online;
+        showClock=unavailable||visit!=null&&(!visit.Connected||visit.Recovering);
+        if(showClock){
+            lostIcon.Prepare(ClockPlayStatus.Disconnected);
+            long now=Clock.Timestamp;
+            if(recoveryClock==null||now>=nextClockRead){
+                recoveryClock??=new TownClock();
+                recoveryClock.Update(NativeCalendar.ReadClock());
+                nextClockRead=now+1000000;
+            }
+        }
         Hypercube.GameCube.FrameRenderer.Draw(GraphicsDevice.Default,new Color32(149,198,186),this);
     }
     internal ControllerState Present(Action? tick=null)
@@ -98,7 +120,12 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
         for(int y=8;y<480;y+=48)for(int x=8;x<640;x+=48)TitleArt.Ellipse(ui,x,y,2,2,new Color32(177,216,205));
         TitleArt.Panel(ui,44,24,552,432);
         if(entry!=null){DrawEntry();FinishFrame();return;}
-        float scale=Math.Min(.95f,500/heading.Measure(title));heading.Draw(ui,title,74,45,TitleArt.Ink,scale);
+        float scale=Math.Min(.95f,(showClock?368:500)/heading.Measure(title));heading.Draw(ui,title,74,45,TitleArt.Ink,scale);
+        if(showClock){
+            TitleArt.Rounded(ui,456,45,116,38,19,TitleArt.Ink);
+            Text(recoveryClock!.Time,468,52,1,60,Color32.White);
+            lostIcon.Draw(ui,536,52,255,new Color32(18,35,27,150));
+        }
         Text(subtitle,76,94,.72f,488,TitleArt.Leaf);
         int count=Math.Min(rows.Length,4);float start=count==4?136:count==3?235:count>0?292:0;
         if(details.Length>0)
@@ -215,6 +242,6 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
         }
         Text(friendCodeEntry?"A: type   X: erase   START: look up   B: back":"A: type   X: erase   START: save   B: back",74,429,.68f,500,TitleArt.Ink);
     }
-    public void Dispose(){EndReview();if(icons!=null)TextureCache.Release(icons);icons=null;heading.Release();font.Release();ui.Dispose();}
+    public void Dispose(){lostIcon.Dispose();EndReview();if(icons!=null)TextureCache.Release(icons);icons=null;heading.Release();font.Release();ui.Dispose();}
 }
 #endif
