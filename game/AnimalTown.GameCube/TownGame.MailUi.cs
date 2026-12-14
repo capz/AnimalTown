@@ -18,6 +18,7 @@ internal sealed partial class TownGame
     private string letterReturnScreen="world";
     private readonly int[] letterGiftRows=new int[GameState.MaximumPockets+1];
     private bool composingNotice,releaseNoticeUnseen;
+    private readonly string releaseNoticeVersion="",releaseNoticeText="";
     private readonly TextPages letterPages=new TextPages(48),draftPages=new TextPages(48);
     private void OpenLetterComposer(bool notice=false,int paper=-1,int gift=-1)
     {
@@ -125,19 +126,13 @@ internal sealed partial class TownGame
     }
     private void OpenNoticeBoard()
     {screen="notice-board";noticeSelection=0;RefreshNotice();}
-    private static int ReleaseNoticeSlots=>BuildInfo.ReleaseSummary.Length==0?0:1;
+    private int ReleaseNoticeSlots=>releaseNoticeText.Length==0?0:1;
     private bool ReadingReleaseNotice=>ReleaseNoticeSlots!=0&&noticeSelection==0;
-    private void OpenUnreadReleaseNotice()
-    {
-        if(!releaseNoticeUnseen||screen!="world"||session.Flight.Active||villagers.Doors.Busy(0))return;
-        OpenNoticeBoard();
-        clockFade=default;
-    }
     private void RefreshNotice()
     {
         if(ReadingReleaseNotice){
-            noticeHeading="What's new · AnimalTown "+BuildInfo.Version;
-            letterBody=BuildInfo.ReleaseSummary;
+            noticeHeading="What's new · AnimalTown "+releaseNoticeVersion;
+            letterBody=releaseNoticeText;
         }else{
             var n=state.Town.Jobs.Notice(noticeSelection-ReleaseNoticeSlots);
             letterBody=n.Id.IsEmpty?"Leave a message for your neighbours.":n.Text;
@@ -241,7 +236,7 @@ internal sealed partial class TownGame
             Heading("Notice board",60,67,ink);Text(noticeHeading,62,115,ink,1.1f);
             Text(letterPage,62,151,ink,1.12f);Text("Up/Down: posts   Left/Right: scroll   X: write   B: close",60,399,ink,.9f);
             if(ReadingReleaseNotice&&releaseNoticeUnseen){
-                state.Town.Jobs.MarkReleaseNoteSeen(BuildInfo.Version);
+                state.Town.Jobs.MarkReleaseNoteSeen(releaseNoticeVersion);
                 releaseNoticeUnseen=false;
             }
             return true;
