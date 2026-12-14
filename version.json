@@ -1312,6 +1312,24 @@
       ]
     },
     {
+      "id": "town-notice-board-release-notes",
+      "lines": [
+        "Read what's new on the town notice board.",
+        "The board opens on the update note when the first resident enters town on a new release.",
+        "Saving your town remembers the viewed note for all resident profiles.",
+        "Revisit the note and browse resident messages at the board beside town hall."
+      ]
+    },
+    {
+      "id": "wooden-notice-board-sign",
+      "lines": [
+        "The town notice board has a new wooden sign.",
+        "The sign uses the wood and paper colors of the board beside town hall.",
+        "It appears above both resident messages and the update note.",
+        "Use the same controls to browse and write town messages."
+      ]
+    },
+    {
       "id": "startup-splash-widescreen-20261214",
       "lines": [
         "Both startup logos keep their original proportions in widescreen.",
