@@ -1319,6 +1319,15 @@
         "Saving your town remembers the viewed note for all resident profiles.",
         "Revisit the note and browse resident messages at the board beside town hall."
       ]
+    },
+    {
+      "id": "wooden-notice-board-sign",
+      "lines": [
+        "The town notice board has a new wooden sign.",
+        "The sign uses the wood and paper colors of the board beside town hall.",
+        "It appears above both resident messages and the update note.",
+        "Use the same controls to browse and write town messages."
+      ]
     }
   ]
 }

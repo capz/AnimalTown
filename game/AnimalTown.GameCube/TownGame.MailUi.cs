@@ -223,6 +223,7 @@ internal sealed partial class TownGame
     {letterPages.Set(letterBody);letterPage=letterPages.Window(letterCursor,lines);}
     private void RefreshLetterPreview()
     {draftPages.Set(letterDraft);letterPreview=draftPages.Window(Math.Max(0,draftPages.Lines-3),3);}
+    partial void DrawNoticeBoardBanner();
     private bool DrawMailUi(Color32 ink)
     {
         if(!JobsLive||!screen.StartsWith("letter-")&&screen!="notice-board")return false;
@@ -233,7 +234,7 @@ internal sealed partial class TownGame
         }
         Panel(35,46,570,390);
         if(screen=="notice-board"){
-            Heading("Notice board",60,67,ink);Text(noticeHeading,62,115,ink,1.1f);
+            DrawNoticeBoardBanner();Text(noticeHeading,62,115,ink,1.1f);
             Text(letterPage,62,151,ink,1.12f);Text("Up/Down: posts   Left/Right: scroll   X: write   B: close",60,399,ink,.9f);
             if(ReadingReleaseNotice&&releaseNoticeUnseen){
                 state.Town.Jobs.MarkReleaseNoteSeen(releaseNoticeVersion);
