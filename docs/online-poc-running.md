@@ -74,7 +74,7 @@ Use `-NoTunnel` for loopback-only checks. Without `-EnablePlay`, gameplay
 mutation commands remain disabled.
 
 The clock shows a white house during local play, including on a linked card.
-A white globe means the town is in an active online session. An amber cross
+A white globe means the town is in an active online session. A white plug
 appears beside the time when the service is unreachable or the game is
 reconnecting. The clock follows the current session without probing the server.
 
