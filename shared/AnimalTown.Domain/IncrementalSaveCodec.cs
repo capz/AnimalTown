@@ -39,7 +39,11 @@ internal static class IncrementalSaveCodec
         var r=new SplitSaveCodec.Reader(bytes,SplitSaveCodec.RecordKind(part));
         if(!PartVersion(part,r.Version)||r.Seed!=m.Seed||r.Sequence!=m.Sequences[part]||bytes.Length!=m.Lengths[part]||SaveCodec.Crc(bytes,0,bytes.Length-4)!=m.Checksums[part])throw new InvalidOperationException("Save reference mismatch");
     }
-    private static bool PartVersion(int part,int version)=>part==0?SplitSaveCodec.IsProfileTownVersion(version):version==4;
+    internal static bool PartVersion(int part,int version)
+    {
+        if(part==0)return SplitSaveCodec.IsProfileTownVersion(version);
+        return version==4||version==5&&(part==1||SplitSaveCodec.IsSlotKind(SplitSaveCodec.RecordKind(part)));
+    }
     internal static bool SamePayload(byte[] a,byte[] b)
     {
         if(a.Length!=b.Length)return false;
