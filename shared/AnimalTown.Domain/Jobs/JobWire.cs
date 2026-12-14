@@ -6,6 +6,7 @@ namespace AnimalTown.Jobs;
 internal sealed class JobWireWriter
 {
     internal int Count;
+    internal bool Sizing=>Data==null&&bytes==null;
     internal readonly int[]? Data;
     private readonly byte[]? bytes;private readonly int byteOffset;
     internal JobWireWriter(int[]? data=null){Data=data;}

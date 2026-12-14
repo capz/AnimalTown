@@ -66,13 +66,13 @@ public static class SplitSaveCodec
         internal void Int(int n){if(at>bytes.Length-4)throw new InvalidOperationException("Save record exceeds budget");for(int i=0;i<4;i++)bytes[at++]=(byte)((uint)n>>(i*8));}
         internal void Text(string s){Int(s.Length);for(int i=0;i<s.Length;i++)Int(s[i]);}
         internal void Rle(byte[] source){Int(Runs(source));for(int i=0;i<source.Length;){int n=1;while(i+n<source.Length&&source[i+n]==source[i])n++;Int((source[i]<<24)|n);i+=n;}}
-        internal void JobLedger(Jobs.OfflineJobLedger ledger,bool runtimeProjection=false){int words=ledger.WordCount;Int(words);ledger.WriteTo(bytes,at,runtimeProjection);at+=words*4;}
-        internal void CardSection(Jobs.OfflineJobLedger ledger,bool mail,int words)
+        internal void JobLedger(Jobs.OfflineJobLedger ledger,bool runtimeProjection=false,Func<string,byte[]>? mailboxReader=null){int words=ledger.WordCount;Int(words);ledger.WriteTo(bytes,at,runtimeProjection,mailboxReader);at+=words*4;}
+        internal void CardSection(Jobs.OfflineJobLedger ledger,bool mail,int words,bool externalInbox,Func<string,byte[]>? mailboxReader)
         {
             Int(words);
             if(words==0)return;
             var section=new Jobs.JobWireWriter(bytes,at);
-            ledger.WriteCardSection(section,mail);
+            ledger.WriteCardSection(section,mail,externalInbox,mailboxReader);
             if(section.Count!=words)throw new InvalidOperationException("Save section size changed");
             at+=words*4;
         }
@@ -137,9 +137,9 @@ public static class SplitSaveCodec
         s.CaptureProfile();var records=new byte[PartCount][];
         for(int i=0;i<records.Length;i++)records[i]=EncodePart(s,i);return records;
     }
-    internal static byte[] EncodePart(GameState s,int part,bool runtimeProjection=false,bool legacyClock=false)
-    {int guest=s.SuspendVisitor();try{return EncodeResidentPart(s,part,runtimeProjection,legacyClock);}finally{s.ResumeVisitor(guest);}}
-    private static byte[] EncodeResidentPart(GameState s,int part,bool runtimeProjection,bool legacyClock)
+    internal static byte[] EncodePart(GameState s,int part,bool runtimeProjection=false,bool legacyClock=false,Func<string,byte[]>? mailboxReader=null)
+    {int guest=s.SuspendVisitor();try{return EncodeResidentPart(s,part,runtimeProjection,legacyClock,mailboxReader);}finally{s.ResumeVisitor(guest);}}
+    private static byte[] EncodeResidentPart(GameState s,int part,bool runtimeProjection,bool legacyClock,Func<string,byte[]>? mailboxReader)
     {
         var t=s.Town;
         if(part==0){
@@ -180,7 +180,7 @@ public static class SplitSaveCodec
         if(part==2){
         int ledgerWords=!runtimeProjection&&t.Jobs.Initialized?t.Jobs.WordCount:0;
         var w=new Writer(s,ShopStates,ledgerWords==0?708:712+ledgerWords*4);w.Int(t.Spending);w.Int(t.StockCount);for(int i=0;i<12;i++)w.Int(t.Stock[i]);var shop=t.Shop.Encode();w.Int(shop.Length);for(int i=0;i<shop.Length;i++)w.Int(shop[i]);
-        if(ledgerWords!=0)w.JobLedger(t.Jobs,legacyClock);return w.Finish();
+        if(ledgerWords!=0)w.JobLedger(t.Jobs,legacyClock,mailboxReader);return w.Finish();
         }
         if(part<3||part>=PartCount)throw new ArgumentOutOfRangeException(nameof(part));
         if(!s.Profiles[part-3].Created){
@@ -232,7 +232,7 @@ public static class SplitSaveCodec
         s.CaptureProfile();t.Koban.Migrate(s);
         return snapshot==null?SaveCodec.Decode(SaveCodec.Encode(s)):SaveCodec.ValidateSnapshot(SaveCodec.Encode(s),snapshot);
     }
-    internal static GameState DecodeProfiles(byte[][] records,Town? snapshot,Jobs.OfflineJobLedger? textMemo,int referencedEconomySequence,bool hasRuntimeClock,long runtimeClock,byte[][]? sections=null)
+    internal static GameState DecodeProfiles(byte[][] records,Town? snapshot,Jobs.OfflineJobLedger? textMemo,int referencedEconomySequence,bool hasRuntimeClock,long runtimeClock,byte[][]? sections=null,MailboxPages.Reference[]? mailboxPages=null,Func<string,byte[]>? mailboxReader=null)
     {
         var r=new Reader(records[0],TownData);if(!IsProfileTownVersion(r.Version))throw new InvalidOperationException("Invalid shared town schema");var root=r;
         var s=snapshot==null?new GameState(r.Seed):new GameState(r.Seed,snapshot);s.Sequence=r.Sequence;var t=s.Town;if(snapshot==null)t.Paths.Clear();
@@ -267,8 +267,9 @@ public static class SplitSaveCodec
         for(int i=0;i<6;i++){t.Residents[i].HomeX=r.Int();t.Residents[i].HomeZ=r.Int();}r.End();
         r=new Reader(records[2],ShopStates);if(referencedEconomySequence<0)r.Match(root);else if(r.Sequence!=referencedEconomySequence||r.Seed!=root.Seed)throw new InvalidOperationException("Mixed economic reference");t.Spending=r.Int();t.StockCount=r.Int();for(int i=0;i<12;i++)t.Stock[i]=r.Int();
         if(r.HasMore){int length=r.Range(154,154);var shop=new int[length];for(int i=0;i<length;i++)shop[i]=r.Int();t.Shop.Decode(shop);}else SaveCodec.UpgradeShop(s);
-        if(sections!=null)IncrementalSaveCodec.ReadSections(s,sections,snapshot?.Jobs??textMemo,hasRuntimeClock,runtimeClock);
+        if(sections!=null)IncrementalSaveCodec.ReadSections(s,sections,snapshot?.Jobs??textMemo,hasRuntimeClock,runtimeClock,mailboxPages,mailboxReader);
         else if(r.HasMore){int count=r.Range(7,Jobs.OfflineJobLedger.MaximumWords);if(count>(records[2].Length-r.Offset-4)/4)throw new InvalidOperationException("Truncated economic job ledger");t.Jobs.Decode(records[2],r.Offset,count,snapshot?.Jobs??textMemo,hasRuntimeClock,runtimeClock);r.SkipWords(count);}
+        if(!t.Jobs.Initialized&&mailboxPages!=null)for(int i=0;i<mailboxPages.Length;i++)if(mailboxPages[i].Mask!=0)throw new InvalidOperationException("Inbox index without a town ledger");
         r.End();s.RestoreProfile(active);s.MigrateJobTutorial(root.CatalogVersion);
         if(root.Version>=11)t.Koban.Validate(s);else t.Koban.Migrate(s);
         return SaveStateValidation.Finish(s);

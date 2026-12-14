@@ -25,8 +25,8 @@ public sealed class OnboardingDraft : IDisposable
         if(source.HomePlaced(profile))throw new InvalidOperationException("This villager already has a home");
         Profile=profile;IsNewProfile=!source.Profiles[profile].Created;this.savedTown=savedTown;sourceSequence=source.Sequence;
         hostedCommerceLocked=source.HostedCommerceLocked;
-        sourceTerrain=source.Town;baseline=SaveCodec.Encode(source);
-        state=SaveCodec.ValidateSnapshot(baseline,source.Town);
+        sourceTerrain=source.Town;baseline=SaveCodec.EncodeDraft(source);
+        state=SaveCodec.ValidateDraft(baseline,source.Town);
         state.HostedCommerceLocked=hostedCommerceLocked;
         state.SelectProfile(profile);state.Space=0;
         if(!state.CanWalk(state.X,state.Z,0))for(int cell=0;cell<Town.Cells;cell++){
@@ -73,7 +73,7 @@ public sealed class OnboardingDraft : IDisposable
     // Returns a fresh mutable source graph for discard. No Generate call or
     // duplicate terrain arrays are required, and draft-only home/name edits vanish.
     public GameState Restore()
-    {if(baseline==null)throw new ObjectDisposedException(nameof(OnboardingDraft));var restored=SaveCodec.ValidateSnapshot(baseline,sourceTerrain!);restored.HostedCommerceLocked=hostedCommerceLocked;return restored;}
+    {if(baseline==null)throw new ObjectDisposedException(nameof(OnboardingDraft));var restored=SaveCodec.ValidateDraft(baseline,sourceTerrain!);restored.HostedCommerceLocked=hostedCommerceLocked;return restored;}
 
     public void Commit(SaveRepository repository,bool hasTownFiles,string[]? townFiles=null)
     {
@@ -115,11 +115,17 @@ public sealed class OnboardingDraft : IDisposable
         try{return SaveCodec.Encode(s);}finally{s.Sequence=sequence;}
     }
     private bool MatchesBaseline(GameState actual)
-    {return Same(SaveCodec.Encode(actual),baseline!);}
+    {return SameInbox(actual.Town.Jobs.CardMail,sourceTerrain!.Jobs.CardMail)&&Same(SaveCodec.EncodeDraft(actual),baseline!);}
     private bool MatchesCandidate(GameState actual)
     {
         var s=State;int sequence=s.Sequence;s.Sequence=actual.Sequence;
-        try{return Same(SaveCodec.Encode(actual),SaveCodec.Encode(s));}finally{s.Sequence=sequence;}
+        try{return SameInbox(actual.Town.Jobs.CardMail,s.Town.Jobs.CardMail)&&Same(SaveCodec.EncodeDraft(actual),SaveCodec.EncodeDraft(s));}finally{s.Sequence=sequence;}
+    }
+    private static bool SameInbox(MailboxPages.Reference[]? a,MailboxPages.Reference[]? b)
+    {
+        if(a==null||b==null)return a==b;
+        for(int i=0;i<a.Length;i++)if(!a[i].Same(b[i]))return false;
+        return true;
     }
     private static bool Same(byte[] a,byte[] b)
     {if(a.Length!=b.Length)return false;for(int i=0;i<a.Length;i++)if(a[i]!=b[i])return false;return true;}
