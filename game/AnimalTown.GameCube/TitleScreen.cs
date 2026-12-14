@@ -13,7 +13,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     private readonly Draw2D ui=new Draw2D(GraphicsDevice.Default,new Draw2DOptions{VertexCapacity=8192,SpriteCapacity=UiFont.BatchCapacity});
     private readonly Camera2D composition=new Camera2D();
     private float canvasMargin;
-    private readonly UiFont font=UiFont.LoadSystem();
+    private readonly UiFont font=UiFont.FromSystem();
     private readonly CachedTexture logo=TextureCache.Load(AnimalTown.ContentPaths.Asset("wordmark.dndtex"),true);
     private readonly TitleBackdrop background=new TitleBackdrop();
     private readonly MenuNavigation navigation=new MenuNavigation();

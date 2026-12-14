@@ -204,9 +204,9 @@ the console firmware through libogc; no firmware font bytes enter the ISO.
 Gorditas is baked offline; no TTF rasterizer enters the console. See `docs/visual-identity.md`
 for the original doorway/seed mark and shared colour/shape tokens.
 Panel headings rock gently up to 1.8 degrees about their centred pivots.
-48-pixel source glyphs are shelf-packed into 512×512 IA8 atlases and filtered
-down to the desired physical size. A separate 1024×256 Gorditas wordmark avoids
-enlarging small title glyphs. The backpack uses an original RGB5A3 icon atlas.
+The cooker trims 48-pixel source glyphs, preserves their bearings and packs
+them into a 512×256 IA4 atlas. Each glyph fits within a single 128×128 page.
+The title uses its own logo. The backpack uses an original RGB5A3 icon atlas.
 Walk/run use 0.08925/0.168 logical metres per 30 Hz step, five percent above
 the former 0.085/0.16. Radial dead zones and vector normalization preserve light
 analog movement without faster diagonals. Model yaw follows the full travel
