@@ -5,7 +5,6 @@ using AnimalTown;
 using Dolphin.Graphics;
 using Dolphin.Input;
 using Dolphin.Memory;
-using Dolphin.Storage;
 using Dolphin.Diagnostics;
 using Dolphin.Timing;
 using Dolphin.Audio;
@@ -145,7 +144,8 @@ internal static class Program
                 // Their disposed views/snapshots cannot remain stack roots here.
                 game.ReleaseIntro();
                 while(accumulator>=1.0/30){
-                    if(!game.StepHelipadFlight())game.Step(pad);
+                    if(game.Saving)game.StepSaveAnimation();
+                    else if(!game.StepHelipadFlight())game.Step(pad);
                     if(game.TravelRestartRequested)return TownGame.TravelRestart;
                     accumulator-=1.0/30;
                 }
@@ -262,7 +262,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private readonly byte[] banner,icon;
     private readonly Sound syllable;
     private readonly DialogueVoice dialogueVoice;
-    private MemoryCard? card;
+    private MenuCardSave? pendingSave;
+    private int saveFrames;
+    internal bool Saving=>pendingSave!=null;
     private string screen="world",message="",speaker="AnimalTown",saveStatus="Not saved";
     private bool returnToMenu;
     private int returnMenuTab,returnMenuSelection;
@@ -424,6 +426,12 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(disposed)return;
         if(device.IsFrameActive)throw new InvalidOperationException("Dispose the town after EndFrame");
         disposed=true;
+        // An exceptional frame must not abandon the card or dispose state
+        // while the worker is still using it. Normal exits finish via Input.
+        if(pendingSave!=null){
+            while(!pendingSave.Completed)NativeFrame.Service();
+            FinishSave(resume:false);
+        }
 #if ANIMALTOWN_ONLINE_PLAY
         if(session.Online!=null)NativeFrame.OnlineProbe(50);
 #endif
@@ -458,7 +466,6 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(itemIcons!=null)TextureCache.Release(itemIcons);
         headings.Dispose();
         icons.Dispose();
-        card?.Dispose();card=null;
         NativeRenderProbe.Uv(0);
         NativeWorldDiagnostics.PrepareEdges(0);
         if(NativeShadows.Shutdown()!=1)throw new InvalidOperationException("Shadow shutdown failed");
@@ -653,13 +660,13 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             visualMemory.ReconcileCompleted();
             float x=state.X,z=state.Z;
             if(room!=0){if(exiting){x=crossing.Destination.X;z=crossing.Destination.Z;}else BuildingWorld.Entrance(state,BuildingWorld.Building(room),out x,out z);}
-            if((room==0||exiting)&&waterInspection!=0){
+            if(!Saving&&(room==0||exiting)&&waterInspection!=0){
                 float savedX=state.X,savedZ=state.Z;
                 try{state.X=x;state.Z=z;WaterInspection.Focus(state,waterInspection);x=state.X;z=state.Z;}
                 finally{state.X=savedX;state.Z=savedZ;}
             }
             int allowance=Math.Min(500,residencyBudget.Remaining);
-            if(exiting&&!terrain.ArchiveReady){
+            if(!Saving&&exiting&&!terrain.ArchiveReady){
                 float savedX=state.X,savedZ=state.Z;
                 try{state.X=x;state.Z=z;terrainExitReady=PrepareStartupTerrain(deadline);}
                 finally{state.X=savedX;state.Z=savedZ;}
@@ -738,73 +745,62 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     }
     // Gameplay saves require this explicit menu action. The profile picker's
     // separately confirmed Delete action also commits, via TownSession.
-    private bool SaveFromMenu(bool quit=false,bool travelCheckpoint=false)
+    private void SaveFromMenu(bool quit=false,Action? afterTravelSave=null)
     {
-        if(!SaveCards.Enabled){saveStatus="Saving is disabled for this session. Restart to choose a card.";return false;}
-        if(damagedSave){saveStatus="Damaged saves preserved. Use another card.";return false;}
-        long started=Clock.Timestamp, mountAt=started, saveAt=started;
-        string previousScreen=screen;screen="saving";Draw();screen=previousScreen;
-        clockHud.Trim();uiShapes.Trim();
-        bool terrainSuspended=false,saved=false;string phase="terrain cache";
-        try
-        {
-            terrainSuspended=terrain.SuspendForSave();
-            phase="snow mask";
-            if(!terrain.ReleaseSnowMask(state.Town))throw new InvalidOperationException("Snow mask release failed");
-            phase="mount";mountAt=Clock.Timestamp;
-            if(card==null)card=SaveCards.Mount();
+        if(Saving)return;
+        if(!SaveCards.Enabled)saveStatus="Saving is disabled for this session. Restart to choose a card.";
+        else if(damagedSave)saveStatus="Damaged saves preserved. Use another card.";
+        else{
             state.Facing=facingYaw;
-            phase="save set";
-            saveAt=Clock.Timestamp;
-            var storage=new CardSaveStorage(card,banner,icon,SaveCards.Device,state,preserveVillagerLayout:travelCheckpoint);
-            var reads=new SaveReadCache(storage);
-            var repository=new SaveRepository(reads);
-            bool movedVillagers=false;
-            if(travelCheckpoint){
-                phase="travel checkpoint";
-                CardSaveStorage.SaveTravelCheckpoint(repository,state);
-            }else{
-                repository.Save(state);
-                phase="villager card layout";
-                movedVillagers=storage.UpdateVillagerFiles(state);
-                storage.MigrateSettings();
-            }
-            saved=true;
-            saveStatus=repository.LastWrittenRecords==0&&!movedVillagers?"No changes to save.":"Progress saved.";
-            DebugOverlay.WriteLine("SAVE: "+repository.LastWrittenRecords+" records / "+repository.LastWrittenBytes+" bytes");
-            DebugOverlay.WriteLine("SAVE I/O: "+((Clock.Timestamp-saveAt)/1000)+" ms / "+reads.PhysicalReads+" reads / "+reads.CacheHits+" cached reads");
+            try{
+                pendingSave=new MenuCardSave(state,banner,icon,quit,afterTravelSave);
+                saveFrames=0;
+                screen="saving";
+                return;
+            }catch(Exception error){SaveFailed(error,"start",afterTravelSave!=null);}
         }
+        if(afterTravelSave!=null&&!quit){travelStatus=saveStatus;screen="travel-menu";}
+    }
+
+    private void SaveFailed(Exception error,string phase,bool travel)
+    {
+        string detail=error.Message??"Native save error (no message)";
+        if(detail.Length>64)detail=detail.Substring(0,61)+"...";
+        saveStatus=phase=="close"?"Could not close the memory card. Try saving again.":
+            (travel?"Trip save failed: ":"Save failed: ")+detail;
+        DebugOverlay.WriteLine("SAVE ERROR: "+phase+" (code "+NativeCalendar.CardError()+"): "+detail);
+    }
+
+    private void FinishSave(bool resume=true)
+    {
+        var save=pendingSave!;
+        if(!save.Completed)return;
+        pendingSave=null;
+        screen=save.AfterTravelSave!=null&&!save.Quit?"travel-menu":"menu";
+        try{saveStatus=save.Finish(saveFrames);}
         catch(Exception error){
-            // Built-in native exceptions may have no managed message. The
-            // recovery screen must remain usable even after an allocation fails.
-            string detail=error.Message??"Native save error (no message)";if(detail.Length>64)detail=detail.Substring(0,61)+"...";
-            saveStatus=(travelCheckpoint?"Trip save failed: ":"Save failed: ")+detail;
-            DebugOverlay.WriteLine("SAVE ERROR: "+phase+" (code "+NativeCalendar.CardError()+"): "+detail);
+            SaveFailed(error,save.Phase,save.AfterTravelSave!=null);
+            if(save.AfterTravelSave!=null&&!save.Quit)travelStatus=saveStatus;
+            return;
         }
-        finally{
-            long closeAt=Clock.Timestamp;
-            try{card?.Dispose();}catch(Exception error){
-                saved=false;saveStatus="Could not close the memory card. Try saving again.";
-                DebugOverlay.WriteLine("CARD CLOSE: "+(error.Message??"Native close error"));
-            }
-            card=null;
-            long resumeAt=Clock.Timestamp;
-            ExitToTitle=quit&&saved;
-            if(terrainSuspended&&!ExitToTitle)terrain.ResumeAfterSave();
-            if(saved){
-                long finished=Clock.Timestamp;
-                DebugOverlay.WriteLine("ANIMALTOWN SAVE TOTAL: "+((finished-started)/1000)+" ms / prepare "+((mountAt-started)/1000)
-                    +" / mount "+((saveAt-mountAt)/1000)+" / save "+((closeAt-saveAt)/1000)
-                    +" / close "+((resumeAt-closeAt)/1000)+" / restore "+((finished-resumeAt)/1000)+" / quit "+(quit?1:0));
-            }
-        }
-        if(saved&&!travelCheckpoint)session.QueueNpcVisitCheckpoint(JobNow,banner,icon,quit);
-        return saved;
+        if(!resume)return;
+        ExitToTitle=save.Quit;
+        if(save.AfterTravelSave!=null)save.AfterTravelSave();
+        // The separate NPC visit check uses the application-only card manager.
+        else session.QueueNpcVisitCheckpoint(JobNow,banner,icon,save.Quit);
+    }
+
+    // Consume the normal 30 Hz ticks without changing any saved fields or
+    // accumulating a burst of gameplay updates when the card finishes.
+    internal void StepSaveAnimation()
+    {
+        for(int i=0;i<actors.Length;i++)animationClock.Step(i,animationClock.Clip(i),true);
     }
     private void Say(string name,string text){ClearChatPresentation();if(!jobWritingDialogue)ResetJobConversation();dialogueVoice.Begin();voiceTick=0;returnToMenu=screen=="menu"&&(menuTab==SettingsTab||menuTab==TestingTab||godMode&&menuTab==2);if(returnToMenu){returnMenuTab=menuTab;returnMenuSelection=selected;}speaker=name;message=text;wrappedDialogue=dialogueText.Get(text);typeAt=0;screen="dialogue";}
     private bool Press(ControllerState p)=>p.A.WasPressed;
     internal void Input(ControllerState p)
     {
+        if(Saving){FinishSave();return;}
         // Input can open and close a UI between 30 Hz movement ticks.
         if(screen!="world"&&screen!="plot"||p.L.IsHeld&&p.R.IsHeld||villagers.Doors.Busy(0))walkingTicks=0;
         if(FrameProfile.Controls(p))
@@ -1278,8 +1274,11 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         }
         if(screen=="world"||screen=="plot")clockFade.Update(Clock.Timestamp,!playerRunning);
         else clockFade=default;
+        // The inspection camera normally borrows the live player position.
+        // Never expose temporary coordinates to the save worker.
+        if(Saving||waterInspection==0){DrawScene();return;}
         float x=state.X,z=state.Z;
-        try{if(waterInspection!=0)WaterInspection.Focus(state,waterInspection);DrawScene();}
+        try{WaterInspection.Focus(state,waterInspection);DrawScene();}
         finally{state.X=x;state.Z=z;}
     }
     private readonly FenceRenderer fences=new FenceRenderer();
@@ -1298,7 +1297,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         modelSceneReady=SceneVillagersReady&&buildings.ReadyForSpace(state,room)&&!buildings.RequiredWorkPending;
         FrameProfile.End(2,residencyAt);
         if(!modelSceneReady){modelResidency.WaitForScene();DrawLoading(!SceneVillagersReady?"Loading villagers":"Loading buildings");return;}
-        UpdateWeather();terrain.RoughOcean=weather.RoughOcean(room);terrain.SeasonOverride=renderDebug.SeasonOverride;
+        if(!Saving)UpdateWeather();
+        terrain.RoughOcean=weather.RoughOcean(room);terrain.SeasonOverride=renderDebug.SeasonOverride;
         terrain.GroundMipmaps=renderDebug.GroundMipmaps;terrain.GroundMipDistance=renderDebug.GroundMipDistance;terrain.ShowGroundMipBands=renderDebug.ShowGroundMipBands;
         cachedPlayerHeight=PlayerHeight();if(room==0)RenderView.Prepare(state.X,state.Z,cachedPlayerHeight);
         if(room!=0)indoorCamera.Configure(BuildingWorld.Definition(state,BuildingWorld.Building(room)));
@@ -1366,6 +1366,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         UiNoise.Prepare();preparedSubmitMicroseconds=0;preparedEnvironmentTint=environmentTint;preparedLampStrength=lampStrength;preparedShadowStrength=sunlight;
         FrameProfile.SceneState(0);
         phase=FrameProfile.Start();Hypercube.GameCube.FrameRenderer.Draw(device,room==0?TownLights.Tint(weather.Raining(room)?new Color32(112,143,151):new Color32(149,198,186),environmentTint):new Color32(32,40,39),this);FrameProfile.End(9,phase+preparedSubmitMicroseconds);
+        if(Saving)saveFrames++;
     }
     // Resolve demand before either AA pass. Dropping the entire heading font
     // also retires its cached glyph and batch references to the old pages.

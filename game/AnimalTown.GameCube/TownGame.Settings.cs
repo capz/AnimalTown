@@ -70,9 +70,12 @@ internal sealed partial class TownGame
             return;
         }
 #endif
-        if (!SaveFromMenu(quit: true, travelCheckpoint: state.Visiting) || !state.Visiting) return;
-        session.QueueTravel(1, state.ActiveProfile, 0, 0, JobNow);
-        TravelRestartRequested = true;
+        if (!state.Visiting) { SaveFromMenu(quit: true); return; }
+        SaveFromMenu(quit: true, afterTravelSave: () =>
+        {
+            session.QueueTravel(1, state.ActiveProfile, 0, 0, JobNow);
+            TravelRestartRequested = true;
+        });
     }
 
     private void SaveMenuButtons(float y, string cancel)

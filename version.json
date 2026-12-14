@@ -1382,6 +1382,15 @@
         "Headings use a smaller texture with the same letter spacing.",
         "The game shares text measurement and drawing across screens."
       ]
+    },
+    {
+      "id": "nonblocking-villager-pocket-save-20261214",
+      "lines": [
+        "Your town keeps animating while you save changes to your pockets.",
+        "Save Now and Save & Quit still save your villager and town together.",
+        "Keep the card inserted until the save finishes.",
+        "If saving fails, you can retry before leaving town."
+      ]
     }
   ]
 }
