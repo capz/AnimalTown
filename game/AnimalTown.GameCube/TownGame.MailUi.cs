@@ -17,7 +17,8 @@ internal sealed partial class TownGame
     private int letterPaper=-1,letterReturnTab,letterReturnSelection,letterGiftCount;
     private string letterReturnScreen="world";
     private readonly int[] letterGiftRows=new int[GameState.MaximumPockets+1];
-    private bool composingNotice;
+    private bool composingNotice,releaseNoticeUnseen;
+    private readonly string releaseNoticeVersion="",releaseNoticeText="";
     private readonly TextPages letterPages=new TextPages(48),draftPages=new TextPages(48);
     private void OpenLetterComposer(bool notice=false,int paper=-1,int gift=-1)
     {
@@ -125,8 +126,21 @@ internal sealed partial class TownGame
     }
     private void OpenNoticeBoard()
     {screen="notice-board";noticeSelection=0;RefreshNotice();}
+    private int ReleaseNoticeSlots=>releaseNoticeText.Length==0?0:1;
+    private bool ReadingReleaseNotice=>ReleaseNoticeSlots!=0&&noticeSelection==0;
     private void RefreshNotice()
-    {var n=state.Town.Jobs.Notice(noticeSelection);letterBody=n.Id.IsEmpty?"Leave a message for your neighbours.":n.Text;noticeHeading=n.Id.IsEmpty?"Nothing posted here yet.":JobPlayerName(n.Author)+" · "+JobCalendar.Display(n.At);letterCursor=0;RefreshLetterPage(11);}
+    {
+        if(ReadingReleaseNotice){
+            noticeHeading="What's new in AnimalTown "+releaseNoticeVersion;
+            letterBody=releaseNoticeText;
+        }else{
+            var n=state.Town.Jobs.Notice(noticeSelection-ReleaseNoticeSlots);
+            letterBody=n.Id.IsEmpty?"Leave a message for your neighbours.":n.Text;
+            noticeHeading=n.Id.IsEmpty?"Nothing posted here yet.":JobPlayerName(n.Author)+" · "+JobCalendar.Display(n.At);
+        }
+        letterCursor=0;
+        RefreshLetterPage(11);
+    }
     private bool MailUiInput(ControllerState p)
     {
         if(!JobsLive)return false;
@@ -153,7 +167,11 @@ internal sealed partial class TownGame
         int change=dir==MenuNavigation.Up?-1:dir==MenuNavigation.Down?1:0;
         if(screen=="notice-board"){
             if(p.B.WasPressed){ReleaseReadLetter();screen="world";return true;}
-            if(change!=0){noticeSelection=(noticeSelection+8+change)%8;RefreshNotice();}
+            if(change!=0){
+                int count=OfflineJobLedger.NoticeCapacity+ReleaseNoticeSlots;
+                noticeSelection=(noticeSelection+count+change)%count;
+                RefreshNotice();
+            }
             if(dir==MenuNavigation.Left||dir==MenuNavigation.Right){letterCursor=Math.Max(0,Math.Min(Math.Max(0,letterPages.Lines-11),letterCursor+(dir==MenuNavigation.Left?-10:10)));RefreshLetterPage(11);}
             if(p.X.WasPressed)OpenLetterComposer(true);return true;
         }
@@ -205,6 +223,7 @@ internal sealed partial class TownGame
     {letterPages.Set(letterBody);letterPage=letterPages.Window(letterCursor,lines);}
     private void RefreshLetterPreview()
     {draftPages.Set(letterDraft);letterPreview=draftPages.Window(Math.Max(0,draftPages.Lines-3),3);}
+    partial void DrawNoticeBoardBanner();
     private bool DrawMailUi(Color32 ink)
     {
         if(!JobsLive||!screen.StartsWith("letter-")&&screen!="notice-board")return false;
@@ -215,8 +234,13 @@ internal sealed partial class TownGame
         }
         Panel(35,46,570,390);
         if(screen=="notice-board"){
-            Heading("Notice board",60,67,ink);Text(noticeHeading,62,115,ink,1.1f);
-            Text(letterPage,62,151,ink,1.12f);Text("Up/Down: posts   Left/Right: scroll   X: write   B: close",60,399,ink,.9f);return true;
+            DrawNoticeBoardBanner();Text(noticeHeading,62,115,ink,1.1f);
+            Text(letterPage,62,151,ink,1.12f);Text("Up/Down: posts   Left/Right: scroll   X: write   B: close",60,399,ink,.9f);
+            if(ReadingReleaseNotice&&releaseNoticeUnseen){
+                state.Town.Jobs.MarkReleaseNoteSeen(releaseNoticeVersion);
+                releaseNoticeUnseen=false;
+            }
+            return true;
         }
         Heading(composingNotice?"A message for the town":screen=="letter-read"?"Your letter":"Write a letter",60,67,ink);
         if(screen=="letter-recipient"){

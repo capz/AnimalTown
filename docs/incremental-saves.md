@@ -87,11 +87,17 @@ During the blocking in-game Save action, the renderer releases its rebuildable
 in ARAM. The card is closed before restoring that cache; visible views rebind
 on the next frame without rebuilding or regenerating the town.
 
-Start opens Settings, with **Save Now** and **Save & Quit**. Keep playing is
-focused when the quit confirmation opens. A successful Save & Quit closes the
+START opens Settings with **Save Now** and **Save & Quit** in both modes.
+**Keep playing** is focused when the quit confirmation opens. B cancels and
+returns to the selected Settings row. A successful Save & Quit closes the
 card and releases the town session before returning to the title. The terrain
-cache stays suspended during teardown. Save errors leave the player in the
-current session.
+cache stays suspended during teardown. A failed local save keeps the game open.
+
+Online actions are saved by the server as they happen. **Save Now** checks
+the saved inventory revision. **Save & Quit** ends the visit and verifies the
+returned home checkpoint on the memory card before returning to the title.
+The next load starts at home. Using the helicopter instead continues play
+at home. Z opens the online controls and R opens chat.
 
 The `SAVE TOTAL` diagnostic breaks down the blocking save action into
 preparation, mount, repository I/O, close and cache restore. A quit save is

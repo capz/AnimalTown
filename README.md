@@ -72,12 +72,17 @@ frame-time qualification is still open.
 [Online play scope and test gates](docs/online-play-poc.md) ·
 [Networked play development](docs/networked-play-execution.md)
 
-- **Visits.** Open your gate to mutual friends. Two guest slots are shared by human and NPC
+- **Visits.** Open your gate to mutual friends and visitors with a postcard from your town.
+  At home, check the pinboard for your four newest postcards. Choose **Visit** to save
+  and fly to the town on a card. Two guest slots are shared by human and NPC
   visitors. An open town can receive guests while the owner’s console is off if the backend
   and tunnel stay online. NPCs travel autonomously and have no home in the visited town. The
   server simulates their purchases and gifts only while a human player is in the
   destination. [Visit rules](docs/npc-villager-visits.md) ·
   [Online play scope](docs/online-play-poc.md)
+- **Returning home.** Press **A** at the helicopter to fly home and keep playing.
+  **Start → Settings → Save & Quit** saves your progress and returns to the title.
+  Your next game starts at home. While online, **Z** opens online controls and **R** opens chat.
 - **Guest play.** Shop, do eligible jobs, chat, and send text mail to residents of the
   visited town. Equip tools from your regular Backpack when a playable resident of the host
   town has unlocked them. Guests can plant, dig, and collect finds. The host reviews tree

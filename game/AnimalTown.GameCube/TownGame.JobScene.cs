@@ -5,6 +5,8 @@ using Dolphin.Diagnostics;
 
 internal sealed partial class TownGame
 {
+    private static readonly Color32 NoticeBoardWood=new Color32(127,85,58);
+    private static readonly Color32 NoticeBoardPaper=new Color32(246,236,203);
     private readonly JobSceneRenderer jobScene=new JobSceneRenderer();
     // Opt-in read-only controller diagnostics. No per-frame logging, saved
     // setting or simulation override; the town continues while inspected.
@@ -45,7 +47,31 @@ internal sealed partial class TownGame
             if(o.Kind==JobWorldKind.Snowman){jobScene.Ball(renderer,SurfacePoint(o.X,o.Z,o.Radius*2.5f),SurfaceRotation(o.Z),o.Radius*.7f,true);Box(o.X-.11f,o.Radius*2.6f,o.Z+o.Radius*.6f,.06f,.06f,.07f,new Color32(47,57,59));Box(o.X+.07f,o.Radius*2.6f,o.Z+o.Radius*.6f,.06f,.06f,.07f,new Color32(47,57,59));}
         }
         // The notice board reuses the existing wood/paper colours and box batch.
-        Box(42.4f,0,12.9f,.12f,1.65f,.12f,new Color32(127,85,58));Box(43.5f,0,12.9f,.12f,1.65f,.12f,new Color32(127,85,58));Box(42.25f,.8f,12.85f,1.5f,.9f,.12f,new Color32(127,85,58));Box(42.4f,.92f,12.98f,1.18f,.6f,.025f,new Color32(246,236,203));
+        Box(42.4f,0,12.9f,.12f,1.65f,.12f,NoticeBoardWood);Box(43.5f,0,12.9f,.12f,1.65f,.12f,NoticeBoardWood);Box(42.25f,.8f,12.85f,1.5f,.9f,.12f,NoticeBoardWood);Box(42.4f,.92f,12.98f,1.18f,.6f,.025f,NoticeBoardPaper);
+    }
+    partial void DrawNoticeBoardBanner()
+    {
+        const float left=104,top=29,width=432,height=61;
+        const float titleScale=1.05f;
+        const string title="Notice board";
+        var rim=new Color32(102,67,45);
+        var grain=new Color32(150,103,68);
+        var brass=new Color32(221,175,104);
+        Rounded(left+4,top+5,width,height,13,new Color32(36,36,25,114),false);
+        Rounded(left,top,width,height,13,rim,false);
+        Rounded(left+2,top+1,width-4,height-5,11,NoticeBoardWood,false);
+        ui.FillRectangle(new RectF(left+17,top+6,width-34,1),grain);
+        ui.FillRectangle(new RectF(left+17,top+51,width-34,1),grain);
+        ui.FillRectangle(new RectF(left+24,top+15,82,1),grain);
+        ui.FillRectangle(new RectF(left+311,top+18,94,1),grain);
+        ui.FillRectangle(new RectF(left+34,top+46,87,1),grain);
+        ui.FillRectangle(new RectF(left+328,top+44,67,1),grain);
+        Rounded(left+21,top+26,10,10,5,rim,false);
+        Rounded(left+23,top+26,6,6,3,brass,false);
+        Rounded(left+width-31,top+26,10,10,5,rim,false);
+        Rounded(left+width-29,top+26,6,6,3,brass,false);
+        var bounds=headingFont.GlyphBounds(title,titleScale);
+        Heading(title,left+(width-bounds.Width)*.5f-bounds.X,top+(height-4-bounds.Height)*.5f-bounds.Y,NoticeBoardPaper,titleScale);
     }
     private void DrawJobOutfit(int actor)
     {

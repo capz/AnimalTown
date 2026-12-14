@@ -207,7 +207,8 @@ sealed partial class GameDatabase
         await using var visits = Cmd(connection, transaction, """
             UPDATE hosted_npc_visits SET ended_at=clock_timestamp(),
               ending_reason=CASE WHEN return_at<=clock_timestamp() THEN 'scheduled' ELSE 'gate-closed' END
-            WHERE id IN (SELECT id FROM hosted_npc_visits WHERE (home=$1 OR host=$1) AND ended_at IS NULL ORDER BY id FOR UPDATE)
+            WHERE id IN (SELECT id FROM hosted_npc_visits WHERE (home=$1 OR host=$1)
+              AND overnight_seat IS NULL AND ended_at IS NULL ORDER BY id FOR UPDATE)
             """, town);
         await visits.ExecuteNonQueryAsync();
     }
@@ -218,9 +219,15 @@ sealed partial class GameDatabase
         await using var visits = Cmd(connection, transaction, """
             UPDATE hosted_npc_visits SET ended_at=clock_timestamp(),
               ending_reason=CASE WHEN return_at<=clock_timestamp() THEN 'scheduled' ELSE 'access-ended' END
-            WHERE ((home=$1 AND host=$2) OR (home=$2 AND host=$1)) AND ended_at IS NULL
+            WHERE ((home=$1 AND host=$2) OR (home=$2 AND host=$1))
+              AND overnight_seat IS NULL AND ended_at IS NULL
             """, first, second);
         await visits.ExecuteNonQueryAsync();
+        await using var overnight = Cmd(connection, transaction, """
+            UPDATE hosted_npc_visits SET gate=NULL WHERE ((home=$1 AND host=$2) OR (home=$2 AND host=$1))
+              AND overnight_seat IS NOT NULL AND ended_at IS NULL AND gate IS NOT NULL
+            """, first, second);
+        await overnight.ExecuteNonQueryAsync();
     }
 
     internal async Task AdvanceHostedNpcVisits(CancellationToken cancellation)
@@ -238,14 +245,13 @@ sealed partial class GameDatabase
                   ending_reason=CASE WHEN v.return_at<=clock_timestamp() THEN 'scheduled' ELSE 'access-ended' END
                 WHERE v.id IN (
                   SELECT pending.id FROM hosted_npc_visits pending
-                  JOIN hosted_npc_authorities a ON a.id=pending.authority
-                  WHERE pending.ended_at IS NULL AND (pending.return_at<=clock_timestamp() OR a.status<>'active'
+                  LEFT JOIN hosted_npc_authorities a ON a.id=pending.authority
+                  WHERE pending.ended_at IS NULL AND (pending.return_at<=clock_timestamp() OR pending.overnight_seat IS NULL AND (
+                    a.status<>'active'
                     OR NOT EXISTS(SELECT 1 FROM devices d WHERE d.id=a.device AND d.revoked_at IS NULL)
                     OR NOT EXISTS(SELECT 1 FROM gates g WHERE g.host=pending.host AND g.generation=pending.gate AND g.expires>clock_timestamp())
-                    OR NOT EXISTS(SELECT 1 FROM friends f WHERE f.sender=pending.home AND f.recipient=pending.host)
-                    OR NOT EXISTS(SELECT 1 FROM friends f WHERE f.sender=pending.host AND f.recipient=pending.home)
                     OR EXISTS(SELECT 1 FROM gate_removals r WHERE r.host=pending.host AND r.guest=pending.home)
-                    OR EXISTS(SELECT 1 FROM blocks b WHERE (b.blocker=pending.home AND b.blocked=pending.host) OR (b.blocker=pending.host AND b.blocked=pending.home)))
+                    OR EXISTS(SELECT 1 FROM blocks b WHERE (b.blocker=pending.home AND b.blocked=pending.host) OR (b.blocker=pending.host AND b.blocked=pending.home))))
                   ORDER BY pending.id LIMIT 32 FOR UPDATE OF pending SKIP LOCKED)
                 """))
                 await returns.ExecuteNonQueryAsync(cancellation);
@@ -258,21 +264,31 @@ sealed partial class GameDatabase
             if (departWindow)
             {
                 await using var candidates = Cmd(connection, null, """
-                SELECT a.home,g.host FROM hosted_npc_authorities a
-                JOIN devices d ON d.id=a.device
-                JOIN friends f ON f.sender=a.home
-                JOIN friends reciprocal ON reciprocal.sender=f.recipient AND reciprocal.recipient=a.home
-                JOIN gates g ON g.host=f.recipient AND g.expires>clock_timestamp()
-                JOIN initial_town_imports host ON host.player=g.host
-                JOIN initial_town_imports home ON home.player=a.home AND home.town_identity=a.town_identity
-                WHERE a.status='active' AND d.revoked_at IS NULL AND g.host<>a.home
-                  AND NOT EXISTS(SELECT 1 FROM online_town_closures c WHERE c.player=a.home OR c.player=g.host)
-                  AND NOT EXISTS(SELECT 1 FROM hosted_npc_visits active WHERE active.home=a.home AND active.ended_at IS NULL)
-                  AND NOT EXISTS(SELECT 1 FROM hosted_npc_visit_decisions v WHERE v.home=a.home AND v.host=g.host AND v.home_town=home.town_identity AND v.host_town=host.town_identity AND v.visit_day=$1)
-                  AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.blocker=a.home AND b.blocked=g.host) OR (b.blocker=g.host AND b.blocked=a.home))
-                  AND NOT EXISTS(SELECT 1 FROM gate_removals r WHERE r.host=g.host AND r.guest=a.home)
-                  AND NOT EXISTS(SELECT 1 FROM town_review_leases r WHERE (r.host=g.host OR r.host=a.home) AND r.expires>clock_timestamp())
-                ORDER BY a.home,g.host LIMIT $2
+                WITH origins AS (
+                  SELECT a.home,home.town_identity FROM hosted_npc_authorities a
+                  JOIN devices d ON d.id=a.device
+                  JOIN initial_town_imports home ON home.player=a.home AND home.town_identity=a.town_identity
+                  WHERE a.status='active' AND d.revoked_at IS NULL
+                    AND NOT EXISTS(SELECT 1 FROM online_town_closures c WHERE c.player=a.home)
+                    AND NOT EXISTS(SELECT 1 FROM hosted_npc_visits v WHERE v.home=a.home AND v.ended_at IS NULL)
+                    AND NOT EXISTS(SELECT 1 FROM town_review_leases r WHERE r.host=a.home AND r.expires>clock_timestamp())
+                  ORDER BY random() LIMIT $2
+                )
+                SELECT origin.home,route.host FROM origins origin
+                CROSS JOIN LATERAL (
+                  SELECT g.host FROM gates g JOIN initial_town_imports host ON host.player=g.host
+                  WHERE g.host<>origin.home AND g.expires>clock_timestamp()
+                    AND NOT EXISTS(SELECT 1 FROM online_town_closures c WHERE c.player=g.host)
+                    AND NOT EXISTS(SELECT 1 FROM hosted_npc_visit_decisions v WHERE v.home=origin.home AND v.host=g.host
+                      AND v.home_town=origin.town_identity AND v.host_town=host.town_identity AND v.visit_day=$1)
+                    AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.blocker=origin.home AND b.blocked=g.host) OR (b.blocker=g.host AND b.blocked=origin.home))
+                    AND NOT EXISTS(SELECT 1 FROM gate_removals r WHERE r.host=g.host AND r.guest=origin.home)
+                    AND (SELECT count(*) FROM visits v WHERE v.host=g.host AND NOT v.ended AND v.expires>clock_timestamp())
+                       + (SELECT count(*) FROM hosted_npc_visits n WHERE n.host=g.host AND n.gate=g.generation
+                          AND n.ended_at IS NULL AND n.return_at>clock_timestamp()) < 2
+                    AND NOT EXISTS(SELECT 1 FROM town_review_leases r WHERE r.host=g.host AND r.expires>clock_timestamp())
+                  ORDER BY random() LIMIT 1
+                ) route
                 """, day, NpcScheduleBatch);
                 await using var rows = await candidates.ExecuteReaderAsync(cancellation);
                 while (await rows.ReadAsync(cancellation)) routes.Add((rows.GetGuid(0), rows.GetGuid(1)));
@@ -294,6 +310,7 @@ sealed partial class GameDatabase
             WHERE id=$1 AND ended_at IS NOT NULL AND return_notified=false
             """, id))
             if (await record.ExecuteNonQueryAsync(cancellation) != 1) return;
+        await DeliverTravelPostcards(connection, transaction, id, home, host, cancellation);
         await InvalidateHostedNpcRoster(connection, transaction, home);
         await InvalidateHostedNpcRoster(connection, transaction, host);
         await transaction.CommitAsync(cancellation);
@@ -318,7 +335,7 @@ sealed partial class GameDatabase
               AND NOT EXISTS(SELECT 1 FROM hosted_npc_visits v WHERE v.home=a.home AND v.ended_at IS NULL)
               AND NOT EXISTS(SELECT 1 FROM hosted_npc_visit_decisions v WHERE v.home=$2 AND v.host=$1 AND v.home_town=origin.town_identity AND v.host_town=destination.town_identity AND v.visit_day=$3)
               AND
-            """ + "\n" + GateAccess, host, home, day))
+            """ + "\n" + OpenGateAccess, host, home, day))
         await using (var row = await current.ExecuteReaderAsync(cancellation))
         {
             if (!await row.ReadAsync(cancellation)) return;
@@ -329,14 +346,9 @@ sealed partial class GameDatabase
         var hostWorld = (await Load(connection, transaction, host, false)).State;
         int capacity = hostWorld.NpcVisitSeatLimit(now - offset);
         int taken = await HostedGuestCount(connection, transaction, host);
-        if (homeWorld.Town.Jobs.HostedNpcAuthorityId != authority.ToString("D")) return;
-        NpcDayVisit? planned = null;
-        bool considered = false;
-        if (taken < capacity)
-        {
-            int busyResidents = await HostedNpcJobCommitments(connection, transaction, home, homeWorld, now - offset);
-            considered = homeWorld.Town.Jobs.ConsiderHostedSightseeing(homeWorld, hostWorld, now, busyResidents, out planned);
-        }
+        if (taken >= capacity || homeWorld.Town.Jobs.HostedNpcAuthorityId != authority.ToString("D")) return;
+        int busyResidents = await HostedNpcJobCommitments(connection, transaction, home, homeWorld, now - offset);
+        bool considered = homeWorld.Town.Jobs.ConsiderHostedSightseeing(homeWorld, hostWorld, now, busyResidents, out var planned);
         await using (var decision = Cmd(connection, transaction, """
             INSERT INTO hosted_npc_visit_decisions(home,host,home_town,host_town,visit_day) VALUES($1,$2,$3,$4,$5)
             ON CONFLICT DO NOTHING
@@ -350,11 +362,11 @@ sealed partial class GameDatabase
             Guid id = Guid.NewGuid();
             await using var arrival = Cmd(connection, transaction, """
                 INSERT INTO hosted_npc_visits(id,home,host,authority,gate,home_town,host_town,npc_slot,npc_town,npc_serial,
-                  name,catchphrase,species,outfit,departure,return_at)
-                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,to_timestamp($15),to_timestamp($16))
+                  name,catchphrase,species,outfit,departure,return_at,postcard_scene)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,to_timestamp($15),to_timestamp($16),$17)
                 """, id, home, host, authority, gate, homeTown, hostTown, guest.Slot, Hex(guest.Identity.Town),
                 Hex(guest.Identity.Serial), guest.Name, guest.Catchphrase, guest.Species, guest.Outfit,
-                (double)(planned.Departure-offset), (double)(planned.ReturnAt-offset));
+                (double)(planned.Departure-offset), (double)(planned.ReturnAt-offset), CapturePostcardScene(hostWorld));
             await arrival.ExecuteNonQueryAsync(cancellation);
             await InvalidateHostedNpcRoster(connection, transaction, home);
             await InvalidateHostedNpcRoster(connection, transaction, host);
@@ -397,7 +409,8 @@ sealed partial class GameDatabase
     {
         await using var command = Cmd(connection, transaction, """
             SELECT (SELECT count(*) FROM visits WHERE host=$1 AND NOT ended AND expires>clock_timestamp())
-                 + (SELECT count(*) FROM hosted_npc_visits WHERE host=$1 AND ended_at IS NULL AND return_at>clock_timestamp())
+                 + (SELECT count(*) FROM hosted_npc_visits n JOIN gates g ON g.host=n.host AND g.generation=n.gate
+                    WHERE n.host=$1 AND n.ended_at IS NULL AND n.return_at>clock_timestamp())
             """, host);
         return checked((int)(long)(await command.ExecuteScalarAsync())!);
     }
@@ -426,7 +439,9 @@ sealed partial class GameDatabase
                 guest.Name, guest.Catchphrase, guest.Species, guest.Outfit);
         }
         world.AdvanceNpcVisitClock(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-        world.SetHostedNpcVisitors(guests, roster.Away is { } outbound ? Identity(outbound) : default, roster.HumanGuests);
+        int overnight = await ReadGuestNpcAbsences(connection, transaction, host, world);
+        world.SetHostedNpcVisitors(guests, roster.Away is { } outbound ? Identity(outbound) : default,
+            roster.HumanGuests, overnightResidents: overnight);
         foreach (var guest in roster.Visitors)
         {
             int slot = HostedNpcSlot(world, Identity(guest));
@@ -478,15 +493,14 @@ sealed partial class GameDatabase
             ) seats LEFT JOIN LATERAL (
                 SELECT v.id,v.home,v.host,v.home_town,v.npc_slot,v.npc_town,v.npc_serial,v.name,v.catchphrase,v.species,v.outfit,
                   extract(epoch FROM v.departure)::bigint AS departure,extract(epoch FROM v.return_at)::bigint,v.actor_pose
-                FROM hosted_npc_visits v JOIN hosted_npc_authorities a ON a.id=v.authority
-                JOIN devices d ON d.id=a.device
+                FROM hosted_npc_visits v LEFT JOIN hosted_npc_authorities a ON a.id=v.authority
+                LEFT JOIN devices d ON d.id=a.device
                 JOIN gates g ON g.host=v.host AND g.generation=v.gate AND g.expires>clock_timestamp()
                 JOIN initial_town_imports origin ON origin.player=v.home AND origin.town_identity=v.home_town
                 JOIN initial_town_imports destination ON destination.player=v.host AND destination.town_identity=v.host_town
-                WHERE (v.host=$1 OR v.home=$1) AND v.ended_at IS NULL AND v.return_at>clock_timestamp()
-                  AND a.status='active' AND d.revoked_at IS NULL
-                  AND EXISTS(SELECT 1 FROM friends f WHERE f.sender=v.home AND f.recipient=v.host)
-                  AND EXISTS(SELECT 1 FROM friends f WHERE f.sender=v.host AND f.recipient=v.home)
+                WHERE (v.host=$1 OR v.home=$1 AND v.overnight_seat IS NULL)
+                  AND v.ended_at IS NULL AND v.return_at>clock_timestamp()
+                  AND (v.overnight_seat IS NOT NULL OR a.status='active' AND d.id IS NOT NULL AND d.revoked_at IS NULL)
                   AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.blocker=v.home AND b.blocked=v.host) OR (b.blocker=v.host AND b.blocked=v.home))
                   AND NOT EXISTS(SELECT 1 FROM gate_removals r WHERE r.host=v.host AND r.guest=v.home)
                 ORDER BY v.departure,v.id LIMIT 3

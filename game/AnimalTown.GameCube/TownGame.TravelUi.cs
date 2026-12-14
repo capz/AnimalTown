@@ -8,6 +8,7 @@ using Dolphin.Timing;
 internal sealed partial class TownGame
 {
     internal const int TravelRestart=27;
+    internal const int TravelQuit=30;
     internal const int NpcVisitCheckpointRestart=29;
     internal bool TravelRestartRequested {get;private set;}
 #if ANIMALTOWN_ONLINE_PAIRING
@@ -27,7 +28,6 @@ internal sealed partial class TownGame
     {
         travelReady=false;
         try{
-            card?.Dispose();card=null;
             var cards=OfflineTravelCards.Preview(state,banner,icon);
             session.NoteVisitRoute(cards);
             travelHome=(cards.HomeDevice==4?"Slot A":"Slot B")+" · Town "+cards.Home.Seed;
@@ -43,11 +43,11 @@ internal sealed partial class TownGame
         bool fly=travelAction==0||travelAction==1;
         float boardX=0,boardZ=0;
         if(fly&&!HelipadSite.TryArrival(state,out boardX,out boardZ)){travelStatus="Clear the grass in front of the helipad before boarding.";screen="travel-menu";return;}
-        if(!SaveFromMenu(travelCheckpoint:true)){travelStatus=saveStatus;screen="travel-menu";return;}
-        card?.Dispose();card=null;
-        session.QueueTravel(travelAction,state.ActiveProfile,travelFrom,travelTo,JobNow);
-        if(fly){StartHelipadFlight(boardX,boardZ);return;}
-        screen="travel-busy";TravelRestartRequested=true;
+        SaveFromMenu(afterTravelSave:()=>{
+            session.QueueTravel(travelAction,state.ActiveProfile,travelFrom,travelTo,JobNow);
+            if(fly){StartHelipadFlight(boardX,boardZ);return;}
+            screen="travel-busy";TravelRestartRequested=true;
+        });
     }
     private bool TravelInput(ControllerState p)
     {
@@ -59,7 +59,7 @@ internal sealed partial class TownGame
         if(p.B.WasPressed){if(screen=="travel-confirm"){screen="travel-menu";return true;}screen="world";return true;}
         int dir=jobNavigation.Read(screen,0,p.Stick.X,p.Stick.Y,(int)p.PressedButtons,Clock.Timestamp,true);
 #if ANIMALTOWN_ONLINE_PAIRING
-        if(screen=="travel-menu"&&CanLinkOnline&&p.Z.WasPressed){if(SaveFromMenu(travelCheckpoint:true))OnlinePairingRequested=true;else travelStatus=saveStatus;return true;}
+        if(screen=="travel-menu"&&CanLinkOnline&&p.Z.WasPressed){SaveFromMenu(afterTravelSave:()=>OnlinePairingRequested=true);return true;}
 #endif
         if(p.X.WasPressed){RefreshTravel();return true;}
         if(screen=="travel-moving"){

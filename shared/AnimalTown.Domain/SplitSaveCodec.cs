@@ -137,9 +137,10 @@ public static class SplitSaveCodec
         s.CaptureProfile();var records=new byte[PartCount][];
         for(int i=0;i<records.Length;i++)records[i]=EncodePart(s,i);return records;
     }
+    // The caller has already captured the live player. Write the town's resident
+    // slot directly so the renderer can keep drawing a visitor throughout a save.
+    internal static int ResidentSlot(GameState s)=>s.Visiting?s.Town.Jobs.Trip.ResidentAnchor:s.ActiveProfile;
     internal static byte[] EncodePart(GameState s,int part,bool runtimeProjection=false,bool legacyClock=false,Func<string,byte[]>? mailboxReader=null)
-    {int guest=s.SuspendVisitor();try{return EncodeResidentPart(s,part,runtimeProjection,legacyClock,mailboxReader);}finally{s.ResumeVisitor(guest);}}
-    private static byte[] EncodeResidentPart(GameState s,int part,bool runtimeProjection,bool legacyClock,Func<string,byte[]>? mailboxReader)
     {
         var t=s.Town;
         if(part==0){
@@ -156,7 +157,7 @@ public static class SplitSaveCodec
         for(int i=0;i<6;i++){var v=t.Residents[i];w.Int(v.X);w.Int(v.Z);w.Text(v.Name);w.Int((int)(v.PosX*1024));w.Int((int)(v.PosZ*1024));}
         w.Int(t.GroundCount);for(int i=0;i<t.GroundCount;i++){var g=t.Ground[i];w.Int(g.Item);w.Int(g.X);w.Int(g.Z);w.Int(g.Owner);w.Int(g.Day);w.Int(g.PackedKind);}
         w.Int(t.PlacedCount);for(int i=0;i<t.PlacedCount;i++){var p=t.Placed[i];w.Int(p.Item);w.Int(p.X);w.Int(p.Z);w.Int(p.Rotation);w.Int(p.Room);w.Int(p.Owner);}
-        w.Int(s.ActiveProfile);for(int i=0;i<s.BuildingTypes.Length;i++)w.Int(s.BuildingTypes[i]);
+        w.Int(ResidentSlot(s));for(int i=0;i<s.BuildingTypes.Length;i++)w.Int(s.BuildingTypes[i]);
         for(int i=0;i<6;i++){var v=t.Residents[i];w.Int(v.Space);w.Int(v.JourneyBuilding);w.Int(v.JourneyPhase);w.Int(v.Dwell);w.Int((int)(v.Yaw*1024));w.Int(v.JourneyNextX);w.Int(v.JourneyNextZ);}
         t.Paths.Validate();w.Int(1);w.Int(TownPaths.PackedBytes);for(int i=0;i<TownPaths.PackedBytes;i+=4)w.Int(t.Paths.Packed[i]|t.Paths.Packed[i+1]<<8|t.Paths.Packed[i+2]<<16|t.Paths.Packed[i+3]<<24);
         w.Int(1);w.Int(TileTraffic.Bytes);for(int i=0;i<TileTraffic.Bytes;i+=4)w.Int(t.Traffic.Visits[i]|t.Traffic.Visits[i+1]<<8|t.Traffic.Visits[i+2]<<16|t.Traffic.Visits[i+3]<<24);

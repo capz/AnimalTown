@@ -9,7 +9,8 @@ sealed partial class GameDatabase
         NpgsqlTransaction transaction, Guid host, CancellationToken stop)
     {
         await using var command = Cmd(connection, transaction, """
-            SELECT home FROM hosted_npc_visits WHERE host=$1 AND ended_at IS NULL AND return_at>clock_timestamp()
+            SELECT home FROM hosted_npc_visits WHERE host=$1 AND overnight_seat IS NULL
+              AND ended_at IS NULL AND return_at>clock_timestamp()
             """, host);
         await using var rows = await command.ExecuteReaderAsync(stop);
         var homes = new List<Guid>(Town.VisitorCount);
@@ -32,8 +33,7 @@ sealed partial class GameDatabase
                   AND (a.player=$1 OR EXISTS (
                     SELECT 1 FROM visits v WHERE v.id=a.visit AND v.host=$1 AND v.guest=a.player
                       AND NOT v.ended AND v.expires>clock_timestamp()
-                      AND EXISTS(SELECT 1 FROM friends f WHERE f.sender=$1 AND f.recipient=a.player)
-                      AND EXISTS(SELECT 1 FROM friends f WHERE f.sender=a.player AND f.recipient=$1)))
+                      AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.blocker=$1 AND b.blocked=a.player) OR (b.blocker=a.player AND b.blocked=$1))))
             )
             """, host, connected))
             if (await presence.ExecuteScalarAsync(stop) is not true) return default;
@@ -46,7 +46,8 @@ sealed partial class GameDatabase
             int[]? before;
             await using (var command = Cmd(connection, transaction, """
                 SELECT commerce_progress FROM hosted_npc_visits
-                WHERE id=$1 AND ended_at IS NULL AND departure<=clock_timestamp() AND return_at>clock_timestamp() FOR UPDATE
+                WHERE id=$1 AND overnight_seat IS NULL AND ended_at IS NULL
+                  AND departure<=clock_timestamp() AND return_at>clock_timestamp() FOR UPDATE
                 """, visitor.Id))
             await using (var row = await command.ExecuteReaderAsync(stop))
             {

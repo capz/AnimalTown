@@ -76,3 +76,37 @@ scheduled returns with one card, and reconciliation after either card is
 removed or swapped. Inject failures around publication and prove that retries
 preserve the resident and every committed item or Bell. Run the existing
 console build and card travel checks before merging.
+
+### Travel postcards
+
+Hosted villagers can randomly choose any open, eligible online town. Blocks,
+gate removals, destination capacity and the usual resident commitments still
+apply. Human discovery happens through a postcard after a scheduled return.
+A postcard lets its recipient enter that town while its gate is available.
+Friends can continue to use the normal friend list.
+
+Every player house has a postcard pinboard. The mailbox and the pinboard
+have independent storage. Each villager's pinboard keeps four travel
+postcards in newest-first order and replaces the oldest on the next delivery.
+The memory card stores the town, sender, text, arrival time, nullable read
+timestamp and a 128 × 96 image in a separate on-demand record. The console
+renders each image once from the outdoor scene saved at the NPC's departure
+and releases the scene before displaying the viewer. Previously downloaded
+postcards can still be read offline.
+
+Choosing **Visit** saves the selected player at the pinboard first. The
+player walks out of their house and boards the helicopter. Destination
+loading starts after the helicopter has left the screen.
+
+At the visited town's helipad, press **A** to fly home and keep playing.
+To finish the session, press **START**, choose **Save & Quit** in Settings,
+then confirm. Both routes bring the player's progress back to their own
+memory card. **Save & Quit** returns to the title screen.
+
+An arriving human guest sends one local villager on an overnight trip. Two
+guests can send two villagers away in the same day. The villagers stay away
+until the next day even if a guest leaves early. Their closed doors display
+an **Out of town** notice. Each returning villager sends a travel postcard.
+When every other town is unavailable, the villager visits the guest's town
+and sends its outdoor scenery. The postcard can be used to visit once that
+town's gate is open.

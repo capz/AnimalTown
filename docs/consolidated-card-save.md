@@ -11,6 +11,15 @@ Computer-controlled residents belong to the shared town.
 The explicit-save policy and game-level reference-manifest publication protocol
 remain in force. No town progress is saved just by opening the title screen.
 
+Save Now, Save & Quit and the checkpoint before travel run one card transaction
+on the DolphinDotNet service executor. The frame loop keeps drawing the scene
+and advancing animation behind the existing saving panel. It ignores input
+and pauses simulation until the write, verification and card close finish.
+This keeps pocket changes consistent with their wallet, mail and world effects
+without copying the town or introducing automatic saves. Quit and travel
+continue only after success. The separate NPC visit check runs afterwards
+on the application executor because the SDK card manager requires it.
+
 The record engine is owned by DolphinDotNet (SDK PR 187), pinned by the
 `vendor/card-store-sdk` gitlink. It is source-linked until a matching SDK package
 can be consumed; this avoids changing the game's pinned renderer/compiler and

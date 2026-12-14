@@ -215,13 +215,7 @@ sealed partial class GameDatabase
     {
         await RequireImportedPlacementTown(c, t, host);
         await RequireImportedPlacementTown(c, t, guest);
-        await RequireOpenGate(c, t, host, guest);
-        await using var command = Cmd(c, t, """
-            SELECT EXISTS (SELECT 1 FROM visits WHERE id=$1 AND host=$2 AND guest=$3
-                AND NOT ended AND expires>clock_timestamp())
-            """, visit, host, guest);
-        if (await command.ExecuteScalarAsync() is not true)
-            throw new GameError(403, "active-visit-required");
+        await CheckVisit(c, t, guest, host, visit);
     }
 
     public async Task<object> MutateGuestPlacement(DevicePrincipal device, Guid visit, Guid connectionId, GuestPlacementOperation op, HostedAuthority? authority = null)

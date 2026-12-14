@@ -72,14 +72,12 @@ internal static class IncrementalSaveCodec
         return true;
     }
     internal static byte[] Encode(GameState s,int part,bool legacy=false,bool externalInbox=false,Func<string,byte[]>? mailboxReader=null)
-    {int guest=s.SuspendVisitor();try{return EncodeResidentPart(s,part,legacy,externalInbox,mailboxReader);}finally{s.ResumeVisitor(guest);}}
-    private static byte[] EncodeResidentPart(GameState s,int part,bool legacy,bool externalInbox,Func<string,byte[]>? mailboxReader)
     {
         if(part==MailPart||part==JobPart)return EncodeSection(s,part==MailPart,externalInbox,mailboxReader);
         if(part==ResidentPart){
             var w=new SplitSaveCodec.Writer(s,Residents,320+4*(Jobs.TownJobState.EncodedWordCount+1));
             for(int i=0;i<6;i++){var v=s.Town.Residents[i];w.Int(v.X);w.Int(v.Z);w.Int((int)(v.PosX*1024));w.Int((int)(v.PosZ*1024));}
-            w.Int(s.ActiveProfile);
+            w.Int(SplitSaveCodec.ResidentSlot(s));
             for(int i=0;i<6;i++){var v=s.Town.Residents[i];w.Int(v.Space);w.Int(v.JourneyBuilding);w.Int(v.JourneyPhase);w.Int(v.Dwell);w.Int((int)(v.Yaw*1024));w.Int(v.JourneyNextX);w.Int(v.JourneyNextZ);}
             {var jobs=s.Town.JobState.Encode();w.Int(jobs.Length);for(int i=0;i<jobs.Length;i++)w.Int(!legacy&&i>=3&&i<6?0:jobs[i]);}
             if(s.Town.Jobs.Initialized){long clock=s.Town.Jobs.Watermark;w.Int(JobClockMarker);w.Int((int)clock);w.Int((int)(clock>>32));}
