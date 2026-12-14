@@ -6,6 +6,7 @@ namespace AnimalTown.Online;
 public static class OnlineTownProjection
 {
     public const int MaximumBytes = 96 * 1024;
+    const int OvernightMagic = 0x3457544f;
     const int Magic = 0x3357544f;
     const int PreviousMagic = 0x3257544f;
     public static int Write(GameState state, byte[] bytes) => Write(state, bytes, sceneryOnly: false);
@@ -17,7 +18,10 @@ public static class OnlineTownProjection
     private static int Write(GameState state, byte[] bytes, bool sceneryOnly)
     {
         var w = new OnlinePacketWriter(bytes); var town = state.Town;
-        w.Int(Magic); w.Int(town.Seed); w.Long(unchecked((long)town.Jobs.TownId));
+        byte overnight = sceneryOnly ? (byte)0 : (byte)state.HostedOvernightResidents;
+        bool expanded = !sceneryOnly && (overnight != 0 || state.NpcVisitor(Town.LocalResidentCount) is SavedVisitor first &&
+            state.NpcVisitor(Town.LocalResidentCount + 1)?.TownId == first.TownId);
+        w.Int(expanded ? OvernightMagic : Magic); w.Int(town.Seed); w.Long(unchecked((long)town.Jobs.TownId));
         w.Int(town.Day); w.Int(town.Month); w.Int(town.DaylightLocation);
         w.Int(town.Koban.X); w.Int(town.Koban.Z);
         w.Bytes(town.Tiles, 0, Town.Cells); w.Bytes(town.Elevation, 0, Town.Cells);
@@ -91,6 +95,7 @@ public static class OnlineTownProjection
             w.Text(guest.Name, 32); w.Text(guest.Catchphrase, 64); w.Int(guest.Species); w.Int(guest.Outfit);
             w.Int(actor.Space); w.Int((int)(actor.PosX * 65536)); w.Int((int)(actor.PosZ * 65536)); w.Int((int)(actor.Yaw * 65536));
         }
+        if (expanded) w.Byte(overnight);
         if (w.Count > MaximumBytes) throw new InvalidOperationException("Public town exceeds its bound.");
         return w.Count;
     }
@@ -102,7 +107,7 @@ public static class OnlineTownProjection
         int Range(int minimum, int maximum) { int value = r.Int(); if (value < minimum || value > maximum) throw new InvalidOperationException("Invalid public town field."); return value; }
         int Item(bool empty = true) => Range(empty ? 0 : 1, Catalog.Items.Length - 1);
         int format = r.Int();
-        if (format is not (Magic or PreviousMagic)) throw new InvalidOperationException("Unsupported public town.");
+        if (format is not (OvernightMagic or Magic or PreviousMagic)) throw new InvalidOperationException("Unsupported public town.");
         int seed = r.Int(); ulong identity = unchecked((ulong)r.Long());
         if (identity == 0) throw new InvalidOperationException("Public town identity is missing.");
         var state = new GameState(seed,generateTown:false) { IsOnlineProjection = true }; var town = state.Town;
@@ -145,7 +150,7 @@ public static class OnlineTownProjection
         town.StockCount = Range(0, town.Stock.Length); town.Shop.Revision = Range(0, int.MaxValue);
         for (int i = 0; i < town.StockCount; i++) town.Stock[i] = Item();
         for (int i = 0; i < TownShop.StoredSaleCount; i++) { town.Shop.SaleItems[i] = Item(); town.Shop.SalePrices[i] = Range(0, GameState.WalletLimit); town.Shop.SaleOwners[i] = Range(0, GameState.ProfileCount - 1); }
-        if (format == Magic)
+        if (format is OvernightMagic or Magic)
         {
             int legacy = r.Byte();
             var away = new Jobs.JobIdentity(unchecked((ulong)r.Long()), unchecked((ulong)r.Long()));
@@ -165,12 +170,16 @@ public static class OnlineTownProjection
                 float z = Range(0, Town.Height * 65536 - 1) / 65536f, yaw = r.Int() / 65536f;
                 if (homeTown == 0 || homeTown == identity || npc >= Town.LocalResidentCount || !visitor.IsValid ||
                     name.Length == 0 || !BuildingWorld.CanVisitPublicSpace(room) || town.Jobs.FindNpc(visitor) >= 0 ||
-                    i > 0 && (records[i - 1].Identity == visitor || records[i - 1].TownId == homeTown))
+                    i > 0 && (records[i - 1].Identity == visitor || records[i - 1].TownId == homeTown &&
+                        (format != OvernightMagic || records[i - 1].Slot == npc)))
                     throw new InvalidOperationException("Invalid public visitor.");
                 records[i] = new SavedVisitor(homeTown, npc, visitor, name, phrase, species, outfit);
                 poses[i] = new ActorLocation(room, x, z, yaw);
             }
-            state.SetHostedNpcVisitors(records, away, 0, legacy == 1);
+            int overnight = format == OvernightMagic ? r.Byte() : 0;
+            if (overnight >= 1 << Town.LocalResidentCount)
+                throw new InvalidOperationException("Invalid overnight resident roster.");
+            state.SetHostedNpcVisitors(records, away, 0, legacy == 1, overnight);
             for (int i = 0; i < guests; i++)
             {
                 int slot = Town.LocalResidentCount + legacy + i;
@@ -227,7 +236,7 @@ public static class OnlineTownProjection
         for (int slot = Town.LocalResidentCount; slot < Town.NpcActorCount; slot++)
             if (source.NpcVisitor(slot) is SavedVisitor visitor) visitors[guestCount++] = visitor;
         if (guestCount != visitors.Length) Array.Resize(ref visitors, guestCount);
-        target.SetHostedNpcVisitors(visitors, source.HostedNpcAway, 0, b.LegacyResidentPresent);
+        target.SetHostedNpcVisitors(visitors, source.HostedNpcAway, 0, b.LegacyResidentPresent, source.HostedOvernightResidents);
         for (int slot = Town.LocalResidentCount; slot < Town.NpcActorCount; slot++)
         {
             if (!target.NpcVisitor(slot).HasValue) continue;

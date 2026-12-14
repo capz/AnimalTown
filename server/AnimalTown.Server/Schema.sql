@@ -377,7 +377,14 @@ CREATE TABLE IF NOT EXISTS hosted_npc_visits (
  CHECK(home<>host),
  CHECK((ended_at IS NULL)=(ending_reason IS NULL))
 );
-CREATE UNIQUE INDEX IF NOT EXISTS one_active_npc_visit_per_home ON hosted_npc_visits(home) WHERE ended_at IS NULL;
+ALTER TABLE hosted_npc_visits ADD COLUMN IF NOT EXISTS overnight_seat integer CHECK(overnight_seat BETWEEN 1 AND 2);
+ALTER TABLE hosted_npc_visits ALTER COLUMN authority DROP NOT NULL;
+ALTER TABLE hosted_npc_visits ALTER COLUMN gate DROP NOT NULL;
+DROP INDEX IF EXISTS one_active_npc_visit_per_home;
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_scheduled_npc_visit_per_home ON hosted_npc_visits(home)
+ WHERE ended_at IS NULL AND overnight_seat IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS one_overnight_npc_visit_per_seat ON hosted_npc_visits(home,home_town,return_at,overnight_seat)
+ WHERE overnight_seat IS NOT NULL;
 ALTER TABLE hosted_npc_visits ADD COLUMN IF NOT EXISTS commerce_progress integer[] CHECK(cardinality(commerce_progress)=8);
 CREATE INDEX IF NOT EXISTS active_hosted_npc_visits ON hosted_npc_visits(host,return_at) WHERE ended_at IS NULL;
 CREATE INDEX IF NOT EXISTS hosted_npc_return_notices ON hosted_npc_visits(ended_at,id)

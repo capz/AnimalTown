@@ -42,21 +42,39 @@ internal sealed partial class OnlinePlay
             status = "Couldn't check for new postcards.";
         }
 
+        bool readChanged = false;
         while (true)
         {
-            bool changed = false;
             Ui.SetPostcards(cards, selection, status, connected);
             int choice = Ui.BrowsePostcards(index =>
             {
                 if (cards[index].ReadAt.HasValue) return;
                 cards[index] = cards[index].Read(PostcardUnixTime());
-                changed = true;
+                readChanged = true;
             });
-            if (changed) OnlinePostcardCard.Save(home, cards);
+            if (choice >= 0)
+            {
+                selection = choice;
+                if (!SavePostcardDeparture())
+                {
+                    status = "Couldn't save your town. Try again before leaving.";
+                    continue;
+                }
+            }
+            if (readChanged)
+            {
+                OnlinePostcardCard.Save(home, cards);
+                readChanged = false;
+            }
             if (choice < 0) return true;
-            selection = choice;
 
-            Ui.ClearPostcards();
+            var departure = HelipadDeparture.Plan(home);
+            if (departure == null || !AnimatePostcardDeparture(departure))
+            {
+                status = "Couldn't reach the helicopter. Check the path outside.";
+                continue;
+            }
+
             if (!PrepareOnlineCard()) return !toTitle;
             SaveCardBinding();
             if (!Sync()) return false;
@@ -76,6 +94,47 @@ internal sealed partial class OnlinePlay
                 continue;
             }
             return TravelTo(admission.Field("host").Text, admission.Field("id").Text);
+        }
+    }
+
+    bool SavePostcardDeparture()
+    {
+        var savedPosition = BuildingWorld.Location(home, 0);
+        try
+        {
+            BuildingWorld.SetLocation(home, 0, session.PostcardPosition);
+            using (var card = SaveCards.Mount())
+            {
+                var storage = new CardSaveStorage(card, new byte[0], new byte[0], SaveCards.Device,
+                    home, preserveVillagerLayout: true);
+                CardSaveStorage.SaveTravelCheckpoint(new SaveRepository(storage), home);
+            }
+            DebugOverlay.WriteLine("ANIMALTOWN POSTCARD DEPARTURE SAVED");
+            return true;
+        }
+        catch (Exception error)
+        {
+            BuildingWorld.SetLocation(home, 0, savedPosition);
+            DebugOverlay.WriteLine("ANIMALTOWN POSTCARD SAVE FAILED " + FailureKind(error));
+            return false;
+        }
+    }
+
+    bool AnimatePostcardDeparture(HelipadDeparture departure)
+    {
+        var savedPosition = BuildingWorld.Location(home, 0);
+        ReleaseUi();
+        session.PostcardDeparture = departure;
+        try
+        {
+            return Program.RunSession(config, session) == TownGame.TravelRestart &&
+                session.Flight.Phase == FlightPhase.Cruise;
+        }
+        finally
+        {
+            session.PostcardDeparture = null;
+            session.Flight.Cancel();
+            BuildingWorld.SetLocation(home, 0, savedPosition);
         }
     }
 

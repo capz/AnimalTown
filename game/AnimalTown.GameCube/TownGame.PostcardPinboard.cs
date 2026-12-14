@@ -40,6 +40,7 @@ internal sealed partial class TownGame
         // resources before the viewer reads postcard pixels from the card.
         card?.Dispose();
         card = null;
+        session.PostcardPosition = new ActorLocation(room, state.X, state.Z, facingYaw);
         session.PostcardsRequested = true;
         if (session.Online is { } online) online.ReturnRequested = true;
         else OnlinePairingRequested = true;

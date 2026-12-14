@@ -61,6 +61,8 @@ internal sealed partial class TownGame
             return;
         }
         if(kind==OnlineCommandKind.Mute||kind==OnlineCommandKind.Report)return;
+        if(kind==OnlineCommandKind.EnterRoom&&visit.Error=="resident-out-of-town")
+        {ShowOvernightNotice();visit.State.ExpectSnapshot();return;}
         if(!ok&&kind==OnlineCommandKind.Place&&screen=="item"){OnlineToolMessage("Backpack",failure);return;}
         if(!ok){onlineStatus=failure;return;}
         var r=new OnlinePacketReader(visit.Extra,0,visit.ExtraCount);
@@ -254,7 +256,7 @@ internal sealed partial class TownGame
         if(!p.A.WasPressed||TryOpenPostcardPinboard())return;
         if(room==TownShop.Room){int fixture=ShopLayout.Near(state,state.X,state.Z);if(fixture>=0&&fixture!=ShopLayout.Counter){OpenOnlineShop(fixture);return;}}
         int door=villagers.Doors.Nearby(state,0,facingYaw);
-        if(door>=0){OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.EnterRoom,A=door});return;}
+        if(door>=0){if(!TryReadOvernightNotice(door))OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.EnterRoom,A=door});return;}
         int first=state.Town.PlacedCount-visit.State.PlacementCount;
         for(int i=0;i<visit.State.PlacementCount;i++)
         {

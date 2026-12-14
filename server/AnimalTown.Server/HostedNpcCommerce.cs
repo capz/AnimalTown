@@ -9,7 +9,8 @@ sealed partial class GameDatabase
         NpgsqlTransaction transaction, Guid host, CancellationToken stop)
     {
         await using var command = Cmd(connection, transaction, """
-            SELECT home FROM hosted_npc_visits WHERE host=$1 AND ended_at IS NULL AND return_at>clock_timestamp()
+            SELECT home FROM hosted_npc_visits WHERE host=$1 AND overnight_seat IS NULL
+              AND ended_at IS NULL AND return_at>clock_timestamp()
             """, host);
         await using var rows = await command.ExecuteReaderAsync(stop);
         var homes = new List<Guid>(Town.VisitorCount);
@@ -45,7 +46,8 @@ sealed partial class GameDatabase
             int[]? before;
             await using (var command = Cmd(connection, transaction, """
                 SELECT commerce_progress FROM hosted_npc_visits
-                WHERE id=$1 AND ended_at IS NULL AND departure<=clock_timestamp() AND return_at>clock_timestamp() FOR UPDATE
+                WHERE id=$1 AND overnight_seat IS NULL AND ended_at IS NULL
+                  AND departure<=clock_timestamp() AND return_at>clock_timestamp() FOR UPDATE
                 """, visitor.Id))
             await using (var row = await command.ExecuteReaderAsync(stop))
             {

@@ -20,6 +20,8 @@ internal sealed partial class TownSession
 #if ANIMALTOWN_ONLINE_PLAY
     internal OnlinePlayVisit? Online {get;set;}
     internal bool PostcardsRequested;
+    internal ActorLocation PostcardPosition;
+    internal HelipadDeparture? PostcardDeparture;
     GameState? onlineHome;
     internal static TownSession Review(GameState projection)
     {if(!projection.IsOnlineProjection)throw new InvalidOperationException("Expected a public review scene.");return new TownSession(projection,true,false,"Town review");}

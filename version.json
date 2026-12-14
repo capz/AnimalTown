@@ -1328,6 +1328,15 @@
         "The postcard viewer shares its controller glyphs with the profile picker.",
         "Browse with the directional controls, press A to visit when available, and press B to go back."
       ]
+    },
+    {
+      "id": "postcard-helicopter-overnight-visits-20261214",
+      "lines": [
+        "Save and fly to a town directly from its travel postcard.",
+        "Your villager leaves the house, walks to the helipad, and flies away before the destination loads.",
+        "One local villager leaves for each visiting player, up to two, with a notice on their door.",
+        "The neighbours who leave come back the next day and send a travel postcard."
+      ]
     }
   ]
 }

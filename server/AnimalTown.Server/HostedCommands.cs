@@ -283,6 +283,7 @@ sealed partial class GameDatabase
             BuildingWorld.Entrance(town, building, out x, out z); dx = actor.X - x; dz = actor.Z - z;
             if (dx * dx + dz * dz > PortalSystem.PlayerEntryRadius * PortalSystem.PlayerEntryRadius || actor.Z < z - .25f ||
                 !BuildingWorld.Segment(town, 0, actor.X, actor.Z, x, z)) throw new GameError(409, "door-out-of-reach");
+            if (town.ResidentOnOvernightTrip(building - 1)) throw new GameError(409, "resident-out-of-town");
             int room = BuildingWorld.Space(building); BuildingWorld.InsideDoor(town, room, out x, out z); z -= .7f;
             if (!BuildingWorld.CanStand(town, room, x, z)) throw new GameError(409, "door-blocked");
             return actor with { Room = room, X = x, Z = z };

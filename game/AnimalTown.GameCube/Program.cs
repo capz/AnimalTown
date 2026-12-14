@@ -812,6 +812,11 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         }
 #if ANIMALTOWN_ONLINE_PLAY
         if(session.Online!=null){OnlineInput(p);return;}
+        if(session.PostcardDeparture!=null)
+        {
+            if(loadingFailed)TravelRestartRequested=true;
+            return;
+        }
 #endif
         if(session.Flight.Active){if(loadingFailed&&p.B.WasPressed){session.Flight.Cancel();ExitToTitle=true;}return;}
         if(!resourcesReady||!modelSceneReady||room==0&&!terrain.Ready){walkingTicks=0;if(loadingFailed&&session.Draft!=null&&p.B.WasPressed)ExitToTitle=true;return;}
@@ -1137,7 +1142,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         int x=(int)state.X,z=(int)state.Z,tx=x+faceX,tz=z+faceZ;
         if(villagers.Doors.Busy(0)||TryOpenPostcardPinboard())return;
         int door=villagers.Doors.Nearby(state,0,facingYaw);
-        if(door>=0){if(!buildings.Ready(state.BuildingTypes[door])){Say("Home","This home is unavailable right now.");return;}if(!villagers.Doors.Request(state,0,door))Say("Door","Please wait for the doorway to clear.");return;}
+        if(door>=0){if(TryReadOvernightNotice(door))return;if(!buildings.Ready(state.BuildingTypes[door])){Say("Home","This home is unavailable right now.");return;}if(!villagers.Doors.Request(state,0,door))Say("Door","Please wait for the doorway to clear.");return;}
         if(room!=0){
             if(room==TownShop.Room&&OpenShopFixture())return;
             if(KobanSite.InReach(state)){screen="lost";selected=0;return;}
@@ -1439,6 +1444,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             NativeShadows.Objects(2);
             try{for(int building=0;building<BuildingWorld.Count;building++)buildings.Exterior(renderer,state,building,villagers.Doors);}
             finally{NativeShadows.Objects(0);}
+            DrawOvernightNotices();
             DrawHelipad(environmentTint);
             FrameProfile.SubmissionEnd(2,submissionAt);submissionAt=FrameProfile.SubmissionStart();
             fences.Draw(renderer,state,terrain.ScrollTransform,cachedPlayerHeight);FrameProfile.SubmissionEnd(3,submissionAt);
@@ -1656,6 +1662,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         Rounded(48,299,nameWidth,38,19,new Color32(53,105,84));
         Strong(speaker,62,306,new Color32(255,245,221),1.35f);Text(wrappedDialogue,57,344,new Color32(49,72,62),1.4f,typeAt);
         if(chatSpeech!=null){ButtonGlyph("A",500,448);Text(typeAt<message.Length?"Show all":chatPage+1<chatSpeech.Count?"Next":"Close",522,444,new Color32(49,72,62),1.1f);}
+        else if(speaker==OvernightNoticeTitle){ButtonGlyph("A",501,402);Text("Close",523,400,TitleArt.Ink,1.1f);}
     }
     private static string Letter(char c)=>new string(new[]{c});
     private void DrawGroundMipLegend(Color32 ink)
@@ -1694,7 +1701,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             if(PostcardPinboardInReach())DoorPopover("Travel postcards",true);
             else if(door>=0||villagers.Doors.Busy(0)){
                 bool action=!villagers.Doors.Busy(0);
-                string label=action?room==0?buildingPrompt.Enter(state,door):"Exit":villagers.Doors.Actors[0].Phase==DoorPhase.Waiting?"Waiting at door":"Through the doorway";
+                string label=action?room==0?state.ResidentOnOvernightTrip(door-1)?"Read notice":buildingPrompt.Enter(state,door):"Exit":villagers.Doors.Actors[0].Phase==DoorPhase.Waiting?"Waiting at door":"Through the doorway";
                 DoorPopover(label,action);
             }else if(KobanSite.InReach(state))DoorPopover("Browse lost property",true);
         }

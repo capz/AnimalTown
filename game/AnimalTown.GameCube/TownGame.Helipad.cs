@@ -7,13 +7,13 @@ internal sealed partial class TownGame
     private readonly HelipadRenderer helipad=new HelipadRenderer();
     private bool helipadVisible;
 
-    private void StartHelipadFlight(float x,float z)
+    private void StartHelipadFlight(float x,float z,bool leaveView=false)
     {
         state.Space=0;state.X=x;state.Z=z;faceX=0;faceZ=-1;
         facingYaw=state.Facing=(float)System.Math.PI;
         walkingTicks=0;moveClip=0;desiredPlayerSpeed=.85f;playerRunning=false;animationClock.Reset(0);
         screen="world";
-        session.Flight.Board(SaveCards.Device==4?1:-1);
+        session.Flight.Board(leaveView||SaveCards.Device==4?1:-1,leaveView);
         DebugOverlay.WriteLine("ANIMALTOWN FLIGHT BOARD "+state.Town.Seed);
     }
 

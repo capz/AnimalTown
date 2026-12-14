@@ -93,3 +93,15 @@ timestamp and a 128 × 96 image in a separate on-demand record. The console
 renders each image once from the outdoor scene saved at the NPC's departure
 and releases the scene before displaying the viewer. Previously downloaded
 postcards can still be read offline.
+
+Choosing **Visit** saves the selected player at the pinboard first. The
+player walks out of their house and boards the helicopter. Destination
+loading starts after the helicopter has left the screen.
+
+An arriving human guest sends one local villager on an overnight trip. Two
+guests can send two villagers away in the same day. The villagers stay away
+until the next day even if a guest leaves early. Their closed doors display
+an **Out of town** notice. Each returning villager sends a travel postcard.
+When every other town is unavailable, the villager visits the guest's town
+and sends its outdoor scenery. The postcard can be used to visit once that
+town's gate is open.
