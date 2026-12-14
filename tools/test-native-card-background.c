@@ -19,6 +19,14 @@ static s32 CARD_Read(void *file, unsigned char *sector, unsigned length,
     return 0;
 }
 
+static s32 CARD_Write(void *file, const unsigned char *sector, unsigned length,
+                      unsigned offset) {
+    (void)file;
+    assert(detached && length == 8192 && sector[0] == 27);
+    frames++;
+    return offset == 0 ? 0 : -3;
+}
+
 #include "native-card-background.inc"
 
 bool dnd_async_running(void) { return running; }
@@ -47,6 +55,9 @@ int main(void) {
     assert(CARD_Read(NULL, sector, sizeof sector, 0) == 0);
     assert(CARD_Read(NULL, sector, sizeof sector, 8192) == -3);
     assert(starts == 2 && ends == 2 && frames == 2 && !detached);
+    assert(CARD_Write(NULL, sector, sizeof sector, 0) == 0);
+    assert(CARD_Write(NULL, sector, sizeof sector, 8192) == -3);
+    assert(starts == 4 && ends == 4 && frames == 4 && !detached);
     animaltown_card_wait_io();
     puts("Card I/O releases the managed gate on the worker, including removal errors.");
     return 0;

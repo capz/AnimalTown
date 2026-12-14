@@ -1319,6 +1319,15 @@
         "The game uses its standard 4:3 display mode when video preferences are unavailable.",
         "Both logos retain their centered placement, backgrounds and fade timings."
       ]
+    },
+    {
+      "id": "nonblocking-villager-pocket-save-20261214",
+      "lines": [
+        "Your town keeps animating while you save changes to your pockets.",
+        "Save Now and Save & Quit still save your villager and town together.",
+        "Keep the card inserted until the save finishes.",
+        "If saving fails, you can retry before leaving town."
+      ]
     }
   ]
 }
