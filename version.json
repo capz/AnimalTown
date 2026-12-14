@@ -1375,6 +1375,15 @@
       ]
     },
     {
+      "id": "shared-ui-fonts-20261214",
+      "lines": [
+        "Menus and dialogue use less memory for text.",
+        "Body text keeps its familiar lettering and acorn currency symbol.",
+        "Headings use a smaller texture with the same letter spacing.",
+        "The game shares text measurement and drawing across screens."
+      ]
+    },
+    {
       "id": "nonblocking-villager-pocket-save-20261214",
       "lines": [
         "Your town keeps animating while you save changes to your pockets.",

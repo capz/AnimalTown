@@ -44,7 +44,7 @@ internal sealed class OnlinePairing
         LoadingScreen.Finish();
         TextureCache.TrimUnused();
         AnimalTown.GameCube.NativeTexturePages.Collect();
-        var font=UiFont.LoadSystem();
+        var font=UiFont.FromSystem();
         try{var pairing=new OnlinePairing(session);pairing.Show(font);return pairing.serviceUnavailable;}
         finally{LoadingScreen.Finish();font.Release();}
     }

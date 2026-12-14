@@ -16,10 +16,13 @@ start=text.index('static void rebuild_free_list(DndManagedHeap *heap) {')
 end=text.index('DndObject *dnd_object_new(',start)
 region=text[start:end]
 legacy=region.count('rebuild_free_list(heap);')==1 and 'block->next = *pending;' not in text
+# The SDK's read-only heap statistics walk precedes the allocator. Count
+# only the two collector passes that clear marks and reclaim dead blocks.
+collector=text[end:]
 worklist=(region.count('rebuild_free_list(heap);')==0
-          and text.count('block->next = *pending;')==1
-          and text.count('pending = block->next;')==1
-          and text.count('block = next_block(heap, block)')==2)
+          and collector.count('block->next = *pending;')==1
+          and collector.count('pending = block->next;')==1
+          and collector.count('block = next_block(heap, block)')==2)
 assert legacy or worklist, 'Pinned collector/allocator boundary changed'
 source.write_text(text[:start]+'#include "native-managed-allocator.inc"\n\n'+text[end:])
 
@@ -72,7 +75,11 @@ def replace(old,new):
     text=text.replace(old,new)
 text='#include "native-frame-counters.h"\n'+text
 replace('int holds,geometry,extra_bytes;','int holds,geometry,extra_bytes,terrain_parent,terrain_entry;')
-replace('return (generation<<10)|(i+1);','if(kind==MESH){TOWN_COUNT(TOWN_MESH_CREATES);}\n        if(kind==TEXTURE){TOWN_COUNT(TOWN_TEXTURE_CREATES);}\n        return (generation<<10)|(i+1);')
+# Both ordinary resources and shared font handles commit their slot here.
+replace('r->generation++;r->kind=kind;r->levels=1;',
+'''r->generation++;r->kind=kind;r->levels=1;
+    if(kind==MESH){TOWN_COUNT(TOWN_MESH_CREATES);}
+    if(kind==TEXTURE){TOWN_COUNT(TOWN_TEXTURE_CREATES);}''')
 replace('static void release(Resource *r) {','static void terrain_detach(Resource *r);\nstatic void release(Resource *r) {\n    if(r->terrain_entry)terrain_detach(r);')
 replace('int parent=r->geometry;','if(r->kind==MESH)TOWN_COUNT(TOWN_MESH_RELEASES);\n    int parent=r->geometry,terrain_parent=r->terrain_parent;')
 replace('if(base&&--base->holds==0&&base->pending)release(base);','if(base&&--base->holds==0&&base->pending)release(base);\n    if(terrain_parent)(void)dnd_buffer_unhold(terrain_parent);')
@@ -89,17 +96,19 @@ replace('#include "dnd_mesh_streams.inc"','#include "native-terrain-mesh.inc"\n#
 replace('static DndDrawVertex staging[768];','static DndDrawVertex staging[768];\n#include "native-mesh-diagnostics.inc"')
 replace('static int create(int kind,int bytes,int alignment) {',
         'static int create(int kind,int bytes,int alignment) {\n    town_mesh_malloc_failed=0;')
-replace('if(dnd_raw_depth() || bytes<=0 || bytes>BUDGET-total_bytes || alignment<32 || alignment>4096 || (alignment&(alignment-1))) return 0;',
-'''if(dnd_raw_depth())return town_mesh_resource_failure(kind,"raw-scope",bytes);
-    if(bytes<=0)return town_mesh_resource_failure(kind,"allocation-size",bytes);
-    if(bytes>BUDGET-total_bytes)return town_mesh_resource_failure(kind,"draw-budget",bytes);
-    if(alignment<32 || alignment>4096 || (alignment&(alignment-1)))return town_mesh_resource_failure(kind,"alignment",bytes);''')
-replace('if(!base) return 0;', 'if(!base){town_mesh_malloc_failed=kind==MESH;return town_mesh_resource_failure(kind,"malloc",bytes);}')
-start=text.index('static int create(int kind,int bytes,int alignment) {')
-end=text.index('\n}',start)
-body=text[start:end]
-assert body.count('    return 0;')==1, 'Pinned resource exhaustion hook changed'
-text=text[:start]+body.replace('    return 0;','    return town_mesh_resource_failure(kind,"resource-slots",bytes);')+text[end:]
+# Preserve the SDK's shared allocator, including private copies of font
+# textures. Classify failures only for the create path that knows the kind.
+assert text.count('if(bytes<=0 || bytes>BUDGET-total_bytes || alignment<32 || alignment>4096 || (alignment&(alignment-1)))return false;')==1
+assert text.count('if(!base)return false;')==1
+replace('if(!r||!allocate_data(r,bytes,alignment))return 0;',
+'''if(!r)return town_mesh_resource_failure(kind,dnd_raw_depth()?"raw-scope":"resource-slots",bytes);
+    if(!allocate_data(r,bytes,alignment)){
+        if(bytes<=0)return town_mesh_resource_failure(kind,"allocation-size",bytes);
+        if(bytes>BUDGET-total_bytes)return town_mesh_resource_failure(kind,"draw-budget",bytes);
+        if(alignment<32 || alignment>4096 || (alignment&(alignment-1)))return town_mesh_resource_failure(kind,"alignment",bytes);
+        town_mesh_malloc_failed=kind==MESH;
+        return town_mesh_resource_failure(kind,"malloc",bytes);
+    }''')
 replace('int dnd_mesh_create_range(DndArray *a,int n,DndArray *indices,int m,int format,int dynamic) {',
         'int dnd_mesh_create_range(DndArray *a,int n,DndArray *indices,int m,int format,int dynamic) {\n    town_mesh_malloc_failed=0;')
 replace('if(dnd_device_active() || !a || n<1 || n>65535 || !array_range(a,0,n) || m<0 || (!indices && m) || !vertex_size(format)) return 0;',

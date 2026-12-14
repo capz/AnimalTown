@@ -13,10 +13,9 @@ case and the firmware's original advance widths. Selection emphasis comes
 from colour and shape, rather than substituting a different text typeface.
 
 Gorditas and its SIL Open Font License live in `assets/fonts`. Its heading
-glyphs are baked at 48 pixels into a 512×512 IA8 atlas (512 KiB); the
-1024×256 Gorditas wordmark adds 512 KiB. The IPL atlas uses 256 KiB plus shared
-firmware decode storage: 131,360 ANSI bytes or 1,183,488 Shift-JIS bytes. No IPL
-font data is stored in the repository or ISO. SDK PR #145 exposes it directly.
+glyphs are baked at 48 pixels into a 512×256 IA4 atlas (128 KiB). The IPL
+atlas occupies 96 KiB. Temporary firmware decode storage is released after
+upload. No IPL font data is stored in the repository or ISO.
 An original 512×256 RGB5A3 icon atlas adds 256 KiB. Printable ASCII is the
 current runtime text coverage; additional languages need explicit mapping.
 

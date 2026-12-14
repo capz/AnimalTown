@@ -13,7 +13,7 @@ internal sealed class CachedTexture
     internal int SourceWidth,SourceHeight,References,LastUse;
     internal bool Atlas;
     internal Texture2D[] Pages=new Texture2D[0];
-    internal int[]? FontMetrics;
+    internal Font? Typeface;
     internal ResourceLease[] Leases=new ResourceLease[0];
     internal int OwnedPages,LeasedPages;
     internal int Bytes {get{int n=0;for(int i=0;i<Pages.Length;i++)n+=Pages[i].NativeBytes;return n;}}
@@ -94,6 +94,7 @@ internal static class TextureCache
     private static void Dispose(CachedTexture e)
     {
         if(GraphicsDevice.Default.IsFrameActive)throw new InvalidOperationException("Evict textures after EndFrame");
+        e.Typeface?.Dispose();
         for(int i=0;i<e.LeasedPages;i++)resources.Release(e.Leases[i]);
         // EndFrame synchronously completes submitted GPU work. All other
         // resident pages retain a lease, so trimming only removes this entry.
@@ -128,12 +129,20 @@ internal static class TextureCache
     private static Texture2D UploadAtlasPage(byte[] page,TextureAtlasStream source,int index,UiAtlasBacking? backing)
     {
         int format=TexturePixels.Int(page,8);
-        // Keep the existing alpha/colour canonicalization and GPU formats.
-        // Only the source read is paged; the visible sampling stays identical.
-        if(format!=3&&format!=4&&format!=5)format=6;
-        int width=TexturePixels.Width(page),height=TexturePixels.Height(page);var rgba=new byte[width*height*4];
-        TexturePixels.Resample(page,0,0,width,height,rgba,width,height);
-        var pixels=TexturePixels.Encode(rgba,width,height,format);
+        int width=TexturePixels.Width(page),height=TexturePixels.Height(page);
+        byte[] pixels;
+        if(format==2){
+            // The font cooker already writes white GX IA4 tiles. Preserve them in
+            // both MEM1 and ARAM without expanding the page into a temporary RGBA array.
+            if(backing==null)return Texture2D.FromPackage(page,true);
+            pixels=new byte[page.Length-32];
+            Array.Copy(page,32,pixels,0,pixels.Length);
+        }else{
+            if(format!=3&&format!=4&&format!=5)format=6;
+            var rgba=new byte[width*height*4];
+            TexturePixels.Resample(page,0,0,width,height,rgba,width,height);
+            pixels=TexturePixels.Encode(rgba,width,height,format);
+        }
         if(backing!=null&&width==TextureAtlasStream.Edge&&height==TextureAtlasStream.Edge){
             if(index==0)backing.Begin(source,format,pixels.Length);
             backing.StorePage(index,pixels);

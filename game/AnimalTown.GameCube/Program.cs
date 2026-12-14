@@ -64,7 +64,7 @@ internal static class Program
             DebugOverlay.WriteLine("ANIMALTOWN ONLINE RECOVERY READY");
 #else
             if(session.OnlineRecoveryRequired){
-                var recoveryFont=UiFont.LoadSystem();
+                var recoveryFont=UiFont.FromSystem();
                 try{while(true){LoadingScreen.Draw("Keep this home card.\nFinish the online return using an online-enabled build.\nA / B: return to title",recoveryFont);RuntimeOptions.Wait();Controller.Update();var recoveryPad=Controller.GetState(0);if(recoveryPad.A.WasPressed||recoveryPad.B.WasPressed)return;}}
                 finally{LoadingScreen.Finish();recoveryFont.Release();}
             }
@@ -322,7 +322,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         // Font batches contain at most 128 quads / 768 vertices. Canvas fills
         // flush automatically; retained panel geometry has its own native mesh.
         ui=new Draw2D(device,new Draw2DOptions{Width=640,Height=480,VertexCapacity=1024,SpriteCapacity=UiFont.BatchCapacity});
-        font=UiFont.LoadSystem();strongFont=font;clockHud=new FloatingClockHud(font);cube=Cube();
+        font=UiFont.FromSystem();strongFont=font;clockHud=new FloatingClockHud(font);cube=Cube();
         boxes=new BoxBatch(renderer,cube);for(int i=0;i<modelPoses.Length;i++)modelPoses[i]=new Transform{Parent=worldRoot};
         for(int i=0;i<appliedClips.Length;i++)appliedClips[i]=-2;
         LoadingScreen.Pulse();
@@ -370,7 +370,6 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         startupAdmission=new StartupModelAdmission(visualMemory.Pressure);
         DebugOverlay.WriteLine("ANIMALTOWN WORLD RENDERERS READY");
         if(NativeShadows.Init(GroundShadow.Atlas(),VillagerShadowPatch.Texture(),CloudShadowPattern.Texture())!=1)throw new InvalidOperationException("Shadow union native budget");
-        UiFont.Batched=true;
         uvDebug=config.Values[2]|config.Values[3]<<1;
         weather.RainEnabled=config.Values[16]!=0;weather.RoughOceanWhenRaining=config.Values[17]!=0;
         renderDebug.SetSeason(config.Values[SeasonPreviewOption]-1);
@@ -1527,7 +1526,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(!FrameProfile.Enabled)return;
         FrameProfile.TerrainState(terrain.WarmTerrainPrefetch,terrain.WarmQueued);
         int scene=screen=="map"?10:screen=="menu"&&menuTab==0?1:room!=0?2:screen=="world"?0:3;
-        int drawingScene=batchedDrawing?(UiFont.Batched?scene:scene+32):scene+16;
+        int drawingScene=batchedDrawing?scene:scene+16;
         if(room==0){if(!terrain.Ready)drawingScene|=32768;if(terrain.MissingVisible>0)drawingScene|=16384;if(terrain.UrgentStages>0)drawingScene|=8192;}
         bool moved=!float.IsNaN(profiledX)&&(state.X!=profiledX||state.Z!=profiledZ);profiledX=state.X;profiledZ=state.Z;
         uint observedWeather=(state.Town.Traffic.Winter?ProfileCapture.WeatherTownWinter:0u)|(observedCamera&&observedRoom==0&&terrain.RenderSeason==3?ProfileCapture.WeatherRenderedWinter:0u)|

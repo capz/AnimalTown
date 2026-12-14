@@ -43,6 +43,5 @@ internal static class DevConfigStorage
     {
         RuntimeOptions.Apply(config.RuntimeMode);FrameProfile.SetMode(config.ProfilingMode);
         Dolphin.Diagnostics.DebugOverlay.PerformanceVisible=config.SdkPerformanceOverlay;
-        UiFont.Batched=true;
     }
 }

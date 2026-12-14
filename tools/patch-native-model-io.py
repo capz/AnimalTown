@@ -97,12 +97,17 @@ if step==compaction_step:
     # AnimalTown's model policy must have disabled the extra package allocation.
     allocate=function(model,'static unsigned char *model_compact_allocate(DndModel *m) {')
     assert allocate=='''static unsigned char *model_compact_allocate(DndModel *m) {
+#if defined(DND_MODEL_PACKAGE_COMPACTION) && DND_MODEL_PACKAGE_COMPACTION
   unsigned length=model_compact_length(m);
-  /* Compaction is optional: keep the original representation when transient
-   * admission pressure cannot fit its replacement alongside the source. */
-  /* Tiny payloads do not repay the reconstruction/DMA workspace overhead. */
+  /* Admission counts both copies against the model's native budget. That
+   * budget cannot see caller-owned buffers or other live resources, so only
+   * opt-in builds may create the second package. Tiny textures never repay it. */
   (void)length;
   return NULL;
+#else
+  (void)m;
+  return NULL;
+#endif
 }''', 'Pinned model compaction allocation must remain disabled'
 
 helper='''extern int animaltown_model_io_can_detach(void);
