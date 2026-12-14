@@ -1404,7 +1404,7 @@
     {
       "id": "villager-first-frame-tint-20261214",
       "lines": [
-        "Villagers appear at 32×32 before loading finer textures.",
+        "Villagers appear at 32x32 before loading finer textures.",
         "Even villagers who share a model start at low detail for their first frame.",
         "Distance and available memory determine when finer textures load.",
         "Turn on Villager LOD tint in Debug to see stronger magenta at lower detail."
