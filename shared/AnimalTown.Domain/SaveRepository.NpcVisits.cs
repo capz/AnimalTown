@@ -26,8 +26,8 @@ public sealed partial class SaveRepository
             throw new InvalidOperationException("NPC visit evidence requires bounded verified card reads");
         // Select the newest manifest once. A failed component may use only its
         // exact mirrored reference; never fall back to an older generation.
-        int economicBank=-1;
-        for(int part=0;part<IncrementalSaveCodec.Count;part++)
+        int economicBank=-1,ledger=manifest.LedgerPart,kind=SplitSaveCodec.RecordKind(ledger);
+        for(int part=0;part<manifest.Parts;part++)
         {
             if((manifest.Lengths[part]&3)!=0)throw new InvalidOperationException("Unaligned NPC visit save reference");
             int matched=-1;
@@ -51,16 +51,17 @@ public sealed partial class SaveRepository
                 catch(IOException){}
             }
             if(matched<0)throw new InvalidOperationException("The source card's committed NPC visit reference could not be verified");
-            if(part==2)economicBank=matched;
+            if(part==ledger)economicBank=matched;
         }
-        int sequence=manifest.Sequences[2],length=manifest.Lengths[2];
-        var source=records.OpenVerifiedRecord(SplitSaveCodec.FileName(SplitSaveCodec.ShopStates,economicBank),
-            sequence,length,manifest.Checksums[2]);
+        int sequence=manifest.Sequences[ledger],length=manifest.Lengths[ledger];
+        var source=records.OpenVerifiedRecord(SplitSaveCodec.FileName(kind,economicBank),
+            sequence,length,manifest.Checksums[ledger]);
         var reader=new VisitorRosterReader(source,length);
         if(reader.Int()!=SplitSaveCodec.Magic||reader.Int()!=4||!Catalog.SupportsVersion(reader.Int())||
-            reader.Int()!=SplitSaveCodec.ShopStates||reader.Int()!=sequence||reader.Int()!=manifest.Seed||reader.Int()!=length)
+            reader.Int()!=kind||reader.Int()!=sequence||reader.Int()!=manifest.Seed||reader.Int()!=length)
             throw new InvalidOperationException("Mixed NPC visit economic reference");
-        reader.Range(0,int.MaxValue);reader.Range(6,12);reader.Skip(12);reader.Skip(reader.Range(154,154));
+        if(kind==SplitSaveCodec.JobData)reader.Skip(IncrementalSaveCodec.JobHeaderWords);
+        else {reader.Range(0,int.MaxValue);reader.Range(6,12);reader.Skip(12);reader.Skip(reader.Range(154,154));}
         int words=reader.Range(7,OfflineJobLedger.MaximumWords);
         if(reader.Position+words!=(length-4)/4)
             throw new InvalidOperationException("Truncated NPC visit economic ledger");

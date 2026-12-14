@@ -74,17 +74,20 @@ public sealed partial class SaveRepository
         internal int Bank,Sequence,Seed;
         internal IncrementalSaveCodec.Manifest? References;
     }
+    private Current? ReadHead(int bank)
+    {
+        try{
+            var bytes=storage.Read(SplitSaveCodec.FileName(SplitSaveCodec.Commit,bank));
+            var r=new SplitSaveCodec.Reader(bytes,SplitSaveCodec.Commit);
+            var head=new Current{Commit=bytes,Bank=bank,Sequence=r.Sequence,Seed=r.Seed};
+            if(r.Version>=5)head.References=IncrementalSaveCodec.Read(bytes,bank);
+            return head;
+        }catch(Exception){return null;}
+    }
     private Current? NewestManifest()
     {
-        Current? best=null;
-        for(int bank=0;bank<2;bank++)try{
-            byte[] bytes=storage.Read(SplitSaveCodec.FileName(SplitSaveCodec.Commit,bank));
-            var r=new SplitSaveCodec.Reader(bytes,SplitSaveCodec.Commit);
-            var c=new Current{Commit=bytes,Bank=bank,Sequence=r.Sequence,Seed=r.Seed};
-            if(r.Version==5)c.References=IncrementalSaveCodec.Read(bytes,bank);
-            if(best==null||c.Sequence>best.Sequence)best=c;
-        }catch(Exception){}
-        return best;
+        var first=ReadHead(0);var second=ReadHead(1);
+        return first==null||second!=null&&second.Sequence>first.Sequence?second:first;
     }
     private byte[] ReadReference(IncrementalSaveCodec.Manifest m,int part,bool remember=false)
     {
@@ -96,12 +99,13 @@ public sealed partial class SaveRepository
         throw new InvalidOperationException("No valid copy of a referenced save record");
     }
     private byte[][] ReadReferenced(IncrementalSaveCodec.Manifest m)
-    {var parts=new byte[IncrementalSaveCodec.Count][];for(int i=0;i<parts.Length;i++)parts[i]=ReadReference(m,i);return parts;}
-    private GameState DecodeReference(byte[] commit,int bank,Town? snapshot=null,Jobs.OfflineJobLedger? textMemo=null)
+    {var parts=new byte[m.Parts][];for(int i=0;i<parts.Length;i++)parts[i]=ReadReference(m,i);return parts;}
+    private GameState DecodeReference(IncrementalSaveCodec.Manifest m,Town? snapshot=null,Jobs.OfflineJobLedger? textMemo=null)
     {
-        var m=IncrementalSaveCodec.Read(commit,bank);
-        var parts=IncrementalSaveCodec.Restore(m,ReadReferenced(m),out bool hasClock,out long clock);
-        return SplitSaveCodec.Decode(parts,snapshot,textMemo,m.Sequences[2],hasClock,clock);
+        var wire=ReadReferenced(m);
+        var parts=IncrementalSaveCodec.Restore(m,wire,out bool hasClock,out long clock,verified:true);
+        return SplitSaveCodec.DecodeProfiles(parts,snapshot,textMemo,m.Sequences[2],hasClock,clock,
+            m.Parts==IncrementalSaveCodec.Count?wire:null);
     }
     public GameState? Load()=>Load(null);
     // Read the foreign town's committed resident roster without constructing
@@ -116,10 +120,10 @@ public sealed partial class SaveRepository
             var commit=storage.Read(SplitSaveCodec.FileName(SplitSaveCodec.Commit,bank));
             var header=new SplitSaveCodec.Reader(commit,SplitSaveCodec.Commit);
             if(header.Sequence<=sequence)continue;
-            if(header.Version==5){
+            if(header.Version>=5){
                 var manifest=IncrementalSaveCodec.Read(commit,bank);
                 var names=SplitSaveCodec.PreviewNpcNames(ReadReference(manifest,0));
-                for(int part=1;part<IncrementalSaveCodec.Count;part++)if(part!=2)VerifyPreviewReference(manifest,part);
+                for(int part=1;part<manifest.Parts;part++)if(part!=manifest.LedgerPart)VerifyPreviewReference(manifest,part);
                 visitors=ReadVisitorReference(manifest,names,localTownId,limit);
             }else if(header.Version==4){
                 var parts=ReadParts(bank);
@@ -133,24 +137,25 @@ public sealed partial class SaveRepository
     }
     private SavedVisitor[] ReadVisitorReference(IncrementalSaveCodec.Manifest manifest,string[] names,ulong localTownId,int limit)
     {
-        const int part=2;
+        int part=manifest.LedgerPart,kind=SplitSaveCodec.RecordKind(part);
         int sequence=manifest.Sequences[part],length=manifest.Lengths[part];
         if(storage is not ISaveVerifiedRecordStorage verified)
-            return ReadVisitorEconomy(ReadReference(manifest,part),names,localTownId,limit,sequence,manifest.Seed);
+            return ReadVisitorEconomy(ReadReference(manifest,part),names,localTownId,limit,sequence,manifest.Seed,kind);
         for(int copy=0;copy<2;copy++)try{
-            var source=verified.OpenVerifiedRecord(SplitSaveCodec.FileName(SplitSaveCodec.ShopStates,manifest.Banks[part]^copy),sequence,length,manifest.Checksums[part]);
-            return ReadVisitorEconomy(new VisitorRosterReader(source,length),length,names,localTownId,limit,sequence,manifest.Seed);
+            var source=verified.OpenVerifiedRecord(SplitSaveCodec.FileName(kind,manifest.Banks[part]^copy),sequence,length,manifest.Checksums[part]);
+            return ReadVisitorEconomy(new VisitorRosterReader(source,length),length,names,localTownId,limit,sequence,manifest.Seed,kind);
         }catch(Exception){}
         throw new InvalidOperationException("No valid copy of the saved resident roster");
     }
-    private static SavedVisitor[] ReadVisitorEconomy(byte[] bytes,string[] names,ulong localTownId,int limit,int sequence,int seed)
-        =>ReadVisitorEconomy(new VisitorRosterReader(bytes),bytes.Length,names,localTownId,limit,sequence,seed);
-    private static SavedVisitor[] ReadVisitorEconomy(VisitorRosterReader reader,int length,string[] names,ulong localTownId,int limit,int sequence,int seed)
+    private static SavedVisitor[] ReadVisitorEconomy(byte[] bytes,string[] names,ulong localTownId,int limit,int sequence,int seed,int kind=SplitSaveCodec.ShopStates)
+        =>ReadVisitorEconomy(new VisitorRosterReader(bytes),bytes.Length,names,localTownId,limit,sequence,seed,kind);
+    private static SavedVisitor[] ReadVisitorEconomy(VisitorRosterReader reader,int length,string[] names,ulong localTownId,int limit,int sequence,int seed,int kind=SplitSaveCodec.ShopStates)
     {
         if(reader.Int()!=SplitSaveCodec.Magic||reader.Int()!=4||!Catalog.SupportsVersion(reader.Int())||
-            reader.Int()!=SplitSaveCodec.ShopStates||reader.Int()!=sequence||reader.Int()!=seed||reader.Int()!=length)
+            reader.Int()!=kind||reader.Int()!=sequence||reader.Int()!=seed||reader.Int()!=length)
             throw new InvalidOperationException("Mixed economic reference");
-        reader.Range(0,int.MaxValue);reader.Range(6,12);reader.Skip(12);reader.Skip(reader.Range(154,154));
+        if(kind==SplitSaveCodec.JobData)reader.Skip(IncrementalSaveCodec.JobHeaderWords);
+        else {reader.Range(0,int.MaxValue);reader.Range(6,12);reader.Skip(12);reader.Skip(reader.Range(154,154));}
         if(reader.Position==(length-4)/4)return new SavedVisitor[0];
         int words=reader.Range(7,OfflineJobLedger.MaximumWords);
         if(reader.Position+words!=(length-4)/4)throw new InvalidOperationException("Truncated economic job ledger");
@@ -170,7 +175,7 @@ public sealed partial class SaveRepository
     {
         var names=SplitSaveCodec.PreviewNpcNames(ReadReference(manifest,0));
         ulong identity=ReferencedTownIdentity(manifest);if(identity==0)throw new InvalidOperationException("Missing saved town identity");
-        for(int part=1;part<IncrementalSaveCodec.Count;part++)if(part!=2)VerifyPreviewReference(manifest,part);
+        for(int part=1;part<manifest.Parts;part++)if(part!=manifest.LedgerPart)VerifyPreviewReference(manifest,part);
         return new SavedTownPreview(manifest.Seed,manifest.Sequence,identity,names);
     }
     private void VerifyPreviewReference(IncrementalSaveCodec.Manifest manifest,int part)
@@ -180,10 +185,12 @@ public sealed partial class SaveRepository
     }
     private ulong ReferencedTownIdentity(IncrementalSaveCodec.Manifest manifest)
     {
-        if(storage is not ISaveVerifiedPrefixStorage verified)return SplitSaveCodec.EconomicTownIdentity(ReadReference(manifest,2));
+        int part=manifest.LedgerPart,kind=SplitSaveCodec.RecordKind(part);
+        if(storage is not ISaveVerifiedPrefixStorage verified)return SplitSaveCodec.EconomicTownIdentity(ReadReference(manifest,part),kind);
+        int size=kind==SplitSaveCodec.JobData?SplitSaveCodec.JobPrefixBytes:SplitSaveCodec.EconomicIdentityPrefixBytes;
         for(int copy=0;copy<2;copy++)try{
-            var prefix=verified.ReadVerifiedPrefix(SplitSaveCodec.FileName(2,manifest.Banks[2]^copy),SplitSaveCodec.EconomicIdentityPrefixBytes,manifest.Sequences[2],manifest.Lengths[2],manifest.Checksums[2]);
-            return SplitSaveCodec.EconomicTownIdentityPrefix(prefix,manifest.Sequences[2],manifest.Seed,manifest.Lengths[2]);
+            var prefix=verified.ReadVerifiedPrefix(SplitSaveCodec.FileName(kind,manifest.Banks[part]^copy),size,manifest.Sequences[part],manifest.Lengths[part],manifest.Checksums[part]);
+            return SplitSaveCodec.EconomicTownIdentityPrefix(prefix,manifest.Sequences[part],manifest.Seed,manifest.Lengths[part],kind);
         }catch(Exception){}
         throw new InvalidOperationException("No valid copy of the referenced town identity");
     }
@@ -251,13 +258,19 @@ public sealed partial class SaveRepository
 
     public GameState? Load(GameState? textReuse)
     {
+        // A cut after publication can leave bank 1 newer than bank 0.
+        // Decode the newest complete snapshot once, even with large inboxes.
+        var first=ReadHead(0);var second=ReadHead(1);
+        if(first==null||second!=null&&second.Sequence>first.Sequence){
+            var older=first;first=second;second=older;
+        }
         GameState? best=null;
-        for(int bank=0;bank<2;bank++)try{
-            var commit=storage.Read(SplitSaveCodec.FileName(SplitSaveCodec.Commit,bank));
-            var r=new SplitSaveCodec.Reader(commit,SplitSaveCodec.Commit);
-            if(best!=null&&r.Sequence<=best.Sequence)continue;
-            var s=r.Version==5?DecodeReference(commit,bank,null,best?.Town.Jobs??textReuse?.Town.Jobs):SplitSaveCodec.DecodeCommitted(commit,ReadParts(bank));
-            if(best==null||s.Sequence>best.Sequence)best=s;
+        for(int attempt=0;attempt<2;attempt++)try{
+            var head=attempt==0?first:second;
+            if(head==null)continue;
+            best=head.References!=null?DecodeReference(head.References,null,textReuse?.Town.Jobs)
+                :SplitSaveCodec.DecodeCommitted(head.Commit,ReadParts(head.Bank));
+            break;
         }catch(Exception){}
         // Legacy data is read-only migration input and is never overwritten.
         for(int bank=0;bank<2;bank++)try{var s=SaveCodec.Decode(storage.Read("AnimalTown"+bank));if(best==null||s.Sequence>best.Sequence)best=s;}catch(Exception){}
@@ -336,7 +349,7 @@ public sealed partial class SaveRepository
             var commit=IncrementalSaveCodec.Commit(state,m);
             // Validate the complete logical snapshot, but keep record-encoding
             // temporaries in SavePart's separate native GC frame.
-            if(changed)DecodeReference(commit,m.Bank,state.Town);
+            if(changed)DecodeReference(IncrementalSaveCodec.Read(commit,m.Bank),state.Town);
             Publish(SplitSaveCodec.FileName(SplitSaveCodec.Commit,m.Bank),commit);
             // The new manifest is complete before repairing any old primary.
             // A cut during mirror repair always leaves its new references intact.
@@ -360,15 +373,16 @@ public sealed partial class SaveRepository
     private static void ReuseReference(IncrementalSaveCodec.Manifest current,IncrementalSaveCodec.Manifest next,int part)
     {next.Banks[part]=current.Banks[part];next.Sequences[part]=current.Sequences[part];next.Lengths[part]=current.Lengths[part];next.Checksums[part]=current.Checksums[part];}
     private bool MatchesCurrent(GameState state,IncrementalSaveCodec.Manifest current,bool streaming=false)
-    {for(int i=0;i<IncrementalSaveCodec.Count;i++)if(!MatchesCurrentPart(state,current,i,streaming))return false;return true;}
+    {for(int i=0;i<current.Parts;i++)if(!MatchesCurrentPart(state,current,i,streaming))return false;return true;}
     private bool MatchesCurrentPart(GameState state,IncrementalSaveCodec.Manifest current,int part,bool streaming)
-    {var encoded=IncrementalSaveCodec.Encode(state,part);if((streaming||current.Lengths[part]>8192)&&storage is ISaveSnapshotStorage){LargeReference(current,part,encoded,out bool same);return same;}return IncrementalSaveCodec.SamePayload(ReadReference(current,part),encoded);}
+    {var encoded=IncrementalSaveCodec.Encode(state,part,current.Parts==IncrementalSaveCodec.LegacyCount);if((streaming||current.Lengths[part]>8192)&&storage is ISaveSnapshotStorage){LargeReference(current,part,encoded,out bool same);return same;}return IncrementalSaveCodec.SamePayload(ReadReference(current,part),encoded);}
     private bool SavePart(GameState state,int part,IncrementalSaveCodec.Manifest? current,IncrementalSaveCodec.Manifest next,bool exhausted)
     {
         var encoded=IncrementalSaveCodec.Encode(state,part);
+        if(current!=null&&part>=current.Parts)current=null;
         if(current!=null){
             if(current.Lengths[part]>8192&&storage is ISaveSnapshotStorage){LargeReference(current,part,encoded,out bool same);if(same){ReuseReference(current,next,part);return false;}}
-            else{var existing=ReadReference(current,part,true);if(IncrementalSaveCodec.SamePayload(existing,encoded)){IncrementalSaveCodec.Reference(next,part,current.Banks[part],existing);return false;}}
+            else{var existing=ReadReference(current,part,true);if(IncrementalSaveCodec.SamePayload(existing,encoded)){ReuseReference(current,next,part);return false;}}
         }
         if(exhausted)throw new InvalidOperationException("Save sequence exhausted");
         int bank=current==null?next.Bank:1-current.Banks[part];

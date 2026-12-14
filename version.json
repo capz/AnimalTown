@@ -1256,6 +1256,15 @@
         "An amber cross marks a lost connection while the game reconnects.",
         "A white house means you are playing locally."
       ]
+    },
+    {
+      "id": "independent-mail-job-records",
+      "lines": [
+        "Shop changes no longer rewrite your saved letters and jobs.",
+        "Your town upgrades its save format the next time you save.",
+        "Mail and job progress are saved together with any changes to your belongings.",
+        "Keep using this version or newer after upgrading your save."
+      ]
     }
   ]
 }

@@ -1,22 +1,23 @@
 namespace AnimalTown;
 
-// v5 is a reference manifest over independently alternating v4 data records.
+// v6 adds independent mail and job records to the eight v5 references.
 // The normal seven-record snapshot remains unchanged for server/export callers.
 internal static class IncrementalSaveCodec
 {
-    internal const int Count=8,Residents=8,RuntimeFields=67,JobClockMarker=0x43424f4a;
+    internal const int LegacyCount=8,ResidentPart=7,MailPart=8,JobPart=9,Count=10,Residents=8,RuntimeFields=67,JobClockMarker=0x43424f4a;
     internal sealed class Manifest
     {
-        internal int Sequence,Seed,Bank;
+        internal int Sequence,Seed,Bank,Parts=Count;
+        internal int LedgerPart=>Parts==LegacyCount?2:JobPart;
         internal readonly int[] Banks=new int[Count],Sequences=new int[Count],Lengths=new int[Count];
         internal readonly uint[] Checksums=new uint[Count];
     }
     internal static Manifest Read(byte[] bytes,int bank)
     {
         var r=new SplitSaveCodec.Reader(bytes,SplitSaveCodec.Commit);
-        if(r.Version!=5)throw new InvalidOperationException("Not an incremental save manifest");
-        var m=new Manifest{Sequence=r.Sequence,Seed=r.Seed,Bank=bank};
-        for(int i=0;i<Count;i++){
+        if(r.Version!=5&&r.Version!=6)throw new InvalidOperationException("Not an incremental save manifest");
+        var m=new Manifest{Sequence=r.Sequence,Seed=r.Seed,Bank=bank,Parts=r.Version==5?LegacyCount:Count};
+        for(int i=0;i<m.Parts;i++){
             if(r.Int()!=SplitSaveCodec.RecordKind(i))throw new InvalidOperationException("Invalid save reference kind/order");
             m.Banks[i]=r.Range(0,1);m.Sequences[i]=r.Range(0,m.Sequence);m.Lengths[i]=r.Range(32,SaveCodec.MaximumBytes);m.Checksums[i]=(uint)r.Int();
         }
@@ -24,7 +25,7 @@ internal static class IncrementalSaveCodec
     }
     internal static byte[] Commit(GameState s,Manifest m)
     {
-        var w=new SplitSaveCodec.Writer(s,SplitSaveCodec.Commit,256,5);
+        var w=new SplitSaveCodec.Writer(s,SplitSaveCodec.Commit,32+Count*20,6);
         for(int i=0;i<Count;i++){w.Int(SplitSaveCodec.RecordKind(i));w.Int(m.Banks[i]);w.Int(m.Sequences[i]);w.Int(m.Lengths[i]);w.Int((int)m.Checksums[i]);}
         return w.Finish();
     }
@@ -32,12 +33,12 @@ internal static class IncrementalSaveCodec
     {
         var r=new SplitSaveCodec.Reader(bytes,SplitSaveCodec.RecordKind(part));
         if(!PartVersion(part,r.Version)||r.Seed!=m.Seed||r.Sequence>m.Sequence)throw new InvalidOperationException("Invalid reusable save record");
-        m.Banks[part]=bank;m.Sequences[part]=r.Sequence;m.Lengths[part]=bytes.Length;m.Checksums[part]=SaveCodec.Crc(bytes,0,bytes.Length-4);
+        m.Banks[part]=bank;m.Sequences[part]=r.Sequence;m.Lengths[part]=bytes.Length;m.Checksums[part]=r.Checksum;
     }
     internal static void Verify(Manifest m,int part,byte[] bytes)
     {
         var r=new SplitSaveCodec.Reader(bytes,SplitSaveCodec.RecordKind(part));
-        if(!PartVersion(part,r.Version)||r.Seed!=m.Seed||r.Sequence!=m.Sequences[part]||bytes.Length!=m.Lengths[part]||SaveCodec.Crc(bytes,0,bytes.Length-4)!=m.Checksums[part])throw new InvalidOperationException("Save reference mismatch");
+        if(!PartVersion(part,r.Version)||r.Seed!=m.Seed||r.Sequence!=m.Sequences[part]||bytes.Length!=m.Lengths[part]||r.Checksum!=m.Checksums[part])throw new InvalidOperationException("Save reference mismatch");
     }
     private static bool PartVersion(int part,int version)=>part==0?SplitSaveCodec.IsProfileTownVersion(version):version==4;
     internal static bool SamePayload(byte[] a,byte[] b)
@@ -47,22 +48,69 @@ internal static class IncrementalSaveCodec
         for(int i=0;i<a.Length-4;i++)if((i<16||i>=20)&&a[i]!=b[i])return false;
         return true;
     }
-    internal static byte[] Encode(GameState s,int part)
-    {int guest=s.SuspendVisitor();try{return EncodeResidentPart(s,part);}finally{s.ResumeVisitor(guest);}}
-    private static byte[] EncodeResidentPart(GameState s,int part)
+    internal static byte[] Encode(GameState s,int part,bool legacy=false)
+    {int guest=s.SuspendVisitor();try{return EncodeResidentPart(s,part,legacy);}finally{s.ResumeVisitor(guest);}}
+    private static byte[] EncodeResidentPart(GameState s,int part,bool legacy)
     {
-        if(part==Count-1){
+        if(part==MailPart||part==JobPart)return EncodeSection(s,part==MailPart);
+        if(part==ResidentPart){
             var w=new SplitSaveCodec.Writer(s,Residents,320+4*(Jobs.TownJobState.EncodedWordCount+1));
             for(int i=0;i<6;i++){var v=s.Town.Residents[i];w.Int(v.X);w.Int(v.Z);w.Int((int)(v.PosX*1024));w.Int((int)(v.PosZ*1024));}
             w.Int(s.ActiveProfile);
             for(int i=0;i<6;i++){var v=s.Town.Residents[i];w.Int(v.Space);w.Int(v.JourneyBuilding);w.Int(v.JourneyPhase);w.Int(v.Dwell);w.Int((int)(v.Yaw*1024));w.Int(v.JourneyNextX);w.Int(v.JourneyNextZ);}
-            {var jobs=s.Town.JobState.Encode();w.Int(jobs.Length);for(int i=0;i<jobs.Length;i++)w.Int(jobs[i]);}
+            {var jobs=s.Town.JobState.Encode();w.Int(jobs.Length);for(int i=0;i<jobs.Length;i++)w.Int(!legacy&&i>=3&&i<6?0:jobs[i]);}
             if(s.Town.Jobs.Initialized){long clock=s.Town.Jobs.Watermark;w.Int(JobClockMarker);w.Int((int)clock);w.Int((int)(clock>>32));}
             return w.Finish();
         }
-        var bytes=SplitSaveCodec.EncodePart(s,part,runtimeProjection:part==2);
+        var bytes=SplitSaveCodec.EncodePart(s,part,runtimeProjection:!legacy&&part>=2,legacyClock:legacy&&part==2);
         if(part==0){var offsets=RuntimeOffsets(bytes);for(int i=0;i<offsets.Length;i++)Put(bytes,offsets[i],0);Checksum(bytes);}
         return bytes;
+    }
+    // Three RNG streams, then two progress words per player. The ledger
+    // starts at a fixed offset so a travel preview only needs its prefix.
+    internal const int JobHeaderWords=3+2*GameState.ProfileCount;
+    private static byte[] EncodeSection(GameState s,bool mail)
+    {
+        var ledger=s.Town.Jobs;
+        var sizing=new Jobs.JobWireWriter();
+        if(ledger.Initialized)ledger.WriteCardSection(sizing,mail);
+        if(sizing.Count>Jobs.OfflineJobLedger.MaximumWords)throw new InvalidOperationException("Oversized save section");
+        int header=mail?GameState.ProfileCount:JobHeaderWords;
+        if(mail)foreach(var p in s.Profiles)header+=p.MailCount;
+        var w=new SplitSaveCodec.Writer(s,mail?SplitSaveCodec.MailData:SplitSaveCodec.JobData,36+4*(header+sizing.Count));
+        if(!mail){
+            var rng=s.Town.JobState;
+            w.Int((int)rng.Offers.State);w.Int((int)rng.Rewards.State);w.Int((int)rng.HouseCache.State);
+        }
+        foreach(var p in s.Profiles){
+            if(mail){w.Int(p.MailCount);for(int i=0;i<p.MailCount;i++)w.Int(p.Mail[i]);}
+            else {w.Int(p.Jobs);w.Int(p.JobDay);}
+        }
+        w.CardSection(ledger,mail,sizing.Count);
+        return w.Finish();
+    }
+    internal static void ReadSections(GameState s,byte[][] wire,Jobs.OfflineJobLedger? memo,bool hasClock,long clock)
+    {
+        var mailBytes=wire[MailPart];var jobBytes=wire[JobPart];
+        // The repository already checked both exact manifest references.
+        var mail=new SplitSaveCodec.Reader(mailBytes,SplitSaveCodec.MailData,mailBytes.Length);
+        var jobs=new SplitSaveCodec.Reader(jobBytes,SplitSaveCodec.JobData,jobBytes.Length);
+        var rng=s.Town.JobState;
+        rng.Offers.Restore((uint)jobs.Int());rng.Rewards.Restore((uint)jobs.Int());rng.HouseCache.Restore((uint)jobs.Int());
+        foreach(var p in s.Profiles){
+            if(p.Jobs!=0||p.JobDay!=0||p.MailCount!=0)throw new InvalidOperationException("Duplicate player mail or job state");
+            p.Jobs=jobs.Range(0,2);p.JobDay=jobs.Int();
+            p.MailCount=mail.Range(0,p.Mail.Length);
+            for(int i=0;i<p.MailCount;i++)p.Mail[i]=mail.Range(1-Catalog.Items.Length,Catalog.Items.Length-1);
+        }
+        int count=jobs.Range(hasClock?7:0,hasClock?Jobs.OfflineJobLedger.MaximumWords:0);
+        int letters=mail.Range(hasClock?1:0,hasClock?Jobs.OfflineJobLedger.MaximumWords:0);
+        int start=jobs.Offset,body=mail.Offset;
+        jobs.SkipWords(count);jobs.End();mail.SkipWords(letters);mail.End();
+        if(hasClock){
+            if(count+letters-1>Jobs.OfflineJobLedger.MaximumWords)throw new InvalidOperationException("Oversized job ledger");
+            s.Town.Jobs.Decode(jobBytes,start,count,memo,true,clock,new Jobs.JobWireReader(mailBytes,body,letters));
+        }
     }
     // Locate only the fixed runtime fields in the bounded v4 town layout.
     // Static terrain, identity, placements and building types remain byte-exact.
@@ -97,19 +145,22 @@ internal static class IncrementalSaveCodec
         }
         r.End();return positions;
     }
-    internal static byte[][] Restore(Manifest m,byte[][] wire,out bool hasRuntimeClock,out long runtimeClock)
+    internal static byte[][] Restore(Manifest m,byte[][] wire,out bool hasRuntimeClock,out long runtimeClock,bool verified=false)
     {
-        if(wire.Length!=Count)throw new InvalidOperationException("Incomplete referenced save");
+        if(wire.Length!=m.Parts)throw new InvalidOperationException("Incomplete referenced save");
         var parts=new byte[SplitSaveCodec.PartCount][];
-        for(int i=0;i<Count;i++)Verify(m,i,wire[i]);
+        if(!verified)for(int i=0;i<m.Parts;i++)Verify(m,i,wire[i]);
         // The economy record can contain four full mailboxes. Its referenced
         // sequence is checked separately by the private decoder; retain that
         // immutable buffer rather than cloning it to change four header bytes.
         for(int i=0;i<parts.Length;i++)parts[i]=i==2?wire[i]:(byte[])wire[i].Clone();
-        var offsets=RuntimeOffsets(parts[0]);var runtime=new SplitSaveCodec.Reader(wire[Count-1],Residents);
+        var offsets=RuntimeOffsets(parts[0]);var runtime=new SplitSaveCodec.Reader(wire[ResidentPart],Residents);
         for(int i=0;i<offsets.Length;i++){
             int p=offsets[i];if(parts[0][p]!=0||parts[0][p+1]!=0||parts[0][p+2]!=0||parts[0][p+3]!=0)throw new InvalidOperationException("Noncanonical town projection");
-            Put(parts[0],p,runtime.Int());
+            int word=runtime.Int();
+            if(m.Parts==Count&&i>=RuntimeFields+4&&i<RuntimeFields+7&&word!=0)
+                throw new InvalidOperationException("Duplicate job random state");
+            Put(parts[0],p,word);
         }
         hasRuntimeClock=runtime.HasMore;runtimeClock=long.MinValue;
         if(hasRuntimeClock){

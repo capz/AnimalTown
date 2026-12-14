@@ -71,11 +71,9 @@ is not a portable identity and is persisted after the first job-state checkpoint
   extension. Older supported saves initialize the foundation without RNG draws
   or offline ticks. Save readback validates a private candidate. Old single-player
   exports explicitly reject a request that would discard non-pristine job state.
-* Incremental saves project this extension into `AT-Residents`, alongside the
-  existing NPC runtime data. The town projection contains zeroes and is restored
-  from the **same committed** manifest before semantic validation. RNG, cooldowns
-  and patience can change without rewriting terrain. Pristine states retain the
-  previous wire formats; no new memory-card filename or record bank is required.
+* Card schema 6 keeps availability with NPC runtime in `AT-Residents`.
+  The three random streams live in `AT-Jobs`. A single manifest binds both
+  revisions to the town and player records before semantic validation.
 
 The conversation-completion API is domain-only for now. Connecting it once per
 authoritative dialogue session, and enforcing refusal without blocking existing
@@ -107,11 +105,9 @@ No hardware FPS or total console heap measurement is claimed by the host tests.
 The encoded extension is **164 bytes** (length plus 40 words); a job-bearing
 combined/shared-town snapshot also stores the daylight field when Classic is
 selected, adding four bytes compared with the oldest current Classic schema.
-An incremental NPC runtime record grows from 300 to **464 bytes**. A clock-only
-checkpoint writes its two mirrors and two 192-byte commit manifests: **1,312
-physical bytes**, with no terrain rewrite. This is checkpoint cost, not per-tick
-card traffic. The committed split export includes the extension once in its town
-record; the memory-card incremental projection moves it into the runtime record.
+The 464-byte resident record and two 232-byte manifests cost 1,392 encoded
+bytes for a cooldown-only checkpoint. With the dated job clock enabled the
+record grows to 476 bytes and the checkpoint costs 1,416 encoded bytes.
 
 Deterministic tests enumerate the gate/family/subtype branches and all 100 reward
 category draws, exercise rejection sampling and MoneyPower boundaries, and check

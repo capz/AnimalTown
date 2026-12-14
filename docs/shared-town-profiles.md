@@ -28,7 +28,7 @@ ownership IDs remain unchanged.
 
 ## Memory card and migration
 
-On-card schema 5 uses eight independently mirrored data records and two reference manifests. See [incremental saves](incremental-saves.md) for publication and recovery details:
+On-card schema 6 uses ten independently mirrored data records and two reference manifests. See [incremental saves](incremental-saves.md) for publication and recovery details:
 
 | Item | Bank 0 / bank 1 record names |
 | --- | --- |
@@ -40,6 +40,8 @@ On-card schema 5 uses eight independently mirrored data records and two referenc
 | Villager slot 3 | `AT-Villager3-0` / `AT-Villager3-1` |
 | Villager slot 4 | `AT-Villager4-0` / `AT-Villager4-1` |
 | NPC positions/journeys and active profile | `AT-Residents0` / `AT-Residents1` |
+| Mailboxes and queued letters | `AT-Mail0` / `AT-Mail1` |
+| Job progress and ledger | `AT-Jobs0` / `AT-Jobs1` |
 | Reference manifest | `AT-Commit0` / `AT-Commit1` |
 
 The trailing bank number identifies a redundant copy. Both banks for each
@@ -48,7 +50,7 @@ live in the shared archive. See [the memory-card layout](consolidated-card-save.
 for block use and migration.
 
 Only changed records and their reference manifests are written. NPC walking,
-journey timers and active-profile selection occupy a separate 300-byte runtime
+journey timers and active-profile selection occupy a separate runtime
 record, leaving terrain and other static town data untouched. A healthy unchanged
 save writes nothing and retains its sequence. Both copies are verified before a
 save reports success; damaged redundancy is repaired even when content is unchanged.

@@ -5,7 +5,7 @@ namespace AnimalTown;
 public static class SplitSaveCodec
 {
     internal const int Magic=0x50535441;
-    public const int TownData=0,HousePositions=1,ShopStates=2,PlayerVillager=3,Commit=4;
+    public const int TownData=0,HousePositions=1,ShopStates=2,PlayerVillager=3,Commit=4,MailData=9,JobData=10;
     public const int PartCount=7;
     internal static bool IsProfileTownVersion(int version)=>version==4||version>=6&&version<=12;
     public static int RecordKind(int part)=>part<4?part:part+1;
@@ -16,25 +16,27 @@ public static class SplitSaveCodec
         r.Range(Town.Width,Town.Width);r.Range(Town.Height,Town.Height);r.Range(1,TownGenerator.Version);r.Int();r.Int();r.SkipTerrain();r.SkipTerrain();
         var names=new string[6];for(int i=0;i<names.Length;i++){r.Int();r.Int();names[i]=r.Text(24);r.Int();r.Int();}return names;
     }
-    internal static ulong EconomicTownIdentity(byte[] bytes)
-    {return EconomicTownIdentity(new Reader(bytes,ShopStates));}
+    internal static ulong EconomicTownIdentity(byte[] bytes,int kind=ShopStates)
+    {return EconomicTownIdentity(new Reader(bytes,kind),kind);}
+    internal const int JobPrefixBytes=32+4*(IncrementalSaveCodec.JobHeaderWords+6);
     internal const int EconomicIdentityPrefixBytes=732;
-    internal static ulong EconomicTownIdentityPrefix(byte[] prefix,int sequence,int seed,int length)
+    internal static ulong EconomicTownIdentityPrefix(byte[] prefix,int sequence,int seed,int length,int kind=ShopStates)
     {
-        if(prefix.Length!=EconomicIdentityPrefixBytes||length<prefix.Length)throw new InvalidOperationException("Invalid verified economic prefix");
-        var r=new Reader(prefix,ShopStates,length);if(r.Sequence!=sequence||r.Seed!=seed)throw new InvalidOperationException("Mixed economic prefix reference");return EconomicTownIdentity(r);
+        if(prefix.Length!=(kind==JobData?JobPrefixBytes:EconomicIdentityPrefixBytes)||length<prefix.Length)throw new InvalidOperationException("Invalid verified economic prefix");
+        var r=new Reader(prefix,kind,length);if(r.Sequence!=sequence||r.Seed!=seed)throw new InvalidOperationException("Mixed economic prefix reference");return EconomicTownIdentity(r,kind);
     }
-    private static ulong EconomicTownIdentity(Reader r)
+    private static ulong EconomicTownIdentity(Reader r,int kind)
     {
         if(r.Version!=4)throw new InvalidOperationException("Unsupported travel economic record");
-        r.Range(0,int.MaxValue);r.Range(6,12);r.SkipWords(12);r.Range(154,154);r.SkipWords(154);
+        if(kind==JobData)r.SkipWords(IncrementalSaveCodec.JobHeaderWords);
+        else {r.Range(0,int.MaxValue);r.Range(6,12);r.SkipWords(12);r.Range(154,154);r.SkipWords(154);}
         r.Range(7,Jobs.OfflineJobLedger.MaximumWords);if(r.Int()!=Jobs.OfflineJobLedger.Magic)throw new InvalidOperationException("Missing saved job identity");int schema=r.Range(7,Jobs.OfflineJobLedger.Schema);if(schema>=12)r.Range(0,1);
         uint lo=unchecked((uint)r.Int()),hi=unchecked((uint)r.Int());return lo|((ulong)hi<<32);
     }
     public static string FileName(int kind,int bank)
-    {string[] names={"AT-Town","AT-Houses","AT-Shops","AT-Player","AT-Commit","AT-Villager2-","AT-Villager3-","AT-Villager4-","AT-Residents"};return names[kind]+bank;}
+    {string[] names={"AT-Town","AT-Houses","AT-Shops","AT-Player","AT-Commit","AT-Villager2-","AT-Villager3-","AT-Villager4-","AT-Residents","AT-Mail","AT-Jobs"};return names[kind]+bank;}
     public static bool IsFile(string name)
-    {for(int bank=0;bank<2;bank++)for(int kind=0;kind<9;kind++)if(name==FileName(kind,bank))return true;return name=="AnimalTown0"||name=="AnimalTown1";}
+    {for(int bank=0;bank<2;bank++)for(int kind=0;kind<=JobData;kind++)if(name==FileName(kind,bank))return true;return name=="AnimalTown0"||name=="AnimalTown1";}
     public static bool IsCreatedProfileRecord(int slot,byte[] bytes)
     {
         var r=new Reader(bytes,RecordKind(3+slot));
@@ -62,20 +64,30 @@ public static class SplitSaveCodec
         internal void Text(string s){Int(s.Length);for(int i=0;i<s.Length;i++)Int(s[i]);}
         internal void Rle(byte[] source){Int(Runs(source));for(int i=0;i<source.Length;){int n=1;while(i+n<source.Length&&source[i+n]==source[i])n++;Int((source[i]<<24)|n);i+=n;}}
         internal void JobLedger(Jobs.OfflineJobLedger ledger,bool runtimeProjection=false){int words=ledger.WordCount;Int(words);ledger.WriteTo(bytes,at,runtimeProjection);at+=words*4;}
+        internal void CardSection(Jobs.OfflineJobLedger ledger,bool mail,int words)
+        {
+            Int(words);
+            if(words==0)return;
+            var section=new Jobs.JobWireWriter(bytes,at);
+            ledger.WriteCardSection(section,mail);
+            if(section.Count!=words)throw new InvalidOperationException("Save section size changed");
+            at+=words*4;
+        }
         internal byte[] Finish(){int length=at+4;for(int i=0;i<4;i++)bytes[24+i]=(byte)(length>>(i*8));Int((int)SaveCodec.Crc(bytes,0,at));if(at==bytes.Length)return bytes;var result=new byte[at];Array.Copy(bytes,result,at);return result;}
     }
     internal sealed class Reader
     {
         private readonly byte[] bytes;private int at;
         internal readonly int Sequence,Seed,Version,CatalogVersion;
+        internal readonly uint Checksum;
         internal Reader(byte[] source,int kind,int verifiedLength=0)
         {
             bytes=source;if(bytes.Length<32||bytes.Length>SaveCodec.MaximumBytes)throw new InvalidOperationException("Invalid save record size");
             if(Int()!=Magic)throw new InvalidOperationException("Wrong save record magic");Version=Int();
             CatalogVersion=Int();
-            if((Version<1||Version>12||Version>=6&&kind!=TownData)||!Catalog.SupportsVersion(CatalogVersion)||Int()!=kind)throw new InvalidOperationException("Wrong save record type or version");
+            if((Version<1||Version>12||Version>=6&&kind!=TownData&&!(kind==Commit&&Version==6))||!Catalog.SupportsVersion(CatalogVersion)||Int()!=kind)throw new InvalidOperationException("Wrong save record type or version");
             Sequence=Range(0,int.MaxValue);Seed=Int();if(Int()!=(verifiedLength==0?bytes.Length:verifiedLength))throw new InvalidOperationException("Save record length mismatch");
-            if(verifiedLength==0){int crc=0;for(int i=0;i<4;i++)crc|=bytes[bytes.Length-4+i]<<(i*8);if((uint)crc!=SaveCodec.Crc(bytes,0,bytes.Length-4))throw new InvalidOperationException("Save record checksum failed");}
+            if(verifiedLength==0){int crc=0;for(int i=0;i<4;i++)crc|=bytes[bytes.Length-4+i]<<(i*8);Checksum=(uint)crc;if(Checksum!=SaveCodec.Crc(bytes,0,bytes.Length-4))throw new InvalidOperationException("Save record checksum failed");}
         }
         internal int Int(){if(at>bytes.Length-8)throw new InvalidOperationException("Truncated save record");int n=0;for(int i=0;i<4;i++)n|=bytes[at++]<<(i*8);return n;}
         internal int Range(int min,int max){int n=Int();if(n<min||n>max)throw new InvalidOperationException("Save record value outside range");return n;}
@@ -119,9 +131,9 @@ public static class SplitSaveCodec
         s.CaptureProfile();var records=new byte[PartCount][];
         for(int i=0;i<records.Length;i++)records[i]=EncodePart(s,i);return records;
     }
-    internal static byte[] EncodePart(GameState s,int part,bool runtimeProjection=false)
-    {int guest=s.SuspendVisitor();try{return EncodeResidentPart(s,part,runtimeProjection);}finally{s.ResumeVisitor(guest);}}
-    private static byte[] EncodeResidentPart(GameState s,int part,bool runtimeProjection)
+    internal static byte[] EncodePart(GameState s,int part,bool runtimeProjection=false,bool legacyClock=false)
+    {int guest=s.SuspendVisitor();try{return EncodeResidentPart(s,part,runtimeProjection,legacyClock);}finally{s.ResumeVisitor(guest);}}
+    private static byte[] EncodeResidentPart(GameState s,int part,bool runtimeProjection,bool legacyClock)
     {
         var t=s.Town;
         if(part==0){
@@ -159,12 +171,12 @@ public static class SplitSaveCodec
         var w=new Writer(s,HousePositions,32+12*GameState.ProfileCount+8*6);for(int i=0;i<GameState.ProfileCount;i++){w.Int(s.HomePlaced(i)?1:0);w.Int(s.HomeX(i));w.Int(s.HomeZ(i));}for(int i=0;i<6;i++){w.Int(t.Residents[i].HomeX);w.Int(t.Residents[i].HomeZ);}return w.Finish();
         }
         if(part==2){
-        int ledgerWords=t.Jobs.Initialized?t.Jobs.WordCount:0;
+        int ledgerWords=!runtimeProjection&&t.Jobs.Initialized?t.Jobs.WordCount:0;
         var w=new Writer(s,ShopStates,ledgerWords==0?708:712+ledgerWords*4);w.Int(t.Spending);w.Int(t.StockCount);for(int i=0;i<12;i++)w.Int(t.Stock[i]);var shop=t.Shop.Encode();w.Int(shop.Length);for(int i=0;i<shop.Length;i++)w.Int(shop[i]);
-        if(ledgerWords!=0)w.JobLedger(t.Jobs,runtimeProjection);return w.Finish();
+        if(ledgerWords!=0)w.JobLedger(t.Jobs,legacyClock);return w.Finish();
         }
         if(part<3||part>=PartCount)throw new ArgumentOutOfRangeException(nameof(part));
-        return ProfileCodec.Encode(s,part-3);
+        return ProfileCodec.Encode(s,part-3,runtimeProjection);
     }
     public static byte[][] EncodeLegacy(GameState s)
     {
@@ -206,7 +218,7 @@ public static class SplitSaveCodec
         s.CaptureProfile();t.Koban.Migrate(s);
         return snapshot==null?SaveCodec.Decode(SaveCodec.Encode(s)):SaveCodec.ValidateSnapshot(SaveCodec.Encode(s),snapshot);
     }
-    private static GameState DecodeProfiles(byte[][] records,Town? snapshot,Jobs.OfflineJobLedger? textMemo,int referencedEconomySequence,bool hasRuntimeClock,long runtimeClock)
+    internal static GameState DecodeProfiles(byte[][] records,Town? snapshot,Jobs.OfflineJobLedger? textMemo,int referencedEconomySequence,bool hasRuntimeClock,long runtimeClock,byte[][]? sections=null)
     {
         var r=new Reader(records[0],TownData);if(!IsProfileTownVersion(r.Version))throw new InvalidOperationException("Invalid shared town schema");var root=r;
         var s=snapshot==null?new GameState(r.Seed):new GameState(r.Seed,snapshot);s.Sequence=r.Sequence;var t=s.Town;if(snapshot==null)t.Paths.Clear();
@@ -236,7 +248,8 @@ public static class SplitSaveCodec
         r=new Reader(records[1],HousePositions);r.Match(root);for(int i=0;i<GameState.ProfileCount;i++){var p=s.Profiles[i];if(r.Range(0,1)!=(p.HousePlaced?1:0)||r.Int()!=p.HouseX||r.Int()!=p.HouseZ)throw new InvalidOperationException("Profile plot differs from shared houses");}for(int i=0;i<6;i++){t.Residents[i].HomeX=r.Int();t.Residents[i].HomeZ=r.Int();}r.End();
         r=new Reader(records[2],ShopStates);if(referencedEconomySequence<0)r.Match(root);else if(r.Sequence!=referencedEconomySequence||r.Seed!=root.Seed)throw new InvalidOperationException("Mixed economic reference");t.Spending=r.Int();t.StockCount=r.Int();for(int i=0;i<12;i++)t.Stock[i]=r.Int();
         if(r.HasMore){int length=r.Range(154,154);var shop=new int[length];for(int i=0;i<length;i++)shop[i]=r.Int();t.Shop.Decode(shop);}else SaveCodec.UpgradeShop(s);
-        if(r.HasMore){int count=r.Range(7,Jobs.OfflineJobLedger.MaximumWords);if(count>(records[2].Length-r.Offset-4)/4)throw new InvalidOperationException("Truncated economic job ledger");t.Jobs.Decode(records[2],r.Offset,count,snapshot?.Jobs??textMemo,hasRuntimeClock,runtimeClock);r.SkipWords(count);}
+        if(sections!=null)IncrementalSaveCodec.ReadSections(s,sections,snapshot?.Jobs??textMemo,hasRuntimeClock,runtimeClock);
+        else if(r.HasMore){int count=r.Range(7,Jobs.OfflineJobLedger.MaximumWords);if(count>(records[2].Length-r.Offset-4)/4)throw new InvalidOperationException("Truncated economic job ledger");t.Jobs.Decode(records[2],r.Offset,count,snapshot?.Jobs??textMemo,hasRuntimeClock,runtimeClock);r.SkipWords(count);}
         r.End();s.RestoreProfile(active);s.MigrateJobTutorial(root.CatalogVersion);
         if(root.Version>=11)t.Koban.Validate(s);else t.Koban.Migrate(s);
         return SaveStateValidation.Finish(s);
