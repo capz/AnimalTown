@@ -10,7 +10,6 @@ using Dolphin.Timing;
 
 internal sealed partial class OnlineMenuUi
 {
-    private static readonly Color32 PostcardPaper = new Color32(255, 249, 229);
     private static readonly Color32 PostcardGold = new Color32(235, 169, 69);
     private static readonly Color32 PostcardSage = new Color32(143, 166, 112);
     private TravelPostcard[]? postcards;
@@ -92,23 +91,23 @@ internal sealed partial class OnlineMenuUi
         TitleArt.Rounded(ui, 49, 427, 542, 28, 14, TitleArt.Leaf);
         if (cards.Length > 1)
         {
-            PostcardButton("<", 84);
-            PostcardButton(">", 108);
+            TitleArt.ButtonGlyph(ui, font, "<", 84, 441);
+            TitleArt.ButtonGlyph(ui, font, ">", 108, 441);
             Text("Browse", 125, 432, .76f, 79, TitleArt.Cream);
         }
         if (postcardCanVisit && cards.Length > 0)
         {
-            PostcardButton("A", 245);
+            TitleArt.ButtonGlyph(ui, font, "A", 245, 441);
             Text("Visit " + cards[selected].Town, 260, 431, .88f, 218, TitleArt.Cream);
         }
-        PostcardButton("B", 511);
+        TitleArt.ButtonGlyph(ui, font, "B", 511, 441);
         Text("Back", 527, 432, .76f, 54, TitleArt.Cream);
     }
 
     private void DrawPostcardFace(TravelPostcard card)
     {
         TitleArt.Rounded(ui, 51, 109, 542, 205, 15, new Color32(134, 139, 103, 140));
-        TitleArt.Rounded(ui, 48, 105, 542, 204, 15, PostcardPaper);
+        TitleArt.Rounded(ui, 48, 105, 542, 204, 15, Color32.White);
         for (int i = 0; i < 16; i++)
         {
             float x = 60 + i * 32;
@@ -117,11 +116,31 @@ internal sealed partial class OnlineMenuUi
             PostcardStripe(x, 298, color);
         }
         ui.DrawTexture(postcardTexture!, new RectF(59, 119, 235, 176), Color32.White);
-        heading.Draw(ui, card.Town, 331, 132, TitleArt.Ink, Math.Min(.82f, 239 / heading.Measure(card.Town)));
-        Text(postcardAge, 332, 168, .78f, 236, TitleArt.Ink);
+        DrawPostcardStamp();
+        heading.Draw(ui, card.Town, 331, 132, TitleArt.Ink, Math.Min(.82f, 172 / heading.Measure(card.Town)));
+        Text(postcardAge, 332, 168, .78f, 172, TitleArt.Ink);
         ui.FillRectangle(new RectF(331, 192, 235, 1), PostcardSage);
         Text(postcardMessage, 331, 201, postcardMessageScale, 235, TitleArt.Ink);
         Text("From " + card.Villager, 331, 273, .81f, 235, TitleArt.Ink);
+    }
+
+    private void DrawPostcardStamp()
+    {
+        const float x = 513, y = 125, width = 53, height = 56;
+        var ink = new Color32(85, 116, 76);
+        ui.FillRectangle(new RectF(x + 3, y + 4, width - 3, height - 3), new Color32(58, 74, 57, 78));
+        ui.FillRectangle(new RectF(x + 2, y + 2, width - 4, height - 4), TitleArt.Cream);
+        for (int i = 0; i < 7; i++)
+        {
+            float offset = 4 + 7 * i;
+            ui.FillRectangle(new RectF(x + offset, y, 4, height), TitleArt.Cream);
+            ui.FillRectangle(new RectF(x, y + offset, width, 4), TitleArt.Cream);
+        }
+
+        ui.FillRectangle(new RectF(x + 7, y + 7, width - 14, height - 14), new Color32(164, 183, 131));
+        TitleArt.Pine(ui, x + 18, y + 45, .39f, ink);
+        TitleArt.Pine(ui, x + 35, y + 45, .27f, ink);
+        TitleArt.Ellipse(ui, x + width * .5f, y + 44.5f, 19, 4.5f, ink);
     }
 
     private void PostcardStripe(float x, float y, Color32 color)
@@ -148,12 +167,6 @@ internal sealed partial class OnlineMenuUi
         Text(cards[index].Town, x + 30, 337, .76f, 95, TitleArt.Ink);
         if (index == TravelPostcards.Capacity - 1) Text("Oldest", x + 30, 358, .58f, 87, TitleArt.Ink);
         else if (!cards[index].ReadAt.HasValue) Text("New", x + 30, 358, .58f, 87, TitleArt.Leaf);
-    }
-
-    private void PostcardButton(string key, float x)
-    {
-        TitleArt.Ellipse(ui, x, 441, 9.5f, 9.5f, TitleArt.Cream);
-        font.Draw(ui, key, x - font.Measure(key, .76f) / 2, 431, TitleArt.Leaf, .76f);
     }
 
     internal void ClearPostcards()

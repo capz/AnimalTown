@@ -233,7 +233,7 @@ internal sealed class OnboardingUi : IDisposable
     }
     private void Vignette(int species,float x,float y)
     {
-        TitleArt.Ellipse(ui!,x,y+52,101,16,new Color32(175,202,151));Pine(x-81,y+42,.8f);Pine(x-54,y+35,1.1f);
+        TitleArt.Ellipse(ui!,x,y+52,101,16,new Color32(175,202,151));TitleArt.Pine(ui!,x-81,y+42,.8f);TitleArt.Pine(ui!,x-54,y+35,1.1f);
         float hx=x+55,hy=y+22;
         TitleArt.Rounded(ui!,hx,hy,35,25,2,new Color32(240,201,128));
         ui!.FillTriangle(new Vector2(hx-6,hy+1),new Vector2(hx+17,hy-24),new Vector2(hx+41,hy+1),new Color32(85,141,116));
@@ -244,12 +244,6 @@ internal sealed class OnboardingUi : IDisposable
         for(int i=0;i<4;i++)TitleArt.Rounded(ui,x-59+i*9,y+37,3,18,1,new Color32(248,205,127));
         TitleArt.Ellipse(ui,x+11,y+61,35,5,new Color32(133,162,111));
         Portrait(species,new RectF(0,0,256,256),new RectF(x-62,y-76,146,146));Rays(x+52,y-50,1);
-    }
-    private void Pine(float x,float y,float scale)
-    {
-        TitleArt.Rounded(ui!,x-4*scale,y-33*scale,8*scale,33*scale,2,new Color32(183,143,91));
-        for(int level=0;level<3;level++){float top=y-(82-level*17)*scale,half=(16+level*4)*scale;
-            ui!.FillTriangle(new Vector2(x,top),new Vector2(x-half,top+30*scale),new Vector2(x+half,top+30*scale),level==1?new Color32(133,184,119):new Color32(112,172,111));}
     }
     private void SummaryIcon(float x,float y,int kind)
     {

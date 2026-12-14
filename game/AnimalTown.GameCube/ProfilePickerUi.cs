@@ -127,7 +127,7 @@ internal sealed class ProfilePickerUi : IDisposable,Hypercube.GameCube.IFrameSce
     }
     private void Vignette()
     {
-        TitleArt.Ellipse(ui,207,240,101,16,new Color32(175,202,151));Pine(126,230,.8f);Pine(153,223,1.1f);
+        TitleArt.Ellipse(ui,207,240,101,16,new Color32(175,202,151));TitleArt.Pine(ui,126,230,.8f);TitleArt.Pine(ui,153,223,1.1f);
         // Tiny original cottage/fence, not loaded world/building resources.
         TitleArt.Rounded(ui,262,210,35,25,2,new Color32(240,201,128));
         ui.FillTriangle(new Vector2(256,211),new Vector2(279,186),new Vector2(303,211),new Color32(85,141,116));
@@ -141,14 +141,6 @@ internal sealed class ProfilePickerUi : IDisposable,Hypercube.GameCube.IFrameSce
         if(kind<0)Silhouette(218,152,1.08f);
         else Portrait(kind,new RectF(0,0,256,256),new RectF(145,112,146,146));
         Rays(259,138,1);
-    }
-    private void Pine(float x,float y,float scale)
-    {
-        TitleArt.Rounded(ui,x-4*scale,y-33*scale,8*scale,33*scale,2,new Color32(183,143,91));
-        for(int level=0;level<3;level++){
-            float top=y-(82-level*17)*scale,half=(16+level*4)*scale;
-            ui.FillTriangle(new Vector2(x,top),new Vector2(x-half,top+30*scale),new Vector2(x+half,top+30*scale),level==1?new Color32(133,184,119):new Color32(112,172,111));
-        }
     }
     private void Card(int index)
     {
@@ -186,8 +178,8 @@ internal sealed class ProfilePickerUi : IDisposable,Hypercube.GameCube.IFrameSce
     }
     private void Button(string key,string text,float x)
     {
-        TitleArt.Ellipse(ui,x,428,11,11,TitleArt.Cream);font!.Draw(ui,key,x-font.Measure(key,.96f)*.5f,417,TitleArt.Leaf,.96f);
-        font.Draw(ui,text,x+20,418,TitleArt.Cream,1);
+        TitleArt.ButtonGlyph(ui,font!,key,x,428);
+        font!.Draw(ui,text,x+20,418,TitleArt.Cream,1);
     }
     public void Dispose()
     {

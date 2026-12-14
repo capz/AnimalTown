@@ -1319,6 +1319,15 @@
         "The pinboard keeps four postcards and automatically replaces the oldest.",
         "Saved postcards include a small picture from the villager's visit."
       ]
+    },
+    {
+      "id": "white-travel-postcard-stamp-20261214",
+      "lines": [
+        "Travel postcards now have white paper and a pine-tree stamp.",
+        "Look for the perforated stamp in the top-right corner of each card.",
+        "The postcard viewer shares its controller glyphs with the profile picker.",
+        "Browse with the directional controls, press A to visit when available, and press B to go back."
+      ]
     }
   ]
 }
