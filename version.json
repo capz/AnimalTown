@@ -1373,6 +1373,15 @@
         "Settings has a shorter list, and you can still press R to chat.",
         "A cream outline now frames names and titles on speech bubbles."
       ]
+    },
+    {
+      "id": "shared-ui-fonts-20261214",
+      "lines": [
+        "Menus and dialogue use less memory for text.",
+        "Body text keeps its familiar lettering and acorn currency symbol.",
+        "Headings use a smaller texture with the same letter spacing.",
+        "The game shares text measurement and drawing across screens."
+      ]
     }
   ]
 }

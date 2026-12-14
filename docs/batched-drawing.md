@@ -34,19 +34,16 @@ identifies this failure directly; invalid geometry, active-frame misuse,
 resource-limit violations and managed allocation failures still propagate.
 No graphics, managed-heap or cache memory ceiling is increased.
 
-`UiFont` precomputes proportional IPL/Gorditas glyph regions, including slices
-across the existing 128-pixel pages. Sixty-four flat, direct-mapped slots cache positions for
-text up to 128 characters; longer dialogue streams without entering that cache.
-The flat arrays avoid per-glyph/per-layout object graphs. Ordered chunks of at
-most 128 quads use DrawTexturedQuads with primitive arrays, avoiding repeated
-SpriteDraw packing/validation. Rotation is evaluated once per text draw. Color, scale and shared
-heading pivots are applied while drawing. Texture-page switches still flush GX,
-but each glyph no longer crosses to native code separately. Atlases stay unmipped.
+`UiFont` binds the cached IPL and Gorditas pages to the SDK's `Font.FromAtlas`.
+Each cache entry owns one glyph table. `Draw2D.DrawText` reuses up to 128
+sprite slots in input order. It applies the heading pivot, rotation, scale,
+tint and visible character count without allocating a text cache per font.
+Each glyph fits in a single 128-pixel page. Atlases stay unmipped.
+
 Dialogue now wraps its complete message once on opening and draws a visible
 character count from that immutable string. This eliminates per-frame substring,
 single-character arrays/strings and quadratic concatenation. A one-value cache
 also wraps the current item title and save status only when their text changes.
-The legacy comparison renderer respects the same visible character count.
 Unrotated text no longer measures an unused heading pivot for uncached long text.
 See [dialogue-performance.md](dialogue-performance.md).
 

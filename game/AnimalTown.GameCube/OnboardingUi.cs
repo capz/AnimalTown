@@ -30,7 +30,7 @@ internal sealed class OnboardingUi : IDisposable
         try{
             if(stage<Name||stage>Review||!VillagerSpecies.Valid(species))throw new ArgumentOutOfRangeException("stage/species");
             ui=new Draw2D(GraphicsDevice.Default,new Draw2DOptions{Width=640,Height=480,VertexCapacity=8192,SpriteCapacity=128});
-            background=new TitleBackdrop();font=UiFont.LoadSystem();heading=UiFont.Load("gorditas-bold");
+            background=new TitleBackdrop();font=UiFont.FromSystem();heading=UiFont.Load("gorditas-bold");
 
             portraits=new CachedTexture?[VillagerSpecies.Count];
             files=VillagerSpecies.Models;
