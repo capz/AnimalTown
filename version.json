@@ -1256,6 +1256,15 @@
         "An amber cross marks a lost connection while the game reconnects.",
         "A white house means you are playing locally."
       ]
+    },
+    {
+      "id": "clock-disconnected-plug-20261214",
+      "lines": [
+        "A white unplugged cord beside the time shows when the town loses its connection.",
+        "The angled plug replaces the amber cross.",
+        "It stays visible while the game tries to reconnect.",
+        "The globe and house still show online and local play."
+      ]
     }
   ]
 }
