@@ -1310,6 +1310,15 @@
         "Keep your snowfall and rim settings when you turn snow back on.",
         "The debug card remembers your choice. Older cards start with snow on."
       ]
+    },
+    {
+      "id": "town-notice-board-release-notes",
+      "lines": [
+        "Read what's new on the town notice board.",
+        "The board opens on the update note when the first resident enters town on a new release.",
+        "Saving your town remembers the viewed note for all resident profiles.",
+        "Revisit the note and browse resident messages at the board beside town hall."
+      ]
     }
   ]
 }

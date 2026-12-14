@@ -86,6 +86,20 @@ Require(smallTown.ResidentJobs.DeliverOnlineText(smallTown.Town.Jobs.Npc(0),smal
 new SaveRepository(new MailStore(smaller,initialize:true)).Save(smallTown);
 Require(smaller.SectorsFor(MailboxPages.Name(0,0)).Intersect(smaller.SectorsFor(MailboxPages.Name(0,1))).Count()==0,"tiny page mirrors shared a sector");
 
+const string previousRelease="0.165.0",release="0.166.0",nextRelease="0.167.0";
+var noticeTown=Mount(smaller).Load()!;
+Require(!noticeTown.Town.Jobs.HasSeenReleaseNote(release),"older save starts with an unseen release note");
+noticeTown.Town.Jobs.MarkReleaseNoteSeen(previousRelease);
+noticeTown.Town.Jobs.MarkReleaseNoteSeen(release);
+int revision=noticeTown.Town.Jobs.Revision;
+noticeTown.Town.Jobs.MarkReleaseNoteSeen(release);
+Require(noticeTown.Town.Jobs.Revision==revision,"viewing the same release note twice changes nothing");
+Mount(smaller).Save(noticeTown);
+var reloadedNoticeTown=Mount(smaller).Load()!;
+reloadedNoticeTown.SelectProfile(1);
+Require(reloadedNoticeTown.Town.Jobs.HasSeenReleaseNote(previousRelease)&&reloadedNoticeTown.Town.Jobs.HasSeenReleaseNote(release),"seen notes survive saving and switching profiles");
+Require(!reloadedNoticeTown.Town.Jobs.HasSeenReleaseNote(nextRelease),"new release notes are unseen");
+
 var damaged=raw.Clone();
 damaged.Corrupt(MailboxPages.Name(MailboxPages.Page(0),0));
 var recovered=Mount(damaged).Load()!;

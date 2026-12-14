@@ -8,7 +8,7 @@ public sealed partial class OfflineJobLedger
         out ulong townId,out JobIdentity outboundId,out ulong outboundDestination)
     {
         if(reader.Int()!=Magic)throw new InvalidOperationException("Unsupported NPC visit ledger projection");
-        int schema=reader.Range(14,15);
+        int schema=reader.Range(14,Schema);
         if(reader.Range(0,1)!=1)
             throw new InvalidOperationException("Unsupported NPC visit ledger projection");
         townId=reader.ULong();ulong nextSerial=reader.ULong();
@@ -73,6 +73,11 @@ public sealed partial class OfflineJobLedger
         if(schema>=15&&ReadNpcPreviewHostedAuthority(reader)&&
             (!outboundId.IsEmpty||(moving>0&&moving<4)))
             throw new InvalidOperationException("Invalid hosted NPC authority");
+        if(schema>=16){
+            int seen=reader.Range(1,SeenReleaseLimit);
+            for(int i=0;i<seen;i++)if(SkipNpcPreviewText(reader,ReleaseVersionLimit)==0)
+                throw new InvalidOperationException("Missing seen release version");
+        }
         if(reader.Position!=end)throw new InvalidOperationException("Trailing NPC visit ledger data");
     }
 

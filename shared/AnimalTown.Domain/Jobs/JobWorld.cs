@@ -18,6 +18,8 @@ public struct TownNotice
 public sealed partial class OfflineJobLedger
 {
     public const int WorldCapacity=8,NoticeCapacity=8;
+    private const int SeenReleaseLimit=32,ReleaseVersionLimit=64;
+    private List<string>? seenReleaseNotes;
     internal readonly JobWorldObject[] World=new JobWorldObject[WorldCapacity];
     internal readonly TownNotice[] Notices=new TownNotice[NoticeCapacity];
     internal readonly int[] HomeFloors=new int[GameState.ProfileCount],HomeWalls=new int[GameState.ProfileCount];
@@ -26,6 +28,34 @@ public sealed partial class OfflineJobLedger
     internal int ObjectDay=int.MinValue,NoticeNext;
     public JobWorldObject WorldObject(int slot)=>World[slot];
     public TownNotice Notice(int slot)=>Notices[(NoticeNext+NoticeCapacity-1-slot)%NoticeCapacity];
+    public bool HasSeenReleaseNote(string version)=>seenReleaseNotes?.Contains(version)??false;
+    public void MarkReleaseNoteSeen(string version)
+    {
+        if(version.Length==0||version.Length>ReleaseVersionLimit)throw new ArgumentException("Invalid release version",nameof(version));
+        if(HasSeenReleaseNote(version))return;
+        seenReleaseNotes??=new List<string>();
+        if(seenReleaseNotes.Count==SeenReleaseLimit)seenReleaseNotes.RemoveAt(0);
+        seenReleaseNotes.Add(version);
+        Revision++;
+    }
+    private void WriteSeenReleaseNotes(JobWireWriter writer)
+    {
+        var versions=seenReleaseNotes!;
+        writer.Int(versions.Count);
+        foreach(string version in versions)writer.Text(version);
+    }
+    private static List<string> ReadSeenReleaseNotes(JobWireReader reader)
+    {
+        int count=reader.Range(1,SeenReleaseLimit);
+        var versions=new List<string>(count);
+        for(int i=0;i<count;i++){
+            string version=reader.Text(ReleaseVersionLimit);
+            if(version.Length==0||version.Length>ReleaseVersionLimit||versions.Contains(version))
+                throw new InvalidOperationException("Invalid seen release versions");
+            versions.Add(version);
+        }
+        return versions;
+    }
     private void WriteWorld(JobWireWriter w)
     {
         w.Int(ObjectDay);w.Int(NoticeNext);for(int i=0;i<HomeFloors.Length;i++){w.Int(HomeFloors[i]);w.Int(HomeWalls[i]);}
