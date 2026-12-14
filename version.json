@@ -1256,6 +1256,15 @@
         "An amber cross marks a lost connection while the game reconnects.",
         "A white house means you are playing locally."
       ]
+    },
+    {
+      "id": "winter-single-xfb-study-20261214",
+      "lines": [
+        "Investigated memory use while running through falling snow.",
+        "Compared one and two display buffers with anti-aliasing off.",
+        "Checked movement, snow rendering and frame timing on the same route.",
+        "The experiment leaves normal display settings unchanged."
+      ]
     }
   ]
 }

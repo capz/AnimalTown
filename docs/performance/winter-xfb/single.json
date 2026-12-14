@@ -1,0 +1,18 @@
+{
+  "avi_before": 2368,
+  "avi_after": 3565,
+  "buffers": 1,
+  "width": 640,
+  "height": 480,
+  "aa": 0,
+  "bytes": 614400,
+  "ticks": 600,
+  "moved": 600,
+  "frames": 635,
+  "snow": 635,
+  "clears": 0,
+  "vi": 1199,
+  "missed": 564,
+  "maxgap": 3,
+  "minfree": 1518824
+}
