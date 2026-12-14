@@ -28,8 +28,11 @@ The texture and Depot audits compare all three levels with the import.
   GX filters within the chain. Optional reads yield to essential assets.
   Missing, stale or damaged pages leave the last valid image drawable.
 * Once a villager is distant, the renderer frees the high chain and keeps
-  an acquired middle chain warm. Hidden actors, a tighter debug limit,
-  ARAM demotion or an essential memory wait can release optional pages.
+  an acquired middle chain warm. Memory demand temporarily forces even
+  nearby villagers to 32 px and releases 128 px. If a fresh memory sample
+  still cannot cover essential work or safety headroom, 64 px can also
+  be reclaimed. Normal projected demand and the debug limit resume when
+  pressure clears. Hidden actors and ARAM demotion release optional pages.
   An ARAM restore starts with the 32 px level again.
 * In Debug / testing, **Villager mip limit** cycles through 32, 64 and
   128 px with Left, Right or A. The session default is 128 px.
