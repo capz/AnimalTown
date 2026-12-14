@@ -138,13 +138,16 @@ public sealed partial class VillagerJobService
     {
         if((uint)slot>=state.MailCount)return "";var message=ledger.Letter(state.ActiveProfile,slot);
         if(message.State!=JobMailState.Inbox)return "Thank you for being a part of our town!";
-        if(!message.Read){message.Read=true;ledger.Mail.Set(state.ActiveProfile*OfflineJobLedger.MailboxCapacity+slot,message);ledger.Revision++;}
-        if(message.Reply)
+        string body;
+        if(!message.Reply||message.ReplyText==255&&message.BodyWords>0)
         {
-            if(message.ReplyText==255&&message.BodyWords>0)return "This letter was returned because its recipient moved away.\n\n"+JobTextBody.Unpack(message.Body!,message.BodyOffset,message.BodyWords);
-            return ReplyBody(message.ReplyText);
+            var packed=ledger.ResolveBody(message,null,out int offset);
+            body=JobTextBody.Unpack(packed!,offset,message.BodyWords);
+            if(message.Reply)body="This letter was returned because its recipient moved away.\n\n"+body;
         }
-        string body=JobTextBody.Unpack(message.Body!,message.BodyOffset,message.BodyWords);return body;
+        else body=ReplyBody(message.ReplyText);
+        if(!message.Read){message.Read=true;ledger.Mail.Set(state.ActiveProfile*OfflineJobLedger.MailboxCapacity+slot,message);ledger.Revision++;}
+        return body;
     }
     private static string ReplyBody(int key)
     {
