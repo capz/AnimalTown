@@ -10,7 +10,16 @@ public sealed class TileTraffic
     public const int MinimumVisits=35,FullOpacityVisits=100;
     public readonly byte[] Visits=new byte[Bytes];
     public SnowWear? Snow {get;private set;}
-    public bool Winter=>Snow?.Winter==true;
+    public bool SnowSuppressed {get;private set;}
+    public bool Winter=>!SnowSuppressed&&Snow?.Winter==true;
+    // Keep saved wear dormant during a debug override. Only a real season
+    // change should discard the town's winter checkpoint.
+    public void UpdateSnow(bool winter,bool enabled)
+    {
+        SnowSuppressed=!enabled;
+        if(!winter){if(Snow!=null)SetWinter(false);}
+        else if(enabled&&!Winter)SetWinter(true);
+    }
     public void SetWinter(bool winter)
     {
         if(winter){Snow??=new SnowWear();Snow.SetWinter(true);}

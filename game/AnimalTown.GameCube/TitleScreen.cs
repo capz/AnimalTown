@@ -66,7 +66,8 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         buildBadge=OnlineServiceChannel.BuildLabel("Offline",BuildInfo.Version);
 #endif
         rows[at++]=0;
-        for(int i=1;i<DevConfig.Count;i++)if(DevConfig.IsSetting(i)&&i!=DevConfig.GroundMipBandsIndex){
+        for(int i=1;i<DevConfig.Count;i++)if(DevConfig.IsSetting(i)&&i!=DevConfig.GroundMipBandsIndex&&i!=DevConfig.SnowEnabledIndex){
+            if(i==DevConfig.SnowDarknessIndex)rows[at++]=DevConfig.SnowEnabledIndex;
             rows[at++]=i;if(i==23)rows[at++]=DevConfig.GroundMipBandsIndex;
         }
     }
@@ -395,6 +396,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
             case 22:return "Ground mipmaps: "+toggle;
             case 23:return "Ground mip switch: "+RenderDebugOptions.GroundMipDistanceLabel(value);
             case DevConfig.GroundMipBandsIndex:return "Ground mip bands: "+toggle;
+            case DevConfig.SnowEnabledIndex:return "Snow: "+toggle;
             case DevConfig.SnowDarknessIndex:return "Snow darkness: "+value+"%";
             case DevConfig.SnowRimStrengthIndex:return "Snow rim strength: "+(value*25)+"%";
             case DevConfig.SnowRimSpreadIndex:return "Snow rim spread: "+(value*25)+"%";

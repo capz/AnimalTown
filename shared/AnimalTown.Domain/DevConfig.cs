@@ -3,7 +3,7 @@ namespace AnimalTown;
 // Independent of town saves. Location actions 14/15 are never startup settings.
 public sealed class DevConfig
 {
-    public const int Count=37,SnowDarknessIndex=34,SnowRimStrengthIndex=35,SnowRimSpreadIndex=36,RetiredFullResolutionAaIndex=30,GroundMipBandsIndex=31,RetiredWarmTerrainPrefetchIndex=32,ProfilingModeIndex=33,SdkPerformanceIndex=21,TreeNoiseStrength=27,TreeNoiseScale=28,RetiredTerrainCacheIndex=29;
+    public const int Count=38,SnowEnabledIndex=37,SnowDarknessIndex=34,SnowRimStrengthIndex=35,SnowRimSpreadIndex=36,RetiredFullResolutionAaIndex=30,GroundMipBandsIndex=31,RetiredWarmTerrainPrefetchIndex=32,ProfilingModeIndex=33,SdkPerformanceIndex=21,TreeNoiseStrength=27,TreeNoiseScale=28,RetiredTerrainCacheIndex=29;
     public const int RetiredProductiveWaitsIndex=12,RetiredFrameClearIndex=13,RequiredRuntimeFlags=6;
     public const int SettingCount=Count-18;
     public readonly int[] Values=new int[Count];
@@ -23,6 +23,7 @@ public sealed class DevConfig
         Values[TreeNoiseStrength]=10;Values[TreeNoiseScale]=3;
         Values[SnowDarknessIndex]=RenderDebugOptions.DefaultSnowDarkness;Values[SnowRimStrengthIndex]=RenderDebugOptions.DefaultSnowRimStrength;
         Values[SnowRimSpreadIndex]=RenderDebugOptions.DefaultSnowRimSpread;
+        Values[SnowEnabledIndex]=1;
         Values[11]=runtimeMode&1;Values[RetiredProductiveWaitsIndex]=Values[RetiredFrameClearIndex]=1;
     }
     // Retired fields keep their historic value ranges for old cards.
@@ -41,17 +42,18 @@ public sealed class DevConfig
         int max=Maximum(row),next=Values[row]+(direction<0?-1:1);
         Values[row]=IsSlider(row)?Math.Max(0,Math.Min(max,next)):(next+max+1)%(max+1);
     }
+    public bool SnowEnabled=>Values[SnowEnabledIndex]!=0;
     public int RuntimeMode=>Values[11]|RequiredRuntimeFlags;
     public byte[] Encode()
     {
-        var data=new byte[48];data[0]=65;data[1]=84;data[2]=68;data[3]=9;
+        var data=new byte[48];data[0]=65;data[1]=84;data[2]=68;data[3]=10;
         for(int i=0;i<Count;i++){if(SessionOnly(i)||i==RetiredFullResolutionAaIndex)continue;if(Values[i]<0||Values[i]>Maximum(i)||i==20&&Values[i]%5!=0)throw new InvalidOperationException("Invalid dev config");data[4+i]=(byte)Values[i];}
         uint hash=Hash(data,44);for(int i=0;i<4;i++)data[44+i]=(byte)(hash>>(i*8));return data;
     }
     public static DevConfig Decode(byte[] data)
     {
-        if(data.Length<4||data[0]!=65||data[1]!=84||data[2]!=68||data[3]<1||data[3]>9)throw new IOException("Invalid dev config");
-        int checksum=data[3]==1?32:data[3]<6?36:data[3]<9?40:44,count=data[3]==1?27:data[3]==2?29:data[3]==3?30:data[3]==4?31:data[3]==5?32:data[3]<8?34:data[3]==8?36:Count;
+        if(data.Length<4||data[0]!=65||data[1]!=84||data[2]!=68||data[3]<1||data[3]>10)throw new IOException("Invalid dev config");
+        int checksum=data[3]==1?32:data[3]<6?36:data[3]<9?40:44,count=data[3]==1?27:data[3]==2?29:data[3]==3?30:data[3]==4?31:data[3]==5?32:data[3]<8?34:data[3]==8?36:data[3]==9?37:Count;
         if(data.Length!=checksum+4)throw new IOException("Invalid dev config length");
         for(int i=4+count;i<checksum;i++)if(data[i]!=0)throw new IOException("Invalid dev config padding");
         uint hash=0;for(int i=0;i<4;i++)hash|=(uint)data[checksum+i]<<(i*8);if(hash!=Hash(data,checksum))throw new IOException("Damaged dev config");

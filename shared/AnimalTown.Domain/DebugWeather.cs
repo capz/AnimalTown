@@ -4,7 +4,7 @@ namespace AnimalTown;
 public sealed class DebugWeather
 {
     public bool RainEnabled,RoughOceanWhenRaining;
-    public bool SnowEnabled=true;
+    public bool SnowEnabled=true,SnowAllowed=true;
     private bool scheduledRain,scheduledSnow;
     public const int RainMinutes=35,MinimumSnowMinutes=30,MaximumSnowMinutes=180;
     private const int MinutesPerDay=1440,WinterSeason=3;
@@ -36,7 +36,7 @@ public sealed class DebugWeather
         scheduledSnow=minute>=snowStartMinute&&minute<snowStartMinute+duration;
     }
     public bool Raining(int room)=>(RainEnabled||scheduledRain)&&room==0;
-    public bool Snowing(int room)=>scheduledSnow&&SnowEnabled&&room==0&&!Raining(room);
+    public bool Snowing(int room)=>scheduledSnow&&SnowAllowed&&SnowEnabled&&room==0&&!Raining(room);
     public bool RoughOcean(int room)=>Raining(room)&&RoughOceanWhenRaining;
     public const int DropCount=64;
     public static void Drop(int index,float focusX,float focusZ,double seconds,out float x,out float z,out float height,bool snow=false)
