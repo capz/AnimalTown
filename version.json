@@ -1267,6 +1267,15 @@
       ]
     },
     {
+      "id": "independent-mail-job-records",
+      "lines": [
+        "Shop changes no longer rewrite your saved letters and jobs.",
+        "Your town upgrades its save format the next time you save.",
+        "Mail and job progress are saved together with any changes to your belongings.",
+        "Keep using this version or newer after upgrading your save."
+      ]
+    },
+    {
       "id": "villager-pressure-fallback-20261214",
       "lines": [
         "Villagers switch to 32 px when the game needs memory.",

@@ -8,14 +8,26 @@ zero files and does not increment the save sequence.
 
 ## Components and cost
 
-The shared static town record contains terrain, elevation, calendar, NPC names,
-world objects, building types and furnishings. Each player profile owns its home
-plot. The separate house record contains only the six NPC home anchors.
-Shops retain their own record. An eighth record, `AT-Residents0/1`,
-stores NPC positions, headings, journey state/timers and the active profile.
-Ordinary NPC walking therefore changes only a 300-byte runtime record.
+The shared archive holds six independently mirrored components. Four player
+records own their plots and keep their existing slot names and browser entries.
 
-A component update normally writes four records: its two copies and two 192-byte
+| Record | Saved content |
+| --- | --- |
+| AT-Town | Terrain, calendar, names, world objects, buildings and furnishings |
+| AT-Residents | NPC positions, journeys, availability timers, active profile and job clock |
+| AT-Houses | Six NPC home anchors |
+| AT-Shops | Spending, shop stock and progression |
+| AT-Mail | All four mailbox item lists, queued letters, envelopes, attachments and packed bodies |
+| AT-Jobs | Player progress, random streams and the job ledger including identity, travel and rewards |
+
+A shop purchase leaves the letters untouched. Reading a new letter changes
+both its read flag and the job ledger revision. These records publish together.
+The job ledger uses a zero inline letter count on card. The decoder reads
+the separate mail stream directly before validating the complete ledger.
+This avoids allocating another combined ledger buffer. Sizing packed letter
+bodies uses their word counts without walking their contents.
+
+A component update normally writes four records: its two copies and two 232-byte
 reference manifests. Player-only and NPC-only regression fixtures write under
 4 KiB of record payload, including both manifests. A large, edited terrain record
 is left byte-for-byte untouched by player-only saves. NPC simulation can still
@@ -23,18 +35,15 @@ make runtime data change between two menu saves; this is real saved content.
 
 These numbers measure record payload. Physical card traffic includes artwork,
 block rounding and the SDK journal for villager file replacements. Initial saves
-publish eight component pairs and two manifests. The [memory-card layout](consolidated-card-save.md)
+publish ten component pairs and two manifests. The [memory-card layout](consolidated-card-save.md)
 describes how those records map to physical entries and how older layouts migrate.
 
 ## Publication and recovery
 
-Each schema-5 `AT-Commit0/1` manifest has the normal ATSP header and CRC, followed
-by eight ordered references. Each reference records kind, preferred copy, record
-sequence, length and CRC. House records and empty slot markers use schema 5.
-Occupied profiles retain schema 4. Loading older house records still checks
-their duplicated plots against the profiles. The next explicit save replaces
-the old house record and empty profiles. Component sequences may be older
-than the manifest sequence. Reuse requires exact kind, town seed,
+Each schema-6 `AT-Commit0/1` manifest has the normal ATSP header and CRC, followed
+by ten ordered references. Each reference records kind, preferred copy, record
+sequence, length and CRC. Data records retain schema-4 headers; component sequences
+may be older than the manifest sequence. Reuse requires exact kind, town seed,
 sequence, length and checksum. An alternate copy is accepted only for that same
 referenced revision.
 
@@ -56,16 +65,17 @@ publication. Healthy unchanged records are never rewritten during repair.
 
 ## Compatibility and memory
 
-Old split schemas 1–4 and combined saves remain readable. The next successful
+Old split schemas 1–4, schema-5 reference manifests and combined saves remain readable. The next successful
 save migrates them without regenerating terrain, possessions, structures or
 progress. The public seven-record schema-4 snapshot and combined export remain
 unchanged, including backend storage and validation.
 
-On card, the town record is a canonical projection with 67 runtime integers
-zeroed; `AT-Residents` supplies those values on reconstruction. Stored bytes are
-never modified in place. The reconstructed snapshot receives a common sequence
-and CRC before passing the existing decoder. Bounded parsing and semantic checks
-reject invalid projections, references and runtime fields.
+Load compares the two manifest sequences before reading components and tries
+the older head if reconstruction fails. Schema 5 still reads the ledger from
+shops and mailbox lists from profiles. Migration writes the changed projections
+and both new records before publishing schema 6. The prior manifest can still
+recover its own exact revisions until publication. Allow room for both versions
+when migrating a full mailbox. Older builds cannot read schema 6.
 
 Native persistence functions are compiled for size with explicit function
 boundaries. This keeps save/load code out of gameplay inlining and preserves

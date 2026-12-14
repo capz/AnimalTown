@@ -76,11 +76,10 @@ layouts are distinguished by their original catalog: catalog 1 contained snow,
 catalog 2 contained the job prerelease. Frozen saves written by both actual
 older implementations test those imports. Schema 15 gives snow and jobs separate
 bounded length fields, so neither extension overwrites the other. Earlier
-supported saves remain readable. The new economic ledger has its own strict schema and is stored in the
-existing economy record, with no additional save-repository record or SQL
-column. Ledger schema 12 projects its dated-second watermark into the same
+supported saves remain readable. The new economic ledger has its own strict schema and stays in the economy record for exports. Card schema 6 splits the ledger and
+mail into `AT-Jobs` and `AT-Mail`. Ledger schema 12 projects its dated-second watermark into the same
 committed runtime record as NPC availability. A clock-only checkpoint writes
-1,336 encoded bytes across four logical records, including both publication
+1,416 encoded bytes across four logical records, including both publication
 heads, and leaves both terrain and economic/mail records byte-identical.
 The consolidated store writes an 8 KiB data page and an 8 KiB checkpoint per
 logical record: a healthy clock-only checkpoint therefore writes 64 KiB of

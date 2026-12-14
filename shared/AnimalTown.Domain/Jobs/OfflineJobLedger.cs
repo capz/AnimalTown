@@ -1,7 +1,7 @@
 namespace AnimalTown.Jobs;
 
 // Live economic records are separate from the 60 Hz availability clock. They
-// share the existing small economy save record, never the terrain record.
+// use separate job and mail records on card and one ledger for exports.
 public sealed partial class OfflineJobLedger
 {
     public const int OwnerCount=GameState.ProfileCount+1,Visitor=GameState.ProfileCount;
@@ -43,17 +43,24 @@ public sealed partial class OfflineJobLedger
         if(sizing.Count>MaximumWords)throw new InvalidOperationException("Job ledger exceeds its bounded format");
         var words=new int[sizing.Count];Write(new JobWireWriter(words));return words;
     }
-    private void Write(JobWireWriter w,bool runtimeProjection=false)
+    internal void WriteCardSection(JobWireWriter w,bool mail)
+    {
+        if(mail)WriteMail(w);
+        else Write(w,true,true);
+    }
+    private void Write(JobWireWriter w,bool runtimeProjection=false,bool separateMail=false)
     {
         w.Int(Magic);w.Int(Schema);w.Int(runtimeProjection?1:0);w.ULong(TownId);w.ULong(nextSerial);w.Int(Revision);
         for(int i=0;i<players.Length;i++)w.Key(players[i]);
         for(int i=0;i<npcs.Length;i++){w.Key(npcs[i]);w.Int(outfits[i]);}
         WriteRecords(w,runtimeProjection);
-        WriteMail(w);WriteWorld(w);WriteTravel(w);WriteNpcMove(w);WriteOpening(w);WriteRecovery(w);WriteVisits(w);WriteNpcHostedAuthority(w);
+        // Retain the zero count for the bounded visitor and grant readers.
+        if(separateMail)w.Int(0);else WriteMail(w);
+        WriteWorld(w);WriteTravel(w);WriteNpcMove(w);WriteOpening(w);WriteRecovery(w);WriteVisits(w);WriteNpcHostedAuthority(w);
     }
     internal void Decode(int[] words)=>Decode(new JobWireReader(words));
-    internal void Decode(byte[] bytes,int offset,int words,OfflineJobLedger? memo=null,bool hasRuntimeClock=false,long runtimeClock=0){readbackMemo=memo;try{Decode(new JobWireReader(bytes,offset,words),hasRuntimeClock,runtimeClock);}finally{readbackMemo=null;}}
-    private void Decode(JobWireReader r,bool hasRuntimeClock=false,long runtimeClock=0)
+    internal void Decode(byte[] bytes,int offset,int words,OfflineJobLedger? memo=null,bool hasRuntimeClock=false,long runtimeClock=0,JobWireReader? mail=null){readbackMemo=memo;try{Decode(new JobWireReader(bytes,offset,words),hasRuntimeClock,runtimeClock,mail);}finally{readbackMemo=null;}}
+    private void Decode(JobWireReader r,bool hasRuntimeClock=false,long runtimeClock=0,JobWireReader? mail=null)
     {
         if(r.Int()!=Magic)throw new InvalidOperationException("Unsupported offline job ledger");int version=r.Range(7,Schema);
         bool projected=version>=12&&r.Range(0,1)==1;
@@ -64,7 +71,9 @@ public sealed partial class OfflineJobLedger
         for(int i=0;i<npcs.Length;i++){npcs[i]=r.Key(false);outfits[i]=r.Range(0,Catalog.Items.Length-1);}
         EnsureRecords();ReadRecords(r,version);
         if(projected){if(Watermark!=long.MinValue)throw new InvalidOperationException("Noncanonical economic clock projection");Watermark=runtimeClock;}
-        ReadMail(r);ReadWorld(r);ReadTravel(r);ReadNpcMove(r,version<8);ReadOpening(r);if(version>=10)ReadRecovery(r);ReadVisits(r,version);ReadNpcHostedAuthority(r,version);r.End();ValidateIdentities();ValidateEconomicIdentities();
+        if(mail==null)ReadMail(r);
+        else {r.Range(0,0);ReadMail(mail);mail.End();}
+        ReadWorld(r);ReadTravel(r);ReadNpcMove(r,version<8);ReadOpening(r);if(version>=10)ReadRecovery(r);ReadVisits(r,version);ReadNpcHostedAuthority(r,version);r.End();ValidateIdentities();ValidateEconomicIdentities();
     }
     private void ValidateIdentities()
     {

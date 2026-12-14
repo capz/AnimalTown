@@ -2,8 +2,8 @@ namespace AnimalTown;
 internal static class ProfileCodec
 {
     internal const int MaximumBytes=1408;
-    internal static byte[] Encode(GameState s,int profile)
-    {var w=new SplitSaveCodec.Writer(s,SplitSaveCodec.RecordKind(3+profile),MaximumBytes);Write(w,s.Profiles[profile]);return w.Finish();}
+    internal static byte[] Encode(GameState s,int profile,bool separate=false)
+    {var w=new SplitSaveCodec.Writer(s,SplitSaveCodec.RecordKind(3+profile),MaximumBytes);Write(w,s.Profiles[profile],separate);return w.Finish();}
     internal static VillagerProfile Decode(GameState s,int profile,byte[] bytes)
     {
         var r=new SplitSaveCodec.Reader(bytes,SplitSaveCodec.RecordKind(3+profile));
@@ -16,7 +16,7 @@ internal static class ProfileCodec
         if(r.Version!=4)throw new InvalidOperationException("Unsupported profile version");
         var p=Read(r);r.End();return p;
     }
-    internal static void Write(SplitSaveCodec.Writer w,VillagerProfile p)
+    internal static void Write(SplitSaveCodec.Writer w,VillagerProfile p,bool separate=false)
     {
         w.Int(p.Created?1:0);w.Int(p.HousePlaced?1:0);
         w.Int(p.BackpackTier);
@@ -32,9 +32,9 @@ internal static class ProfileCodec
         w.Int(p.PendingDay);
         w.Int(p.Tutorial);
         w.Int(p.MetMask);
-        w.Int(p.Jobs);
-        w.Int(p.JobDay);
-        w.Int(p.MailCount);
+        w.Int(separate?0:p.Jobs);
+        w.Int(separate?0:p.JobDay);
+        w.Int(separate?0:p.MailCount);
         w.Int(p.Roof);
         w.Int(p.Wall);
         w.Int(p.Fence);
@@ -50,7 +50,7 @@ internal static class ProfileCodec
         w.Text(p.Name);w.Text(p.Catchphrase);
         for(int i=0;i<p.Pockets.Length;i++)w.Int(p.Pockets[i]);
         for(int i=0;i<p.Owned.Length;i++)w.Int(p.Owned[i]);
-        for(int i=0;i<p.MailCount;i++)w.Int(p.Mail[i]);
+        if(!separate)for(int i=0;i<p.MailCount;i++)w.Int(p.Mail[i]);
         for(int i=0;i<p.Relationships.Length;i++)w.Int(p.Relationships[i]);
     }
     internal static bool Same(VillagerProfile a,VillagerProfile b)
