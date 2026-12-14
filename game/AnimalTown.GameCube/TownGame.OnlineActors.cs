@@ -136,7 +136,7 @@ internal sealed partial class TownGame
             finally{NativeShadows.Objects(0);}
         }
         // The recipient's outfit uses the same existing mesh as local play.
-        if(actorVisibility.Visible[0])jobScene.Outfit(renderer,state.Shirt,state.Species,SurfacePoint(state.X,state.Z),SurfaceRotation(state.Z,facingYaw));
+        if(!session.Flight.Active&&actorVisibility.Visible[0])jobScene.Outfit(renderer,state.Shirt,state.Species,SurfacePoint(state.X,state.Z),SurfaceRotation(state.Z,facingYaw));
     }
     void PrepareOnlineActorShadows(int size,bool mat)
     {

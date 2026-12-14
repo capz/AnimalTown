@@ -98,6 +98,11 @@ Choosing **Visit** saves the selected player at the pinboard first. The
 player walks out of their house and boards the helicopter. Destination
 loading starts after the helicopter has left the screen.
 
+At the visited town's helipad, press **A** to fly home and keep playing.
+To finish the session, press **START**, choose **Save & Quit** in Settings,
+then confirm. Both routes bring the player's progress back to their own
+memory card. **Save & Quit** returns to the title screen.
+
 An arriving human guest sends one local villager on an overnight trip. Two
 guests can send two villagers away in the same day. The villagers stay away
 until the next day even if a guest leaves early. Their closed doors display

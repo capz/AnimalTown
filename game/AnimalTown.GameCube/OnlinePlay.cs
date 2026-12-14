@@ -68,6 +68,7 @@ internal sealed partial class OnlinePlay:IDisposable
         catch(Exception error)
         {
             DebugOverlay.WriteLine("ANIMALTOWN ONLINE FLOW FAILED "+FailureKind(error));
+            flow.session.Flight.Cancel();
             flow.session.Online=null;flow.session.RestoreOnlineHome(flow.home);
             flow.ReleaseUi();
             flow.Message("Online play",Describe(error),"Your card and accepted progress are safe.");
@@ -210,6 +211,7 @@ internal sealed partial class OnlinePlay:IDisposable
             }
             else{Request("POST","/v1/online/gate/open","{}","Your gate","Opening your town to friends and postcard visitors…");open=true;}
             if(!TravelTo(host,visit))return false;
+            if(session.Flight.Phase==FlightPhase.Cruise)return true;
             if(session.PostcardsRequested)
             {
                 session.PostcardsRequested=false;
@@ -728,9 +730,16 @@ internal sealed partial class OnlinePlay:IDisposable
             while(!visit.ReturnRequested)
             {
                 session.ShowOnlineWorld(visit.World!);ReleaseUi();
-                Program.RunSession(config,session);
+                int action = Program.RunSession(config,session);
                 DebugOverlay.WriteLine("ANIMALTOWN ONLINE WORLD EXIT");
                 session.RestoreOnlineHome(home);
+                if (action == OnboardingFlow.ToTitle)
+                {
+                    toTitle = true;
+                    return;
+                }
+                if (action == TownGame.TravelRestart && session.Flight.Phase == FlightPhase.Cruise)
+                    return;
                 if(visit.ControlRequested!=0)
                 {
                     int control=visit.ControlRequested;visit.ControlRequested=0;serviceTick=()=>Tick(visit);
@@ -782,7 +791,11 @@ internal sealed partial class OnlinePlay:IDisposable
         {
             if (visit != Empty) EndGuestVisit(visit);
         }
-        return FinishReturn();
+        // Both guest exits must publish and acknowledge the verified private
+        // home before we resume play there or allow another profile to load.
+        if (!FinishReturn() || toTitle) return false;
+        session.PrepareLanding();
+        return true;
     }
 
     void EndGuestVisit(string membership)

@@ -8,6 +8,7 @@ using Dolphin.Timing;
 internal sealed partial class TownGame
 {
     internal const int TravelRestart=27;
+    internal const int TravelQuit=30;
     internal const int NpcVisitCheckpointRestart=29;
     internal bool TravelRestartRequested {get;private set;}
 #if ANIMALTOWN_ONLINE_PAIRING

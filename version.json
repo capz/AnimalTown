@@ -1346,6 +1346,15 @@
         "One local villager leaves for each visiting player, up to two, with a notice on their door.",
         "The neighbours who leave come back the next day and send a travel postcard."
       ]
+    },
+    {
+      "id": "postcard-return-home-settings-20261214",
+      "lines": [
+        "Fly home from a visit or choose Save & Quit to return to the title.",
+        "Press START for the same save choices online and offline.",
+        "Settings has a shorter list, and you can still press R to chat.",
+        "A cream outline now frames names and titles on speech bubbles."
+      ]
     }
   ]
 }

@@ -33,6 +33,9 @@ internal sealed partial class TownGame
     internal void OnlineFrame(ControllerState pad)
     {
         var visit=session.Online;if(visit==null)return;
+        // The short takeoff owns the local pose until the session unwinds.
+        // A final position correction must not pull the player out of the cabin.
+        if(session.Flight.Active||ExitToTitle)return;
         visit.Tick(screen=="world"?onlineMovement:default);
         if(!visit.Reviewing&&screen=="online-wait")screen=onlinePausedScreen;
         if(visit.ReplySerial!=onlineReply){onlineReply=visit.ReplySerial;OnlineReply(visit);}
@@ -43,6 +46,13 @@ internal sealed partial class TownGame
     {
         var kind=visit.RepliedKind;if(kind==OnlineCommandKind.Snapshot||kind==OnlineCommandKind.Replay||kind==OnlineCommandKind.ToolStatus)return;
         bool ok=visit.Status>=200&&visit.Status<300;
+        if (kind == OnlineCommandKind.Inventory)
+        {
+            saveStatus = ok && visit.Revision >= visit.State.InventoryRevision
+                ? "Progress saved online."
+                : "Couldn't verify your online save. Try again.";
+            return;
+        }
         if(!ok&&(visit.Error=="shop-changed"||visit.Error=="visitor-inventory-changed"||visit.Error=="placement-changed"||visit.Error=="guest-placement-not-found"||visit.Error=="tool-target-changed"))visit.State.ExpectSnapshot();
         string failure=visit.Error=="visitor-pockets-full"||visit.Error=="job-capacity-required"?"Make a free pocket, then try again.":
             visit.Error=="shop-changed"?"The display changed. Please check it again.":visit.Error=="resident-out-of-reach"||visit.Error=="start-resident-conversation"?"Speak to that resident nearby first.":
@@ -139,6 +149,13 @@ internal sealed partial class TownGame
         onlineValues[0]=slot;OnlineList(7,id==0?"Empty display":Catalog.Items[id].Name,id==0?"Only the town's residents may stock this display.":"Price: "+UiFont.Money(state.Town.Shop.Price(state,(ShopSource)onlineShopSource,slot)),id==0?1:own?2:1);
         onlineLabels[0]=id==0?session.Online.Owner?"List from my pockets":"Back":own?"Change price":"Buy";onlineLabels[1]="Retrieve listing";
     }
+    bool OnlineHelicopterInReach()
+    {
+        return session.Online is { Owner: false } && room == 0 && resourcesReady && terrain.Ready &&
+            HelipadSite.Exists(state.Town) && HelipadSite.ArrivalLaneContains((int)state.X, (int)state.Z) &&
+            HelipadSite.AtGate((int)state.X, (int)state.Z);
+    }
+
     void OnlineInput(ControllerState p)
     {
         var visit=session.Online!;
@@ -164,6 +181,14 @@ internal sealed partial class TownGame
         }
         if(screen=="map"){if(p.B.WasPressed||p.Y.WasPressed)screen="world";return;}
         int direction=menuNavigation.Read(screen,onlineMode,p.Stick.X,p.Stick.Y,(int)p.PressedButtons,Clock.Timestamp,screen!="world");
+        if(screen=="save-quit"){SaveQuitInput(p,direction);return;}
+        if (SettingsOpen)
+        {
+            if (p.B.WasPressed) { screen = "world"; return; }
+            if (direction == MenuNavigation.Up || direction == MenuNavigation.Down) selected = 1 - selected;
+            if (Press(p)) SettingsAction();
+            return;
+        }
         if(screen=="menu"||screen=="item"){OnlineBackpackInput(visit,p,direction);return;}
         if(screen=="dialogue")
         {if(p.A.WasPressed||p.B.WasPressed){dialogueVoice.Stop();ClearChatPresentation();screen="world";}return;}
@@ -249,11 +274,19 @@ internal sealed partial class TownGame
             return;
         }
         if(screen!="world"){screen="world";return;}
-        if(p.Start.WasPressed||p.Z.WasPressed){OpenOnlineMenu();return;}
+        if(p.Start.WasPressed){OpenSettings();return;}
+        if(p.Z.WasPressed){OpenOnlineMenu();return;}
         if(p.R.WasPressed){OpenChat();chatEntry!.RestoreDraft(visit.ChatDraft);return;}
         if(p.X.WasPressed){menuTab=0;selected=0;screen="menu";visit.RefreshTools();return;}
         if(p.Y.WasPressed){screen="map";return;}
         if(!p.A.WasPressed||TryOpenPostcardPinboard())return;
+        if (OnlineHelicopterInReach())
+        {
+            if (HelipadSite.TryArrival(state, out float x, out float z))
+                StartHelipadFlight(x, z, leaveView: true);
+            else OnlineNotice("Clear the grass in front of the helipad before boarding.");
+            return;
+        }
         if(room==TownShop.Room){int fixture=ShopLayout.Near(state,state.X,state.Z);if(fixture>=0&&fixture!=ShopLayout.Counter){OpenOnlineShop(fixture);return;}}
         int door=villagers.Doors.Nearby(state,0,facingYaw);
         if(door>=0){if(!TryReadOvernightNotice(door))OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.EnterRoom,A=door});return;}
@@ -301,6 +334,7 @@ internal sealed partial class TownGame
     bool DrawOnlineUi(Color32 ink)
     {
         var visit=session.Online;if(visit==null)return false;
+        if(screen=="save-quit"||SettingsOpen)return false;
         if(screen=="menu"||screen=="item"){DrawBackpack();return true;}
         if(screen=="dialogue"){SpeechBubble();return true;}
         if(screen==ChatEntry.Screen){DrawChat(ink);return true;}
