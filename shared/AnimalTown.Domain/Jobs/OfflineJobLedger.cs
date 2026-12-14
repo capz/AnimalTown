@@ -35,8 +35,16 @@ public sealed partial class OfflineJobLedger
     }
     internal void ForgetPlayer(int profile){players[profile]=default;Revision++;}
     internal void SetOutfit(int resident,int definition){outfits[resident]=definition;}
-    internal int WordCount{get{var sizing=new JobWireWriter();Write(sizing);if(sizing.Count>MaximumWords)throw new InvalidOperationException("Job ledger exceeds its bound");return sizing.Count;}}
-    internal void WriteTo(byte[] bytes,int offset,bool runtimeProjection=false,Func<string,byte[]>? mailboxReader=null)=>Write(new JobWireWriter(bytes,offset),runtimeProjection,false,mailboxReader);
+    internal int WordCount=>CountWords(false);
+    internal int CountWords(bool externalInbox)
+    {
+        var sizing=new JobWireWriter();
+        Write(sizing,externalInbox:externalInbox);
+        if(sizing.Count>MaximumWords)throw new InvalidOperationException("Job ledger exceeds its bound");
+        return sizing.Count;
+    }
+    internal void WriteTo(byte[] bytes,int offset,bool runtimeProjection=false,Func<string,byte[]>? mailboxReader=null,bool externalInbox=false)
+        =>Write(new JobWireWriter(bytes,offset),runtimeProjection,false,mailboxReader,externalInbox);
     internal int[] Encode()
     {
         var sizing=new JobWireWriter();Write(sizing);
@@ -48,14 +56,14 @@ public sealed partial class OfflineJobLedger
         if(mail)WriteMail(w,externalInbox,mailboxReader);
         else Write(w,true,true);
     }
-    private void Write(JobWireWriter w,bool runtimeProjection=false,bool separateMail=false,Func<string,byte[]>? mailboxReader=null)
+    private void Write(JobWireWriter w,bool runtimeProjection=false,bool separateMail=false,Func<string,byte[]>? mailboxReader=null,bool externalInbox=false)
     {
         w.Int(Magic);w.Int(Schema);w.Int(runtimeProjection?1:0);w.ULong(TownId);w.ULong(nextSerial);w.Int(Revision);
         for(int i=0;i<players.Length;i++)w.Key(players[i]);
         for(int i=0;i<npcs.Length;i++){w.Key(npcs[i]);w.Int(outfits[i]);}
         WriteRecords(w,runtimeProjection);
         // Retain the zero count for the bounded visitor and grant readers.
-        if(separateMail)w.Int(0);else WriteMail(w,false,mailboxReader);
+        if(separateMail)w.Int(0);else WriteMail(w,externalInbox,mailboxReader);
         WriteWorld(w);WriteTravel(w);WriteNpcMove(w);WriteOpening(w);WriteRecovery(w);WriteVisits(w);WriteNpcHostedAuthority(w);
     }
     internal void Decode(int[] words)=>Decode(new JobWireReader(words));
