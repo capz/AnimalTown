@@ -16,7 +16,7 @@ internal sealed class ClockPlayIcon : IDisposable
         if(mesh!=null&&next==status)return;
         Dispose();
         status=next;
-        var builder=new Geometry2DBuilder(next==ClockPlayStatus.Local?54:next==ClockPlayStatus.Online?246:144);
+        var builder=new Geometry2DBuilder(next==ClockPlayStatus.Local?54:next==ClockPlayStatus.Online?246:60);
         if(next==ClockPlayStatus.Local){
             Stroke(builder,2,12,12,2);
             Stroke(builder,12,2,22,12);
@@ -27,15 +27,22 @@ internal sealed class ClockPlayIcon : IDisposable
             builder.AddRectangle(new RectF(9,13,2,8),Color32.White);
             builder.AddRectangle(new RectF(13,13,2,8),Color32.White);
             builder.AddRectangle(new RectF(9,13,6,2),Color32.White);
-        }else{
+        }else if(next==ClockPlayStatus.Online){
             Ring(builder,10,20);
-            if(next==ClockPlayStatus.Online){
-                Ring(builder,4.5f,16);
-                builder.AddRectangle(new RectF(2,11,20,2),Color32.White);
-            }else{
-                Stroke(builder,8,8,16,16);
-                Stroke(builder,8,16,16,8);
-            }
+            Ring(builder,4.5f,16);
+            builder.AddRectangle(new RectF(2,11,20,2),Color32.White);
+        }else{
+            // Unplugged cord, with the two exposed pins pointing up and right.
+            Stroke(builder,12,7,16,3);
+            Stroke(builder,17,12,21,8);
+            Stroke(builder,10,5,19,14);
+            Stroke(builder,10,5,6,9);
+            builder.AddRectangle(new RectF(5,9,2,4),Color32.White);
+            Stroke(builder,6,13,11,18);
+            builder.AddRectangle(new RectF(11,17,4,2),Color32.White);
+            Stroke(builder,15,18,19,14);
+            Stroke(builder,8,16,5,19);
+            builder.AddRectangle(new RectF(1,18,4,2),Color32.White);
         }
         mesh=builder.Build();
     }
@@ -70,7 +77,7 @@ internal sealed class ClockPlayIcon : IDisposable
     {
         if(mesh==null)return;
         ui.DrawGeometry(mesh,new Vector2(x+1,y+1),shadow);
-        var color=status==ClockPlayStatus.Disconnected?new Color32(255,205,151,opacity):new Color32(255,255,255,opacity);
+        var color=new Color32(255,255,255,opacity);
         ui.DrawGeometry(mesh,new Vector2(x,y),color);
     }
 

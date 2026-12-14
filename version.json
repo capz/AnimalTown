@@ -1274,6 +1274,15 @@
         "It keeps 64 px textures ready when there is enough room.",
         "Nearby villagers sharpen again according to distance and your debug limit."
       ]
+    },
+    {
+      "id": "clock-disconnected-plug-20261214",
+      "lines": [
+        "A white unplugged cord beside the time shows when the town loses its connection.",
+        "The angled plug replaces the amber cross.",
+        "It stays visible while the game tries to reconnect.",
+        "The globe and house still show online and local play."
+      ]
     }
   ]
 }
