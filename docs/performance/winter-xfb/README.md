@@ -1,6 +1,38 @@
 # Winter running with a single external framebuffer
 
-## Results in Dolphin
+## Full-resolution AA in Dolphin
+
+**Keep two buffers for full-resolution AA.** With one buffer, the upper
+portion of the screen repeatedly flashed solid sky color while the lower
+portion continued to show the town. The title logo also disappeared. The
+first attempt stopped at the title because that partial menu failed the
+normal visual check. Both measured AA runs used the same log-based navigation
+to reach the route. Recordings of the single-buffer run contain rapid flashes.
+
+| 640×480, full AA | Two buffers | One buffer |
+| --- | ---: | ---: |
+| XFB storage in bytes | 1,228,800 | 614,400 |
+| Minimum sampled free bytes | 1,102,408 | 1,522,376 |
+| Ticks with displacement | 600 | 600 |
+| Presentations with snow | 570 / 570 | 574 / 574 |
+| Presentations per guest second | 28.50 | 28.70 |
+| Longest presentation gap | 50 ms | 66.7 ms |
+| Early clear copies | 570 | 574 |
+| AA copy pairs spanning a retrace at submission | 124 | 88 |
+| Low-contrast upper interior in AVI samples | 0 / 1,205 | 272 / 1,202 |
+
+The single buffer saved 600 KiB of storage and increased the sampled minimum
+by 419,968 bytes (410.125 KiB). As in the AA-off pair, only the one-buffer
+run logged water optics mode 3 and the 256×256 ground upgrade. Each run
+took 1,199 retraces. A difference of four presentations in one pair gives
+little evidence of a speed advantage.
+
+The visual failure is consistent with the early clear writing to the live
+XFB. A wait before the second part alone would still leave that write exposed.
+These results describe this implementation in Dolphin. The actual fraction
+of affected refreshes on a console is unknown.
+
+## AA off in Dolphin
 
 Both runs finished 600 movement ticks in 1,199 retraces (about 20 seconds).
 The single XFB saved 600 KiB of framebuffer storage. The minimum sampled
@@ -26,13 +58,21 @@ bundle from PR #225, before the later villager and clock changes.
 
 ## Method
 
-The two disposable builds share the same managed code and assets. Both force
-native AA off. The control alternates between two external framebuffers (XFBs).
-The experiment allocates one XFB, points both slots at it, and moves the normal
+All four disposable builds share the same managed code and assets. Each
+control alternates between two external framebuffers (XFBs). Each experiment
+allocates one XFB and points both slots at it. With AA off, it moves the normal
 retrace wait to just before the final display copy, after GX finishes drawing.
 This tests that particular synchronization strategy. It leaves the embedded
 framebuffer, depth buffer, and early clear path alone. The wait changes when work
 can overlap, so a timing difference cannot be attributed to allocation alone.
+
+With full-resolution AA, both variants keep the stock end-of-frame wait.
+GX copies the upper and lower portions separately. The early clear copy
+also targets the active buffer in the single-XFB case. The hardware can
+therefore read a partially updated image even if the simulation never stalls.
+The probe samples the VI retrace counter just before each part copy command.
+`split` counts presentations where the two readings differ. This is a CPU
+submission metric. GPU completion and actual scanout can happen later.
 
 The harness loads the same local player from copies of one January 15 town,
 holds B, and supplies ten 60-tick stick directions at the outdoor movement call.
@@ -74,9 +114,20 @@ for n in 2 1; do
 done
 ```
 
+For full-resolution AA, add `--aa` to both the prepare.py and capture.py
+commands. Use separate output paths for each run. Run
+`python3 compare.py double-aa.json single-aa.json --aa` for the archived pair.
+
 Each directory contains measurement.json, screenshots, logs and FFV1 video
 under user/Dump/Frames. The AVI counts bracket the input and log polling,
 with possible encoder delay. Use the guest VI counter for timing.
+
+Use `python3 inspect_video.py <avi> <measurement.json>` with FFmpeg and NumPy
+to inspect the 640×528 Dolphin dump at NTSC cadence. It counts low-contrast
+halves (luma range under 10), the same check for rows 16–239 to exclude
+a residual edge strip, unchanged holds, and changes confined to one
+half outside a 16-row center band. A one-sided change alone cannot establish
+tearing. Sky animation, for instance, can change independently of the ground.
 
 Run `python3 compare.py double.json single.json` here to check the archived
 counters, or substitute the two new measurement files in control-first order.

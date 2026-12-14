@@ -1265,6 +1265,15 @@
         "Checked movement, snow rendering and frame timing on the same route.",
         "The experiment leaves normal display settings unchanged."
       ]
+    },
+    {
+      "id": "winter-single-xfb-aa-study-20261214",
+      "lines": [
+        "Investigated winter running with full-resolution edge smoothing.",
+        "Compared one and two display buffers on the same snowy route.",
+        "Checked the timing of the upper and lower screen updates.",
+        "The comparison leaves the game's graphics settings unchanged."
+      ]
     }
   ]
 }

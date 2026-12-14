@@ -43,7 +43,7 @@ extern void winter_draw(int);
 ''' + code
 
 
-def prepare(root, count):
+def prepare(root, count, aa=False):
     gx = root/'source/graphics_gx.c'
     display = root/'include/dnd_display_gx.inc'
     program = root/'source/generated_program.c'
@@ -56,12 +56,15 @@ def prepare(root, count):
         program.write_text(generated)
     c = (marker/gx.name).read_text()
     h = (marker/display.name).read_text()
-    h = replace(h, 'if(aa<0)aa=display_aa_mode;', 'aa=0;')
+    h = replace(h, 'if(aa<0)aa=display_aa_mode;', 'aa=2;' if aa else 'aa=0;')
     probe = Path(__file__).with_name('probe.inc').read_text()
     include = '#include "dnd_display_gx.inc"'
     c = replace(c, include, include+'\n'+probe)
     c = replace(c, 'if(copy){GX_CopyDisp', 'if(copy){if(winter_tick) winter_clears++; GX_CopyDisp')
     c = replace(c, 'dnd_performance_clear_completed();fb^=1;', 'winter_present();dnd_performance_clear_completed();fb^=1;')
+    if aa:
+        copy = 'GX_CopyDisp((unsigned char*)xfb[fb]+(aa_part?640*240*2:0),GX_TRUE);'
+        c = replace(c, copy, 'winter_part(aa_part);' + copy)
     if count == 1:
         c = replace(c, '*second=allocate_display_framebuffer(mode)', '*second=first')
         c = replace(c, 'free(first);free(second);', 'free(first);')
@@ -69,6 +72,7 @@ def prepare(root, count):
         h = replace(h, 'free(a);free(b);', 'free(a);')
         h = replace(h, 'void *old_a=xfb[0],*old_b=xfb[1];', 'void *old_a=xfb[0];')
         h = replace(h, 'free(MEM_K1_TO_K0(old_b));', '')
+    if count == 1 and not aa:
         # Wait once per frame, after rendering and before copying into live scanout.
         c = replace(c, 'GX_SetColorUpdate(GX_TRUE);GX_CopyDisp(xfb[fb],GX_TRUE);',
                     'GX_SetColorUpdate(GX_TRUE);GX_DrawDone();VIDEO_WaitVSync();GX_CopyDisp(xfb[fb],GX_TRUE);')
@@ -81,5 +85,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('bundle', type=Path)
     parser.add_argument('buffers', type=int, choices=[1, 2])
+    parser.add_argument('--aa', action='store_true', help='Use full-resolution two-pass AA')
     args = parser.parse_args()
-    prepare(args.bundle, args.buffers)
+    prepare(args.bundle, args.buffers, args.aa)
