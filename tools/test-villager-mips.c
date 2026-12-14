@@ -4,6 +4,9 @@
 #include <stdio.h>
 
 static bool active;
+static int presented;
+int dnd_device_fence_insert(void){return presented+1;}
+int dnd_device_fence_completed(int fence){return fence>0&&fence<=presented;}
 bool dnd_device_active(void){return active;}
 void dnd_fs_close(int token){(void)token;}
 static DndArray *read_asset(const char *path) {
@@ -30,9 +33,12 @@ int main(int argc,char **argv) {
         DndArray *package=read_asset(path);
         int token=dnd_model_begin_bytes(package,3*1024*1024);assert(token);
         DndModel *m=dnd_model_find(token,false);assert(m&&m->town_textures&&m->textures==1);
+        DndInstance first={.model=m},second={.model=m};
         unsigned baseline=m->bytes,coarse=texture_cache_bytes;
         assert(animaltown_model_texture_state(token,128,info)==-1);
-        assert(animaltown_model_texture(m,0)->width==32&&coarse==4096+32);
+        assert(animaltown_model_texture(&first,0)->width==32&&coarse==4096+32);
+        assert(animaltown_model_texture_state(token,128,info)==-1);
+        presented++;
         assert(animaltown_model_texture_state(token,32,info)==-1);
         for(int edge=64;edge<=128;edge*=2){
             assert(animaltown_model_texture_state(token,128,info)==edge);
@@ -44,23 +50,39 @@ int main(int argc,char **argv) {
             m->budget=m->bytes;assert(animaltown_model_texture_apply(token,edge,page)==-2);m->budget=3*1024*1024;
             active=true;assert(animaltown_model_texture_apply(token,edge,page)==-1);active=false;
             assert(m->bytes==before&&animaltown_model_texture_apply(token,edge,page)==1);
-            DndTexture *t=animaltown_model_texture(m,0);
+            DndTexture *t=animaltown_model_texture(&first,0);
             assert(t->width==(unsigned)edge&&t->levels==(edge==64?2u:3u)&&!memcmp(t->data,page->data,page->length));
             assert(m->bytes==before+report[2]);free(page);
         }
+        // Interleave two actors sharing a ready model, as in a sorted batch.
+        assert(animaltown_model_texture(&second,0)->width==32);
+        assert(animaltown_model_texture(&first,0)->width==128);
+        assert(animaltown_model_texture(&second,0)->width==32);
+        presented++;
+        assert(animaltown_model_texture(&second,0)->width==128);
         void *warm=m->town_textures->mid.data;
-        assert(animaltown_model_texture_state(token,32,info)==-1&&animaltown_model_texture(m,0)->width==32);
+        assert(animaltown_model_texture_state(token,32,info)==-1&&animaltown_model_texture(&first,0)->width==32);
         assert(!m->town_textures->high.data&&warm&&m->town_textures->mid.data==warm&&m->bytes==baseline+20512);
-        assert(animaltown_model_texture_state(token,64,info)==-1&&animaltown_model_texture(m,0)->data==warm);
+        assert(animaltown_model_texture_state(token,64,info)==-1&&animaltown_model_texture(&first,0)->data==warm);
         int shared=dnd_model_begin_bytes(package,3*1024*1024);assert(shared&&animaltown_model_retain(shared)==1);
         DndModel *other=dnd_model_find(shared,false);
-        assert(other->town_textures->mid.data==warm&&animaltown_model_texture(other,0)->width==32);
+        DndInstance replacement={.model=other};
+        assert(other->town_textures->mid.data==warm);
+        assert(animaltown_model_texture_state(shared,128,info)==-1);
+        assert(animaltown_model_texture(&replacement,0)->width==32);
+        assert(animaltown_model_texture(&replacement,0)->width==32);
+        presented++;
+        assert(animaltown_model_texture(&replacement,0)->data==warm);
         assert(!dnd_model_dispose(shared)&&!memcmp(package->data,m->package,package->length));
         int instance=dnd_model_instance(token,512*1024),aram=dnd_aram_allocate(package->length);assert(instance&&aram);
         assert(!dnd_model_residency_begin(token,aram,0));drain(token,0);assert(!m->ready&&!texture_cache_bytes);
         assert(!dnd_model_residency_begin(token,aram,1));drain(token,1);assert(!m->ready&&!texture_cache_bytes);
         assert(!dnd_model_residency_begin(token,aram,1));drain(token,0);
         assert(m->ready&&texture_cache_bytes==coarse&&animaltown_model_texture_state(token,128,info)==-1);
+        assert(animaltown_model_texture(&first,0)->width==32);
+        assert(animaltown_model_texture_state(token,128,info)==-1);
+        presented++;
+        assert(animaltown_model_texture_state(token,128,info)==64);
         assert(!dnd_model_instance_dispose(instance)&&!dnd_aram_dispose(aram));
         assert(!dnd_model_dispose(token)&&!texture_cache_bytes&&!dnd_model_live_handles());free(package);
     }

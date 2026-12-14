@@ -19,7 +19,10 @@ The texture and Depot audits compare all three levels with the import.
   scenery is ready, a visible NPC can start with one peak reservation.
   Ordinary outdoor play can begin while NPC packages finish. Rooms,
   transitions and inspectors keep their foreground readiness checks.
-* The first draw uses the resident 32 px image. Projected villager height
+* Every mesh uses the resident 32 px image through the instance's first
+  presented frame, even when a second actor shares an upgraded model.
+  A newly loaded or restored model waits for that presentation before
+  requesting any fine pages. Projected villager height
   determines demand. At 36 and 68 screen pixels the renderer requests 64
   and 128 px respectively. On the way back it drops below each tier at
   60 and 30 pixels. Shared species follow their largest visible instance.
@@ -36,6 +39,9 @@ The texture and Depot audits compare all three levels with the import.
   An ARAM restore starts with the 32 px level again.
 * In Debug / testing, **Villager mip limit** cycles through 32, 64 and
   128 px with Left, Right or A. The session default is 128 px.
+  **Villager LOD tint** defaults to off. Press A to tint the bound texture
+  magenta after lighting (32 px strong, 64 px light, 128 px unchanged).
+  This shows actual resident detail while a finer page is pending.
 * After 1.5 seconds of denied memory requests, the loading screen shows
   the stage, requested KiB and spendable KiB after reservations and safety
   headroom. The low-memory watermark alone does not display a warning.

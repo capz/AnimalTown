@@ -2,7 +2,8 @@
  * hold 64+32 and 128+64+32 GX chains, never a second model or instance. */
 struct TownModelTextures {
     DndTexture mid,high;
-    unsigned mid_hash,high_hash,drawn,wanted;
+    unsigned mid_hash,high_hash,wanted;
+    int first_frame;
 };
 _Static_assert(sizeof(struct TownModelTextures)<=160,"Update ModelMemoryPlan descriptor allowance");
 static bool town_model_textures_init(DndModel *m,const unsigned char *package) {
@@ -49,12 +50,21 @@ static void town_model_texture_drop(DndModel *m) {
     if(!d)return;
     town_detail_release(m,&d->high);
     town_detail_release(m,&d->mid);
-    d->drawn=d->wanted=0;
+    d->first_frame=0;d->wanted=0;
 }
-DndTexture *animaltown_model_texture(DndModel *m,unsigned i) {
+int animaltown_villager_tint;
+DndTexture *animaltown_model_texture(DndInstance *in,unsigned i) {
+    DndModel *m=in->model;
     struct TownModelTextures *d=m->town_textures;
     if(d){
-        if(!d->drawn){d->drawn=1;return &m->texture[i];}
+        /* An existing instance may already have the high chain. Keep every
+         * mesh of a new instance on the base through its first present. */
+        if(!d->first_frame||!in->town_first_frame){
+            in->town_first_frame=dnd_device_fence_insert();
+            if(!d->first_frame)d->first_frame=in->town_first_frame;
+        }
+        if(!dnd_device_fence_completed(in->town_first_frame)||!dnd_device_fence_completed(d->first_frame))
+            return &m->texture[i];
         if(d->wanted>=128&&d->high.data)return &d->high;
         if(d->wanted>=64&&d->mid.data)return &d->mid;
     }
@@ -70,7 +80,7 @@ int animaltown_model_texture_state(int token,float target,DndArray *info) {
     d->wanted=target>=128?128:target>=64?64:32;
     if(d->wanted<128)town_detail_release(m,&d->high);
     out[1]=(int)(town_detail_charge(&d->mid)+town_detail_charge(&d->high));
-    if(!d->drawn||d->wanted==32||d->high.data||(d->wanted==64&&d->mid.data))return -1;
+    if(!dnd_device_fence_completed(d->first_frame)||d->wanted==32||d->high.data||(d->wanted==64&&d->mid.data))return -1;
     int edge=d->mid.data?128:64;
     int source=edge*edge*4;
     int charge=source+(int)(d->mid.data?d->mid.size:m->texture[0].size)+32;
@@ -110,7 +120,7 @@ int animaltown_model_texture_apply(int token,int edge,DndArray *source) {
     DndTexture *detail=edge==64?&d->mid:&d->high;
     if(detail->data)return 0;
     unsigned w=(unsigned)edge,bytes=w*w*4;
-    if(!d->drawn||d->wanted<w||!base->data||base->width!=w/2||base->height!=w/2||
+    if(!dnd_device_fence_completed(d->first_frame)||d->wanted<w||!base->data||base->width!=w/2||base->height!=w/2||
        source->length!=bytes||base->size!=(edge==64?4096u:20480u))return -1;
     unsigned hash=dnd_model_hash(source->data,bytes);
     if(hash!=(edge==64?d->mid_hash:d->high_hash))return -1;
