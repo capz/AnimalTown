@@ -14,7 +14,12 @@ internal sealed class JobWireWriter
     internal void Long(long n){ULong(unchecked((ulong)n));}
     internal void ULong(ulong n){Int(unchecked((int)n));Int(unchecked((int)(n>>32)));}
     internal void Key(JobIdentity key){ULong(key.Town);ULong(key.Serial);}
-    internal void Block(int[]? block,int offset=0,int words=-1){int count=block==null?0:words<0?block.Length:words;Int(count);if(block!=null)for(int i=0;i<count;i++)Int(block[offset+i]);}
+    internal void Block(int[]? block,int offset=0,int words=-1){int count=block==null?0:words<0?block.Length:words;Int(count);
+        if(block==null)return;
+        if(offset<0||count<0||count>block.Length-offset)throw new InvalidOperationException("Invalid job text slice");
+        // The size pass only needs the length, even for four full mailboxes.
+        if(bytes==null&&Data==null){Count+=count;return;}
+        for(int i=0;i<count;i++)Int(block[offset+i]);}
     internal void Text(string text)
     {
         int length=0;for(int i=0;i<text.Length;i++){int c=text[i];if(c<128)length++;else if(c<2048)length+=2;else if(c>=0xd800&&c<=0xdbff&&i+1<text.Length&&text[i+1]>=0xdc00&&text[i+1]<=0xdfff){length+=4;i++;}else length+=3;}
