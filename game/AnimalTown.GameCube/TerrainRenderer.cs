@@ -57,6 +57,27 @@ internal sealed partial class TerrainRenderer : IDisposable
     private Transform[]? snowPoses;
     private int batchCount;
     private ulong visibleGroundMask,snowGroundMask;
+    private bool bareWinterGround;
+
+    private void SetWinterGroundTint(bool bare)
+    {
+        if(bare==bareWinterGround)return;
+        bareWinterGround=bare;
+        if(season!=3||FloorStrips.Read(data,4)!=2)return;
+        // The neutral floor shares one texture. Recolor its winter grass slot
+        // in place so a live toggle never rebuilds the landscape or its cache.
+        uint grass=0;
+        if(bare){
+            var spring=File.ReadAllBytes(ContentPaths.Asset("floor-spring.bin"));
+            FloorStrips.Validate(spring);
+            grass=FloorStrips.Tint(spring,FloorStrips.Read(spring,24+TerrainTiles.Grass*20));
+        }
+        for(int slot=0;slot<slots;slot++)if(SnowMaterial(slot)){
+            uint tint=bare?grass:FloorStrips.Tint(data,slot);
+            materials[slot].Color=new Color32((byte)(tint>>24),(byte)(tint>>16),(byte)(tint>>8));
+        }
+        MaterialRevision++;
+    }
     private long geometryRevision;
     internal long GeometryRevision=>geometryRevision;
     internal bool Ready=>!resetting&&!floorTexturesSuspended&&snowMaskReady&&snowEdgeReady&&(legacy?stream.Presentable:archive?.InitialReady??false);
@@ -96,7 +117,7 @@ internal sealed partial class TerrainRenderer : IDisposable
     internal bool GroundMipmaps=true;
     internal int GroundMipDistance;
     internal bool ShowGroundMipBands {get=>mipBands.Enabled;set=>mipBands.Enabled=value;}
-    internal int RenderSeason {get;private set;}=-1;
+    internal int RenderSeason=>season;
     internal int SeasonAt(int month,int preview)=>TerrainTiles.Season(month,preview>=0?preview:forced);
     internal int BaseGroundSlot(GameState state,int x,int z)=>FloorStrips.BaseAt(state,data,x,z,0);
     internal int GroundSlot(GameState state,int x,int z)=>FloorStrips.BaseAt(state,data,x,z,0);
@@ -146,13 +167,8 @@ internal sealed partial class TerrainRenderer : IDisposable
         // Only rough ocean needs the small dynamic wave patch.
         oceanWaves.Prepare(state,waterMaterial.RoughOcean,
             cliffPreview,waterMaterial.OceanTint(1));
-        RenderSeason=SeasonAt(month,SeasonOverride);
-        // Winter bakes white grass into the base floor as well as drawing
-        // raised snow. Spring uses the default grass and building-pad tints.
-        // Only swap floor assets so winter trees and saved wear stay intact.
-        int next=RenderSeason==3&&state.Town.Traffic.SnowSuppressed?0:RenderSeason;
-        bool changed=next!=season;
-        if(next!=3&&snowTransform!=null){
+        int next=SeasonAt(month,SeasonOverride);bool changed=next!=season;
+        if((next!=3||state.Town.Traffic.SnowSuppressed)&&snowTransform!=null){
             if(!RetireWinterResources(state.Town)){snowMaskReady=false;return;}
         }
         if(changed){
@@ -167,6 +183,7 @@ internal sealed partial class TerrainRenderer : IDisposable
                     snowGroundMask|=1UL<<FloorStrips.Read(data,grass+4+variant*4);
             }
         }
+        SetWinterGroundTint(next==3&&state.Town.Traffic.SnowSuppressed);
         if(FloorGeometryChanged&&!floorGeometryRetired){
             // An old season's cache must not hold the headroom needed for the
             // new season's essential floor pages. Keep the rebuild pending
@@ -186,7 +203,7 @@ internal sealed partial class TerrainRenderer : IDisposable
         }
         if(floorTexturesSuspended&&!RestoreFloorTextures(deadline))return;
         var traffic=state.Town.Traffic;
-        traffic.UpdateSnow(RenderSeason==3,!traffic.SnowSuppressed);
+        traffic.UpdateSnow(season==3,!traffic.SnowSuppressed);
         if(traffic.Winter){
             if(snowTransform==null){
                 float raised=(CylinderWorld.Radius+SnowHeight)/CylinderWorld.Radius;
