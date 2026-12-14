@@ -1319,6 +1319,15 @@
         "The game uses its standard 4:3 display mode when video preferences are unavailable.",
         "Both logos retain their centered placement, backgrounds and fade timings."
       ]
+    },
+    {
+      "id": "swiss-sd-update-handoff-20261214",
+      "lines": [
+        "Use Swiss v0.7.0 to start AnimalTown after an update.",
+        "Swiss boots the verified ISO from the selected SD2SP2 or SD Gecko card.",
+        "Press Start before downloading to choose a different writable card.",
+        "Returning through Swiss picks a consistent copy when a card has duplicate builds."
+      ]
     }
   ]
 }
