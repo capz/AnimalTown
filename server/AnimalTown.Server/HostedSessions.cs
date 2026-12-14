@@ -143,6 +143,8 @@ sealed partial class GameDatabase
             """, authority.Host, authority.Player, (int)seat.Slot, authority.Visit, authority.Device.Id,
             authority.Device.Generation, authority.Connection, seat.Room, seat.X, seat.Z, (int)seat.Facing,joinedCursor))
             await write.ExecuteNonQueryAsync();
+        if (HostedNpcVisitsEnabled && authority.Host != authority.Player && !resuming)
+            await StartGuestNpcDepartures(c, t, authority.Host, authority.Player);
         await t.CommitAsync();
         return seat;
     }

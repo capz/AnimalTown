@@ -652,13 +652,7 @@ sealed partial class GameDatabase
             "SELECT generation FROM gates WHERE host=$1 AND expires>now()", host))
             gateId = await opened.ExecuteScalarAsync() is Guid value ? value : throw new GameError(403, "gate-closed");
         if (visit != Guid.Empty)
-        {
-            await CheckVisit(connection, transaction, device.Player, host);
-            await using var command = Cmd(connection, transaction, """
-                SELECT EXISTS(SELECT 1 FROM visits WHERE host=$1 AND guest=$2 AND id=$3 AND NOT ended AND expires>now())
-                """, host, device.Player, visit);
-            if (await command.ExecuteScalarAsync() is not true) throw new GameError(403, "invalid-gameplay-seat");
-        }
+            await CheckVisit(connection, transaction, device.Player, host, visit);
         await using (var command = Cmd(connection, transaction,
             "SELECT EXISTS(SELECT 1 FROM initial_town_imports WHERE player=$1)", host))
             if (await command.ExecuteScalarAsync() is not true) throw new GameError(409, "town-checkpoint-required");

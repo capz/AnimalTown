@@ -36,6 +36,7 @@ public sealed class HelipadFlight
 {
     private const int BoardTicks=38,TakeoffTicks=42,LandTicks=42,ExitTicks=34;
     private int tick;
+    private float departureDistance=5.8f;
     public FlightPhase Phase {get;private set;}
     public int Direction {get;private set;}=1;
     public bool Active=>Phase!=FlightPhase.Parked;
@@ -45,9 +46,10 @@ public sealed class HelipadFlight
     private static float Ease(float t)=>t*t*(3-2*t);
     private static float Mix(float a,float b,float t)=>a+(b-a)*t;
 
-    public void Board(int direction)
+    public void Board(int direction,bool leaveView=false)
     {
         if(Active)return;
+        departureDistance=leaveView?20f:5.8f;
         Direction=direction<0?-1:1;Phase=FlightPhase.Boarding;tick=0;
     }
 
@@ -82,7 +84,7 @@ public sealed class HelipadFlight
         if(Phase==FlightPhase.Disembarking){door=1;return;}
         if(Phase==FlightPhase.Takeoff){
             float t=Progress(TakeoffTicks),travel=Ease(Math.Max(0,(t-.22f)/.78f));
-            x+=Direction*5.8f*travel;height+=3.35f*Ease(Math.Max(0,(t-.15f)/.85f));
+            x+=Direction*departureDistance*travel;height+=3.35f*Ease(Math.Max(0,(t-.15f)/.85f));
             door=Math.Max(0,1-t*7);yaw=Direction<0?(float)Math.PI*travel:0;return;
         }
         if(Phase==FlightPhase.Landing){

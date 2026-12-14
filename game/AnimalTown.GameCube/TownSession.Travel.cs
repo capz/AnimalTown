@@ -7,6 +7,19 @@ internal sealed partial class TownSession
 {
     internal readonly HelipadFlight Flight=new HelipadFlight();
 
+    internal void PrepareLanding()
+    {
+        if (Flight.Phase != FlightPhase.Cruise) return;
+        if (!HelipadSite.TryArrival(State, out float x, out float z))
+        {
+            Flight.Cancel();
+            LoadingScreen.Finish();
+            return;
+        }
+        BuildingWorld.SetLocation(State, 0, new ActorLocation(0, x, z, 0));
+        DebugOverlay.WriteLine("ANIMALTOWN FLIGHT DESTINATION " + State.Town.Seed);
+    }
+
     internal bool CompleteTravel()
     {
         // RunSession has disposed/unwound its models, terrain, UI and temporary
@@ -17,12 +30,7 @@ internal sealed partial class TownSession
             var result=cards.Execute(travelAction,travelProfile,travelFrom,travelTo,travelAt);cards.SelectResult(result);
             if(travelAction<3)result=ReconcileNpcVisits(cards,result,travelAt);
             AdoptTravel(result);
-            if(Flight.Phase==FlightPhase.Cruise){
-                if(HelipadSite.TryArrival(result,out float x,out float z)){
-                    result.Space=0;result.X=x;result.Z=z;result.Facing=0;
-                    DebugOverlay.WriteLine("ANIMALTOWN FLIGHT DESTINATION "+result.Town.Seed);
-                }else{Flight.Cancel();LoadingScreen.Finish();}
-            }
+            PrepareLanding();
             TravelError="";return true;
         }catch(Exception error){Flight.Cancel();LoadingScreen.Finish();TravelError=error.Message??"Trip interrupted. Keep both town cards.";DebugOverlay.WriteLine("ANIMALTOWN TRAVEL RECOVERY "+TravelError);var saved=Load();if(saved.Loaded&&saved.State.Town.Jobs.TownId==State.Town.Jobs.TownId){State=saved.State;Loaded=true;}return false;}
     }

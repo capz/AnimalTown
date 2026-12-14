@@ -38,4 +38,25 @@ internal static class TitleArt
     {UiNoise.Begin();
         for(int i=0;i<12;i++){float a=i*.5235988f,b=a+.5235988f;ui.FillTriangle(new Vector2(x,y),new Vector2(x+rx*(float)Math.Cos(a),y+ry*(float)Math.Sin(a)),new Vector2(x+rx*(float)Math.Cos(b),y+ry*(float)Math.Sin(b)),color);}
     UiNoise.End();}
+
+    internal static void ButtonGlyph(Draw2D ui, UiFont font, string key, float x, float y)
+    {
+        const float scale = .96f;
+        Ellipse(ui, x, y, 11, 11, Cream);
+        font.Draw(ui, key, x - font.Measure(key, scale) * .5f, y - 11, Leaf, scale);
+    }
+
+    internal static void Pine(Draw2D ui, float x, float y, float scale, Color32? silhouette = null)
+    {
+        Rounded(ui, x - 4 * scale, y - 33 * scale, 8 * scale, 33 * scale,
+            Math.Min(2, 4 * scale), silhouette ?? new Color32(183, 143, 91));
+        for (int level = 0; level < 3; level++)
+        {
+            float top = y - (82 - level * 17) * scale;
+            float half = (16 + level * 4) * scale;
+            var color = silhouette ?? (level == 1 ? new Color32(133, 184, 119) : new Color32(112, 172, 111));
+            ui.FillTriangle(new Vector2(x, top), new Vector2(x - half, top + 30 * scale),
+                new Vector2(x + half, top + 30 * scale), color);
+        }
+    }
 }

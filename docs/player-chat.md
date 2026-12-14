@@ -1,6 +1,6 @@
 # Player chat
 
-Press **R** while playing, or open **Settings → Chat**. The controller keyboard
+Press **R** while playing to open chat. The controller keyboard
 accepts up to 120 printable ASCII characters using the game's existing IPL font.
 The town and NPC journeys continue while the player types.
 

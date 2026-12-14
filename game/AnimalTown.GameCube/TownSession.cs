@@ -19,6 +19,9 @@ internal sealed partial class TownSession
     internal int OnlineDeletionProfile=-1;
 #if ANIMALTOWN_ONLINE_PLAY
     internal OnlinePlayVisit? Online {get;set;}
+    internal bool PostcardsRequested;
+    internal ActorLocation PostcardPosition;
+    internal HelipadDeparture? PostcardDeparture;
     GameState? onlineHome;
     internal static TownSession Review(GameState projection)
     {if(!projection.IsOnlineProjection)throw new InvalidOperationException("Expected a public review scene.");return new TownSession(projection,true,false,"Town review");}
@@ -40,7 +43,7 @@ internal sealed partial class TownSession
             throw new InvalidOperationException("The selected online home changed.");
         // A public destination is temporary. Verified publication/reload may
         // replace this home snapshot without performing a two-card town entry.
-        onlineHome=null;State=home;Loaded=true;Status="Trip saved / "+BuildInfo.Version;
+        onlineHome=null;State=home;Loaded=true;Status="Trip saved.";
     }
 #endif
     internal readonly bool Damaged;
@@ -64,7 +67,7 @@ internal sealed partial class TownSession
 #if ANIMALTOWN_ONLINE_PLAY
         onlineHome=null;
 #endif
-        State=state;Loaded=true;Status="Trip saved / "+BuildInfo.Version;
+        State=state;Loaded=true;Status="Trip saved.";
     }
     internal void SelectProfile(int profile)
     {
@@ -115,7 +118,7 @@ internal sealed partial class TownSession
             try{store.UpdateVillagerFiles(State);}
             catch(Exception error){DebugOverlay.WriteLine("VILLAGER CARD MIGRATION: "+error.Message);}
             store.MigrateSettings();
-            Status="Saved / "+BuildInfo.Version;return true;
+            Status="Progress saved.";return true;
         }catch(Exception error){
             string detail=error.Message??"Native save error (no message)";
             DebugOverlay.WriteLine("ONBOARDING SAVE ERROR: "+phase+" (code "+NativeCalendar.CardError()+", mount "+NativeCalendar.CardMountError()+", recovery "+NativeCalendar.CardRecoveryError()+"): "+detail);
@@ -135,7 +138,7 @@ internal sealed partial class TownSession
             var storage=new CardSaveStorage(card,File.ReadAllBytes(AnimalTown.ContentPaths.Asset("savebanner.rgb5a3")),File.ReadAllBytes(AnimalTown.ContentPaths.Asset("saveicon.rgb5a3")),SaveCards.Device);
             bool linked=State.HostedCommerceLocked||OnlineTravelCard.ReadMounted(card)!=null;
             State=new SaveRepository(storage).DeleteProfile(State,profile,reconcileOnline:linked);State.HostedCommerceLocked=linked;
-            try{storage.UpdateVillagerFiles(State);}
+            try{storage.Delete(AnimalTown.Online.TravelPostcards.RecordName(profile));storage.UpdateVillagerFiles(State);}
             catch(Exception error){DebugOverlay.WriteLine("VILLAGER CARD CLEANUP: "+error.Message);}
             return true;
         }catch(Exception){return false;}
@@ -167,7 +170,7 @@ internal sealed partial class TownSession
                 }
                 if(state!=null)
                 {
-                    status="Save loaded";
+                    status="Manual saves only.";
                     try
                     {
                         var recovery=OnlineTravelCard.ReadMounted(card);
