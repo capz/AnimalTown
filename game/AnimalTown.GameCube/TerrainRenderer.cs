@@ -96,7 +96,7 @@ internal sealed partial class TerrainRenderer : IDisposable
     internal bool GroundMipmaps=true;
     internal int GroundMipDistance;
     internal bool ShowGroundMipBands {get=>mipBands.Enabled;set=>mipBands.Enabled=value;}
-    internal int RenderSeason=>season;
+    internal int RenderSeason {get;private set;}=-1;
     internal int SeasonAt(int month,int preview)=>TerrainTiles.Season(month,preview>=0?preview:forced);
     internal int BaseGroundSlot(GameState state,int x,int z)=>FloorStrips.BaseAt(state,data,x,z,0);
     internal int GroundSlot(GameState state,int x,int z)=>FloorStrips.BaseAt(state,data,x,z,0);
@@ -146,8 +146,13 @@ internal sealed partial class TerrainRenderer : IDisposable
         // Only rough ocean needs the small dynamic wave patch.
         oceanWaves.Prepare(state,waterMaterial.RoughOcean,
             cliffPreview,waterMaterial.OceanTint(1));
-        int next=SeasonAt(month,SeasonOverride);bool changed=next!=season;
-        if((next!=3||state.Town.Traffic.SnowSuppressed)&&snowTransform!=null){
+        RenderSeason=SeasonAt(month,SeasonOverride);
+        // Winter bakes white grass into the base floor as well as drawing
+        // raised snow. Spring uses the default grass and building-pad tints.
+        // Only swap floor assets so winter trees and saved wear stay intact.
+        int next=RenderSeason==3&&state.Town.Traffic.SnowSuppressed?0:RenderSeason;
+        bool changed=next!=season;
+        if(next!=3&&snowTransform!=null){
             if(!RetireWinterResources(state.Town)){snowMaskReady=false;return;}
         }
         if(changed){
@@ -181,7 +186,7 @@ internal sealed partial class TerrainRenderer : IDisposable
         }
         if(floorTexturesSuspended&&!RestoreFloorTextures(deadline))return;
         var traffic=state.Town.Traffic;
-        traffic.UpdateSnow(season==3,!traffic.SnowSuppressed);
+        traffic.UpdateSnow(RenderSeason==3,!traffic.SnowSuppressed);
         if(traffic.Winter){
             if(snowTransform==null){
                 float raised=(CylinderWorld.Radius+SnowHeight)/CylinderWorld.Radius;
