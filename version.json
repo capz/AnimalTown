@@ -1265,6 +1265,15 @@
         "It keeps 64 px textures ready when there is enough room.",
         "Nearby villagers sharpen again according to distance and your debug limit."
       ]
+    },
+    {
+      "id": "debug-snow-switch-20261214",
+      "lines": [
+        "Turn snow on or off from the debug menu.",
+        "Switch off winter ground cover, tracks and falling flakes together.",
+        "Keep your snowfall and rim settings when you turn snow back on.",
+        "The debug card remembers your choice. Older cards start with snow on."
+      ]
     }
   ]
 }

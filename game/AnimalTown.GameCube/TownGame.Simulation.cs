@@ -115,7 +115,10 @@ internal sealed partial class TownGame
     {
         int season=terrain.SeasonAt(month,renderDebug.SeasonOverride);
         weather.Update(state.Town.Seed,weatherDay,EnvironmentMinute,season);
-        if(state.Town.Traffic.Winter!=(season==3)){state.Town.Traffic.SetWinter(season==3);if(season!=3)RetireSnowResources();}
+        var traffic=state.Town.Traffic;
+        bool hadSnow=traffic.Winter;
+        traffic.UpdateSnow(season==3,weather.SnowAllowed);
+        if(hadSnow&&!traffic.Winter)RetireSnowResources();
         weatherClockStarted=true;
     }
     private int jobClockSecond;
