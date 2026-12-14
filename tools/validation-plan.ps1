@@ -82,7 +82,7 @@ function Get-ValidationPlan {
             $groups=@{Memory='memory';FloorResidency='floor';SnowResidency='snow';VisualAllocation='visual'}
             [void]$resources.Add($groups[$Matches[1]]);continue
         }
-        if($p -match '^tests/AnimalTown.CardChecks/'){[void]$native.Add('card');continue}
+        if($p -match '^(tests/AnimalTown.CardChecks/|tools/AnimalTown.MailboxChecks/|shared/AnimalTown.Domain/(MailboxPages|SaveRepository\.Mailbox)\.cs$|game/AnimalTown.GameCube/TownCardRecords\.cs$)'){[void]$native.Add('card');continue}
         if($p -match '^shared/AnimalTown.Domain/Online/'){
             $backend=$true
             [void]$native.Add('online')

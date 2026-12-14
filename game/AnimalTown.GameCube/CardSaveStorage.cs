@@ -2,10 +2,11 @@ using AnimalTown;
 using Dolphin.Storage;
 using Dolphin.Timing;
 
-internal sealed class CardSaveStorage : ISaveStorage,ISaveSnapshotStorage,ISaveVerifiedPrefixStorage,ISaveVerifiedRecordStorage,ISaveWritePreparationStorage,ITownCardBindingStorage
+internal sealed class CardSaveStorage : ISaveStorage,ISaveSnapshotStorage,ISaveVerifiedPrefixStorage,ISaveVerifiedRecordStorage,ISaveWritePreparationStorage,ITownCardBindingStorage,IPagedMailboxStorage
 {
     private readonly CardArchive archive;
     private readonly MemoryCard mountedCard;
+    private readonly int device;
     public void PrepareTownBinding(Town town)
     {
         if(town.TownLinkCode.Length==0&&town.Jobs.Initialized)
@@ -13,7 +14,21 @@ internal sealed class CardSaveStorage : ISaveStorage,ISaveSnapshotStorage,ISaveV
                 Town.FormatCardBindingId(town.Jobs.TownId)+Town.FormatCardBindingId(unchecked((ulong)Clock.Timestamp)));
     }
     internal CardSaveStorage(MemoryCard card,byte[] banner,byte[] icon,int device,GameState? textReuse=null,bool preserveVillagerLayout=false,bool initializeArchive=true)
-    {mountedCard=card;archive=new CardArchive(card,banner,icon,device,textReuse,preserveVillagerLayout,initializeArchive);}
+    {mountedCard=card;this.device=device;archive=new CardArchive(card,banner,icon,device,textReuse,preserveVillagerLayout,initializeArchive);}
+    public bool SupportsMailboxPages=>true;
+    public System.Func<string,byte[]> ReopenMailboxReader()
+    {
+        int selected=device;ulong serial=mountedCard.ReadContainerSerial();
+        // Capture only card identity, never the mounted handle or archive buffers.
+        return name=>ReadMailboxPage(selected,serial,name);
+    }
+    private static byte[] ReadMailboxPage(int selected,ulong expected,string name)
+    {
+        if(!MailboxPages.IsPageFile(name))throw new System.IO.IOException("Invalid inbox page request");
+        using var card=MemoryCard.Mount((StorageDevice)selected,new MemoryCardIdentity("AMTE","01"));
+        if(card.ReadContainerSerial()!=expected)throw new System.IO.IOException("Reinsert the original town card");
+        return new CardArchive(card,new byte[0],new byte[0],selected,initializeArchive:false,directoryOnly:true).Read(name);
+    }
     internal string[] Names()=>archive.Names();
     internal void Delete(string name)=>archive.Delete(name);
     internal bool UpdateVillagerFiles(GameState state)=>archive.UpdateVillagerFiles(state);
