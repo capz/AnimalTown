@@ -17,6 +17,29 @@ var store=new MailStore(raw,initialize:true);
 var repository=new SaveRepository(store);
 var town=new GameState(314159);
 long now=JobCalendar.At(2026,12,13,13,0,0);
+// A background save must never switch the visible player to the host. Loading
+// that profile, even momentarily, would also collect their shop proceeds.
+SaveRepository TravelCard(int seed)
+{
+    var state=new GameState(seed){Tutorial=7};
+    state.ResidentJobs.Enable((ulong)(100000+seed),now);
+    var card=new SaveRepository(new MailStore(new Blocks(96),initialize:true));
+    card.Save(state);
+    return card;
+}
+var home=TravelCard(61);
+var destination=TravelCard(62);
+var visitor=new OfflineTownTravel(home,destination).Depart(0,now);
+int anchor=visitor.Town.Jobs.Trip.ResidentAnchor;
+visitor.Town.Shop.Proceeds[anchor]=10;
+visitor.Pockets[0]=Catalog.Pear;
+SplitSaveCodec.Encode(visitor);
+Require(visitor.Visiting&&visitor.Town.Shop.Proceeds[anchor]==10,"split encoding activated the host");
+destination.Save(visitor);
+Require(visitor.Visiting&&visitor.Town.Shop.Proceeds[anchor]==10,"card save activated the host");
+var resumed=destination.Load()!;
+Require(resumed.Visiting&&resumed.Pockets[0]==Catalog.Pear&&resumed.Profiles[anchor].Pockets[0]==Catalog.WorkShirt,"visitor pockets crossed profiles");
+
 for(int p=0;p<GameState.ProfileCount;p++)town.SelectProfile(p);
 town.SelectProfile(0);
 town.ResidentJobs.Enable(123456789,now);
