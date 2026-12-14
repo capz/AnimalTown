@@ -38,14 +38,14 @@ confirm. A single writable card is selected automatically. Destinations include
 GC Loader SD, SD Gecko in either slot, SD2SP1, SD2SP2 and MMCE. PicoBoot and
 PicoLoader setups use their supported SD adapters. MMCE is save-only. The updater
 reports where it saved the verified image so it can be moved to a bootable card.
+Press Start before the download begins to choose a different card.
 
 Keep a supported official normal Swiss DOL at the root of a mounted SD card.
 The updater checks the selected card first. Swiss is discovered among root DOLs by verified
-file fingerprints, regardless of filename; generic DOL headers have no Swiss
-identifier. The newest recognized official revision
-wins. The old private helper path remains a validated compatibility fallback.
-The catalog includes 12 official normal releases, including r2119; custom/new
-builds need a catalog update. No `image-path.txt` mapping is required.
+file fingerprints, regardless of filename. The newest recognized official
+revision on that card wins. The old private helper path remains a validated
+compatibility fallback. The catalog includes 13 official normal releases,
+including Swiss v0.7.0 (r2174).
 
 New images embed the updater's public CA trust bundle and obtain fresh
 48–64-byte entropy from the SDK on the console, with bounded collection and
@@ -66,12 +66,17 @@ across the clock's UTC uncertainty interval.
 The new image keeps GitHub's published filename in the selected card's
 `/games` directory. The updater verifies the image on the card before preparing
 the Swiss boot handoff. For GC Loader it also switches the hardware disc mapping
-and verifies the boot header through the physical DVD interface. Swiss receives
+and verifies the boot header through the physical DVD interface. For SD2SP2 and
+SD Gecko, Swiss opens the image directly from the selected card. Swiss receives
 `Autoload=<image>`, `AutoBoot=Yes`, `BS2Boot=No` and
 `Prefer Clean Boot=No`. Its startup and error screens can appear, and holding B
 can override autoboot.
 
-Cleanup starts off. Press X to allow the updater to remove strictly older
+Press B after an already-current check or to cancel and return through Swiss.
+The updater looks for the running version on the bootable cards and opens the
+Swiss browser if it cannot find that version.
+
+Cleanup starts off. Press Z to allow the updater to remove strictly older
 numbered AnimalTown ISO and GCM images from writable cards after the update has
 been verified and is ready to boot. Cleanup checks the embedded disc version,
 retains the new image and runs only for bootable updates. For a save-only MMCE
