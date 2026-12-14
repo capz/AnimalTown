@@ -9,8 +9,9 @@ zero files and does not increment the save sequence.
 ## Components and cost
 
 The shared static town record contains terrain, elevation, calendar, NPC names,
-world objects, building types and furnishings. Home plots, shops and each of the
-four player profiles remain separate records. An eighth record, `AT-Residents0/1`,
+world objects, building types and furnishings. Each player profile owns its home
+plot. The separate house record contains only the six NPC home anchors.
+Shops retain their own record. An eighth record, `AT-Residents0/1`,
 stores NPC positions, headings, journey state/timers and the active profile.
 Ordinary NPC walking therefore changes only a 300-byte runtime record.
 
@@ -29,8 +30,11 @@ describes how those records map to physical entries and how older layouts migrat
 
 Each schema-5 `AT-Commit0/1` manifest has the normal ATSP header and CRC, followed
 by eight ordered references. Each reference records kind, preferred copy, record
-sequence, length and CRC. Data records retain schema-4 headers; component sequences
-may be older than the manifest sequence. Reuse requires exact kind, town seed,
+sequence, length and CRC. House records and empty slot markers use schema 5.
+Occupied profiles retain schema 4. Loading older house records still checks
+their duplicated plots against the profiles. The next explicit save replaces
+the old house record and empty profiles. Component sequences may be older
+than the manifest sequence. Reuse requires exact kind, town seed,
 sequence, length and checksum. An alternate copy is accepted only for that same
 referenced revision.
 
