@@ -234,11 +234,16 @@ internal sealed partial class OnlineMenuUi
         // writes the exact tiled RGB565 format stored in the save record.
         ushort x = (ushort)((device.Width / 2 - width) / 2 & ~1);
         ushort y = (ushort)((device.Height - height) / 2 & ~1);
-        GX.GX_SetTexCopySrc(x, y, width, height);
-        GX.GX_SetTexCopyDst(TravelPostcards.Width, TravelPostcards.Height, rgb565, 1);
-        GX.GX_CopyTex(postcardCapture!.Address, 0);
-        GX.GX_PixModeSync();
-        GX.GX_DrawDone();
+        device.BeginRaw();
+        try
+        {
+            GX.GX_SetTexCopySrc(x, y, width, height);
+            GX.GX_SetTexCopyDst(TravelPostcards.Width, TravelPostcards.Height, rgb565, 1);
+            GX.GX_CopyTex(postcardCapture!.Address, 0);
+            GX.GX_PixModeSync();
+            GX.GX_DrawDone();
+        }
+        finally { device.EndRaw(); }
         postcardCaptured = true;
     }
 }
