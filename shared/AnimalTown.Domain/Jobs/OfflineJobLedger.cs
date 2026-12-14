@@ -35,24 +35,25 @@ public sealed partial class OfflineJobLedger
     }
     internal void ForgetPlayer(int profile){players[profile]=default;Revision++;}
     internal void SetOutfit(int resident,int definition){outfits[resident]=definition;}
-    internal int WordCount{get{var sizing=new JobWireWriter();Write(sizing);if(sizing.Count>MaximumWords)throw new InvalidOperationException("Job ledger exceeds its bound");return sizing.Count;}}
-    internal void WriteTo(byte[] bytes,int offset,bool runtimeProjection=false)=>Write(new JobWireWriter(bytes,offset),runtimeProjection);
+    internal int WordCount=>CountWords(false);
+    internal int CountWords(bool externalInbox){var sizing=new JobWireWriter();Write(sizing,externalInbox:externalInbox);if(sizing.Count>MaximumWords)throw new InvalidOperationException("Job ledger exceeds its bound");return sizing.Count;}
+    internal void WriteTo(byte[] bytes,int offset,bool runtimeProjection=false,bool externalInbox=false,Func<string,byte[]>? mailboxReader=null)=>Write(new JobWireWriter(bytes,offset),runtimeProjection,externalInbox,mailboxReader);
     internal int[] Encode()
     {
         var sizing=new JobWireWriter();Write(sizing);
         if(sizing.Count>MaximumWords)throw new InvalidOperationException("Job ledger exceeds its bounded format");
         var words=new int[sizing.Count];Write(new JobWireWriter(words));return words;
     }
-    private void Write(JobWireWriter w,bool runtimeProjection=false)
+    private void Write(JobWireWriter w,bool runtimeProjection=false,bool externalInbox=false,Func<string,byte[]>? mailboxReader=null)
     {
         w.Int(Magic);w.Int(Schema);w.Int(runtimeProjection?1:0);w.ULong(TownId);w.ULong(nextSerial);w.Int(Revision);
         for(int i=0;i<players.Length;i++)w.Key(players[i]);
         for(int i=0;i<npcs.Length;i++){w.Key(npcs[i]);w.Int(outfits[i]);}
         WriteRecords(w,runtimeProjection);
-        WriteMail(w);WriteWorld(w);WriteTravel(w);WriteNpcMove(w);WriteOpening(w);WriteRecovery(w);WriteVisits(w);WriteNpcHostedAuthority(w);
+        WriteMail(w,externalInbox,mailboxReader);WriteWorld(w);WriteTravel(w);WriteNpcMove(w);WriteOpening(w);WriteRecovery(w);WriteVisits(w);WriteNpcHostedAuthority(w);
     }
     internal void Decode(int[] words)=>Decode(new JobWireReader(words));
-    internal void Decode(byte[] bytes,int offset,int words,OfflineJobLedger? memo=null,bool hasRuntimeClock=false,long runtimeClock=0){readbackMemo=memo;try{Decode(new JobWireReader(bytes,offset,words),hasRuntimeClock,runtimeClock);}finally{readbackMemo=null;}}
+    internal void Decode(byte[] bytes,int offset,int words,OfflineJobLedger? memo=null,bool hasRuntimeClock=false,long runtimeClock=0,MailboxPages.Reference[]? mailboxPages=null,Func<string,byte[]>? mailboxReader=null){CardMail=mailboxPages;CardMailReader=mailboxReader;readbackMemo=memo;try{Decode(new JobWireReader(bytes,offset,words),hasRuntimeClock,runtimeClock);}finally{readbackMemo=null;}}
     private void Decode(JobWireReader r,bool hasRuntimeClock=false,long runtimeClock=0)
     {
         if(r.Int()!=Magic)throw new InvalidOperationException("Unsupported offline job ledger");int version=r.Range(7,Schema);
