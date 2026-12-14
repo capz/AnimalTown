@@ -28,6 +28,7 @@ foreach($suite in $plan.resources){
     if(!$resourceProjects.ContainsKey($suite)){throw "Unknown resource suite $suite"}
     Run dotnet @('run','--project',('tests/'+$resourceProjects[$suite]),'-c','Release')
 }
+if('card' -in $plan.native){Run dotnet @('run','--project','tools/AnimalTown.MailboxChecks','-c','Release')}
 if('card' -in $plan.native){Run dotnet @('run','--project','tests/AnimalTown.CardChecks','-c','Release')}
 if('card' -in $plan.native){Run dotnet @('run','--project','vendor/card-store-sdk/tests/CardRecordStoreTests','-c','Release')}
 if($plan.tooling.Count){

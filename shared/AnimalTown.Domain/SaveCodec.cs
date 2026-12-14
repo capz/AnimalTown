@@ -20,6 +20,8 @@ public static class SaveCodec
     {uint c=0xffffffff;for(int i=start;i<start+count;i++){c^=b[i];c=(c>>4)^crcNibbles[c&15];c=(c>>4)^crcNibbles[c&15];}return ~c;}
     public static byte[] Encode(GameState s)
     {int guest=s.SuspendVisitor();try{return EncodeCore(s,true);}finally{s.ResumeVisitor(guest);}}
+    internal static byte[] EncodeDraft(GameState s)
+    {int guest=s.SuspendVisitor();try{return EncodeCore(s,true,externalInbox:s.Town.Jobs.CardMail!=null);}finally{s.ResumeVisitor(guest);}}
     public static byte[] EncodeLegacy(GameState s)=>EncodeCore(s,false);
     internal static void RequireLegacyProfile(GameState s)
     {
@@ -38,13 +40,13 @@ public static class SaveCodec
         for(int i=0;i<6;i++)if(s.Town.Shop.NpcCount[i]!=0)throw new InvalidOperationException("Legacy export cannot discard NPC purchases");
         for(int i=0;i<GameState.ProfileCount;i++)if(s.Town.Shop.Proceeds[i]!=0)throw new InvalidOperationException("Legacy export cannot discard shop earnings");
     }
-    private static byte[] EncodeCore(GameState s,bool profiles)
+    private static byte[] EncodeCore(GameState s,bool profiles,bool externalInbox=false)
     {
         if(!profiles)RequireLegacyProfile(s);
         s.CaptureProfile();
         var snow=profiles?s.Town.Traffic.Snow?.EncodeCheckpoint():null;
         int elevationRuns=1;for(int i=1;i<Town.Cells;i++)if(s.Town.Elevation[i]!=s.Town.Elevation[i-1])elevationRuns++;
-        int jobWords=profiles&&s.Town.Jobs.Initialized?s.Town.Jobs.WordCount:0;
+        int jobWords=profiles&&s.Town.Jobs.Initialized?s.Town.Jobs.CountWords(externalInbox):0;
         int version=profiles?16:7;
         var recovery=profiles?s.Town.LostAndFound.Encode():null;
         var profileRecords=profiles?new byte[GameState.ProfileCount][]:null;
@@ -79,7 +81,7 @@ public static class SaveCodec
         if(version>=13){var jobs=s.Town.JobState.Encode();Put(b,ref p,jobs.Length);for(int i=0;i<jobs.Length;i++)Put(b,ref p,jobs[i]);}
         if(profiles){
             Put(b,ref p,snow?.Length??0);if(snow!=null)for(int i=0;i<snow.Length;i++)Put(b,ref p,snow[i]);
-            Put(b,ref p,jobWords);if(jobWords!=0){if(b!=null)s.Town.Jobs.WriteTo(b,p);p+=jobWords*4;}
+            Put(b,ref p,jobWords);if(jobWords!=0){if(b!=null)s.Town.Jobs.WriteTo(b,p,externalInbox:externalInbox);p+=jobWords*4;}
             Put(b,ref p,s.Town.Koban.X);Put(b,ref p,s.Town.Koban.Z);
             Put(b,ref p,recovery!.Length);for(int i=0;i<recovery.Length;i++)Put(b,ref p,recovery[i]);
         }
@@ -92,7 +94,9 @@ public static class SaveCodec
     {return Decode(b,null);}
     internal static GameState ValidateSnapshot(byte[] b,Town snapshot)
     {return Decode(b,snapshot);}
-    private static GameState Decode(byte[] b,Town? snapshot)
+    internal static GameState ValidateDraft(byte[] b,Town snapshot)
+    {return Decode(b,snapshot,snapshot.Jobs.CardMail,snapshot.Jobs.CardMailReader);}
+    private static GameState Decode(byte[] b,Town? snapshot,MailboxPages.Reference[]? pages=null,Func<string,byte[]>? mailboxReader=null)
     {
         if(b.Length<160||b.Length>MaximumBytes)throw new InvalidOperationException("Invalid save size");int p=0;
         if(Get(b,ref p)!=0x41544f57)throw new InvalidOperationException("Invalid save magic");int version=Get(b,ref p);
@@ -181,7 +185,7 @@ public static class SaveCodec
         }
         if((version==14&&catalogVersion>=2)||version>=15){
             int jobWords=Range(b,ref p,version>=15?0:7,Jobs.OfflineJobLedger.MaximumWords);
-            if(jobWords!=0){if(jobWords<7||jobWords>(b.Length-p)/4)throw new InvalidOperationException("Truncated offline job ledger");s.Town.Jobs.Decode(b,p,jobWords,snapshot?.Jobs);p+=jobWords*4;}
+            if(jobWords!=0){if(jobWords<7||jobWords>(b.Length-p)/4)throw new InvalidOperationException("Truncated offline job ledger");s.Town.Jobs.Decode(b,p,jobWords,snapshot?.Jobs,mailboxPages:pages,mailboxReader:mailboxReader);p+=jobWords*4;}
         }
         if(version>=16){
             int kobanX=Get(b,ref p),kobanZ=Get(b,ref p);s.Town.Koban.Restore(kobanX,kobanZ);

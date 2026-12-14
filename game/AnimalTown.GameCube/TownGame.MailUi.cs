@@ -2,6 +2,7 @@ using System;
 using AnimalTown;
 using AnimalTown.Jobs;
 using Dolphin.Graphics;
+using Dolphin.Diagnostics;
 using Dolphin.Input;
 using Dolphin.Timing;
 
@@ -9,8 +10,9 @@ internal sealed partial class TownGame
 {
     private ChatEntry? letterEntry;
     private string letterDraft="",letterStatus="",letterBody="",letterPage="",letterPreview="",letterFrom="",noticeHeading="";
-    private readonly string?[] mailLabels=new string?[OfflineJobLedger.MailboxCapacity];
-    private int mailLabelsRevision=-1;
+    private readonly string?[] mailLabels=new string?[MailboxPages.PageSize];
+    private int mailLabelsRevision=-1,mailLabelsFirst=-1,mailPageFirst=-1;
+    private string mailPageStatus="";
     private int letterCursor,letterRecipient,letterGift=-1,letterSlot,noticeSelection;
     private int letterPaper=-1,letterReturnTab,letterReturnSelection,letterGiftCount;
     private string letterReturnScreen="world";
@@ -48,16 +50,82 @@ internal sealed partial class TownGame
     private bool RecipientAvailable(int row)=>row<6||state.Profiles[row-6].Created&&row-6!=state.ActiveProfile;
     private string RecipientName(int row)=>row<6?state.Town.Residents[row].Name:state.Profiles[row-6].Name;
     private JobIdentity RecipientIdentity(int row)=>row<6?state.Town.Jobs.Npc(row):state.Town.Jobs.Player(row-6);
+    private void OpenMailbox()
+    {
+        CloseMailbox();screen="mail";selected=0;
+        if(JobsLive)FetchMailboxPage();
+    }
+    private void CloseMailbox()
+    {
+        state.Town.Jobs.CloseInboxPage();
+        mailPageFirst=-1;mailLabelsFirst=-1;mailPageStatus="";
+        Array.Clear(mailLabels,0,mailLabels.Length);
+        ReleaseReadLetter();
+    }
+    private void ReleaseReadLetter(){letterBody="";letterPage="";letterFrom="";letterStatus="";letterPages.Set("");}
+    private void FetchMailboxPage(bool retry=false)
+    {
+        int first=selected/MailboxPages.PageSize*MailboxPages.PageSize;
+        if(first==mailPageFirst&&!retry)return;
+        mailPageFirst=first;mailPageStatus="";
+        try{state.Town.Jobs.OpenInboxPage(state.ActiveProfile,first);}
+        catch(Exception error){DebugOverlay.WriteLine("INBOX PAGE: "+error.Message);mailPageStatus="Can't read this page. Reinsert your town card and press A.";}
+    }
     private void OpenMailLetter(int row)
-    {letterSlot=row;letterBody=state.ResidentJobs.ReadLetter(row);var m=state.Town.Jobs.Letter(state.ActiveProfile,row);letterFrom="From "+MailSender(m.Sender);letterStatus="";letterCursor=0;RefreshLetterPage();screen="letter-read";}
+    {
+        try
+        {
+            letterSlot=row;letterBody=state.ResidentJobs.ReadLetter(row);
+            var m=state.Town.Jobs.Letter(state.ActiveProfile,row);
+            letterFrom="From "+MailSender(m.Sender);letterStatus="";letterCursor=0;RefreshLetterPage();screen="letter-read";
+        }
+        catch(Exception error)
+        {
+            DebugOverlay.WriteLine("INBOX LETTER: "+error.Message);
+            ReleaseReadLetter();state.Town.Jobs.CloseInboxPage();
+            mailPageStatus="Can't read this letter. Reinsert your town card and press A.";
+        }
+    }
     private string MailSender(JobIdentity sender)=>state.Town.Jobs.FindPlayer(sender)>=0?JobPlayerName(sender):JobNpcName(sender);
     private string MailboxRow(int row)
     {
         if(row>=state.MailCount)return "No mail";
         if(!JobsLive)return state.Mail[row]<0?"Arrives tomorrow":Catalog.Items[state.Mail[row]].Name;
-        if(mailLabelsRevision!=state.Town.Jobs.Revision){Array.Clear(mailLabels,0,mailLabels.Length);mailLabelsRevision=state.Town.Jobs.Revision;}
-        if(mailLabels[row]==null){var m=state.Town.Jobs.Letter(state.ActiveProfile,row);mailLabels[row]=m.State==JobMailState.Inbox?MailSender(m.Sender)+(m.Read?" · Read":m.Reply?" · New reply":" · New letter")+(m.Gift!=0?" · Present":""):state.Mail[row]<0?"Arrives tomorrow":Catalog.Items[state.Mail[row]].Name;}
-        return mailLabels[row]!;
+        int first=row/MailboxPages.PageSize*MailboxPages.PageSize,cell=row-first;
+        if(mailLabelsFirst!=first||mailLabelsRevision!=state.Town.Jobs.Revision)
+        {Array.Clear(mailLabels,0,mailLabels.Length);mailLabelsRevision=state.Town.Jobs.Revision;mailLabelsFirst=first;}
+        if(mailLabels[cell]==null){var m=state.Town.Jobs.Letter(state.ActiveProfile,row);mailLabels[cell]=m.State==JobMailState.Inbox?MailSender(m.Sender)+(m.Read?" · Read":m.Reply?" · New reply":" · New letter")+(m.Gift!=0?" · Present":""):state.Mail[row]<0?"Arrives tomorrow":Catalog.Items[state.Mail[row]].Name;}
+        return mailLabels[cell]!;
+    }
+    private bool InboxInput(ControllerState p)
+    {
+        if(p.B.WasPressed||p.Start.WasPressed||p.X.WasPressed||p.Y.WasPressed)
+        {
+            CloseMailbox();
+            screen=p.Start.WasPressed||p.X.WasPressed?"menu":p.Y.WasPressed?"map":"world";
+            if(screen=="menu"){menuTab=p.Start.WasPressed?SettingsTab:0;selected=0;}
+            return true;
+        }
+        int count=Math.Max(1,state.MailCount);
+        selected=Math.Min(selected,count-1);
+        int direction=menuNavigation.Read(screen,-1,p.Stick.X,p.Stick.Y,(int)p.PressedButtons,Clock.Timestamp,true);
+        if(direction==MenuNavigation.Down)selected=(selected+1)%count;
+        if(direction==MenuNavigation.Up)selected=(selected+count-1)%count;
+        if(direction==MenuNavigation.Left&&selected>=MailboxPages.PageSize)selected=(selected/MailboxPages.PageSize-1)*MailboxPages.PageSize;
+        if(direction==MenuNavigation.Right&&(selected/MailboxPages.PageSize+1)*MailboxPages.PageSize<count)selected=(selected/MailboxPages.PageSize+1)*MailboxPages.PageSize;
+        FetchMailboxPage();
+        if(Press(p)&&selected<state.MailCount)
+        {
+            var letter=state.Town.Jobs.Letter(state.ActiveProfile,selected);
+            if(letter.State==JobMailState.Inbox)
+            {
+                if(mailPageStatus.Length!=0)FetchMailboxPage(retry:true);
+                if(mailPageStatus.Length==0)OpenMailLetter(selected);
+            }
+            else if(state.Mail[selected]>0&&state.Receive(state.Mail[selected]))
+            {state.ResidentJobs.RemoveMailboxSlot(selected);CloseMailbox();Say("Mailbox","Delivery collected.");}
+        }
+        return true;
     }
     private void OpenNoticeBoard()
     {screen="notice-board";noticeSelection=0;RefreshNotice();}
@@ -66,7 +134,7 @@ internal sealed partial class TownGame
     private bool MailUiInput(ControllerState p)
     {
         if(!JobsLive)return false;
-        if(screen=="mail"&&Press(p)&&selected<state.MailCount&&state.Town.Jobs.Letter(state.ActiveProfile,selected).State==JobMailState.Inbox){OpenMailLetter(selected);return true;}
+        if(screen=="mail")return InboxInput(p);
         if(!screen.StartsWith("letter-")&&screen!="notice-board")return false;
         if(screen=="letter-compose"){
             // Dialog navigation must also rearm when the same dialog is
@@ -88,13 +156,13 @@ internal sealed partial class TownGame
         int dir=jobNavigation.Read(screen,0,p.Stick.X,p.Stick.Y,(int)p.PressedButtons,Clock.Timestamp,true);
         int change=dir==MenuNavigation.Up?-1:dir==MenuNavigation.Down?1:0;
         if(screen=="notice-board"){
-            if(p.B.WasPressed){screen="world";return true;}
+            if(p.B.WasPressed){ReleaseReadLetter();screen="world";return true;}
             if(change!=0){noticeSelection=(noticeSelection+8+change)%8;RefreshNotice();}
             if(dir==MenuNavigation.Left||dir==MenuNavigation.Right){letterCursor=Math.Max(0,Math.Min(Math.Max(0,letterPages.Lines-11),letterCursor+(dir==MenuNavigation.Left?-10:10)));RefreshLetterPage(11);}
             if(p.X.WasPressed)OpenLetterComposer(true);return true;
         }
         if(screen=="letter-read"){
-            if(p.B.WasPressed){screen="mail";selected=Math.Min(letterSlot,Math.Max(0,state.MailCount-1));return true;}
+            if(p.B.WasPressed){ReleaseReadLetter();screen="mail";selected=Math.Min(letterSlot,Math.Max(0,state.MailCount-1));return true;}
             int lines=Math.Max(0,letterPages.Lines-8);if(change!=0){letterCursor=Math.Max(0,Math.Min(lines,letterCursor+change));RefreshLetterPage();}
             if(p.X.WasPressed){var result=state.ResidentJobs.TakeMailPresent(letterSlot,state.ResidentJobs.NextCommandSequence);letterStatus=result.Result==JobResult.Ok?"Present moved to your pockets.":result.Result==JobResult.FullPockets?"Make room in your pockets first.":"No present attached.";}
             if(p.Y.WasPressed){letterCursor=0;screen="letter-discard";}
@@ -102,7 +170,7 @@ internal sealed partial class TownGame
         }
         if(screen=="letter-discard"){
             if(p.B.WasPressed){screen="letter-read";return true;}if(change!=0)letterCursor=1-letterCursor;
-            if(Press(p)){if(letterCursor==1){state.ResidentJobs.DiscardLetter(letterSlot,true,state.ResidentJobs.NextCommandSequence);screen="mail";selected=0;}else screen="letter-read";}return true;
+            if(Press(p)){if(letterCursor==1){state.ResidentJobs.DiscardLetter(letterSlot,true,state.ResidentJobs.NextCommandSequence);ReleaseReadLetter();screen="mail";selected=Math.Min(letterSlot,Math.Max(0,state.MailCount-1));}else screen="letter-read";}return true;
         }
         if(screen=="letter-recipient"){
             if(p.B.WasPressed){ReturnFromLetter();return true;}
