@@ -20,7 +20,7 @@ internal sealed class ModelTextureResidency : IDisposable
     // The global low watermark can stay asserted throughout a town session.
     // Only spend observed spare bytes after protecting the next scenery grant.
     private const int SceneGuard=64*1024;
-    private bool reclaim;
+    private bool reclaim,discardWarm;
     private readonly Model?[] models=new Model?[Capacity];
     private readonly string?[] names=new string?[Capacity];
     private readonly float[] edges=new float[Capacity];
@@ -49,14 +49,28 @@ internal sealed class ModelTextureResidency : IDisposable
     internal void Forget(int slot)=>Demand(slot,null,null,0);
     private int State(int slot)
     {
-        int next=NativeModelTextures.State(models[slot]!,reclaim?0:edges[slot],info);
+        // 32 selects the base and frees only the high chain. Zero also
+        // retires the warm middle chain for hidden actors or a hard limit.
+        float target=edges[slot];
+        if(reclaim&&target>0)target=discardWarm?0:32;
+        int next=NativeModelTextures.State(models[slot]!,target,info);
         Detail(slot,info[1]);return next;
     }
     internal void Pump(long now,long deadline,bool allowRead)
     {
         if(stopped)return;
-        reclaim=Memory!=null&&(Memory.WaitingPeakBytes>0||now<Memory.RetryAt||
-            Memory.Available&&Memory.FreeBytes-Memory.ReservedBytes<VisualMemoryPressure.SafetyBytes+SceneGuard);
+        var memory=Memory;
+        bool needed=memory!=null&&(memory.WaitingPeakBytes>0||now<memory.RetryAt||
+            memory.Available&&memory.SpendableBytes<SceneGuard);
+        if(needed&&!reclaim){
+            // Measure actual savings from shared GX leases before evicting
+            // the 64px cache. A second pump can run in the same frame.
+            memory!.RequestObservation();
+        }else if(needed&&!memory!.RequiresObservation){
+            discardWarm=memory.WaitingPeakBytes>memory.SpendableBytes||
+                memory.FreeBytes-memory.ReservedBytes<VisualMemoryPressure.SafetyBytes;
+        }else if(!needed)discardWarm=false;
+        reclaim=needed;
         if(pending!=null){
             bool wanted=allowRead&&models[active]==readingModel&&generation[active]==readingGeneration&&edges[active]>0&&!reclaim;
             // Retire stale levels promptly even while another read is draining.
