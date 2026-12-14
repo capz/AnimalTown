@@ -41,9 +41,15 @@ internal static class DepotPackage
     internal static void Prepare(string root,string commit,string version,string digest,int profile,string displayCommit)
     {
         var id=new Identity(commit,version,digest,profile);Validate(id);
+        string releaseSummary=ReadReleaseSummary(root,id);
         string disc=At(root,"out/disc");Directory.CreateDirectory(disc);
         File.WriteAllText(At(disc,"content.id"),id.Text,Encoding.ASCII);
-        File.WriteAllText(At(root,"out/BuildInfo.cs"),"internal static class BuildInfo { internal const string Commit="+JsonSerializer.Serialize(displayCommit)+"; internal const string Version="+JsonSerializer.Serialize(version)+"; internal const string ContentIdentity="+JsonSerializer.Serialize(id.Text)+"; }\n");
+        File.WriteAllText(At(root,"out/BuildInfo.cs"),
+            "internal static class BuildInfo\n{\n"+
+            "    internal const string Commit="+JsonSerializer.Serialize(displayCommit)+";\n"+
+            "    internal const string Version="+JsonSerializer.Serialize(version)+";\n"+
+            "    internal const string ContentIdentity="+JsonSerializer.Serialize(id.Text)+";\n"+
+            "    internal const string ReleaseSummary="+JsonSerializer.Serialize(releaseSummary)+";\n}\n");
     }
     internal static void Receipt(string root)
     {
@@ -103,10 +109,15 @@ internal static class DepotPackage
         if(present.Length!=0&&present.Length!=names.Length)throw new InvalidDataException("Incomplete native networking notices/trust roots");
         return present;
     }
-    private static void VerifyBuild(string root,Identity id)
+    private static string ReadReleaseSummary(string root,Identity id)
     {
         using var version=JsonDocument.Parse(ReadSmall(At(root,"out/version.json"),65536));var v=version.RootElement;
         if(v.GetProperty("commit").GetString()!=id.Commit||v.GetProperty("version").GetString()!=id.Version)throw new InvalidDataException("App version/source differs from release");
+        return v.TryGetProperty("summary",out var summary)?summary.GetString()??"":"";
+    }
+    private static void VerifyBuild(string root,Identity id)
+    {
+        ReadReleaseSummary(root,id);
         string revisions=ReadSmall(At(root,"out/build-revisions.txt"),65536);
         foreach(string line in new[]{"Version: "+id.Version,"Game source: "+id.Commit,"Source digest: "+id.SourceDigest,"Runtime profile: "+id.RuntimeProfile,"Dirty: False"})
             if(!revisions.Replace("\r","").Split('\n').Contains(line))throw new InvalidDataException("App build revisions differ: "+line);

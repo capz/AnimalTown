@@ -63,6 +63,6 @@ internal sealed class MenuCardSave
         DebugOverlay.WriteLine("ANIMALTOWN SAVE TOTAL: "+((closedAt-started)/1000)+" ms / prepare "+((mountAt-started)/1000)
             +" / mount "+((saveAt-mountAt)/1000)+" / save "+((closeAt-saveAt)/1000)
             +" / close "+((closedAt-closeAt)/1000)+" / frames "+frames+" / quit "+(Quit?1:0));
-        return records==0&&!movedVillagers?"No changes to save.":"Saved / "+BuildInfo.Version;
+        return records==0&&!movedVillagers?"No changes to save.":"Progress saved.";
     }
 }

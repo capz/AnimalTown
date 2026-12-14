@@ -41,6 +41,14 @@ internal sealed partial class TownGame
             if(typeAt==message.Length)dialogueVoice.Stop();
             else if(++voiceTick%3==0&&dialogueVoice.Available&&!dialogueVoice.Pulse())DebugOverlay.WriteLine("Dialogue audio unavailable; continuing text");
         }
+#if ANIMALTOWN_ONLINE_PLAY
+        if(session.PostcardDeparture is { } departure)
+        {
+            movedByInput=WalkToPostcardFlight(departure);
+            if(session.Flight.Active||TravelRestartRequested)return;
+        }
+        else
+#endif
         if(screen=="world"||screen=="plot")
         {
             float inputX=pad.Stick.X,inputY=pad.Stick.Y;

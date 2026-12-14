@@ -118,6 +118,7 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
             FinishFrame();return;
         }
         for(int y=8;y<480;y+=48)for(int x=8;x<640;x+=48)TitleArt.Ellipse(ui,x,y,2,2,new Color32(177,216,205));
+        if(postcards!=null){DrawPostcards();FinishFrame();return;}
         TitleArt.Panel(ui,44,24,552,432);
         if(entry!=null){DrawEntry();FinishFrame();return;}
         float scale=Math.Min(.95f,(showClock?368:500)/heading.Measure(title));heading.Draw(ui,title,74,45,TitleArt.Ink,scale);
@@ -242,6 +243,6 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
         }
         Text(friendCodeEntry?"A: type   X: erase   START: look up   B: back":"A: type   X: erase   START: save   B: back",74,429,.68f,500,TitleArt.Ink);
     }
-    public void Dispose(){lostIcon.Dispose();EndReview();if(icons!=null)TextureCache.Release(icons);icons=null;heading.Release();font.Release();ui.Dispose();}
+    public void Dispose(){ClearPostcards();lostIcon.Dispose();EndReview();if(icons!=null)TextureCache.Release(icons);icons=null;heading.Release();font.Release();ui.Dispose();}
 }
 #endif

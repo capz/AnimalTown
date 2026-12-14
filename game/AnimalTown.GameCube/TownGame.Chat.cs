@@ -11,11 +11,10 @@ internal sealed partial class TownGame
     private ChatSpeech? chatDraftLayout,chatSpeech;
     private string chatDraft="",chatSpeakerLabel="";
     private int chatPage,attendingVillager=-1;
-    private bool chatFromMenu;
 
     private void OpenChat()
     {
-        chatFromMenu=screen=="menu";chatEntry=new ChatEntry();chatAdvances=new float[95];
+        chatEntry=new ChatEntry();chatAdvances=new float[95];
         chatSpeakerLabel="Speaking as "+state.Name;
         for(int i=0;i<95;i++)chatAdvances[i]=font.MeasureGlyph((char)(i+32));
         chatDraft="";chatDraftLayout=null;screen=ChatEntry.Screen;
@@ -32,7 +31,7 @@ internal sealed partial class TownGame
     private void ChatInput(ControllerState pad)
     {
         var entry=chatEntry!;
-        if(pad.B.WasPressed){screen=chatFromMenu?"menu":"world";ReleaseChatEntry();return;}
+        if(pad.B.WasPressed){screen="world";ReleaseChatEntry();return;}
         if(pad.Start.WasPressed){
             var line=TownChat.Submit(state,entry.Text,DebugMenuSettings.Visible);
             if(line.Kind==TownChatKind.Error){entry.Status=line.Text;DebugOverlay.WriteLine("ANIMALTOWN CHAT INVALID");return;}

@@ -142,6 +142,7 @@ public sealed partial class GameState
 {
     private long npcVisitNow;
     private JobIdentity hostedNpcAway;
+    private int hostedOvernightResidents;
     private bool hostedNpcRoster;
     internal int NpcGuestCapacity=>Town.VisitorCount-(Visiting||Town.Jobs.Trip.Pending&&!Town.Jobs.Trip.HomeSide?1:0)-(KeepLegacyResident()?1:0);
     public int NpcVisitSeatLimit(long now)=>Math.Max(0,NpcGuestCapacity-Town.Jobs.ActiveVisitCount(now));
@@ -151,6 +152,7 @@ public sealed partial class GameState
     public void LoadNpcVisits(long now)
     {
         hostedNpcAway=default;
+        hostedOvernightResidents=0;
         hostedNpcRoster=false;
         AdvanceNpcVisitClock(Math.Max(now,Town.Jobs.Watermark));
         Town.ConfigureVisitors(this,Town.Jobs.ActiveVisitors(npcVisitNow),KeepLegacyResident(),scheduled:true);
@@ -159,15 +161,20 @@ public sealed partial class GameState
     public void SetTownVisitors(SavedVisitor[] visitors)
     {
         hostedNpcAway=default;
+        hostedOvernightResidents=0;
         hostedNpcRoster=false;
         Town.ConfigureVisitors(this,visitors,KeepLegacyResident());
     }
 
     internal JobIdentity HostedNpcAway => hostedNpcAway;
+    internal int HostedOvernightResidents => hostedOvernightResidents;
+    public bool ResidentOnOvernightTrip(int npc) => (uint)npc < Town.LocalResidentCount &&
+        (hostedOvernightResidents & (1 << npc)) != 0;
 
-    public void SetHostedNpcVisitors(SavedVisitor[] visitors,JobIdentity away,int humanGuests,bool? keepLegacy=null)
+    public void SetHostedNpcVisitors(SavedVisitor[] visitors,JobIdentity away,int humanGuests,bool? keepLegacy=null,int overnightResidents=0)
     {
         hostedNpcAway=away;
+        hostedOvernightResidents=overnightResidents & ((1 << Town.LocalResidentCount) - 1);
         hostedNpcRoster=true;
         Town.ConfigureVisitors(this,visitors,keepLegacy??KeepLegacyResident(),hostedHumans:Math.Clamp(humanGuests,0,Town.VisitorCount));
     }
@@ -178,7 +185,7 @@ public sealed partial class GameState
     public bool NpcPresent(int npc)=>NpcVisitor(npc).HasValue||ResidentPresent(npc);
     internal bool ResidentPresent(int npc)=>(uint)npc<Town.SavedVillagerCount&&
         (npc<Town.LocalResidentCount||Town.LegacyResidentPresent)&&!Town.Jobs.NpcInTransit(npc)&&!Town.Jobs.AwayOnVisit(npc,npcVisitNow)&&
-        (hostedNpcAway.IsEmpty||Town.Jobs.Npc(npc)!=hostedNpcAway);
+        (hostedNpcAway.IsEmpty||Town.Jobs.Npc(npc)!=hostedNpcAway)&&!ResidentOnOvernightTrip(npc);
     internal bool AllowsFreshResidentJobs(int npc)=>npc<Town.LocalResidentCount||!Town.VisitorRoster;
 
     private bool KeepLegacyResident()

@@ -1312,12 +1312,66 @@
       ]
     },
     {
+      "id": "town-notice-board-release-notes",
+      "lines": [
+        "Read what's new on the town notice board.",
+        "The board opens on the update note when the first resident enters town on a new release.",
+        "Saving your town remembers the viewed note for all resident profiles.",
+        "Revisit the note and browse resident messages at the board beside town hall."
+      ]
+    },
+    {
+      "id": "wooden-notice-board-sign",
+      "lines": [
+        "The town notice board has a new wooden sign.",
+        "The sign uses the wood and paper colors of the board beside town hall.",
+        "It appears above both resident messages and the update note.",
+        "Use the same controls to browse and write town messages."
+      ]
+    },
+    {
       "id": "startup-splash-widescreen-20261214",
       "lines": [
         "Both startup logos keep their original proportions in widescreen.",
         "The DolphinDotNet and Hypercube Engine logos use the active video mode from the first splash.",
         "The game uses its standard 4:3 display mode when video preferences are unavailable.",
         "Both logos retain their centered placement, backgrounds and fade timings."
+      ]
+    },
+    {
+      "id": "villager-travel-postcards-20261214",
+      "lines": [
+        "Discover towns through travel postcards from your neighbours.",
+        "Check the pinboard in your house to read postcards and visit their towns.",
+        "The pinboard keeps four postcards and automatically replaces the oldest.",
+        "Saved postcards include a small picture from the villager's visit."
+      ]
+    },
+    {
+      "id": "white-travel-postcard-stamp-20261214",
+      "lines": [
+        "Travel postcards now have white paper and a pine-tree stamp.",
+        "Look for the perforated stamp in the top-right corner of each card.",
+        "The postcard viewer shares its controller glyphs with the profile picker.",
+        "Browse with the directional controls, press A to visit when available, and press B to go back."
+      ]
+    },
+    {
+      "id": "postcard-helicopter-overnight-visits-20261214",
+      "lines": [
+        "Save and fly to a town directly from its travel postcard.",
+        "Your villager leaves the house, walks to the helipad, and flies away before the destination loads.",
+        "One local villager leaves for each visiting player, up to two, with a notice on their door.",
+        "The neighbours who leave come back the next day and send a travel postcard."
+      ]
+    },
+    {
+      "id": "postcard-return-home-settings-20261214",
+      "lines": [
+        "Fly home from a visit or choose Save & Quit to return to the title.",
+        "Press START for the same save choices online and offline.",
+        "Settings has a shorter list, and you can still press R to chat.",
+        "A cream outline now frames names and titles on speech bubbles."
       ]
     },
     {

@@ -22,33 +22,39 @@ sealed partial class GameDatabase
         await LockTown(connection, transaction, first == host ? guest : host);
     }
 
-    const string GateAccess = """
+    const string MutualFriends = """
         EXISTS(SELECT 1 FROM friends WHERE sender=$1 AND recipient=$2)
         AND EXISTS(SELECT 1 FROM friends WHERE sender=$2 AND recipient=$1)
-        AND NOT EXISTS(SELECT 1 FROM blocks WHERE (blocker=$1 AND blocked=$2) OR (blocker=$2 AND blocked=$1))
-        AND EXISTS(SELECT 1 FROM gates WHERE host=$1 AND expires>now())
+        """;
+
+    const string OpenGateAccess = """
+        NOT EXISTS(SELECT 1 FROM blocks WHERE (blocker=$1 AND blocked=$2) OR (blocker=$2 AND blocked=$1))
+        AND EXISTS(SELECT 1 FROM gates WHERE host=$1 AND expires>clock_timestamp())
         AND NOT EXISTS(SELECT 1 FROM gate_removals WHERE host=$1 AND guest=$2)
         """;
 
-    static async Task RequireOpenGate(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid host, Guid guest)
-    {
-        await using var command = Cmd(connection, transaction, "SELECT " + GateAccess, host, guest);
-        if (await command.ExecuteScalarAsync() is not true)
-            throw new GameError(403, "gate-or-friendship-required");
-    }
+    const string VisitAdmission = """
+        (v.postcard_town IS NOT NULL AND EXISTS(
+          SELECT 1 FROM initial_town_imports i WHERE i.player=$1 AND i.town_identity=v.postcard_town)
+        OR v.postcard_town IS NULL AND (
+        """ + "\n" + MutualFriends + " ))";
 
-    // Both account rows are locked by the social operation. End membership
-    // without changing the guest's pending card return or its earned items.
-    static async Task RecallVisitsBetween(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid first, Guid second)
+    // Friendship removal recalls ordinary invitations. Either account can
+    // block the other to recall visits and reject future postcard admission.
+    static async Task RecallVisitsBetween(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid first, Guid second, bool blocked)
     {
         const string between = "(host=$1 AND guest=$2) OR (host=$2 AND guest=$1)";
-        await using (var visits = Cmd(connection, transaction, "UPDATE visits SET ended=true WHERE NOT ended AND (" + between + ")", first, second))
+        await using (var visits = Cmd(connection, transaction,
+            "UPDATE visits SET ended=true WHERE NOT ended AND (" + between + ")" + (blocked ? "" : " AND postcard_town IS NULL"), first, second))
             await visits.ExecuteNonQueryAsync();
-        await using (var tents = Cmd(connection, transaction, "DELETE FROM tents WHERE " + between, first, second))
+        await using (var tents = Cmd(connection, transaction, """
+            DELETE FROM tents WHERE ((host=$1 AND guest=$2) OR (host=$2 AND guest=$1))
+              AND NOT EXISTS(SELECT 1 FROM visits v WHERE v.host=tents.host AND v.guest=tents.guest AND NOT v.ended AND v.expires>clock_timestamp())
+            """, first, second))
             await tents.ExecuteNonQueryAsync();
         await PruneHostedActors(connection, transaction, first);
         await PruneHostedActors(connection, transaction, second);
-        await RecallHostedNpcVisitsBetween(connection, transaction, first, second);
+        if (blocked) await RecallHostedNpcVisitsBetween(connection, transaction, first, second);
     }
 
     async Task RequireManagedGateOwner(NpgsqlConnection connection, NpgsqlTransaction transaction, DevicePrincipal device)
@@ -100,23 +106,50 @@ sealed partial class GameDatabase
         return new { ok = true, open = false };
     }
 
-    async Task CheckVisit(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid guest, Guid host)
+    static async Task CheckVisit(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid guest, Guid host, Guid? id = null)
     {
-        await using var command = Cmd(connection, transaction, "SELECT " + GateAccess + """
-             AND EXISTS(SELECT 1 FROM visits WHERE host=$1 AND guest=$2 AND NOT ended AND expires>now())
-            """, host, guest);
+        await using var command = Cmd(connection, transaction, "SELECT " + OpenGateAccess + """
+             AND EXISTS(SELECT 1 FROM visits v WHERE v.host=$1 AND v.guest=$2 AND NOT v.ended
+               AND v.expires>clock_timestamp() AND ($3='00000000-0000-0000-0000-000000000000'::uuid OR v.id=$3) AND
+            """ + "\n" + VisitAdmission + ")", host, guest, id ?? Guid.Empty);
         if (await command.ExecuteScalarAsync() is not true)
             throw new GameError(403, "active-visit-required");
     }
 
-    public async Task<object> Visit(Guid guest, Guid host, DevicePrincipal? device = null)
+    public async Task<object> Visit(Guid guest, Guid host, DevicePrincipal? device = null, Guid? postcard = null, int profile = -1)
     {
-        if (host == guest) throw new GameError(400, "own-town");
         await using var connection = await source.OpenConnectionAsync();
         await using var transaction = await connection.BeginTransactionAsync();
+        if (postcard is Guid id)
+        {
+            if (device is null) throw new GameError(403, "device-required");
+            await using var route = Cmd(connection, transaction, """
+                SELECT v.host FROM travel_postcards p JOIN hosted_npc_visits v ON v.id=p.trip
+                WHERE p.home=$1 AND p.home_town=$2 AND p.trip=$3 LIMIT 1
+                """, guest, device.Town, id);
+            host = await route.ExecuteScalarAsync() is Guid town ? town : throw new GameError(404, "postcard-unavailable");
+        }
+        if (host == guest) throw new GameError(400, "own-town");
         await LockVisitParticipants(connection, transaction, host, guest);
         if (device is not null) await RequireActiveDevice(connection, transaction, device);
-        await RequireOpenGate(connection, transaction, host, guest);
+
+        string? postcardTown = null;
+        if (postcard is Guid selected)
+        {
+            var recipient = await PostcardRecipient(connection, transaction, device!, profile);
+            await using var permit = Cmd(connection, transaction, """
+                SELECT v.host_town FROM travel_postcards p JOIN hosted_npc_visits v ON v.id=p.trip
+                JOIN initial_town_imports i ON i.player=v.host AND i.town_identity=v.host_town
+                WHERE p.home=$2 AND p.recipient=$3 AND p.trip=$4 AND v.host=$1 AND
+                """ + "\n" + OpenGateAccess, host, guest, recipient, selected);
+            postcardTown = await permit.ExecuteScalarAsync() as string ?? throw new GameError(403, "postcard-destination-unavailable");
+        }
+        else
+        {
+            await using var permit = Cmd(connection, transaction, "SELECT " + OpenGateAccess + " AND " + MutualFriends, host, guest);
+            if (await permit.ExecuteScalarAsync() is not true)
+                throw new GameError(403, "gate-or-friendship-required");
+        }
         await using (var command = Cmd(connection, transaction,
             "UPDATE visits SET ended=true WHERE guest=$1 AND NOT ended AND expires<=now()", guest))
             await command.ExecuteNonQueryAsync();
@@ -138,14 +171,14 @@ sealed partial class GameDatabase
         if (await HostedGuestCount(connection, transaction, host) >= capacity)
             throw new GameError(409, "town-full");
 
-        Guid id = Guid.NewGuid();
+        Guid visitId = Guid.NewGuid();
         await using (var command = Cmd(connection, transaction, """
-            INSERT INTO visits(id,host,guest,expires)
-            VALUES($1,$2,$3,now()+make_interval(secs => $4))
-            """, id, host, guest, (double)ReservationSeconds))
+            INSERT INTO visits(id,host,guest,expires,postcard_town)
+            VALUES($1,$2,$3,now()+make_interval(secs => $4),NULLIF($5,''))
+            """, visitId, host, guest, (double)ReservationSeconds, postcardTown ?? ""))
             await command.ExecuteNonQueryAsync();
         await transaction.CommitAsync();
-        return new { id, host, guest, connectWithinSeconds = ReservationSeconds, status = "reserved" };
+        return new { id = visitId, host, guest, connectWithinSeconds = ReservationSeconds, status = "reserved" };
     }
 
     public async Task<object> HeartbeatVisit(Guid guest, Guid id, DevicePrincipal? device = null)
@@ -157,7 +190,7 @@ sealed partial class GameDatabase
             host = await command.ExecuteScalarAsync() is Guid town ? town : throw new GameError(404, "visit-not-found");
         await LockVisitParticipants(connection, transaction, host, guest);
         if (device is not null) await RequireActiveDevice(connection, transaction, device);
-        await RequireOpenGate(connection, transaction, host, guest);
+        await CheckVisit(connection, transaction, guest, host, id);
         await using (var command = Cmd(connection, transaction, """
             UPDATE visits SET expires=now()+make_interval(secs => $4)
             WHERE id=$1 AND host=$2 AND guest=$3 AND NOT ended AND expires>now()

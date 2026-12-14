@@ -62,7 +62,9 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
             // The root protects the extent metadata. An inbox page has its
             // own CRC in the committed town manifest and is verified on demand.
             if(AnimalTown.MailboxPages.IsPageFile(name)){if(offset+length>BlockBytes||length<44)return false;continue;}
-            if(directoryOnly)continue;
+            // The archive root and the record checksum are verified
+            // independently. Read postcard images only at the pinboard.
+            if(directoryOnly||AnimalTown.Online.TravelPostcards.IsRecord(name))continue;
             uint crc=2166136261;int done=0;
             for(int p=0;p<pages;p++){
                 storage.Read(page+p,scratch);int begin=p==0?offset:0,count=Math.Min(length-done,BlockBytes-begin);
