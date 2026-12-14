@@ -1274,6 +1274,15 @@
         "It stays visible while the game tries to reconnect.",
         "The globe and house still show online and local play."
       ]
+    },
+    {
+      "id": "debug-snow-switch-20261214",
+      "lines": [
+        "Turn snow on or off from the debug menu.",
+        "Switch off winter ground cover, tracks and falling flakes together.",
+        "Keep your snowfall and rim settings when you turn snow back on.",
+        "The debug card remembers your choice. Older cards start with snow on."
+      ]
     }
   ]
 }

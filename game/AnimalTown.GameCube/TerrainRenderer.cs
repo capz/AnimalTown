@@ -147,7 +147,7 @@ internal sealed partial class TerrainRenderer : IDisposable
         oceanWaves.Prepare(state,waterMaterial.RoughOcean,
             cliffPreview,waterMaterial.OceanTint(1));
         int next=SeasonAt(month,SeasonOverride);bool changed=next!=season;
-        if(next!=3&&snowTransform!=null){
+        if((next!=3||state.Town.Traffic.SnowSuppressed)&&snowTransform!=null){
             if(!RetireWinterResources(state.Town)){snowMaskReady=false;return;}
         }
         if(changed){
@@ -180,8 +180,9 @@ internal sealed partial class TerrainRenderer : IDisposable
             }
         }
         if(floorTexturesSuspended&&!RestoreFloorTextures(deadline))return;
-        if(state.Town.Traffic.Winter!=(season==3))state.Town.Traffic.SetWinter(season==3);
-        if(season==3){
+        var traffic=state.Town.Traffic;
+        traffic.UpdateSnow(season==3,!traffic.SnowSuppressed);
+        if(traffic.Winter){
             if(snowTransform==null){
                 float raised=(CylinderWorld.Radius+SnowHeight)/CylinderWorld.Radius;
                 snowTransform=new Transform{Parent=ScrollTransform,LocalScale=new Vector3(1,raised,raised),LocalPosition=new Vector3(0,SnowHeight,0)};
@@ -190,7 +191,7 @@ internal sealed partial class TerrainRenderer : IDisposable
             }
             snowVisibility!.Prepare(state.Town);
         }
-        bool drawSnow=room==0&&season==3&&!mipBands.Enabled;
+        bool drawSnow=room==0&&traffic.Winter&&!mipBands.Enabled;
         if(!drawSnow&&(snowMaskPrepared||snowEdges!=null||snowEdgeRenderer!=null))snowMaskReady=ReleaseSnowMask(state.Town);
         if(cachedTown!=null&&cachedTown!=state.Town&&!ReleaseSnowMask(cachedTown)){
             snowMaskReady=false;
@@ -357,7 +358,7 @@ internal sealed partial class TerrainRenderer : IDisposable
         // The player is upright at focusZ in the already scrolled cylinder.
         // Publish scalars without another terrain/edge pass or staging array;
         // the native angular response ignores the retained camera arguments.
-        if(season==3&&!mipBands.Enabled&&outdoors)
+        if(snowTransform!=null&&!mipBands.Enabled&&outdoors)
             NativeShadows.SnowView((int)(focusZ*1000),(int)((CylinderWorld.CameraHeight+playerHeight)*1000),
                 (int)(CylinderWorld.Radius*1000),(int)(CylinderWorld.CameraBack*1000),(int)(SnowHeight*1000),(int)(TerrainElevation.Height*1000),snowDarkness,snowRimStrength,snowRimSpread);
         bool visible=false;
@@ -414,7 +415,7 @@ internal sealed partial class TerrainRenderer : IDisposable
             if(snow&&!strip)continue;
             // Only level, uninterrupted snow pages may omit their hidden base.
             // Caps, walls, mixed terrain, paths and diagnostic passes remain.
-            if(!snow&&strip&&!mipBands.Enabled&&SnowMaterial(kind)&&snowVisibility!.Covered(archive.Section(i)))continue;
+            if(!snow&&strip&&!mipBands.Enabled&&snowVisibility!=null&&SnowMaterial(kind)&&snowVisibility.Covered(archive.Section(i)))continue;
             Add(renderer,material,archive.Mesh(i),snow);
         }
         Flush(renderer,material,snow);
@@ -505,15 +506,15 @@ internal sealed partial class TerrainRenderer : IDisposable
         try{
             if(GroundRingActive)groundRing!.Draw(renderer,GroundMaterial(SharedFlatMaterial),ScrollTransform);
             DrawGround(renderer,false);
-            if(!mipBands.Enabled&&(visibleGroundMask&snowGroundMask)!=0){
+            if(snowTransform!=null&&!mipBands.Enabled&&(visibleGroundMask&snowGroundMask)!=0){
                 NativeShadows.Scope(4);
                 DrawGround(renderer,true);
             }
-            if(!mipBands.Enabled&&GroundRingActive&&SnowMaterial(SharedFlatMaterial)){
+            if(snowTransform!=null&&!mipBands.Enabled&&GroundRingActive&&SnowMaterial(SharedFlatMaterial)){
                 NativeShadows.Scope(5); // The ring spans multiple detailed shadow pages.
                 groundRing!.Draw(renderer,GroundMaterial(SharedFlatMaterial),snowTransform!);
             }
-            if(season==3&&!mipBands.Enabled&&snowEdgeReady&&snowEdgeRenderer!=null){NativeShadows.Scope(7);snowEdgeRenderer.Draw(renderer,ScrollTransform);}
+            if(snowTransform!=null&&!mipBands.Enabled&&snowEdgeReady&&snowEdgeRenderer!=null){NativeShadows.Scope(7);snowEdgeRenderer.Draw(renderer,ScrollTransform);}
         }finally{NativeShadows.Scope(0);}
         gallery.Draw(renderer,ScrollTransform,this);
     }
