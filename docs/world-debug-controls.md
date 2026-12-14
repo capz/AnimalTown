@@ -29,6 +29,11 @@ console preferences. Then open **START → Settings → Debug / testing**.
   dialogue or journeys. A shared depth-tested 3D billboard lets scenery hide it.
   Anchors are derived once from each rig's node heights; indoor camera rotation,
   doorway positions, viewport/horizon culling and opaque fades are respected.
+- **Snow** (default On) in title debug and town Testing controls winter ground
+  cover, tracks, snow edges and falling flakes. Off shows the default green grass
+  and pauses existing tracks until re-enabled or winter ends. It preserves the
+  session snowfall preference, slider values, calendar, seasonal jobs and rain.
+  Close Testing with B or X to save on the debug card. Older cards default to On.
 - **Snow darkness:** 0–50% in 1% steps, default 11%. **Snow rim strength** and
   **Snow rim spread:** 0–500% in 25% steps, default 100%. Left/Right changes these live; A resets
   the selected control and B saves and closes. These controls are also available

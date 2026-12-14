@@ -297,9 +297,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     // Stable IDs keep hidden/retired controls out of both debug menus.
     private const int SeasonPreviewOption=18,TimePreviewOption=39;
     private const int ProfilingModeOption=41,ExportProfileOption=42,VillagerVisualOption=44,CloudsOption=45,VillagerMipOption=49;
-    private const int SnowDarknessOption=46,SnowRimStrengthOption=47,SnowRimSpreadOption=48;
+    private const int SnowDarknessOption=46,SnowRimStrengthOption=47,SnowRimSpreadOption=48,SnowEnabledOption=50;
     private bool snowConfigDirty;
-    private static readonly int[] testingOptions={0,2,3,11,16,17,35,SeasonPreviewOption,TimePreviewOption,19,SnowDarknessOption,SnowRimStrengthOption,SnowRimSpreadOption,21,22,23,34,36,37,38,31,32,ProfilingModeOption,ExportProfileOption,VillagerVisualOption,CloudsOption,VillagerMipOption};
+    private static readonly int[] testingOptions={0,2,3,11,16,17,SnowEnabledOption,35,SeasonPreviewOption,TimePreviewOption,19,SnowDarknessOption,SnowRimStrengthOption,SnowRimSpreadOption,21,22,23,34,36,37,38,31,32,ProfilingModeOption,ExportProfileOption,VillagerVisualOption,CloudsOption,VillagerMipOption};
     private readonly int[] cloudMemory=new int[NativeMemory.SnapshotLength];
     private void SetClouds(bool enabled)
     {
@@ -1062,7 +1062,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
                 break;
             case 11:RuntimeOptions.ToggleFramePacing();break;
             case 16:weather.RainEnabled=!weather.RainEnabled;break;
-            case 35:weather.SnowEnabled=!weather.SnowEnabled;break;
+            case SnowEnabledOption:
+                debugConfig.Adjust(DevConfig.SnowEnabledIndex,1);snowConfigDirty=true;ApplySnowSettings();break;
+            case 35:if(weather.SnowAllowed)weather.SnowEnabled=!weather.SnowEnabled;break;
             case 17:weather.RoughOceanWhenRaining=!weather.RoughOceanWhenRaining;break;
             case SeasonPreviewOption:renderDebug.ApplySeason();break;
             case TimePreviewOption:renderDebug.ApplyTime();UpdateDaylight();break;
@@ -1083,6 +1085,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private bool TestingFocused(int option)=>screen=="menu"&&menuTab==TestingTab&&TestingOption(selected)==option;
     private void ApplySnowSettings()
     {
+        weather.SnowAllowed=debugConfig.SnowEnabled;
         renderDebug.SnowDarkness=debugConfig.Values[DevConfig.SnowDarknessIndex];
         renderDebug.SnowRimStrength=debugConfig.Values[DevConfig.SnowRimStrengthIndex];
         renderDebug.SnowRimSpread=debugConfig.Values[DevConfig.SnowRimSpreadIndex];
@@ -1105,7 +1108,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             case 3:return "UV island outlines: "+OnOff((uvDebug&2)!=0);
             case 11:return "Frame pacing: "+((RuntimeOptions.Mode&1)!=0?"Uncapped":"Yield");
             case 16:return "Rain preview: "+OnOff(weather.RainEnabled);
-            case 35:return "Winter snowfall: "+OnOff(weather.SnowEnabled)+" (session)";
+            case SnowEnabledOption:return "Snow: "+OnOff(weather.SnowAllowed);
+            case 35:return weather.SnowAllowed?"Winter snowfall: "+OnOff(weather.SnowEnabled)+" (session)":"Winter snowfall: Inactive (snow off)";
             case 17:return "Rough ocean in rain: "+OnOff(weather.RoughOceanWhenRaining);
             case SeasonPreviewOption:
                 string season=PreviewSeasonName(renderDebug.SeasonOverride);
@@ -1523,7 +1527,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(room==0){if(!terrain.Ready)drawingScene|=32768;if(terrain.MissingVisible>0)drawingScene|=16384;if(terrain.UrgentStages>0)drawingScene|=8192;}
         bool moved=!float.IsNaN(profiledX)&&(state.X!=profiledX||state.Z!=profiledZ);profiledX=state.X;profiledZ=state.Z;
         uint observedWeather=(state.Town.Traffic.Winter?ProfileCapture.WeatherTownWinter:0u)|(observedCamera&&observedRoom==0&&terrain.RenderSeason==3?ProfileCapture.WeatherRenderedWinter:0u)|
-            (rain.SnowDrawn?ProfileCapture.WeatherSnowDrawn:0u)|(weather.SnowEnabled?ProfileCapture.WeatherSnowEnabled:0u)|(rain.RainDrawn?ProfileCapture.WeatherRainDrawn:0u)|
+            (rain.SnowDrawn?ProfileCapture.WeatherSnowDrawn:0u)|(weather.SnowAllowed&&weather.SnowEnabled?ProfileCapture.WeatherSnowEnabled:0u)|(rain.RainDrawn?ProfileCapture.WeatherRainDrawn:0u)|
             (terrain.Ready?ProfileCapture.WeatherTerrainReady:0u)|(modelSceneReady?ProfileCapture.WeatherModelsReady:0u)|
             (terrain.Ready&&terrain.MissingVisible==0&&terrain.UrgentStages==0?ProfileCapture.WeatherVisibleTerrainComplete:0u);
         int observedKind=!observedCamera?4:screen=="map"?2:screen=="world"?(observedRoom==0?0:1):3;
