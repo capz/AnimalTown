@@ -24,6 +24,7 @@ public sealed class VisualMemoryPressure
     // A low watermark alone is normal on console and does not imply a stall.
     public int BlockedBytes(long now)=>waitingPeak>SpendableBytes?waitingPeak:now<RetryAt?FailedRequestBytes:0;
     public bool RequiresObservation {get;private set;}=true;
+    public void RequestObservation()=>RequiresObservation=true;
     public void Observe(int freeBytes,int failures,int failedRequestBytes,long now)
     {
         // Completed requests are reflected by this physical allocator sample.
