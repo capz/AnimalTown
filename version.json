@@ -1247,6 +1247,15 @@
         "Choose a maximum villager texture size in the debug menu.",
         "Loading screens explain memory waits and show how much memory is needed and available."
       ]
+    },
+    {
+      "id": "villager-pressure-fallback-20261214",
+      "lines": [
+        "Villagers switch to 32 px when the game needs memory.",
+        "The game releases 128 px textures first and checks how much memory it recovered.",
+        "It keeps 64 px textures ready when there is enough room.",
+        "Nearby villagers sharpen again according to distance and your debug limit."
+      ]
     }
   ]
 }
