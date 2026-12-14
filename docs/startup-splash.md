@@ -25,12 +25,12 @@ converts them offline into opaque, big-endian RGB565 4 x 4 GX tiles in DNTX
 packages. Power-of-two storage adds unused right padding (512 x 256); runtime
 UVs exclude it. Each texture costs 262,144 bytes, with no mipmaps or runtime PNG
 decoder. Previews in `out/brand/splash-*.png` show the actual 384 x 256 content.
-Both logos draw at their native 384 x 256 content size, centered on integer
-framebuffer coordinates with nearest-neighbor sampling. Source and destination
-dimensions match exactly, excluding the package's unused padding. The drawing
-canvas matches the actual framebuffer dimensions instead of fitting a 640 x 480
-logical canvas, so other display modes do not rescale the logos. At 640 x 480,
-the destination rectangle is (128,112,384,256).
+Both logos draw at 384 x 256 in display-correct coordinates, centered with
+nearest-neighbor sampling and excluding the package's unused padding. The
+canvas uses the active aspect ratio after startup video options are applied.
+At 640 x 480, the framebuffer rectangle is (128,112,384,256) in the default 4:3
+mode and (176,112,288,256) in 16:9. The widescreen output expands the narrower
+framebuffer rectangle back to the artwork's original proportions.
 
 Only one splash texture is resident. It bypasses the shared texture cache and
 resource registry, is disposed after its final black frame (after `EndFrame`'s

@@ -9,6 +9,7 @@ using Dolphin.Timing;
 // Private, one-shot ownership: never insert splash pixels into the gameplay LRU.
 internal sealed class StartupSplash : IDisposable,Hypercube.GameCube.IFrameScene
 {
+    private const int LogoWidth=384,LogoHeight=256;
     private readonly GraphicsDevice device=GraphicsDevice.Default;
     private readonly Draw2D ui;
     private Texture2D? texture;
@@ -16,9 +17,8 @@ internal sealed class StartupSplash : IDisposable,Hypercube.GameCube.IFrameScene
 
     private StartupSplash()
     {
-        // Match logical units to framebuffer pixels; a fitted 640x480 canvas
-        // could rescale the logo on other display modes.
-        ui=new Draw2D(device,new Draw2DOptions{Width=device.Width,Height=device.Height,ScaleMode=CanvasScaleMode.Stretch,VertexCapacity=12});
+        // Use the active display aspect, including the video mode applied at boot.
+        ui=new Draw2D(device,new Draw2DOptions{VertexCapacity=12});
     }
 
     internal static void Run()
@@ -66,9 +66,10 @@ internal sealed class StartupSplash : IDisposable,Hypercube.GameCube.IFrameScene
     public void SubmitFramePart()
     {
         ui.Begin();
-        // Draw only the 384x256 content, excluding texture padding. Integer
-        // centering and equal source/destination sizes give a 1:1 texel mapping.
-        ui.DrawTexture(texture!,new RectF(0,0,384,256),new RectF((device.Width-384)/2,(device.Height-256)/2,384,256),new Color32(255,255,255,frameAlpha));
+        var size=ui.LogicalSize;
+        // Center the artwork in display coordinates and exclude texture padding.
+        ui.DrawTexture(texture!,new RectF(0,0,LogoWidth,LogoHeight),
+            new RectF((size.X-LogoWidth)/2,(size.Y-LogoHeight)/2,LogoWidth,LogoHeight),new Color32(255,255,255,frameAlpha));
         ui.End();
     }
 
