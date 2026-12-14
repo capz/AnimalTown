@@ -6,6 +6,10 @@ lighting has been removed from both direct and batched rendering for all
 villagers. Its native shader stage, 64×64 lookup and managed/native enable
 bridge are removed as well.
 
+All appearances use [progressive villager textures](model-texture-streaming.md).
+The sizes below describe import limits. Gameplay starts with a sampled 32×32
+atlas and reads the two higher levels on demand.
+
 ## Playable additions supplied on 2026-12-01
 
 | Villager | Input | Prepared source |
@@ -128,7 +132,7 @@ skins. Clip durations, rotations and vertical motion retain their supplied value
 Walking/running hips tracks remove horizontal travel so the rig loops in place
 under the existing world navigation; cyclic sway is retained.
 Embedded images are reduced from 2048px to 128×128 with Lanczos filtering;
-the runtime uses the same 128px base plus 64px mip as existing villagers.
+the cooker extracts the same 128px and 64px pages as for existing villagers.
 The explicit 256px package also retains those original 128px imported images.
 
 The SDK accepts four skin influences. The importer combines duplicate joints,

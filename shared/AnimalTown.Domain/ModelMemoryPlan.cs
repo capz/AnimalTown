@@ -64,7 +64,9 @@ public sealed class ModelMemoryPlan
         }
         if(cursor!=end)throw new InvalidOperationException("DNMD memory-plan mesh trailing bytes");
         int[] widths={128,96,64,64,32,96};
-        int shared=checked(1024+Charge(package.Length)+textures);
+        // Streaming descriptors are independent of the immutable ARAM package.
+        int detail=Read(package,112)==0x41544d33?Charge(160):0;
+        int shared=checked(1024+Charge(package.Length)+textures+detail);
         for(int i=0;i<counts.Length;i++)shared=checked(shared+Charge(counts[i]*widths[i]));
         int nodes=counts[0],meshes=counts[1];
         // Two animation poses, global matrices, traversal flags, output-pointer
@@ -92,6 +94,10 @@ public sealed class ModelMemoryCatalog
             lengths[i]=length;one[i]=normal;instances[i]=instance;
         }
     }
+    // A native file load reads straight into the one retained DNMD allocation.
+    // Only the pinned player makes a second copy during geometry compaction.
+    public int FilePeak(int species,int instanceCount,bool compact)
+        =>StartupPeak(species,instanceCount)-(compact?0:(lengths[species]+63)&~31);
     public int StartupPeak(int species,bool selected)
         =>StartupPeak(species,selected?2:1);
     public int InstancePeak(int species)

@@ -12,15 +12,18 @@ internal interface IModelTextureBudget
     bool CanAddDetail(int slot,int bytes);
 }
 
-// Reuses the existing actor/building visibility decisions. One optional read
-// and one <=128px texture publication can be in flight; coarse art never waits.
+// Shared species and debug overrides use the same single background reader.
+// Only drawn materials may request a finer level.
 internal sealed class ModelTextureResidency : IDisposable
 {
-    internal static readonly int BuildingStart=VillagerSpecies.Count+BuildingWorld.Actors;
-    private static readonly int Capacity=BuildingStart+BuildingCatalog.MaximumDefinitions*7;
+    private const int Capacity=VillagerSpecies.Count+BuildingWorld.Actors;
+    // The global low watermark can stay asserted throughout a town session.
+    // Only spend observed spare bytes after protecting the next scenery grant.
+    private const int SceneGuard=64*1024;
+    private bool reclaim;
     private readonly Model?[] models=new Model?[Capacity];
     private readonly string?[] names=new string?[Capacity];
-    private readonly float[] pixels=new float[Capacity];
+    private readonly float[] edges=new float[Capacity];
     private readonly int[] generation=new int[Capacity],detailBytes=new int[Capacity],info=new int[4];
     private readonly long[] retryAt=new long[Capacity];
     private Task<byte[]>? pending;
@@ -29,7 +32,7 @@ internal sealed class ModelTextureResidency : IDisposable
     private int active=-1,readingGeneration,readingTexture,ticket,cursor,reservedPeak;
     private bool stopped;
     internal VisualMemoryPressure? Memory;
-    internal IModelTextureBudget? ComponentBudget;
+    internal IModelTextureBudget? ComponentBudget {get;set;}
     internal int Reads,Upgrades,Cancellations,Failures;
     internal int PendingSlot=>active;
     private void Detail(int slot,int bytes)
@@ -37,23 +40,28 @@ internal sealed class ModelTextureResidency : IDisposable
         int delta=bytes-detailBytes[slot];detailBytes[slot]=bytes;if(delta!=0)ComponentBudget?.DetailChanged(slot,delta);
         if(delta<0)DebugOverlay.WriteLine("ANIMALTOWN MODEL MIP RETIRE slot "+slot+" bytes "+(-delta));
     }
-    internal void Demand(int slot,Model? model,string? name,float projectedPixels)
+    internal void Demand(int slot,Model? model,string? name,float targetEdge)
     {
-        if(models[slot]!=model){generation[slot]++;models[slot]=model;names[slot]=name;retryAt[slot]=0;Detail(slot,0);}
-        pixels[slot]=projectedPixels;
+        if(models[slot]!=model){generation[slot]++;models[slot]=model;retryAt[slot]=0;Detail(slot,0);}
+        names[slot]=name;
+        edges[slot]=targetEdge;
     }
     internal void Forget(int slot)=>Demand(slot,null,null,0);
     private int State(int slot)
     {
-        int next=NativeModelTextures.State(models[slot]!,Memory?.UnderPressure==true?0:pixels[slot],info);
+        int next=NativeModelTextures.State(models[slot]!,reclaim?0:edges[slot],info);
         Detail(slot,info[1]);return next;
     }
     internal void Pump(long now,long deadline,bool allowRead)
     {
         if(stopped)return;
+        reclaim=Memory!=null&&(Memory.WaitingPeakBytes>0||now<Memory.RetryAt||
+            Memory.Available&&Memory.FreeBytes-Memory.ReservedBytes<VisualMemoryPressure.SafetyBytes+SceneGuard);
         if(pending!=null){
-            bool wanted=allowRead&&models[active]==readingModel&&generation[active]==readingGeneration&&pixels[active]>0&&Memory?.UnderPressure!=true;
-            if(wanted)wanted=State(active)==readingTexture;
+            bool wanted=allowRead&&models[active]==readingModel&&generation[active]==readingGeneration&&edges[active]>0&&!reclaim;
+            // Retire stale levels promptly even while another read is draining.
+            for(int i=0;i<models.Length;i++)if(i!=active&&models[i]!=null&&detailBytes[i]>0)State(i);
+            if(models[active]!=null)wanted=State(active)==readingTexture&&wanted;
             if(!wanted&&!cancellation!.IsCancellationRequested){cancellation.Cancel();Cancellations++;}
             if(!pending.IsCompleted||wanted&&Clock.Timestamp>=deadline)return;
             try{
@@ -80,13 +88,13 @@ internal sealed class ModelTextureResidency : IDisposable
             int slot=cursor++;if(cursor==models.Length)cursor=0;
             if(models[slot]==null)continue;
             int texture=State(slot);
-            if(texture<0||!allowRead||Clock.Timestamp>=deadline||now<retryAt[slot]||Memory?.UnderPressure==true)continue;
+            if(texture<0||!allowRead||Clock.Timestamp>=deadline||now<retryAt[slot]||reclaim)continue;
             if(!(ComponentBudget?.CanAddDetail(slot,info[2])??true))continue;
-            if(Memory!=null&&!Memory.TryReserve(info[0],now,false,out ticket))continue;
+            if(Memory!=null&&(!Memory.CanAdmit(info[0]+SceneGuard,now,true)||!Memory.TryReserve(info[0],now,true,out ticket)))continue;
             reservedPeak=info[0];
             active=slot;readingGeneration=generation[slot];readingTexture=texture;readingModel=models[slot];cancellation=new CancellationTokenSource();
             try{
-                string path=ContentPaths.Root+names[slot]+"-tex128-mip"+texture+".bin";
+                string path=ContentPaths.Root+names[slot]+"-tex"+texture+"-mip0.bin";
                 pending=ModelMipRead.ReadAsync(path,info[3],cancellation.Token);Reads++;
                 DebugOverlay.WriteLine("ANIMALTOWN MODEL MIP BEGIN slot "+slot+" texture "+texture+" source "+path);
             }catch(Exception error){
