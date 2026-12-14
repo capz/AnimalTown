@@ -1345,7 +1345,14 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         UpdateAnimationFrame();
         if((renderDebug.ForceAttention||attendingVillager>=0)&&villagers.Doors.PlayerFade<1)attention.Prepare();
         phase=FrameProfile.Start();
-        if(clockFade.Opacity>0)clockHud.Prepare(townClock);
+        if(clockFade.Opacity>0){
+            var playStatus=ClockPlayStatus.Local;
+#if ANIMALTOWN_ONLINE_PLAY
+            var visit=session.Online;
+            if(visit!=null)playStatus=visit.Connected&&!visit.Recovering?ClockPlayStatus.Online:ClockPlayStatus.Disconnected;
+#endif
+            clockHud.Prepare(townClock,playStatus);
+        }
         uiShapes.Prepare(screen,screen=="menu"?menuTab:-1,batchedDrawing&&!visualMemory.Pressure.UnderPressure);
         PrepareMenuTextures(Clock.Timestamp);
         if((batchedDrawing&&screen=="map")||(runningMinimap.Opacity>0&&screen=="world"&&room==0))
