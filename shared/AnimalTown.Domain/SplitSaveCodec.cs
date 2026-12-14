@@ -8,6 +8,9 @@ public static class SplitSaveCodec
     public const int TownData=0,HousePositions=1,ShopStates=2,PlayerVillager=3,Commit=4,MailData=9,JobData=10;
     public const int PartCount=7;
     internal static bool IsProfileTownVersion(int version)=>version==4||version>=6&&version<=12;
+    // Schema 5 is independent for house anchors and vacant profile slots.
+    // These records still participate in the v4 split snapshot family.
+    internal static bool IsSlotKind(int kind)=>kind==PlayerVillager||kind>=5&&kind<=7;
     public static int RecordKind(int part)=>part<4?part:part+1;
     public static int ReadVersion(byte[] bytes)=>new Reader(bytes,TownData).Version;
     internal static string[] PreviewNpcNames(byte[] bytes)
@@ -78,6 +81,7 @@ public static class SplitSaveCodec
     internal sealed class Reader
     {
         private readonly byte[] bytes;private int at;
+        private readonly int family;
         internal readonly int Sequence,Seed,Version,CatalogVersion;
         // Keep the signed 32-bit representation across native field loads.
         internal readonly int Checksum;
@@ -87,6 +91,7 @@ public static class SplitSaveCodec
             if(Int()!=Magic)throw new InvalidOperationException("Wrong save record magic");Version=Int();
             CatalogVersion=Int();
             if((Version<1||Version>12||Version>=6&&kind!=TownData&&!(kind==Commit&&Version==6))||!Catalog.SupportsVersion(CatalogVersion)||Int()!=kind)throw new InvalidOperationException("Wrong save record type or version");
+            family=Version>=6||Version==5&&(kind==HousePositions||IsSlotKind(kind))?4:Version;
             Sequence=Range(0,int.MaxValue);Seed=Int();if(Int()!=(verifiedLength==0?bytes.Length:verifiedLength))throw new InvalidOperationException("Save record length mismatch");
             if(verifiedLength==0){int crc=0;for(int i=0;i<4;i++)crc|=bytes[bytes.Length-4+i]<<(i*8);if((uint)crc!=SaveCodec.Crc(bytes,0,bytes.Length-4))throw new InvalidOperationException("Save record checksum failed");Checksum=crc;}
         }
@@ -100,7 +105,7 @@ public static class SplitSaveCodec
         internal bool HasMore=>at<bytes.Length-4;
         internal void SkipText(int limit){int n=Range(0,limit);for(int i=0;i<n;i++)Range(0,65535);}
         internal void SkipTerrain(){int n=Range(1,Town.Width*Town.Height);for(int i=0;i<n;i++)Int();}
-        internal void Match(Reader other){if(Version!=other.Version&&!(Version>=6&&other.Version==4||Version==4&&other.Version>=6)||Seed!=other.Seed||Sequence!=other.Sequence)throw new InvalidOperationException("Mixed save generations");}
+        internal void Match(Reader other){if(family!=other.family||Seed!=other.Seed||Sequence!=other.Sequence)throw new InvalidOperationException("Mixed save generations");}
         internal void Paths(TownPaths paths,bool compare=false)
         {
             Range(1,1);Range(TownPaths.PackedBytes,TownPaths.PackedBytes);
@@ -169,7 +174,8 @@ public static class SplitSaveCodec
         return w.Finish();
         }
         if(part==1){
-        var w=new Writer(s,HousePositions,32+12*GameState.ProfileCount+8*6);for(int i=0;i<GameState.ProfileCount;i++){w.Int(s.HomePlaced(i)?1:0);w.Int(s.HomeX(i));w.Int(s.HomeZ(i));}for(int i=0;i<6;i++){w.Int(t.Residents[i].HomeX);w.Int(t.Residents[i].HomeZ);}return w.Finish();
+        var w=new Writer(s,HousePositions,32+8*6,5);
+        for(int i=0;i<6;i++){w.Int(t.Residents[i].HomeX);w.Int(t.Residents[i].HomeZ);}return w.Finish();
         }
         if(part==2){
         int ledgerWords=!runtimeProjection&&t.Jobs.Initialized?t.Jobs.WordCount:0;
@@ -177,6 +183,13 @@ public static class SplitSaveCodec
         if(ledgerWords!=0)w.JobLedger(t.Jobs,legacyClock);return w.Finish();
         }
         if(part<3||part>=PartCount)throw new ArgumentOutOfRangeException(nameof(part));
+        if(!s.Profiles[part-3].Created){
+            // A checksummed vacancy keeps deletion atomic without storing a
+            // default villager (or stale personal fields) in the town archive.
+            var vacant=new Writer(s,RecordKind(part),36,5);
+            vacant.Int(0);
+            return vacant.Finish();
+        }
         return ProfileCodec.Encode(s,part-3,runtimeProjection);
     }
     public static byte[][] EncodeLegacy(GameState s)
@@ -246,7 +259,12 @@ public static class SplitSaveCodec
         }
         r.End();
         for(int i=0;i<GameState.ProfileCount;i++)s.Profiles[i]=ProfileCodec.Decode(s,i,records[3+i]);
-        r=new Reader(records[1],HousePositions);r.Match(root);for(int i=0;i<GameState.ProfileCount;i++){var p=s.Profiles[i];if(r.Range(0,1)!=(p.HousePlaced?1:0)||r.Int()!=p.HouseX||r.Int()!=p.HouseZ)throw new InvalidOperationException("Profile plot differs from shared houses");}for(int i=0;i<6;i++){t.Residents[i].HomeX=r.Int();t.Residents[i].HomeZ=r.Int();}r.End();
+        r=new Reader(records[1],HousePositions);r.Match(root);
+        if(r.Version==4)for(int i=0;i<GameState.ProfileCount;i++){
+            var p=s.Profiles[i];
+            if(r.Range(0,1)!=(p.HousePlaced?1:0)||r.Int()!=p.HouseX||r.Int()!=p.HouseZ)throw new InvalidOperationException("Profile plot differs from shared houses");
+        }
+        for(int i=0;i<6;i++){t.Residents[i].HomeX=r.Int();t.Residents[i].HomeZ=r.Int();}r.End();
         r=new Reader(records[2],ShopStates);if(referencedEconomySequence<0)r.Match(root);else if(r.Sequence!=referencedEconomySequence||r.Seed!=root.Seed)throw new InvalidOperationException("Mixed economic reference");t.Spending=r.Int();t.StockCount=r.Int();for(int i=0;i<12;i++)t.Stock[i]=r.Int();
         if(r.HasMore){int length=r.Range(154,154);var shop=new int[length];for(int i=0;i<length;i++)shop[i]=r.Int();t.Shop.Decode(shop);}else SaveCodec.UpgradeShop(s);
         if(sections!=null)IncrementalSaveCodec.ReadSections(s,sections,snapshot?.Jobs??textMemo,hasRuntimeClock,runtimeClock);

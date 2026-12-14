@@ -144,7 +144,11 @@ internal sealed class CardArchive
     {
         EnsureWritable();
         int slot=VillagerCardFiles.SlotForBank(name);
-        if(slot<0||preserveVillagerLayout&&!villagers.Exists(slot)||!SplitSaveCodec.IsCreatedProfileRecord(slot,bytes)){
+        // Travel can retain an existing archived villager until the next
+        // explicit migration. A vacancy never authorizes a new shared profile.
+        if(slot<0||!SplitSaveCodec.IsCreatedProfileRecord(slot,bytes)||
+            preserveVillagerLayout&&!villagers.Exists(slot)&&Archived(name)&&
+            SplitSaveCodec.IsCreatedProfileRecord(slot,store!.Read(name))){
             WriteShared(name,bytes);
             return;
         }

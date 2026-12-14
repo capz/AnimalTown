@@ -3,7 +3,10 @@
 Shared town records, manifests and deletion intent live in `AnimalTown` or `AnimalTown2`. Each occupied playable slot has its own
 entry, `AnimalTown-Villager1` through `AnimalTown-Villager4`. The browser comment
 identifies the slot. Each entry includes its own banner and icon and holds both
-banks for that slot. Empty slots have only small records in the shared archive.
+banks for that slot. Each empty bank uses a 36-byte vacancy marker
+in the archive. Its header, zero occupancy flag and checksum let the loader
+distinguish a confirmed deletion from a missing file. No default character
+or home coordinates are stored in that marker.
 Computer-controlled residents belong to the shared town.
 The explicit-save policy and game-level reference-manifest publication protocol
 remain in force. No town progress is saved just by opening the title screen.

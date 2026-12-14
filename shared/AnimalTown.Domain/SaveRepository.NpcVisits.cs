@@ -43,7 +43,7 @@ public sealed partial class SaveRepository
                             32,manifest.Sequences[part],manifest.Lengths[part],manifest.Checksums[part]);
                         var header=new SplitSaveCodec.Reader(prefix,SplitSaveCodec.RecordKind(part),manifest.Lengths[part]);
                         if(header.Sequence!=manifest.Sequences[part]||header.Seed!=manifest.Seed||
-                            (part==0?!SplitSaveCodec.IsProfileTownVersion(header.Version):header.Version!=4))
+                            !IncrementalSaveCodec.PartVersion(part,header.Version))
                             throw new InvalidOperationException("Mixed NPC visit save reference");
                         matched=bank;break;
                     }

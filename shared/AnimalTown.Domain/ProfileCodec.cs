@@ -5,7 +5,17 @@ internal static class ProfileCodec
     internal static byte[] Encode(GameState s,int profile,bool separate=false)
     {var w=new SplitSaveCodec.Writer(s,SplitSaveCodec.RecordKind(3+profile),MaximumBytes);Write(w,s.Profiles[profile],separate);return w.Finish();}
     internal static VillagerProfile Decode(GameState s,int profile,byte[] bytes)
-    {var r=new SplitSaveCodec.Reader(bytes,SplitSaveCodec.RecordKind(3+profile));if(r.Version!=4||r.Sequence!=s.Sequence||r.Seed!=s.Town.Seed)throw new InvalidOperationException("Mixed profile generation");var p=Read(r);r.End();return p;}
+    {
+        var r=new SplitSaveCodec.Reader(bytes,SplitSaveCodec.RecordKind(3+profile));
+        if(r.Sequence!=s.Sequence||r.Seed!=s.Town.Seed)throw new InvalidOperationException("Mixed profile generation");
+        if(r.Version==5){
+            r.Range(0,0);
+            r.End();
+            return new VillagerProfile();
+        }
+        if(r.Version!=4)throw new InvalidOperationException("Unsupported profile version");
+        var p=Read(r);r.End();return p;
+    }
     internal static void Write(SplitSaveCodec.Writer w,VillagerProfile p,bool separate=false)
     {
         w.Int(p.Created?1:0);w.Int(p.HousePlaced?1:0);

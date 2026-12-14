@@ -33,7 +33,7 @@ On-card schema 6 uses ten independently mirrored data records and two reference 
 | Item | Bank 0 / bank 1 record names |
 | --- | --- |
 | Static shared town, NPC names, world objects and furnishings | `AT-Town0` / `AT-Town1` |
-| All home plots and NPC home anchors | `AT-Houses0` / `AT-Houses1` |
+| NPC home anchors | `AT-Houses0` / `AT-Houses1` |
 | Shared shop state | `AT-Shops0` / `AT-Shops1` |
 | Villager slot 1 | `AT-Player0` / `AT-Player1` |
 | Villager slot 2 | `AT-Villager2-0` / `AT-Villager2-1` |
@@ -45,7 +45,8 @@ On-card schema 6 uses ten independently mirrored data records and two reference 
 | Reference manifest | `AT-Commit0` / `AT-Commit1` |
 
 The trailing bank number identifies a redundant copy. Both banks for each
-occupied villager live in that slot's own physical card entry. The other records
+occupied villager live in that slot's own physical card entry. Each includes
+the placement flag and coordinates for that villager's home. The other records
 live in the shared archive. See [the memory-card layout](consolidated-card-save.md)
 for block use and migration.
 
@@ -55,8 +56,8 @@ record, leaving terrain and other static town data untouched. A healthy unchange
 save writes nothing and retains its sequence. Both copies are verified before a
 save reports success; damaged redundancy is repaired even when content is unchanged.
 
-The server/export snapshot remains split schema 4: seven records with a common
-sequence. Card manifests reference exact per-component revisions, reconstructing
+The server/export snapshot uses a schema 4 commit for seven independently
+versioned records with a common sequence. Card manifests reference exact per-component revisions, reconstructing
 that same logical snapshot for validation and loading. The small-town no-op
 allocation regression budget remains 256 KiB for all four profiles.
 

@@ -9,13 +9,13 @@ zero files and does not increment the save sequence.
 ## Components and cost
 
 The shared archive holds six independently mirrored components. Four player
-records keep their existing slot names and browser entries.
+records own their plots and keep their existing slot names and browser entries.
 
 | Record | Saved content |
 | --- | --- |
 | AT-Town | Terrain, calendar, names, world objects, buildings and furnishings |
 | AT-Residents | NPC positions, journeys, availability timers, active profile and job clock |
-| AT-Houses | Player plots and NPC home anchors |
+| AT-Houses | Six NPC home anchors |
 | AT-Shops | Spending, shop stock and progression |
 | AT-Mail | All four mailbox item lists, queued letters, envelopes, attachments and packed bodies |
 | AT-Jobs | Player progress, random streams and the job ledger including identity, travel and rewards |

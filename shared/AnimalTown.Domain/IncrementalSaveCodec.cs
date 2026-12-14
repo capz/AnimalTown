@@ -40,7 +40,11 @@ internal static class IncrementalSaveCodec
         var r=new SplitSaveCodec.Reader(bytes,SplitSaveCodec.RecordKind(part));
         if(!PartVersion(part,r.Version)||r.Seed!=m.Seed||r.Sequence!=m.Sequences[part]||bytes.Length!=m.Lengths[part]||(uint)r.Checksum!=m.Checksums[part])throw new InvalidOperationException("Save reference mismatch");
     }
-    private static bool PartVersion(int part,int version)=>part==0?SplitSaveCodec.IsProfileTownVersion(version):version==4;
+    internal static bool PartVersion(int part,int version)
+    {
+        if(part==0)return SplitSaveCodec.IsProfileTownVersion(version);
+        return version==4||version==5&&(part==1||SplitSaveCodec.IsSlotKind(SplitSaveCodec.RecordKind(part)));
+    }
     internal static bool SamePayload(byte[] a,byte[] b)
     {
         if(a.Length!=b.Length)return false;
@@ -98,7 +102,7 @@ internal static class IncrementalSaveCodec
         var rng=s.Town.JobState;
         rng.Offers.Restore((uint)jobs.Int());rng.Rewards.Restore((uint)jobs.Int());rng.HouseCache.Restore((uint)jobs.Int());
         foreach(var p in s.Profiles){
-            if(p.Jobs!=0||p.JobDay!=0||p.MailCount!=0)throw new InvalidOperationException("Duplicate player mail or job state");
+            if(p.Jobs!=0||p.JobDay!=(p.Created?0:-1)||p.MailCount!=0)throw new InvalidOperationException("Duplicate player mail or job state");
             p.Jobs=jobs.Range(0,2);p.JobDay=jobs.Int();
             p.MailCount=mail.Range(0,p.Mail.Length);
             for(int i=0;i<p.MailCount;i++)p.Mail[i]=mail.Range(1-Catalog.Items.Length,Catalog.Items.Length-1);
