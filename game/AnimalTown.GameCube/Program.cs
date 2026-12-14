@@ -348,6 +348,10 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(session.Online!=null)PlayerMovement.Target((float)Math.Sin(facingYaw),(float)Math.Cos(facingYaw),out faceX,out faceZ);
 #endif
         InitializeJobs();
+        releaseNoticeVersion=BuildInfo.Version;
+        releaseNoticeText=BuildInfo.ReleaseSummary;
+        releaseNoticeUnseen=ReleaseNoticeSlots!=0&&JobsLive&&!state.Visiting&&
+            !state.Town.Jobs.HasSeenReleaseNote(releaseNoticeVersion);
         if(session.Draft==null&&!state.IsOnlineProjection)state.Rollover(day,month);
         if(room==0&&state.HousePlaced&&!state.CanWalk(state.X,state.Z,0))state.MoveToHouseEntrance();
         DebugOverlay.WriteLine("ANIMALTOWN WORLD RENDERERS BEGIN");
@@ -1339,6 +1343,10 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         PrepareHelipad();
         blockedSince=-1;waitText=null;
         LoadingScreen.Finish();
+        if(releaseNoticeUnseen&&screen=="world"&&!session.Flight.Active&&!villagers.Doors.Busy(0)){
+            OpenNoticeBoard();
+            clockFade=default;
+        }
         terrain.PrepareWaterOptics(state.Z,sunlight,environmentTint,room==0,cachedPlayerHeight,renderDebug.SnowDarkness,renderDebug.SnowRimStrength*25,renderDebug.SnowRimSpread*25);
         if((weather.Raining(room)||weather.Snowing(room))&&villagers.Doors.PlayerFade<1)rain.Prepare(state,(Clock.Timestamp-sessionStart)/1000000.0,cachedPlayerHeight,weather.Snowing(room));
         else rain.Dispose();

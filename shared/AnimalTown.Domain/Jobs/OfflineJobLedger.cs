@@ -6,7 +6,7 @@ public sealed partial class OfflineJobLedger
 {
     public const int OwnerCount=GameState.ProfileCount+1,Visitor=GameState.ProfileCount;
     public const int MaximumWords=1024*1024;
-    internal const int Magic=0x32424f4a,Schema=15;
+    internal const int Magic=0x32424f4a,Schema=16;
     public ulong TownId {get;private set;}
     private ulong nextSerial=1;
     private OfflineJobLedger? readbackMemo;
@@ -58,13 +58,14 @@ public sealed partial class OfflineJobLedger
     }
     private void Write(JobWireWriter w,bool runtimeProjection=false,bool separateMail=false,Func<string,byte[]>? mailboxReader=null,bool externalInbox=false)
     {
-        w.Int(Magic);w.Int(Schema);w.Int(runtimeProjection?1:0);w.ULong(TownId);w.ULong(nextSerial);w.Int(Revision);
+        w.Int(Magic);w.Int(seenReleaseNotes==null?15:Schema);w.Int(runtimeProjection?1:0);w.ULong(TownId);w.ULong(nextSerial);w.Int(Revision);
         for(int i=0;i<players.Length;i++)w.Key(players[i]);
         for(int i=0;i<npcs.Length;i++){w.Key(npcs[i]);w.Int(outfits[i]);}
         WriteRecords(w,runtimeProjection);
         // Retain the zero count for the bounded visitor and grant readers.
         if(separateMail)w.Int(0);else WriteMail(w,externalInbox,mailboxReader);
         WriteWorld(w);WriteTravel(w);WriteNpcMove(w);WriteOpening(w);WriteRecovery(w);WriteVisits(w);WriteNpcHostedAuthority(w);
+        if(seenReleaseNotes!=null)WriteSeenReleaseNotes(w);
     }
     internal void Decode(int[] words)=>Decode(new JobWireReader(words));
     internal void Decode(byte[] bytes,int offset,int words,OfflineJobLedger? memo=null,bool hasRuntimeClock=false,long runtimeClock=0,JobWireReader? mail=null,MailboxPages.Reference[]? mailboxPages=null,Func<string,byte[]>? mailboxReader=null){CardMail=mailboxPages;CardMailReader=mailboxReader;readbackMemo=memo;try{Decode(new JobWireReader(bytes,offset,words),hasRuntimeClock,runtimeClock,mail);}finally{readbackMemo=null;}}
@@ -81,7 +82,9 @@ public sealed partial class OfflineJobLedger
         if(projected){if(Watermark!=long.MinValue)throw new InvalidOperationException("Noncanonical economic clock projection");Watermark=runtimeClock;}
         if(mail==null)ReadMail(r);
         else {r.Range(0,0);ReadMail(mail);mail.End();}
-        ReadWorld(r);ReadTravel(r);ReadNpcMove(r,version<8);ReadOpening(r);if(version>=10)ReadRecovery(r);ReadVisits(r,version);ReadNpcHostedAuthority(r,version);r.End();ValidateIdentities();ValidateEconomicIdentities();
+        ReadWorld(r);ReadTravel(r);ReadNpcMove(r,version<8);ReadOpening(r);if(version>=10)ReadRecovery(r);ReadVisits(r,version);ReadNpcHostedAuthority(r,version);
+        seenReleaseNotes=version>=16?ReadSeenReleaseNotes(r):null;
+        r.End();ValidateIdentities();ValidateEconomicIdentities();
     }
     private void ValidateIdentities()
     {
