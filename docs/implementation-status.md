@@ -31,8 +31,8 @@ older status document are historical rather than current validation claims.
   Objects inherit the world root and use the cylinder's radial surface normal;
   terrain extends beyond the viewport. Speech balloons and all UI panels use
   large rounded corners, with pill selections and rounded keyboard keys.
-  Gorditas Bold titles/headings use offline-baked IA8; all other UI reads the
-  console's native IPL font through SDK PR #145. No firmware font bytes ship.
+  Gorditas Bold headings and the console IPL font use the shared SDK text renderer
+  with paged IA4 atlases. No firmware font bytes ship.
 * Developer-authored seasonal repeating floors use crops from the supplied transition sheets, with mirrored repeat, load-time downsizing to at most 64 pixels, CMPR/RGB565 mipmaps and merged curved strips. Current floor textures occupy 13.5 KiB per season. UI/IPL remain paged at 128 pixels, with source-keyed caching. The camera is one third closer, with frustum/cylinder-horizon rejection and GX backface culling. Opt-in checksummed frame telemetry separates CPU phases and presentation waits. See render-performance.md.
   See generated-trees-repeat-floor.md for current sources, budgets and authoring; wood/indoor-floor materials use color fallbacks where no artwork is supplied.
 * Controller navigation, character/name/catchphrase creation, house reservation,

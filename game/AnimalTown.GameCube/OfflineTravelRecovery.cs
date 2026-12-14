@@ -9,7 +9,7 @@ using Dolphin.Input;
 internal sealed class OfflineTravelRecovery : IDisposable,Hypercube.GameCube.IFrameScene
 {
     private readonly Draw2D ui=new Draw2D(GraphicsDevice.Default,new Draw2DOptions{Width=640,Height=480,VertexCapacity=2048,SpriteCapacity=UiFont.BatchCapacity});
-    private readonly UiFont font=UiFont.LoadSystem(),heading=UiFont.Load("gorditas-bold");
+    private readonly UiFont font=UiFont.FromSystem(),heading=UiFont.Load("gorditas-bold");
     private readonly TitleBackdrop backdrop=new TitleBackdrop();
     private readonly WrappedText wrap=new WrappedText(43);
     private string status="Insert both town cards, then press A to continue.";

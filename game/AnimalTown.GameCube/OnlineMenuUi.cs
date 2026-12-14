@@ -13,7 +13,7 @@ using Dolphin.Timing;
 internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrameScene
 {
     readonly Draw2D ui=new Draw2D(GraphicsDevice.Default,new Draw2DOptions{Width=640,Height=480,VertexCapacity=8192,SpriteCapacity=UiFont.BatchCapacity});
-    readonly UiFont font=UiFont.LoadSystem(),heading=UiFont.Load("gorditas-bold");
+    readonly UiFont font=UiFont.FromSystem(),heading=UiFont.Load("gorditas-bold");
     readonly MenuNavigation navigation=new MenuNavigation();
     readonly TextPages paragraphs=new TextPages(45);
     readonly TextPages reviewParagraphs=new TextPages(28);

@@ -239,9 +239,6 @@ Copy-Item -LiteralPath (Join-Path $Root 'tools/native-uv-debug.inc') -Destinatio
 # from the existing SDK submodule alongside that compiler's native runtime.
 $nativeSdk=Join-Path $Root 'vendor/card-store-sdk'
 $nativeHelpers=@('include/dnd_model_uv_topology.h','source/model_uv_topology.c')
-if(!(Test-Path -LiteralPath (Join-Path $nativeRoot 'include/dnd_platform_font_pages.h') -PathType Leaf)){
-    $nativeHelpers+=@('include/dnd_ipl_font_pages.h','source/ipl_font_pages.c')
-}
 foreach($file in $nativeHelpers){
     Copy-Item -LiteralPath (Join-Path $nativeSdk $file) -Destination (Join-Path $nativeRoot $file) -Force
 }

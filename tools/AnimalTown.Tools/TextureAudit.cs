@@ -101,7 +101,29 @@ internal static class TextureAudit
                     policy="shared-title-logo-rgb5a3-aspect-fit-release-before-gameplay"
                 });continue;
             }
-            bool atlas=Path.GetFileName(path) is "gorditas-bold.dndtex" or "item-icons.dndtex";
+            if(filename=="gorditas-bold.dndtex"){
+                byte[] metrics=File.ReadAllBytes(Path.ChangeExtension(path,"metrics"));
+                if(width!=512||height!=256||TexturePixels.Int(bytes,8)!=2||bytes.Length!=32+128*1024||
+                   metrics.Length!=784||!metrics.AsSpan(0,4).SequenceEqual("ATF3"u8))
+                    throw new InvalidDataException("Gorditas must use the 128 KiB IA4 atlas and ATF3 metrics");
+                var occupied=new bool[width*height];
+                for(int at=16;at<metrics.Length;at+=8){
+                    int page=metrics[at],x=metrics[at+1],y=metrics[at+2],w=metrics[at+3],h=metrics[at+4];
+                    if(page>=8||x+w>128||y+h>128)throw new InvalidDataException("Glyph crosses an atlas page");
+                    for(int row=y;row<y+h;row++)for(int col=x;col<x+w;col++){
+                        int px=page%4*128+col,py=page/4*128+row,pixel=py*width+px;
+                        int texel=bytes[32+(py/4*64+px/8)*32+py%4*8+px%8];
+                        if(occupied[pixel]||(texel&15)!=15||
+                           ((row==y||row==y+h-1||col==x||col==x+w-1)&&texel!=15))
+                            throw new InvalidDataException("Overlapping glyphs or invalid IA4 filtering border");
+                        occupied[pixel]=true;
+                    }
+                }
+                records.Add(new{source="dvd:/"+filename,width,height,format=2,levels=1,pageWidth=128,pageHeight=128,
+                    pages=8,residentBytes=bytes.Length-32,payloadSha=Convert.ToHexString(SHA256.HashData(bytes))});
+                continue;
+            }
+            bool atlas=filename=="item-icons.dndtex";
             records.Add(new{source="dvd:/"+Path.GetFileName(path),sourceSha=Convert.ToHexString(SHA256.HashData(bytes)),width,height,
                 pageWidth=atlas?Math.Min(128,width):TexturePixels.FitWidth(width,height),pageHeight=atlas?Math.Min(128,height):TexturePixels.FitHeight(width,height),
                 pages=atlas?((width+127)/128)*((height+127)/128):1});

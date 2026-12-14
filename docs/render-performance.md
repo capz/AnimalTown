@@ -67,11 +67,10 @@ World/model textures use two mip levels total: base plus half-size, provided
 the shorter dimension can remain at least four pixels. Native samplers clamp
 to the available chain and use trilinear minification for linear materials.
 UI atlases remain base-only and are split into 128-pixel pages so glyph/icon resolution is preserved.
-Gorditas glyphs that cross page boundaries draw as adjoining source slices;
-rotated headings retain a shared pivot. The IPL font is extracted into six
-128-square IA8 glyph pages. Its temporary 512-square-wide extraction atlas and
-libogc decoded font storage are freed after extraction; no oversized font
-texture is uploaded and no firmware font is distributed.
+Gorditas uses eight IA4 pages (128 KiB) and six IA4 pages hold the IPL
+glyphs and acorn (96 KiB). Trimmed quads retain their bearings and share
+a rotation pivot. The game releases the temporary firmware atlas and libogc
+decode storage after extraction. No firmware font is distributed.
 
 The application cache holds at most 256 source entries and 4 MiB of native pixels.
 Its immutable-disc key is the build identity plus original disc URI, processing
