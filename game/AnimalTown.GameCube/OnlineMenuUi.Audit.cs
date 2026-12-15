@@ -1,7 +1,6 @@
 #if ANIMALTOWN_ONLINE_PLAY
 using System;
 using Dolphin.Graphics;
-using Dolphin.Timing;
 
 internal sealed partial class OnlineMenuUi
 {
@@ -10,6 +9,7 @@ internal sealed partial class OnlineMenuUi
     private readonly TextPages auditParagraphs=new TextPages(31);
     private StartupKoban? auditCounter;
     private string auditDialogue="";
+    private readonly SaveIndicator saveIndicator=new SaveIndicator();
     private bool auditSaving;
 
     internal bool AuditOnLocation=>auditDialogue.Length!=0&&reviewWorld?.AuditOfficerAvailable==true;
@@ -46,7 +46,7 @@ internal sealed partial class OnlineMenuUi
 
     private void FinishFrame()
     {
-        if(auditSaving)DrawAuditSpinner();
+        if(auditSaving)saveIndicator.Draw(ui,font,aboveControls:true);
         FrameProfile.Draw(ui);
         ui.End();
     }
@@ -119,21 +119,6 @@ internal sealed partial class OnlineMenuUi
         scale=Math.Min(scale,(width-4)/Math.Max(1f,font.Measure(text)));
         var ink=font.GlyphBounds(text,scale);
         font.Draw(ui,text,x+(width-ink.Width)*.5f-ink.X,y+(height-ink.Height)*.5f-ink.Y,color,scale);
-    }
-
-    private void DrawAuditSpinner()
-    {
-        TitleArt.Rounded(ui,16,14,106,32,16,TitleArt.Ink);
-        int phase=(int)(Clock.Timestamp/95000%8);
-        for(int i=0;i<8;i++)
-        {
-            float angle=i*.7853982f;
-            float x=33+8*(float)Math.Cos(angle),y=30+8*(float)Math.Sin(angle);
-            int age=(phase-i+8)%8;
-            TitleArt.Ellipse(ui,x,y,age==0?2.3f:1.55f,age==0?2.3f:1.55f,
-                age==0?AuditGold:new Color32(255,245,221,(byte)(185-age*19)));
-        }
-        CenterAuditText("Saving",44,14,68,32,.77f,TitleArt.Cream);
     }
 }
 #endif

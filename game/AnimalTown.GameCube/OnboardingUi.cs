@@ -10,6 +10,7 @@ internal sealed class OnboardingUi : IDisposable
     internal const int Name=0,Look=1,Review=2;
     private static readonly Color32 Honey=new Color32(255,183,64),Warm=new Color32(245,226,186),Sage=new Color32(158,181,136),Clay=new Color32(195,109,84);
     private Draw2D? ui;
+    private SaveIndicator? saveIndicator;
     private TitleBackdrop? background;
     private UiFont? font,heading;
     private CachedTexture?[]? portraits;
@@ -41,7 +42,7 @@ internal sealed class OnboardingUi : IDisposable
                 for(int i=0;i<40;i++)keys[i]=glyphs[i]==' '?"space":glyphs.Substring(i,1);
                 for(int i=0;i<17;i++)counts[i]=i+" / 16";
             }else if(stage==Look){PrepareLook(species);}
-            else LoadPortrait(species);
+            else {LoadPortrait(species);if(SaveCards.Enabled)saveIndicator=new SaveIndicator();}
             Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN SETUP HEADER "+stage+" logo bytes "+TextureCache.SourceBytesContaining(ContentPaths.Asset("wordmark.dndtex")));
             LiveViews++;counted=true;
         }catch{Dispose();throw;}
@@ -151,39 +152,39 @@ internal sealed class OnboardingUi : IDisposable
         GraphicsDevice.Default.EndFrame();
     }
 
-    internal void DrawReview(GameState state,string saveError,bool busy,bool daylightShortcut)
+    internal void DrawReview(int species,string name,string status,bool busy,bool daylightShortcut)
     {
-        if(!VillagerSpecies.Valid(state.Species)||portraits?[state.Species]==null)throw new InvalidOperationException("Review surface was not prepared");
+        if(!VillagerSpecies.Valid(species)||portraits?[species]==null)throw new InvalidOperationException("Review surface was not prepared");
         UiNoise.Prepare();background!.Prepare();GraphicsDevice.Default.BeginFrame(TitleBackdrop.Color);
         do{
         Begin("Ready to put down roots?");
-        Vignette(state.Species,207,190);
-        SummaryIcon(347,153,0);Text(state.Name,457,145,1.0f,192,TitleArt.Ink);Rule(335,180,230);
-        SummaryIcon(347,197,1);Text(labels![state.Species],457,189,.98f,192,TitleArt.Ink);Rule(335,224,230);
+        Vignette(species,207,190);
+        SummaryIcon(347,153,0);Text(name,457,145,1.0f,192,TitleArt.Ink);Rule(335,180,230);
+        SummaryIcon(347,197,1);Text(labels![species],457,189,.98f,192,TitleArt.Ink);Rule(335,224,230);
         SummaryIcon(347,241,2);Text("Your new home",457,233,.93f,192,TitleArt.Ink);Rule(335,268,230);
         if(daylightShortcut){
             Badge("X",239,310,11,TitleArt.Leaf,TitleArt.Cream);
             font!.Draw(ui!,"Daylight location",259,300,TitleArt.Ink,.88f);
         }else Text("Your town and neighbors are kept.",320,301,.88f,510,TitleArt.Ink);
         Divider(331);
-        TitleArt.Rounded(ui!,108,350,287,49,24,TitleArt.Leaf);Badge("A",139,374,13,TitleArt.Cream,TitleArt.Leaf);
-        Text(SaveCards.Enabled?"Save & begin":"Start playing",269,362,1.04f,222,TitleArt.Cream);
-        TitleArt.Rounded(ui!,422,355,131,40,20,Warm);Badge("B",443,375,10,TitleArt.Cream,TitleArt.Leaf);
-        font!.Draw(ui!,"Review",461,364,TitleArt.Ink,.91f);
-        if(reviewError!=saveError){
-            reviewError=saveError;int split=saveError.IndexOf('\n');
-            reviewErrorTitle=split<0?saveError:saveError.Substring(0,split);
-            reviewErrorDetail=split<0?"":saveError.Substring(split+1);
-        }
-        if(reviewErrorDetail.Length>0){
-            Text(reviewErrorTitle,320,408,.69f,512,Clay);
-            Text(reviewErrorDetail,320,430,.69f,512,Clay);
-        }else Text(saveError.Length>0?saveError:SaveCards.Enabled?"Save your new villager, then enjoy your first day.":"Playing without saving. Progress lasts until you leave.",320,419,.69f,512,saveError.Length>0?Clay:TitleArt.Ink);
         if(busy){
-            ui!.FillRectangle(new RectF(0,0,640,480),new Color32(25,44,36,160));TitleArt.Panel(ui,84,150,472,182);
-            Head("Saving your new villager",320,175,1.03f,416);
-            Text("Keep the memory card in "+SaveCards.Slot+".",320,231,.9f,416,TitleArt.Ink);
-            Text("Checking your save...",320,275,.76f,416,TitleArt.Ink);
+            Text(status,320,419,.69f,416,TitleArt.Ink);
+            saveIndicator!.Draw(ui!,font!);
+        }else{
+            TitleArt.Rounded(ui!,108,350,287,49,24,TitleArt.Leaf);Badge("A",139,374,13,TitleArt.Cream,TitleArt.Leaf);
+            Text(SaveCards.Enabled?"Save & begin":"Start playing",269,362,1.04f,222,TitleArt.Cream);
+            TitleArt.Rounded(ui!,422,355,131,40,20,Warm);Badge("B",443,375,10,TitleArt.Cream,TitleArt.Leaf);
+            font!.Draw(ui!,"Review",461,364,TitleArt.Ink,.91f);
+            string saveError=status;
+            if(reviewError!=saveError){
+                reviewError=saveError;int split=saveError.IndexOf('\n');
+                reviewErrorTitle=split<0?saveError:saveError.Substring(0,split);
+                reviewErrorDetail=split<0?"":saveError.Substring(split+1);
+            }
+            if(reviewErrorDetail.Length>0){
+                Text(reviewErrorTitle,320,408,.69f,512,Clay);
+                Text(reviewErrorDetail,320,430,.69f,512,Clay);
+            }else Text(saveError.Length>0?saveError:SaveCards.Enabled?"Save your new villager, then enjoy your first day.":"Playing without saving. Progress lasts until you leave.",320,419,.69f,512,saveError.Length>0?Clay:TitleArt.Ink);
         }
         End();
         }while(GraphicsDevice.Default.NextFramePart());
@@ -265,6 +266,7 @@ internal sealed class OnboardingUi : IDisposable
         if(portraits!=null)for(int i=0;i<portraits.Length;i++)if(portraits[i]!=null){TextureCache.Release(portraits[i]!);portraits[i]=null;}
 
         heading?.Release();heading=null;font?.Release();font=null;
+        saveIndicator?.Dispose();saveIndicator=null;
         background?.Dispose();background=null;ui?.Dispose();ui=null;
         portraits=null;files=null;labels=null;keys=null;counts=null;cachedEntry=null;
         TextureCache.TrimUnused();
