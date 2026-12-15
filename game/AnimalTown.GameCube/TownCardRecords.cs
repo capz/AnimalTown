@@ -257,7 +257,10 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
                 if(page<0)return false;
                 for(int p=0;p<pages;p++)used[page+p]=true;
             }
-            if(length<=BlockBytes){packedPage[side]=page;filled[side]=offset+length;}
+            // The last sector of a multi-sector record can also hold
+            // following small records from this bank.
+            packedPage[side]=page+(offset+length-1)/BlockBytes;
+            filled[side]=(offset+length-1)%BlockBytes+1;
             int at=slots[i]=At(index);
             Array.Clear(next,at,Stride);
             for(int j=0;j<name.Length;j++)next[at+j]=(byte)name[j];
@@ -272,9 +275,8 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
                 for(int pos=0;pos<values[i].Length;pos+=BlockBytes){
                     Array.Clear(scratch,0,BlockBytes);
                     Array.Copy(values[i],pos,scratch,0,Math.Min(BlockBytes,values[i].Length-pos));
-                    if(values[i].Length<=BlockBytes)
-                        for(int j=i+1;j<count;j++)if(Get(next,slots[j]+32)==page)
-                            Array.Copy(values[j],0,scratch,Get(next,slots[j]+36),values[j].Length);
+                    for(int j=i+1;j<count;j++)if(Get(next,slots[j]+32)==page)
+                        Array.Copy(values[j],0,scratch,Get(next,slots[j]+36),values[j].Length);
                     storage.Write(page,scratch);storage.Read(page,verified);Match(scratch,verified);
                     page++;
                 }

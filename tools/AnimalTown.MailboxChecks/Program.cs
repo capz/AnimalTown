@@ -46,13 +46,15 @@ static void CheckMenuSaves()
         Require(Mount(disk).Load()!.Pockets[0]==Catalog.Pear,"publication retry lost pockets");
     }
     pocketState.Town.Traffic.SetWinter(true);
-    for(int cell=34;cell<Town.Cells&&pocketState.Town.Traffic.Snow!.Revision<2;cell++)
-        pocketState.Town.Traffic.Enter(pocketState.Town,cell%Town.Width,cell/Town.Width);
+    int snowy=Enumerable.Range(34,Town.Cells-34).First(cell=>SnowWear.Covers(pocketState.Town,cell%Town.Width,cell/Town.Width)
+        &&pocketState.Town.Walkable(cell%Town.Width,cell/Town.Width));
+    pocketState.Town.Traffic.Enter(pocketState.Town,snowy%Town.Width,snowy/Town.Width);
     pocketState.Town.Paths.Set(33,0,1);
     var overlay=FootstepCheckpoint.Capture(pocketState);
     converted.Write(FootstepCheckpoint.Name,overlay);
     var restored=Mount(pocketCard).Load()!;
-    Require(restored.Town.Traffic.Visits[33]==61&&restored.Town.Paths.At(33,0)==1&&restored.Town.Traffic.Winter,"checkpoint failed to restore");
+    Require(restored.Town.Traffic.Visits[33]==61&&restored.Town.Paths.At(33,0)==1&&restored.Town.Traffic.Winter&&
+        restored.Town.Traffic.Snow!.VisitCount(snowy%Town.Width,snowy/Town.Width)==1,"checkpoint failed to restore");
     restored.Town.Traffic.Visits[33]=70;
     pocketCard.Writes.Clear();
     Mount(pocketCard).SaveFromMenu(restored);
@@ -77,6 +79,19 @@ static void CheckMenuSaves()
     foreign.Town.Traffic.Visits[33]=99;
     new MailStore(pocketCard).Write(FootstepCheckpoint.Name,FootstepCheckpoint.Capture(foreign));
     Require(Mount(pocketCard).Load()!.Town.Traffic.Visits[33]==0,"another town supplied footsteps");
+    // A torn directory during handoff still selects one complete source
+    // of personal banks. The browser entry has both copies before retirement.
+    foreach(bool torn in new[]{false,true}){
+        var disk=pocketCard.Clone();
+        var directory=new TownCardRecords(disk);
+        byte[] first=directory.Read("AT-Player0"),second=directory.Read("AT-Player1");
+        disk.CutAt=0;disk.Torn=torn;
+        try{directory.DeletePair("AT-Player0","AT-Player1");throw new Exception("retirement cut unnoticed");}catch(IOException){}
+        directory=new TownCardRecords(disk);
+        Require(directory.Contains("AT-Player0")==directory.Contains("AT-Player1"),"half-retired villager");
+        if(directory.Contains("AT-Player0"))
+            Require(directory.Read("AT-Player0").SequenceEqual(first)&&directory.Read("AT-Player1").SequenceEqual(second),"retirement changed bank");
+    }
     var cachedDisk=new Blocks(8);
     var sectors=new SaveBlockCache(cachedDisk);
     var sector=new byte[8192];

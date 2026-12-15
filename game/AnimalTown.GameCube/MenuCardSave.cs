@@ -17,6 +17,7 @@ internal sealed class MenuCardSave
     private bool movedVillagers;
     private byte[]? footsteps,commit;
     private ulong serial;
+    private int deferred;
     internal string Phase {get;private set;}="mount";
     internal bool Completed=>work.IsCompleted;
 
@@ -44,15 +45,17 @@ internal sealed class MenuCardSave
             }else{
                 repository.SaveFromMenu(state);
                 Phase="villager card layout";
-                movedVillagers=storage.UpdateVillagerFiles(state);
-                storage.MigrateSettings();
+
                 // Freeze the overlay before gameplay resumes. No background
                 // task will hold a reference to the live town or this mount.
                 if(state.Town.TownLinkCode.Length!=0)try{
                     serial=card.ReadContainerSerial();
                     commit=cache.Read(SplitSaveCodec.FileName(SplitSaveCodec.Commit,0));
+                    deferred=storage.StagedVillagers;
                     footsteps=FootstepCheckpoint.Capture(state);
                 }catch(Exception e){DebugOverlay.WriteLine("ANIMALTOWN FOOTSTEPS SKIPPED "+e.Message);}
+                movedVillagers=storage.UpdateVillagerFiles(state,deferred);
+                storage.MigrateSettings();
             }
             records=repository.LastWrittenRecords;
             bytes=repository.LastWrittenBytes;
@@ -64,9 +67,10 @@ internal sealed class MenuCardSave
         closedAt=Clock.Timestamp;
     }
 
-    internal void QueueFootsteps()
+    internal void QueueMaintenance(byte[] banner,byte[] icon)
     {
-        if(footsteps!=null&&commit!=null)SaveCards.QueueFootsteps(serial,commit,footsteps);
+        if(commit!=null&&(footsteps!=null||deferred!=0))
+            SaveCards.QueueMaintenance(serial,commit,deferred,footsteps,banner,icon);
     }
 
     internal string Finish(int frames)

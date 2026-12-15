@@ -95,7 +95,7 @@ internal static class OnlineAuditCard
     private static MemoryCard MountBound(int device,ulong container)
     {
         if(device!=4&&device!=5)throw new IOException("town-audit-card-missing");
-        SaveCards.WaitForFootsteps();
+        SaveCards.WaitForMaintenance();
         var card=MemoryCard.Mount((StorageDevice)device,new MemoryCardIdentity("AMTE","01"));
         try
         {
