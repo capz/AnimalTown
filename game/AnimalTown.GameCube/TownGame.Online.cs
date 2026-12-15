@@ -24,6 +24,22 @@ internal sealed partial class TownGame
     int onlineNpc=-1,onlinePrice=100,onlineDigit=2,onlineShopFixture,onlineShopSource;bool onlineReprice;
     string onlineTitle="Online",onlineDetail="",onlineStatus="",onlinePausedScreen="world";
     OnlineMovementInput onlineMovement;
+    // Only persisted commands and the explicit Save Now check need feedback.
+    // Do not show a card for snapshot traffic, browsing or chat.
+    private bool OnlineSaving
+    {
+        get{
+            var pending=session.Online?.Pending;
+            if(pending==null)return false;
+            var kind=pending.Kind;
+            return kind==OnlineCommandKind.Inventory||kind==OnlineCommandKind.EnterRoom||
+                kind==OnlineCommandKind.Place||kind==OnlineCommandKind.MovePlacement||kind==OnlineCommandKind.PickupPlacement||
+                kind==OnlineCommandKind.Buy||kind==OnlineCommandKind.List||kind==OnlineCommandKind.CancelListing||kind==OnlineCommandKind.Reprice||
+                kind==OnlineCommandKind.AcceptJob||kind==OnlineCommandKind.CompleteJob||kind==OnlineCommandKind.AbandonJob||
+                kind==OnlineCommandKind.CollectReward||kind==OnlineCommandKind.SendMail||kind==OnlineCommandKind.Mute||kind==OnlineCommandKind.Report||
+                kind==OnlineCommandKind.EquipTool||kind==OnlineCommandKind.UseTool||kind==OnlineCommandKind.Plant||kind==OnlineCommandKind.UsePocketItem;
+        }
+    }
     bool OnlineBusy=>session.Online!.Pending!=null&&session.Online.Pending.Kind!=OnlineCommandKind.Snapshot;
     void OnlineList(int mode,string title,string detail,int rows)
     {onlineMode=mode;onlineTitle=title;onlineDetail=detail;onlineRows=rows;onlineSelected=0;screen="online-list";onlineStatus="";}

@@ -14,7 +14,6 @@ internal static class DebugMenuSettings
             Math.Abs(input.CStick.X)>.35f||Math.Abs(input.CStick.Y)>.35f;
         if(!gesture.Read(input.Z.WasPressed,other))return false;
         var options=UserOptionsStorage.Current;options.ShowDebugMenus=!options.ShowDebugMenus;
-        UserOptionsStorage.Save(options);
         DebugOverlay.WriteLine("ANIMALTOWN DEBUG MENUS VISIBLE "+(Visible?1:0));
         return true;
     }

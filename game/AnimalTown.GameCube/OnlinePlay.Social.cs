@@ -110,7 +110,7 @@ internal sealed partial class OnlinePlay
         }
     }
 
-    void SocialMutation(string method,string kind,string id)=>Request(method,SocialPath+"/"+kind+"/"+id,title:"Friends and blocks",detail:"Saving your choice…");
+    void SocialMutation(string method,string kind,string id)=>Request(method,SocialPath+"/"+kind+"/"+id,title:"Friends and blocks",detail:"Saving your choice…",saving:true);
 
     static string SocialId(OnlineJson row)
     {string id=row.Field("id").Text;if(!OnlineCardCredential.Identifier(id))throw new FormatException("Invalid player identity.");return id;}

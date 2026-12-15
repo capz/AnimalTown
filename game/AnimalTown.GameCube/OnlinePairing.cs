@@ -29,6 +29,7 @@ internal sealed class OnlinePairing
     private long expires,nextPoll;
     private int interval;
     private OnlineLinkPanel? panel;
+    private Task? credentialWrite;
     private bool finished,renewing,relinkOffered,cardWriteFailed,serviceUnavailable;
     private OnlineCredentialStore.Snapshot? remembered;
 
@@ -123,7 +124,8 @@ internal sealed class OnlinePairing
                 if(displayedStatus!=status){
                     text.Set(status);display=text.Window(0,text.Lines);displayedStatus=status;
                 }
-                if(panel!=null&&!finished&&!leaving){
+                if(credentialWrite!=null&&!credentialWrite.IsCompleted)LoadingScreen.ShowWrite();
+                else if(panel!=null&&!finished&&!leaving){
                     panel.Update((int)((expires-now+MicrosecondsPerSecond-1)/MicrosecondsPerSecond));
                     LoadingScreen.Draw(panel:panel);
                 }else LoadingScreen.Draw(display,font);
@@ -206,7 +208,11 @@ internal sealed class OnlinePairing
         await ResolveOrigin(origin,cancellation);
         if(renewing)
         {
-            if(newRotation)Remember(prior!.WithRotation(rotation));
+            if(newRotation){
+                var rotated=prior!.WithRotation(rotation);
+                credentialWrite=Task.Run(()=>Remember(rotated));
+                await credentialWrite;
+            }
             var pending=remembered!.Credential;
             return await Post(client,RenewPath,
                 "{\"deviceId\":\""+pending.DeviceId+"\",\"refreshToken\":\""+pending.RefreshToken+
@@ -263,7 +269,8 @@ internal sealed class OnlinePairing
             (renewing?(prior==null||prior.Generation==int.MaxValue||reply.Generation!=prior.Generation+1||
                 reply.AccountId!=prior.AccountId||reply.DeviceId!=prior.DeviceId):reply.Generation!=1))
             throw new FormatException("Invalid pairing approval.");
-        Remember(new OnlineCardCredential(origin,town,reply.AccountId,reply.DeviceId,reply.RefreshToken,reply.Generation));
+        var credential=new OnlineCardCredential(origin,town,reply.AccountId,reply.DeviceId,reply.RefreshToken,reply.Generation);
+        LoadingScreen.Save(()=>Remember(credential));
         if(reply.ExpiresIn==0)
         {
             Complete("Online link recovered. Reopen Online to renew access.");

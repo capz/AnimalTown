@@ -16,6 +16,15 @@ internal sealed class ProfilePickerUi : IDisposable,Hypercube.GameCube.IFrameSce
     private readonly string[] labels=new string[4];
     private readonly int[] species=new int[4];
     private UiFont? font,heading;
+    private SaveIndicator? saving;
+    internal bool Delete(TownSession session)
+    {
+        saving??=new SaveIndicator();
+        int slot=Selected;
+        bool deleted=false;
+        saving.Run(()=>deleted=session.DeleteProfile(slot),Draw);
+        return deleted;
+    }
     internal int Selected;
     internal const int Confirm=1,Busy=2,Failure=3;
     internal int Modal;
@@ -86,6 +95,7 @@ internal sealed class ProfilePickerUi : IDisposable,Hypercube.GameCube.IFrameSce
         else{Button("A","Select",205);Button("B","Back",374);}
         if(Status.Length>0)Center(Status,320,397,.58f,500);
         if(Modal!=0)DrawDeletion();
+        if(saving?.Busy==true)saving.Draw(ui,font!,aboveControls:true);
         ui.End();
     }
     private void DrawDeletion()
@@ -184,6 +194,6 @@ internal sealed class ProfilePickerUi : IDisposable,Hypercube.GameCube.IFrameSce
     public void Dispose()
     {
         for(int i=0;i<portraits.Length;i++)if(portraits[i]!=null)TextureCache.Release(portraits[i]!);
-        heading?.Release();font?.Release();background.Dispose();ui.Dispose();TextureCache.TrimUnused();
+        saving?.Dispose();heading?.Release();font?.Release();background.Dispose();ui.Dispose();TextureCache.TrimUnused();
     }
 }

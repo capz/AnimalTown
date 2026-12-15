@@ -7,6 +7,7 @@ using Dolphin.Timing;
 // incremental loading pulses and the town's browser artwork.
 internal sealed class NativeCardBlocks : ICardBlockStorage
 {
+    internal static Action? BeforeWrite {get;set;}
     internal const int ReservedBlocks=32;
     private readonly string FileName;
     private readonly int device,identity;
@@ -21,6 +22,7 @@ internal sealed class NativeCardBlocks : ICardBlockStorage
             var header=new byte[16384];Text(header,32,"AnimalTown");Text(header,64,"Town, villagers and options");
             Array.Copy(banner,0,header,96,banner.Length);Array.Copy(icon,0,header,6240,icon.Length);
             int id=(int)(Clock.Timestamp&0x7fffffff);if(id==0)id=1;
+            BeforeWrite?.Invoke();LoadingScreen.Pulse();
             Check(CardBlockBridge.Io(device,FileName,3,reservedBlocks,id,header),"create");count=reservedBlocks;
         }
         Blocks=count;identity=Check(CardBlockBridge.Io(device,FileName,4,0,0,Empty),"identify");
@@ -33,5 +35,5 @@ internal sealed class NativeCardBlocks : ICardBlockStorage
         return code;
     }
     public void Read(int block,byte[] bytes){LoadingScreen.Pulse();Check(CardBlockBridge.Io(device,FileName,1,block,identity,bytes),"read",block);}
-    public void Write(int block,byte[] bytes){LoadingScreen.Pulse();Check(CardBlockBridge.Io(device,FileName,2,block,identity,bytes),"write",block);}
+    public void Write(int block,byte[] bytes){BeforeWrite?.Invoke();LoadingScreen.Pulse();Check(CardBlockBridge.Io(device,FileName,2,block,identity,bytes),"write",block);}
 }
