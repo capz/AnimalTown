@@ -1138,7 +1138,7 @@
         "The attendant faces the player in both memory-card prompts.",
         "The opening line has its own paragraph for easier reading.",
         "Both prompts share the same camera and reuse the Koban and attendant assets."
-        ]
+      ]
     },
     {
       "id": "online-channel-in-options-20261211",
@@ -1408,6 +1408,15 @@
         "Even villagers who share a model start at low detail for their first frame.",
         "Distance and available memory determine when finer textures load.",
         "Turn on Villager LOD tint in Debug to see stronger magenta at lower detail."
+      ]
+    },
+    {
+      "id": "saving-card-indicator-20261215",
+      "lines": [
+        "A spinning highlight around a memory card shows when your town is saving.",
+        "The indicator sits in the bottom right so you can still see the town.",
+        "The Saving label stays above the buttons during town review.",
+        "Keep your memory card inserted until saving finishes."
       ]
     },
     {
