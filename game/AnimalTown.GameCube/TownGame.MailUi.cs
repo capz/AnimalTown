@@ -147,10 +147,7 @@ internal sealed partial class TownGame
             PrepareNoticeLayout();
             noticePages??=new TextPages(32);
         }
-        if(ReadingFormattedNotice){
-            PrepareReleaseNoticeLayout(ref noticeTotalLines);
-            return;
-        }
+        if(ReadingFormattedNotice)return;
         noticePages.Set(letterBody);
         noticeTotalLines=noticePages.Lines;
         letterPage=noticePages.Window(0,noticeLineCount);
@@ -242,7 +239,6 @@ internal sealed partial class TownGame
     private void RefreshLetterPreview()
     {draftPages.Set(letterDraft);letterPreview=draftPages.Window(Math.Max(0,draftPages.Lines-3),3);}
     partial void PrepareNoticeLayout();
-    partial void PrepareReleaseNoticeLayout(ref int lineCount);
     partial void DrawNoticeBoardBanner();
     partial void DrawNoticeControls(Color32 ink);
     partial void DrawReleaseNoticeLayout(Color32 ink);

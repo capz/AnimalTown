@@ -6,11 +6,11 @@ internal sealed partial class TownGame
     private const float ReleaseHeadingScale=.83f,ReleaseItemIndent=17;
     private ReleaseNoteLayout? releaseNoticeLayout;
 
-    partial void PrepareReleaseNoticeLayout(ref int lineCount)
+    private void PrepareReleaseNoticeLayout()
     {
         releaseNoticeLayout??=new ReleaseNoteLayout(releaseNoticeMarkdown,NoticeBodyWidth,ReleaseItemIndent,
             NoticeBodyScale/1.5f,ReleaseHeadingScale,font.MeasureGlyph,headingFont.MeasureGlyph);
-        lineCount=releaseNoticeLayout.Rows.Length;
+        noticeTotalLines=releaseNoticeLayout.Rows.Length;
     }
 
     partial void DrawReleaseNoticeLayout(Color32 ink)

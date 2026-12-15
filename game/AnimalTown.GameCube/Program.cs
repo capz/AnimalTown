@@ -1415,6 +1415,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             headingFont=null!;
         }
         if(needHeading&&headingFont==null)headingFont=UiFont.Load("gorditas-bold",headings);
+        if(screen=="notice-board"&&ReadingFormattedNotice)PrepareReleaseNoticeLayout();
         if(needIcons&&itemIcons==null)itemIcons=TextureCache.Load(ContentPaths.Asset("item-icons.dndtex"),true,backing:icons);
     }
     private bool SceneVillagersReady=>AuditSceneryOnly||ForegroundVillagersReady&&modelLod.FullForSpace(state,villagers.Doors,room);
