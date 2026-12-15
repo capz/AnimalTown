@@ -30,7 +30,8 @@ commit with pockets, money and other gameplay effects.
 
 The menu worker captures an immutable `AT-Footsteps` snapshot. After the
 player transaction closes, a separate task reopens the selected card,
-checks its serial and both committed manifests, then writes the snapshot.
+checks its serial and both committed manifests, then refreshes any staged
+villager entries and writes the snapshot in its own directory update.
 A newer publication wins. Loading a v13 town accepts an older checkpoint
 with the same town link and seed. Missing or damaged checkpoints leave
 the overlay empty. Closing the game immediately after a save can cost the
@@ -42,8 +43,11 @@ Writes invalidate cached sectors before touching the card. With unchanged
 inbox pages, up to 32 KiB of changed records can be staged together. Each
 logical bank gets its own fresh sectors. The game reads them back before
 publishing one verified directory. During that handoff, the archive owns
-any changed villager banks. The game replaces each affected browser file
-once and verifies it before retiring both temporary banks together.
+any changed villager banks. Once both copies and the manifest are durable,
+the game can resume. The background task replaces each affected browser
+file once and verifies it before retiring both temporary banks together.
+An interrupted refresh leaves the verified archive authoritative. Creation,
+deletion and legacy migration keep their synchronous checks.
 Oversized or fragmented batches use the ordered record writer. Changed
 inbox pages retain their own publication and repair order.
 

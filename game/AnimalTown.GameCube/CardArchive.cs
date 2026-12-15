@@ -167,8 +167,20 @@ internal sealed class CardArchive
 
     // The verified archive owns both banks until the existing migration
     // code has replaced and verified the dedicated villager entry once.
+    internal int StagedVillagers {get;private set;}
     internal bool TryWriteBatch(string[] names,byte[][] values,int count)
-        =>phase==2&&!preserveVillagerLayout&&store!.TryWriteBatch(names,values,count);
+    {
+        if(phase!=2||preserveVillagerLayout||!store!.TryWriteBatch(names,values,count))return false;
+        // Only defer refresh of existing browser entries. Creation, vacancy
+        // and migration of legacy layouts keep their original error handling.
+        for(int i=0;i<count;i++){
+            int slot=VillagerCardFiles.SlotForBank(names[i]);
+            if(slot>=0&&villagers.Exists(slot)&&SplitSaveCodec.IsCreatedProfileRecord(slot,values[i])&&
+                Archived(VillagerCardFiles.BankName(slot,0))&&Archived(VillagerCardFiles.BankName(slot,1)))
+                StagedVillagers|=1<<slot;
+        }
+        return true;
+    }
 
     private bool MoveArchivedBanks(int slot)
     {
@@ -191,7 +203,7 @@ internal sealed class CardArchive
         return true;
     }
 
-    internal bool UpdateVillagerFiles(GameState state)
+    internal bool UpdateVillagerFiles(GameState state,int deferred=0)
     {
         EnsureWritable();
         bool changed=false;
@@ -212,17 +224,27 @@ internal sealed class CardArchive
             villagers.Delete(slot);changed=true;
         }
         for(int slot=0;slot<GameState.ProfileCount;slot++)
-            if(state.Profiles[slot].Created)changed=MoveArchivedBanks(slot)||changed;
+            if(state.Profiles[slot].Created&&(deferred&(1<<slot))==0)changed=MoveArchivedBanks(slot)||changed;
         return changed;
     }
 
-    internal void SaveFootsteps(byte[] commit,byte[] snapshot)
+    internal void CompleteMenuSave(byte[] commit,int deferred,byte[]? snapshot)
     {
         // Never migrate, expand, or initialize an archive for an optional
         // overlay. A different publication takes precedence over queued work.
         if(phase!=2)return;
         for(int bank=0;bank<2;bank++)
             if(!store!.Matches(SplitSaveCodec.FileName(SplitSaveCodec.Commit,bank),commit,-1,commit.Length,0,false))return;
+        // The archive remains authoritative until the SDK journal and
+        // physical readback succeed. A cut leaves an ordinary migration.
+        for(int slot=0;slot<GameState.ProfileCount;slot++)
+            if((deferred&(1<<slot))!=0)MoveArchivedBanks(slot);
+        if(snapshot==null)return;
+        SaveFootsteps(snapshot);
+    }
+
+    private void SaveFootsteps(byte[] snapshot)
+    {
         try{
             if(store!.Matches(FootstepCheckpoint.Name,snapshot,-1,snapshot.Length,0,true))return;
         }catch(IOException){/* A damaged optional record can be replaced. */}
