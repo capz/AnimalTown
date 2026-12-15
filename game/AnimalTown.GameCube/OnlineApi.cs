@@ -14,14 +14,17 @@ using Http=Dolphin.Network.Http;
 internal sealed class OnlineApi:IDisposable
 {
     internal const string ExpiredAuthorization="Online device authorization expired.";
-    readonly OnlineDeviceLink link;
+    readonly OnlineDeviceLink? link;
+    readonly string origin;
+    internal string RestoreSecret="";
     readonly Http.HttpClient client=new Http.HttpClient{MaximumResponseBytes=16384,MaximumStreamBytes=16384,MaximumRedirects=0};
-    internal string Account=>link.AccountId;
-    internal string Origin=>link.Origin;
-    internal OnlineApi(OnlineDeviceLink link){this.link=link;}
+    internal string Account=>link!.AccountId;
+    internal string Origin=>origin;
+    internal OnlineApi(OnlineDeviceLink link){this.link=link;origin=link.Origin;}
+    internal OnlineApi(string restoreOrigin){origin=restoreOrigin;}
     internal async Task Initialize(CancellationToken cancellation)
     {
-        if(OnlinePairing.ReadOrigin()!=link.Origin)throw new IOException("The service address changed. Finish recovery using the original service.");
+        if(OnlinePairing.ReadOrigin()!=origin)throw new IOException("The service address changed. Finish recovery using the original service.");
         if(!NetworkRuntime.IsReady)await NetworkRuntime.StartAsync(new NetworkOptions{OperationTimeoutMilliseconds=20000},cancellation);
         byte[] roots=OnlinePairing.ReadBounded(ContentPaths.Asset("online-roots.pem"),16384);
         var clock=new TownClock();clock.Update(NativeCalendar.ReadClock());
@@ -29,7 +32,7 @@ internal sealed class OnlineApi:IDisposable
         byte[] entropy=await PlatformEntropy.GetBytesAsync(48,cancellation);
         try{cancellation.ThrowIfCancellationRequested();TlsConfiguration.InitializeFromLocalClock(roots,entropy,unix);}
         finally{Array.Clear(entropy,0,entropy.Length);Array.Clear(roots,0,roots.Length);}
-        await OnlinePairing.ResolveOrigin(link.Origin,cancellation);
+        await OnlinePairing.ResolveOrigin(origin,cancellation);
     }
     internal async Task<OnlineJson> Json(string method,string path,string? body,CancellationToken cancellation)
     {
@@ -66,8 +69,9 @@ internal sealed class OnlineApi:IDisposable
     }
     async Task<Http.HttpResponseMessage> SendOnce(string method,string path,byte[]? bytes,string? type,CancellationToken cancellation)
     {
-        using var request=new Http.HttpRequestMessage(new Http.HttpMethod(method),link.Origin+path);
-        request.Headers.Add("authorization","Bearer "+link.AccessToken);
+        using var request=new Http.HttpRequestMessage(new Http.HttpMethod(method),origin+path);
+        if(link!=null)request.Headers.Add("authorization","Bearer "+link.AccessToken);
+        else if(path.StartsWith("/v1/auth/restore/checkpoint?"))request.Headers.Add("authorization","Bearer "+RestoreSecret);
         if(bytes!=null){request.Content=new Http.ByteArrayContent(bytes);request.Content.Headers.Add("content-type",type!);}
         cancellation.ThrowIfCancellationRequested();using var deadline=new CancellationTokenSource();
         long started=Clock.Timestamp,expires=started+20000000;bool timedOut=false;
@@ -173,7 +177,7 @@ internal sealed class OnlineApi:IDisposable
     internal Task<OnlineCheckpointDownload> DownloadAudit(OnlineJson publication,CancellationToken cancellation)
         =>DownloadCheckpoint("/v1/online/audit/"+publication.Field("id").Text+"/checkpoint",publication,cancellation);
 
-    async Task<OnlineCheckpointDownload> DownloadCheckpoint(string path,OnlineJson publication,CancellationToken cancellation)
+    internal async Task<OnlineCheckpointDownload> DownloadCheckpoint(string path,OnlineJson publication,CancellationToken cancellation)
     {
         var download=new OnlineCheckpointDownload(publication.Field("length").Int32,publication.Field("sha256").Text);
         try

@@ -20,12 +20,14 @@ internal sealed class OnlineServiceStatus : IDisposable
     private CancellationTokenSource? cancel;
     private ConsoleHttp.HttpClient? client;
     private Task? request;
+    private bool newer;
+    internal bool UpdateAvailable {get;private set;}
     internal bool Reachable {get;private set;}
 
     internal void Select(string origin)
     {
         if(selected==origin)return;
-        selected=origin;Reachable=false;nextCheck=0;
+        selected=origin;Reachable=UpdateAvailable=false;nextCheck=0;
         cancel?.Cancel();client?.Dispose();
     }
 
@@ -34,7 +36,7 @@ internal sealed class OnlineServiceStatus : IDisposable
         if(disposed)return;
         Select(origin);
         if(request!=null){
-            if(now>=deadline){Reachable=false;cancel!.Cancel();client!.Dispose();}
+            if(now>=deadline){Reachable=UpdateAvailable=false;cancel!.Cancel();client!.Dispose();}
             if(!request.IsCompleted)return;
             bool cancelled=cancel!.IsCancellationRequested;
             request.GetAwaiter().GetResult();
@@ -42,12 +44,13 @@ internal sealed class OnlineServiceStatus : IDisposable
             request=null;client!.Dispose();client=null;cancel!.Dispose();cancel=null;
             if(checking==selected&&(!cancelled||now>=deadline)){
                 Reachable=healthy&&now<deadline;
+                UpdateAvailable=Reachable&&newer;
                 nextCheck=now+RetryDelay;
                 DebugOverlay.WriteLine("ANIMALTOWN TITLE SERVER "+OnlineServiceChannel.Label(selected)+" "+(Reachable?"reachable":"unreachable"));
             }
         }
         if(selected.Length==0||now<nextCheck)return;
-        Reachable=false;checkHealthy=false;checking=selected;deadline=now+CheckTimeout;
+        newer=false;checkHealthy=false;checking=selected;deadline=now+CheckTimeout;
         cancel=new CancellationTokenSource();
         client=new ConsoleHttp.HttpClient{MaximumResponseBytes=1024,MaximumStreamBytes=1024,MaximumRedirects=0};
         request=Check(client,checking,cancel.Token);
@@ -75,11 +78,42 @@ internal sealed class OnlineServiceStatus : IDisposable
             }
             await OnlinePairing.ResolveOrigin(origin,token);
             token.ThrowIfCancellationRequested();
-            using var message=new ConsoleHttp.HttpRequestMessage(ConsoleHttp.HttpMethod.Get,origin+"/health");
+            using var message=new ConsoleHttp.HttpRequestMessage(ConsoleHttp.HttpMethod.Get,origin+(UpdaterLaunch.Available?"/health?updates=1":"/health"));
             using var response=await http.SendAsync(message,ConsoleHttp.HttpCompletionOption.ResponseContentRead,token);
             token.ThrowIfCancellationRequested();
-            checkHealthy=(int)response.StatusCode==200&&Healthy(await response.Content.ReadAsStringAsync());
+            if((int)response.StatusCode==200){
+                string json=await response.Content.ReadAsStringAsync();
+                checkHealthy=Healthy(json);
+                if(checkHealthy&&UpdaterLaunch.Available){
+                    string latest=OnlineJson.Read(json).Optional("latest")?.Text??"";
+                    newer=Newer(BuildInfo.Version,latest);
+                }
+            }
         }catch(Exception){checkHealthy=false;}
+    }
+
+    internal static bool Newer(string installed,string latest)
+    {
+        int suffix=installed.IndexOf('+');
+        if(suffix>=0)installed=installed.Substring(0,suffix);
+        int a=0,b=0,comparison=0;
+        for(int i=0;i<3;i++){
+            int local=Component(installed,ref a),remote=Component(latest,ref b);
+            if(local<0||remote<0)return false;
+            if(comparison==0)comparison=remote-local;
+            if(i<2&&(a>=installed.Length||installed[a++]!='.'||b>=latest.Length||latest[b++]!='.'))return false;
+        }
+        return a==installed.Length&&b==latest.Length&&comparison>0;
+    }
+    private static int Component(string text,ref int offset)
+    {
+        int value=0,start=offset;
+        while(offset<text.Length&&text[offset]>='0'&&text[offset]<='9'){
+            int digit=text[offset++]-'0';
+            if(value>(int.MaxValue-digit)/10)return -1;
+            value=value*10+digit;
+        }
+        return offset==start?-1:value;
     }
 
     internal static bool Healthy(string json)

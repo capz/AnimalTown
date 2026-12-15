@@ -1490,6 +1490,24 @@
         "Press Z three times to show or hide debug menus for this session.",
         "Debug menus start hidden every time you launch the game."
       ]
+    },
+    {
+      "id": "restore-synced-town-on-blank-card",
+      "lines": [
+        "Restore save brings your last synced town to an empty memory card.",
+        "Enter the new eight-digit code at the link page and sign in to your account.",
+        "Once the new card is verified, your previous card stops syncing.",
+        "Video and debug settings stay local."
+      ]
+    },
+    {
+      "id": "title-release-check-and-layout",
+      "lines": [
+        "Update appears when a newer stable disc build is available.",
+        "The title screen checks for updates in the background.",
+        "The channel and build number now sit above the logo.",
+        "The menu panel starts behind the bottom third of the logo."
+      ]
     }
   ]
 }

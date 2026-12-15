@@ -11,11 +11,12 @@ sealed partial class GameDatabase
     const int LinkLifetimeSeconds = 300;
     const int LinkPollSeconds = 5;
 
-    public async Task<object> StartDeviceLink(DeviceLinkStart request)
+    public async Task<object> StartDeviceLink(DeviceLinkStart request, string? restoreContainer = null)
     {
-        if (request.Town is not { Length: 16 } || !request.Town.All(char.IsAsciiHexDigit) || request.Town == "0000000000000000")
+        if (restoreContainer != null && !ValidCardSerial(restoreContainer)) throw new GameError(400,"invalid-card");
+        if (restoreContainer == null && (request.Town is not { Length: 16 } || !request.Town.All(char.IsAsciiHexDigit) || request.Town == "0000000000000000"))
             throw new GameError(400, "invalid-town-identity");
-        string town = request.Town.ToUpperInvariant();
+        string town = restoreContainer == null ? request.Town.ToUpperInvariant() : "";
         await using var connection = await source.OpenConnectionAsync();
         // Bound the cleanup per request. An abandoned code cannot be redeemed.
         await using (var cleanup = Cmd(connection, null, """
@@ -29,10 +30,10 @@ sealed partial class GameDatabase
         {
             string code = RandomNumberGenerator.GetInt32(100_000_000).ToString("D8", CultureInfo.InvariantCulture);
             await using var command = Cmd(connection, null, """
-                INSERT INTO device_links(secret_hash,user_code_hash,expires,town_identity)
-                VALUES($1,$2,now()+make_interval(secs => $3),$4)
+                INSERT INTO device_links(secret_hash,user_code_hash,expires,town_identity,restore_container)
+                VALUES($1,$2,now()+make_interval(secs => $3),NULLIF($4,''),NULLIF($5,''))
                 ON CONFLICT(user_code_hash) DO NOTHING
-                """, Hash(secret), Hash(code), (double)LinkLifetimeSeconds, town);
+                """, Hash(secret), Hash(code), (double)LinkLifetimeSeconds, town, restoreContainer ?? "");
             if (await command.ExecuteNonQueryAsync() == 1)
                 return new { secret, code, verificationPath = "/link", expiresIn = LinkLifetimeSeconds, interval = LinkPollSeconds };
         }
@@ -48,9 +49,12 @@ sealed partial class GameDatabase
         await LockTown(connection, transaction, player);
         string codeHash = Hash(request.Code);
         await using var command = Cmd(connection, transaction, """
-            UPDATE device_links AS link SET player=$2
+            UPDATE device_links AS link SET player=$2,
+              town_identity=CASE WHEN restore_container IS NULL THEN link.town_identity
+                ELSE (SELECT town_identity FROM initial_town_imports WHERE player=$2) END
             WHERE user_code_hash=$1 AND expires>clock_timestamp() AND (player IS NULL OR player=$2)
-              AND town_identity IS NOT NULL AND device IS NULL
+              AND device IS NULL AND (link.town_identity IS NOT NULL OR
+                (restore_container IS NOT NULL AND EXISTS (SELECT 1 FROM initial_town_imports WHERE player=$2)))
               AND NOT EXISTS (SELECT 1 FROM initial_town_imports WHERE player=$2 AND town_identity<>link.town_identity)
             """, codeHash, player);
         if (await command.ExecuteNonQueryAsync() != 1)
@@ -69,7 +73,7 @@ sealed partial class GameDatabase
         return new { ok = true };
     }
 
-    public async Task<object> PollDeviceLink(DeviceLinkPoll request)
+    public async Task<object> PollDeviceLink(DeviceLinkPoll request, RestoreReceipt? receipt = null)
     {
         if (request.Secret is not { Length: 64 } || !request.Secret.All(char.IsAsciiHexDigit))
             throw new GameError(400, "invalid-link-secret");
@@ -78,8 +82,8 @@ sealed partial class GameDatabase
         await using var connection = await source.OpenConnectionAsync();
         await using var transaction = await connection.BeginTransactionAsync();
         await using var lookup = Cmd(connection, transaction, """
-            SELECT player FROM device_links WHERE secret_hash=$1 AND expires>clock_timestamp() AND town_identity IS NOT NULL
-            """, secretHash);
+            SELECT player FROM device_links WHERE secret_hash=$1 AND expires>clock_timestamp() AND (restore_container IS NOT NULL)=$2
+            """, secretHash, receipt != null);
         object? approval = await lookup.ExecuteScalarAsync();
         if (approval is null) throw new GameError(404, "link-expired");
         if (approval is not Guid player) return new { status = "pending" };
@@ -115,6 +119,7 @@ sealed partial class GameDatabase
             return DeviceCredentials(player, existing, town, 1, access, refresh, Math.Max(0, seconds));
         }
 
+        if (receipt != null) await CommitRestore(connection,transaction,player,secretHash,receipt);
         Guid device = Guid.NewGuid();
         await using (var supersede = Cmd(connection, transaction, "UPDATE devices SET revoked_at=clock_timestamp() WHERE player=$1 AND revoked_at IS NULL", player))
             await supersede.ExecuteNonQueryAsync();
@@ -123,7 +128,7 @@ sealed partial class GameDatabase
             VALUES($1,$2,$3,$4,$5,clock_timestamp()+make_interval(secs => $6),clock_timestamp()+interval '30 days')
             """, device, player, town, Hash(access), Hash(refresh), (double)DeviceAccessSeconds))
             await insert.ExecuteNonQueryAsync();
-        await using (var mark = Cmd(connection, transaction, "UPDATE device_links SET device=$2 WHERE secret_hash=$1", secretHash, device))
+        await using (var mark = Cmd(connection, transaction, "UPDATE device_links SET device=$2,restore_data=NULL WHERE secret_hash=$1", secretHash, device))
             await mark.ExecuteNonQueryAsync();
         await transaction.CommitAsync();
         return DeviceCredentials(player, device, town, 1, access, refresh, DeviceAccessSeconds);
@@ -145,7 +150,7 @@ static class DeviceLinkPage
         <body>
           <main>
             <h1>Link AnimalTown</h1>
-            <p>Only approve a code you can see on your own GameCube.</p>
+            <p>Only approve a code on your own GameCube. Approving Restore save transfers your town to the new card and stops the previous card from syncing.</p>
             <form id="link" method="post">
               <label>GameCube code
                 <input name="code" required inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" placeholder="8 digits">

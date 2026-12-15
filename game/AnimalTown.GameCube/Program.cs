@@ -30,6 +30,9 @@ internal static class Program
         while(true){
             bool start=TitleScreen.Run(config,options,out var selectedTown,out bool saveConfig);
             if(TitleScreen.OnlineEraseRequested)TownDataStorage.DeleteOnline(config);
+#if ANIMALTOWN_ONLINE_PLAY
+            else if(TitleScreen.RestoreRequested)CloudRestore.Run();
+#endif
             else if(start)RunTown(config,selectedTown,saveConfig);
             else return 0;
             // The entire prior town frame must unwind, including its session,

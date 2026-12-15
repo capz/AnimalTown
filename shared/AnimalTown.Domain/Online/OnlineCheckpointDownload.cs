@@ -56,6 +56,16 @@ public sealed class OnlineCheckpointDownload : IDisposable
         SplitSaveCodec.VerifyCommitted(fields[0],Parts());complete=true;Stage=OnlineCheckpointDownloadStage.Verified;
     }
     byte[][] Parts(){var records=new byte[SplitSaveCodec.PartCount][];for(int i=0;i<records.Length;i++)records[i]=fields[i+1];return records;}
+    public GameState DecodeRestore(ulong container,string town)
+    {
+        if(!complete||disposed)throw new InvalidOperationException("Verify the restore before saving.");
+        var state=SplitSaveCodec.DecodeCommitted(fields[0],Parts());
+        if(state.IsOnlineProjection||state.Visiting||!state.Town.Jobs.Initialized||
+           Town.FormatCardBindingId(state.Town.Jobs.TownId)!=town||state.Town.CardContainerId!=container||
+           state.Town.TownLinkCode.Length==0||state.Sequence<1)
+            throw new InvalidOperationException("The restored town does not match this card.");
+        return state;
+    }
     public GameState Publish(SaveRepository repository,GameState expected)
     {Stage=OnlineCheckpointDownloadStage.Publication;if(!complete||disposed)throw new InvalidOperationException("Verify the return checkpoint before saving.");return repository.PublishOnlineCheckpoint(expected,fields[0],Parts());}
     public GameState Publish(SaveRepository repository,OnlineCheckpointHome expected)

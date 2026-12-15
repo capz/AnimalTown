@@ -1,0 +1,17 @@
+# Title screen
+
+**Start** creates a town. **Continue** appears if either usable card has a saved town. If one town is linked and the other is unlinked, **Link town** acts on the unlinked town. With two unlinked towns, choose which one to link.
+
+## Restore a synced town
+
+1. Insert a writable memory card with no town on it. Remove any other card that contains a town.
+2. Select **Restore save** and choose a slot. Open the displayed address on your phone, enter the new eight-digit code and sign in with the account that owns the town. The code expires after five minutes.
+3. Check the town name and select **Restore save**. Keep the card inserted until the title screen returns.
+
+Restore uses the last synced save. Unsynced progress remains on the original card. Finish outstanding visits, returns and reviews before transferring. The old device loses sync access once the service accepts the new card's verified save. Video settings, debug settings and menu visibility are excluded from the transfer.
+
+## Other title controls
+
+Press **Z** three times in a row to toggle debug menus for this launch. This works on both the title screen and in town.
+
+On a disc installation, **Update** appears when the selected service confirms a newer stable NKit release. Depot installations use Dolphin Depot. The indicator beside the channel and version shows whether the selected service is reachable.

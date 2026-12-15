@@ -69,6 +69,10 @@ CREATE TABLE IF NOT EXISTS device_links (
  expires timestamptz NOT NULL,
  player uuid REFERENCES players(id)
 );
+ALTER TABLE device_links ADD COLUMN IF NOT EXISTS restore_container text;
+ALTER TABLE device_links ADD COLUMN IF NOT EXISTS restore_parent bigint;
+ALTER TABLE device_links ADD COLUMN IF NOT EXISTS restore_sha text;
+ALTER TABLE device_links ADD COLUMN IF NOT EXISTS restore_data bytea;
 CREATE INDEX IF NOT EXISTS device_links_expiry ON device_links(expires);
 CREATE TABLE IF NOT EXISTS devices (
  id uuid PRIMARY KEY,

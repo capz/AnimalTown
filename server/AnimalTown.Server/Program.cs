@@ -77,7 +77,11 @@ app.Use(async(context,next)=>
 });
 Guid Me(HttpContext c)=>(Guid)c.Items["player"]!;
 app.MapGet("/v1/gameplay", (HttpContext c) => gameplay.AcceptWebSocket(c)).WithMetadata(ApiAccess.Public);
-app.MapGet("/health",()=>new{service="AnimalTown.Server",protocol=1,catalog=Catalog.Version});
+var stableRelease=new StableRelease();
+app.MapGet("/health",async (int? updates)=>Results.Json(new{
+    service="AnimalTown.Server",protocol=1,catalog=Catalog.Version,
+    latest=updates==1?await stableRelease.Latest():""
+}));
 app.MapOnlineControl(db);
 app.MapHostedNpcVisits(db);
 app.MapTravelPostcards(db);
@@ -93,6 +97,17 @@ app.MapPost("/v1/online/visits/{id:guid}/end", (HttpContext c,Guid id) =>
     db.EndVisit(Me(c),id,(DevicePrincipal)c.Items["device"]!)).WithMetadata(ApiAccess.DeviceOnly);
 app.MapPost("/v1/auth/register",async(Credentials c)=>await db.Register(c)).WithMetadata(ApiAccess.Public);
 app.MapPost("/v1/auth/token",async(Credentials c)=>await db.Login(c)).WithMetadata(ApiAccess.Public);
+if(onlinePlay)
+{
+    app.MapPost("/v1/auth/restore/start",(RestoreStart request)=>db.StartDeviceLink(new DeviceLinkStart(""),request.Container))
+        .WithMetadata(ApiAccess.Public).RequireRateLimiting("device-link-start");
+    app.MapPost("/v1/auth/restore/poll",(DeviceLinkPoll request)=>db.PrepareRestore(request)).WithMetadata(ApiAccess.Public);
+    app.MapGet("/v1/auth/restore/checkpoint",async (HttpContext context,int offset,int count)=>
+        Results.Bytes(await db.RestorePage(context.Request.Headers.Authorization.ToString(),offset,count),"application/octet-stream"))
+        .WithMetadata(ApiAccess.Public);
+    app.MapPost("/v1/auth/restore/finish",(RestoreReceipt receipt)=>db.PollDeviceLink(new DeviceLinkPoll(receipt.Secret),receipt))
+        .WithMetadata(ApiAccess.Public);
+}
 app.MapPost("/v1/auth/link/start",(DeviceLinkStart request)=>db.StartDeviceLink(request))
     .WithMetadata(ApiAccess.Public).RequireRateLimiting("device-link-start");
 app.MapPost("/v1/auth/link/poll",(DeviceLinkPoll request)=>db.PollDeviceLink(request)).WithMetadata(ApiAccess.Public);

@@ -24,13 +24,13 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
     CachedTexture? icons;int preview;
     TownGame? reviewWorld;string reviewSubject="Current town";bool reviewLoading,reviewFrameReady,reviewComparison,reviewHasBefore;
     Action<int>? selectionChanged;
-    private readonly TownSession session;
+    private readonly TownSession? session;
     private readonly ClockPlayIcon lostIcon=new ClockPlayIcon();
     private TownClock? recoveryClock;
     private bool unavailable,showClock;
     private long nextClockRead;
 
-    internal OnlineMenuUi(TownSession session){this.session=session;}
+    internal OnlineMenuUi(TownSession? session){this.session=session;}
 
     internal void Set(string title,string subtitle,string details,string[]? rows=null,string hint="B: back",bool unreachable=false)
     {
@@ -77,7 +77,7 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
         if(reviewWorld!=null){reviewFrameReady=false;reviewWorld.AdvanceLoading();reviewWorld.AdvanceResidency();reviewWorld.Draw();reviewWorld.AdvanceResidency(true);return;}
         // The world renderer is released before reconnect. Keep the time and
         // cross visible through the handoff, even during snapshot recovery.
-        var visit=session.Online;
+        var visit=session?.Online;
         showClock=unavailable||visit!=null&&(!visit.Connected||visit.Recovering);
         if(showClock){
             lostIcon.Prepare(ClockPlayStatus.Disconnected);

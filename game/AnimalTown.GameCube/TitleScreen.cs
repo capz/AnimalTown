@@ -45,22 +45,32 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
 #endif
     private const int OptionCount=DeleteOptionRow+1;
     internal static bool LinkRequested {get;private set;}
-    private bool hasTown,showLink;
-    private int UpdateIndex=>showLink?2:1;
-    private bool Linking=>showLink&&selected==1;
+    internal static bool RestoreRequested {get;private set;}
+    private bool hasTown,showOnlineAction;
+    private bool Restoring=>showOnlineAction&&!hasTown&&selected==1;
+    private int UpdateIndex=>showOnlineAction?2:1;
+    private bool Linking=>hasTown&&showOnlineAction&&selected==1;
     private void RefreshTowns()
     {
         var a=SaveCards.InspectTitleTown(4);
         var b=SaveCards.InspectTitleTown(5);
         hasTown=a!=SaveCards.TitleTown.None||b!=SaveCards.TitleTown.None;
 #if ANIMALTOWN_ONLINE_PAIRING
-        showLink=!hasTown||a==SaveCards.TitleTown.Unlinked||b==SaveCards.TitleTown.Unlinked;
+        showOnlineAction=!hasTown||a==SaveCards.TitleTown.Unlinked||b==SaveCards.TitleTown.Unlinked;
 #else
-        showLink=false;
+        showOnlineAction=false;
 #endif
         selected=optionsOpen?OptionsIndex:0;
     }
-    private int OptionsIndex=>UpdaterLaunch.Available?UpdateIndex+1:UpdateIndex;
+    private bool showUpdate;
+    private void SetUpdateVisible(bool visible)
+    {
+        if(showUpdate==visible)return;
+        // Keep Options and Debug focused when a network response changes the row count.
+        if(selected>=OptionsIndex)selected+=visible?1:-1;
+        showUpdate=visible;
+    }
+    private int OptionsIndex=>showUpdate?UpdateIndex+1:UpdateIndex;
     private int DebugIndex=>OptionsIndex+1;
     private int MenuCount=>DebugIndex+(DebugMenuSettings.Visible?1:0);
     private int lastTitleLayout=-1;
@@ -84,7 +94,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     }
     internal static bool Run(DevConfig config,UserOptions options,out StartupTown? selectedTown,out bool saveConfig)
     {
-        OnlineEraseRequested=false;LinkRequested=false;
+        OnlineEraseRequested=false;LinkRequested=false;RestoreRequested=false;
         selectedTown=null;saveConfig=false;
         using var title=new TitleScreen(config,options);
         if(TownDataStorage.Status.Length>0){title.status=TownDataStorage.Status;TownDataStorage.Status="";}
@@ -93,7 +103,10 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         while(true){
             title.Draw();RuntimeOptions.Wait();Controller.Update();var p=Controller.GetState(0);
 #if ANIMALTOWN_ONLINE_PAIRING
-            if(!title.cardOpen)title.onlineStatus.Update(title.onlineOrigin,Clock.Timestamp);
+            if(!title.cardOpen){
+                title.onlineStatus.Update(title.onlineOrigin,Clock.Timestamp);
+                title.SetUpdateVisible(title.onlineStatus.UpdateAvailable);
+            }
 #endif
             if(!title.cardOpen&&DebugMenuSettings.Read(p)){
                 if(!DebugMenuSettings.Visible){if(title.debugOpen)title.Save();title.debugOpen=false;title.selected=Math.Min(title.selected,title.MenuCount-1);}
@@ -133,11 +146,16 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
 #endif
                 continue;
             }
+#if ANIMALTOWN_ONLINE_PLAY
+            if(title.Restoring){
+                title.Save();RestoreRequested=true;LoadingScreen.Draw();return false;
+            }
+#endif
             if(title.selected==0||title.Linking){
                 if(title.ChooseStartCard()&&title.StartTown(out selectedTown,out saveConfig))return true;
                 continue;
             }
-            if(!UpdaterLaunch.Available)continue;
+            if(!title.showUpdate||title.selected!=title.UpdateIndex)continue;
             title.Save();
             try{
                 title.status="Starting updater...";title.Draw();
@@ -186,34 +204,34 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         var size=ui.LogicalSize;composition.Zoom=size.Y/480;canvasMargin=(size.X/composition.Zoom-640)*.5f;
         composition.Position=new Vector2(-canvasMargin,0);ui.Begin(composition);
         if(cardOpen){DrawCards();if(saveIndicator.Busy)saveIndicator.Draw(ui,font,aboveControls:true);ui.End();return;}
-        // Fit the approved logo and menu column with 36px side padding and
-        // 24-25px above/below. Status messages retain their own bounded footer.
-        bool showStatus=status.Length>0&&!optionsOpen&&!debugOpen&&!cardOpen;
-        int panelHeight=showStatus?456:264+MenuCount*40,panelY=(480-panelHeight)/2;
-        int contentOffset=(4-MenuCount)*21+(showStatus?0:24),logoY=28+contentOffset,menuY=244+contentOffset;
+        bool showStatus=status.Length>0&&!optionsOpen&&!debugOpen;
+        int menuY=Math.Min(296,(showStatus?395:450)-TitleRowHeight-TitleRowStep*(MenuCount-1));
+        int logoHeight=Math.Min(180,menuY-70),logoY=menuY-36-logoHeight;
+        // TitleArt.Logo centers the fitted artwork inside its bounds.
+        float drawnHeight=Math.Min(logoHeight,TitleColumnWidth*(float)logo.SourceHeight/logo.SourceWidth);
+        int panelY=logoY+(int)(logoHeight*.5f+drawnHeight/6);
+        int panelHeight=(showStatus?464:menuY+TitleRowStep*(MenuCount-1)+TitleRowHeight+18)-panelY;
         TitleArt.Panel(ui,104,panelY,432,panelHeight);
-        int trim=showStatus&&MenuCount==5?22:0;
-        TitleArt.Logo(ui,logo,new RectF(TitleColumnX,logoY+trim,TitleColumnWidth,180-trim));
+        TitleArt.Logo(ui,logo,new RectF(TitleColumnX,logoY,TitleColumnWidth,logoHeight));
         const string tagline="A little life, well rooted.";
-        CenteredText(tagline,new RectF(TitleColumnX,212+contentOffset,TitleColumnWidth,26),TitleArt.Ink,1.1f);
+        CenteredText(tagline,new RectF(TitleColumnX,menuY-32,TitleColumnWidth,26),TitleArt.Ink,1.1f);
         MenuRow(0,hasTown?"Continue":"Start",menuY);
 #if ANIMALTOWN_ONLINE_PAIRING
-        if(showLink)MenuRow(1,"Link town",menuY+TitleRowStep);
+        if(showOnlineAction)MenuRow(1,hasTown?"Link town":"Restore save",menuY+TitleRowStep);
 #endif
-        if(UpdaterLaunch.Available)MenuRow(UpdateIndex,"Update",menuY+TitleRowStep*UpdateIndex);
+        if(showUpdate)MenuRow(UpdateIndex,"Update",menuY+TitleRowStep*UpdateIndex);
         MenuRow(OptionsIndex,"Options",menuY+TitleRowStep*OptionsIndex);
         if(DebugMenuSettings.Visible)MenuRow(DebugIndex,"Debug configuration",menuY+TitleRowStep*DebugIndex);
         int layout=MenuCount+(showStatus?8:0);
         if(!optionsOpen&&!debugOpen&&!cardOpen&&layout!=lastTitleLayout){
             lastTitleLayout=layout;
-            DebugOverlay.WriteLine("ANIMALTOWN TITLE LAYOUT rows "+MenuCount+" status "+(showStatus?1:0)+" panel 104,"+panelY+",432,"+panelHeight+" logo 140,"+(logoY+trim)+",360,"+(180-trim)+" menu 140,"+menuY+",360,34 step 42");
+            DebugOverlay.WriteLine("ANIMALTOWN TITLE LAYOUT rows "+MenuCount+" status "+(showStatus?1:0)+" panel 104,"+panelY+",432,"+panelHeight+" logo 140,"+logoY+",360,"+logoHeight+" menu 140,"+menuY+",360,34 step 42");
         }
         if(optionsOpen)DrawOptions();
         else if(debugOpen)DrawDebug();
         else{
             if(showStatus)DrawStatus(status,TitleColumnX,402,TitleColumnWidth,true);
-            float badgeY=showStatus?451:menuY+TitleRowStep*(MenuCount-1)+TitleRowHeight+4;
-            DrawBuildBadge(badgeY);
+            DrawBuildBadge(12);
         }
         if(saveIndicator.Busy)saveIndicator.Draw(ui,font,aboveControls:true);
         ui.End();
@@ -223,7 +241,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     {
         const float scale=.72f;
         var ink=font.GlyphBounds(buildBadge,scale);
-        // Center the dot and text together; keep the existing footer height.
+        // Center the service indicator and build label above the logo.
         float x=TitleColumnX+(TitleColumnWidth-ink.Width-16)*.5f;
         bool reachable=false;
 #if ANIMALTOWN_ONLINE_PAIRING
