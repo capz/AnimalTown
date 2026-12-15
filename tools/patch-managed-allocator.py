@@ -305,6 +305,14 @@ extern int animaltown_terrain_stat(int);
     if 'dnd_type_AnimalTown_TownPaths' in text:
         assert path_count+path_query_count>=12, 'Path AOT boundaries changed'
         print('Paths: '+str(path_count)+' cold AOT functions compiled for size; live queries/residency/drawing retain O3')
+    # The pinned backend suppresses unused-variable diagnostics with
+    # (void)vN immediately after a volatile zero initialization. On PowerPC
+    # that discarded expression emits a real stack load for every temporary.
+    # Suppress the warning at the declaration instead. Keep the volatile
+    # store, exception-frame lifetime, GC roots and every subsequent use.
+    temporaries=r'(?m)^  volatile intptr_t (v[0-9]+) = 0; \(void\)\1;$'
+    text,discarded=re.subn(temporaries,r'  volatile intptr_t \1 __attribute__((unused)) = 0;',text)
+    print('Removed '+str(discarded)+' discarded AOT temporary loads')
     generated.write_text(text)
     print('Persistence: '+str(compact_count)+' cold AOT functions compiled for size; gameplay optimization retained')
     print('Resident jobs: '+str(job_count)+' event/transaction functions compiled for size; physical world and availability retain O3')
