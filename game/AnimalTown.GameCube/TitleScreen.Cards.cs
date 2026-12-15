@@ -37,8 +37,12 @@ internal sealed partial class TitleScreen
             if(selectedStartupTown!=null)SaveCards.Select(townA!=null?a:b);
             return FinishCardChoice();
         }
-        if(noCards||twoTowns)cardScene??=new StartupKoban();
-        else{cardScene?.Dispose();cardScene=null;}
+        if(noCards||twoTowns){
+            if(cardScene==null){
+                cardScene=new StartupKoban();
+                cardScene.PreparePortrait(ui,background);
+            }
+        }else{cardScene?.Dispose();cardScene=null;}
         cardHeading??=UiFont.Load("gorditas-bold");
         cardOpen=true;
         cardChoice=noCards?0:twoTowns?(SaveCards.Chosen&&SaveCards.Device==5?1:0):SaveCards.DefaultChoice(a,b);
