@@ -1427,6 +1427,15 @@
         "Two-card trips keep the indicator visible during writes.",
         "Reading settings and playing without a card still work as before."
       ]
+    },
+    {
+      "id": "notice-board-readability",
+      "lines": [
+        "Town notice board messages have larger text and clearer button hints.",
+        "Resident posts and release notes use text at one and a half times the previous size.",
+        "The wooden notice board title is larger.",
+        "Familiar controller glyphs sit in a centered row below each message."
+      ]
     }
   ]
 }

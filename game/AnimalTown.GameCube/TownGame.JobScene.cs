@@ -52,7 +52,7 @@ internal sealed partial class TownGame
     partial void DrawNoticeBoardBanner()
     {
         const float left=104,top=29,width=432,height=61;
-        const float titleScale=1.05f;
+        const float titleScale=1.2f;
         const string title="Notice board";
         var rim=new Color32(102,67,45);
         var grain=new Color32(150,103,68);

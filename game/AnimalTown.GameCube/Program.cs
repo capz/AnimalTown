@@ -1624,13 +1624,14 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private void Text(string text,float x,float y,Color32 c,float scale=1.5f,int visibleCharacters=-1)=>font.Draw(ui,text,x,y,c,scale/1.5f,0,visibleCharacters);
     private void Strong(string text,float x,float y,Color32 c,float scale=1.5f)=>strongFont.Draw(ui,text,x,y,c,scale/1.5f);
     private void Heading(string text,float x,float y,Color32 c,float scale=1)=>headingFont.Draw(ui,text,x,y,c,scale);
-    private void ButtonGlyph(string key,float x,float y)
+    private void ButtonGlyph(string key,float x,float y,float rotation=0)
     {
         bool shoulder=key=="R";float width=shoulder?20:14,radius=shoulder?4:7;
         Color32 fill=key=="A"?new Color32(53,139,101):key=="B"?new Color32(205,71,69):new Color32(118,129,130);
         Rounded(x-1,y-1,width+2,16,radius+1,new Color32(49,72,62));
         Rounded(x,y,width,14,radius,fill);
-        Strong(key,x+(width-strongFont.Measure(key,1/1.5f))*.5f,y-.25f,Color32.White,1);
+        if(rotation==0)Strong(key,x+(width-strongFont.Measure(key,1/1.5f))*.5f,y-.25f,Color32.White,1);
+        else strongFont.DrawCentered(ui,key,x+width*.5f,y+7,Color32.White,1/1.5f,rotation);
     }
     private void DoorPopover(string label,bool action)
     {
