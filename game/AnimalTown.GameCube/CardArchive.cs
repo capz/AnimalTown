@@ -58,7 +58,7 @@ internal sealed class CardArchive
     {store!.SetArchiveMarker(value,generation,growth);ReadMarker(store,out int readPhase,out int readEpoch,out int readGrowth);if(readPhase!=value||readEpoch!=generation||readGrowth!=growth)throw new IOException("Archive root publication differs");phase=value;epoch=generation;growBlocks=growth;}
     private static bool Known(string name)=>SplitSaveCodec.IsFile(name)||name==TownDataDeletion.Marker||name=="options"||name=="dev_config";
     private bool Published=>phase>0;
-    internal string[] Names()
+    internal string[] SharedNames()
     {
         string[] shared;
         if(Published)shared=store!.Names();
@@ -67,6 +67,11 @@ internal sealed class CardArchive
             shared=new string[entries.Length];
             for(int i=0;i<entries.Length;i++)shared[i]=entries[i].Name;
         }
+        return shared;
+    }
+    internal string[] Names()
+    {
+        var shared=SharedNames();
         var names=new string[shared.Length+2*GameState.ProfileCount];
         Array.Copy(shared,0,names,0,shared.Length);
         int count=shared.Length;

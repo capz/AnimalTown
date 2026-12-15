@@ -1481,6 +1481,15 @@
         "The setting is off by default and remembers your choice after restarting.",
         "Turn it off to restore the original tree grain."
       ]
+    },
+    {
+      "id": "title-saved-town-session-debug",
+      "lines": [
+        "Saved towns now show Continue, and linked towns no longer need Link town.",
+        "Start remains available when there is no saved town.",
+        "Press Z three times to show or hide debug menus for this session.",
+        "Debug menus start hidden every time you launch the game."
+      ]
     }
   ]
 }

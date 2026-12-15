@@ -26,9 +26,9 @@ internal sealed partial class TitleScreen
         noCards=!a.Present&&!b.Present;
         townA=townB=null;
         if(Linking||a.CanSave&&b.CanSave){
-            townA=SaveCards.ReadStartupTown(a);
+            townA=SaveCards.ReadStartupTown(a,Linking);
             AnimalTown.GameCube.NativeTexturePages.Collect();
-            townB=SaveCards.ReadStartupTown(b);
+            townB=SaveCards.ReadStartupTown(b,Linking);
             AnimalTown.GameCube.NativeTexturePages.Collect();
         }
         bool twoTowns=townA!=null&&townB!=null;
@@ -60,7 +60,7 @@ internal sealed partial class TitleScreen
     }
     private bool CardInput(int direction,bool activate,bool back,bool recheck)
     {
-        if(back){CloseCards();return false;}
+        if(back){CloseCards();RefreshTowns();return false;}
         bool twoTowns=townA!=null&&townB!=null;
         if(recheck)return ChooseStartCard();
         if(direction==MenuNavigation.Up||direction==MenuNavigation.Down){
@@ -78,8 +78,8 @@ internal sealed partial class TitleScreen
         var info=SaveCards.Inspect(cardChoice+4);
         if(twoTowns){
             var expected=cardChoice==0?townA!:townB!;
-            if(!expected.Matches(SaveCards.ReadStartupTown(info))){
-                CloseCards();status="Memory card changed. Choose Start to check again.";return false;
+            if(!expected.Matches(SaveCards.ReadStartupTown(info,Linking))){
+                CloseCards();RefreshTowns();status="Memory card changed. Please try again.";return false;
             }
             selectedStartupTown=expected;
         }

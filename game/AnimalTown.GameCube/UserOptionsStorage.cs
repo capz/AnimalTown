@@ -7,14 +7,14 @@ using Dolphin.Storage;
 internal readonly struct OptionsSnapshot
 {
     private readonly int resolution;
-    private readonly bool wide,smoothing,debug;
+    private readonly bool wide,smoothing;
     internal OptionsSnapshot(UserOptions options)
     {
         resolution=options.Resolution;wide=options.Widescreen;
-        smoothing=options.EdgeSmoothing;debug=options.ShowDebugMenus;
+        smoothing=options.EdgeSmoothing;
     }
     internal bool Changed(UserOptions options)=>resolution!=options.Resolution||wide!=options.Widescreen||
-        smoothing!=options.EdgeSmoothing||debug!=options.ShowDebugMenus;
+        smoothing!=options.EdgeSmoothing;
 }
 
 internal static class UserOptionsStorage
@@ -55,6 +55,8 @@ internal static class UserOptionsStorage
     }
     internal static bool Save(UserOptions options)
     {
+        // Retire the legacy visibility bit on the next explicit video save.
+        options.ShowDebugMenus=false;
         Current=options;
         if(!SaveCards.Enabled){Status="Applied for this session. Saving is disabled.";return false;}
         try{

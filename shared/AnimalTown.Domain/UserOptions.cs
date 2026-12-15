@@ -6,6 +6,7 @@ public sealed class UserOptions
     // Zero preserves boot output when edge smoothing is disabled.
     public int Resolution;
     public bool Widescreen;
+    // Legacy video record field only. Live visibility belongs to DebugMenuSettings.
     public bool ShowDebugMenus;
     public bool EdgeSmoothing=true;
     // Old records have no AA choice. The storage adapter can import their

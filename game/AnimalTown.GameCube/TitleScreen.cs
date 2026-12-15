@@ -45,22 +45,31 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
 #endif
     private const int OptionCount=DeleteOptionRow+1;
     internal static bool LinkRequested {get;private set;}
+    private bool hasTown,showLink;
+    private int UpdateIndex=>showLink?2:1;
+    private bool Linking=>showLink&&selected==1;
+    private void RefreshTowns()
+    {
+        var a=SaveCards.InspectTitleTown(4);
+        var b=SaveCards.InspectTitleTown(5);
+        hasTown=a!=SaveCards.TitleTown.None||b!=SaveCards.TitleTown.None;
 #if ANIMALTOWN_ONLINE_PAIRING
-    private const int UpdateIndex=2;
-    private bool Linking=>selected==1;
+        showLink=!hasTown||a==SaveCards.TitleTown.Unlinked||b==SaveCards.TitleTown.Unlinked;
 #else
-    private const int UpdateIndex=1;
-    private bool Linking=>false;
+        showLink=false;
 #endif
+        selected=optionsOpen?OptionsIndex:0;
+    }
     private int OptionsIndex=>UpdaterLaunch.Available?UpdateIndex+1:UpdateIndex;
     private int DebugIndex=>OptionsIndex+1;
-    private int MenuCount=>DebugIndex+(options.ShowDebugMenus?1:0);
+    private int MenuCount=>DebugIndex+(DebugMenuSettings.Visible?1:0);
     private int lastTitleLayout=-1;
     private string statusSource="",statusLine1="",statusLine2="";
     private float statusWidth;
     private TitleScreen(DevConfig config,UserOptions options)
     {
         this.config=config;this.options=options;status=VideoOptions.Status;
+        RefreshTowns();
         int at=0;
 #if ANIMALTOWN_ONLINE_PAIRING
         RefreshOnlineChannel();
@@ -87,10 +96,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
             if(!title.cardOpen)title.onlineStatus.Update(title.onlineOrigin,Clock.Timestamp);
 #endif
             if(!title.cardOpen&&DebugMenuSettings.Read(p)){
-                if(!title.optionsOpen)title.saveIndicator.Run(()=>UserOptionsStorage.Save(options),title.Draw);
-                else title.UpdateOptionsStatus();
-                if(!options.ShowDebugMenus){if(title.debugOpen)title.Save();title.debugOpen=false;title.selected=Math.Min(title.selected,title.MenuCount-1);}
-                if(!title.optionsOpen)title.status=UserOptionsStorage.Status;
+                if(!DebugMenuSettings.Visible){if(title.debugOpen)title.Save();title.debugOpen=false;title.selected=Math.Min(title.selected,title.MenuCount-1);}
                 continue;
             }
             int direction=title.navigation.Read(title.cardOpen?"save-card":title.confirmDelete?"delete-town":title.optionsOpen?"title-options":title.debugOpen?"dev-config":"title",0,p.Stick.X,p.Stick.Y,(int)p.PressedButtons,Clock.Timestamp,true);
@@ -117,7 +123,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
             if(direction==MenuNavigation.Up)title.selected=(title.selected+title.MenuCount-1)%title.MenuCount;
             if(direction==MenuNavigation.Down)title.selected=(title.selected+1)%title.MenuCount;
             if(!p.A.WasPressed&&!(p.Start.WasPressed&&title.selected==0))continue;
-            if(title.selected==title.DebugIndex&&options.ShowDebugMenus){title.debugOpen=true;continue;}
+            if(title.selected==title.DebugIndex&&DebugMenuSettings.Visible){title.debugOpen=true;continue;}
             if(title.selected==title.OptionsIndex){
                 title.optionsHeading=UiFont.Load("gorditas-bold");title.optionsOpen=true;title.optionRow=0;title.ResetOptionChoice();
                 title.originalOptions=new OptionsSnapshot(options);
@@ -146,7 +152,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     {
         selectedTown=selectedStartupTown;saveConfig=false;
         if(Linking){
-            if(selectedTown==null){status="Insert a card with a saved town. Choose Start to create one.";return false;}
+            if(selectedTown==null){RefreshTowns();status="Insert a card with an unlinked town.";return false;}
             saveConfig=dirty;
             LinkRequested=true;
             LoadingScreen.Draw();
@@ -190,13 +196,13 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         TitleArt.Logo(ui,logo,new RectF(TitleColumnX,logoY+trim,TitleColumnWidth,180-trim));
         const string tagline="A little life, well rooted.";
         CenteredText(tagline,new RectF(TitleColumnX,212+contentOffset,TitleColumnWidth,26),TitleArt.Ink,1.1f);
-        MenuRow(0,"Start",menuY);
+        MenuRow(0,hasTown?"Continue":"Start",menuY);
 #if ANIMALTOWN_ONLINE_PAIRING
-        MenuRow(1,"Link town",menuY+TitleRowStep);
+        if(showLink)MenuRow(1,"Link town",menuY+TitleRowStep);
 #endif
         if(UpdaterLaunch.Available)MenuRow(UpdateIndex,"Update",menuY+TitleRowStep*UpdateIndex);
         MenuRow(OptionsIndex,"Options",menuY+TitleRowStep*OptionsIndex);
-        if(options.ShowDebugMenus)MenuRow(DebugIndex,"Debug configuration",menuY+TitleRowStep*DebugIndex);
+        if(DebugMenuSettings.Visible)MenuRow(DebugIndex,"Debug configuration",menuY+TitleRowStep*DebugIndex);
         int layout=MenuCount+(showStatus?8:0);
         if(!optionsOpen&&!debugOpen&&!cardOpen&&layout!=lastTitleLayout){
             lastTitleLayout=layout;
@@ -255,7 +261,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
             if(deleteFocus){
                 deleting=true;Draw();
                 if(TownDataStorage.RequiresOnlineReview())eraseOnline=true;
-                else{TownDataStorage.Delete();optionsStatus=TownDataStorage.Status;}
+                else{TownDataStorage.Delete();RefreshTowns();optionsStatus=TownDataStorage.Status;}
                 deleting=false;
             }
             confirmDelete=false;return;
@@ -274,7 +280,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
 #endif
         if(optionRow<VideoOptionCount&&(direction==MenuNavigation.Left||direction==MenuNavigation.Right))optionChoice=1-optionChoice;
         if(!activate)return;
-        if(optionRow==DeleteOptionRow){if(!SaveCards.Enabled){optionsStatus="Select a memory card from Start before deleting town data.";return;}confirmDelete=true;deleteFocus=false;return;}
+        if(optionRow==DeleteOptionRow){if(!SaveCards.Enabled){optionsStatus="Select a memory card before deleting town data.";return;}confirmDelete=true;deleteFocus=false;return;}
         if(optionRow==2){
             if(!VideoOptions.ApplyEdgeSmoothing(options,optionChoice==0)){optionsStatus=VideoOptions.Status;return;}
         }else{

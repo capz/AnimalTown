@@ -14,8 +14,8 @@ save layouts are unchanged. Ground, water, trees, actors, shadows and visibility
 all use the same shared cylinder projection and rigid scrolling transforms.
 
 Press **Z three times consecutively** to show or hide the debug entries on both
-the title and in-game menus. Visibility defaults to hidden and is saved in
-console preferences. Then open **START → Settings → Debug / testing**.
+the title and in-game menus. Visibility starts hidden at each launch and lasts only for the current
+session. Then open **START → Settings → Debug / testing**.
 
 - **Season preview:** Left and Right browse Auto, spring, summer, fall and winter.
   A applies the choice. An applied change updates outdoor floor/cliff materials,

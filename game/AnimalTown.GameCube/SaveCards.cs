@@ -53,12 +53,36 @@ internal static class SaveCards
         }catch(Exception){return TownPresence.Unknown;}
     }
     private static bool IsTownRecord(string name)=>SplitSaveCodec.IsFile(name)||name==TownDataDeletion.Marker;
-    internal static StartupTown? ReadStartupTown(SaveCardInfo info)
+    internal enum TitleTown { None, Unlinked, Linked }
+    private static bool HasLink(MemoryCard card)
+    {
+        foreach(var entry in card.GetEntries())if(TownDataDeletion.IsCredentialFile(entry.Name))return true;
+        return false;
+    }
+    // Read only the directory at the title. Leave full save validation to startup.
+    internal static TitleTown InspectTitleTown(int device)
+    {
+        var info=Inspect(device);
+        if(!info.CanSave||(!info.HasArchive&&!info.HasLooseTown))return TitleTown.None;
+        try{
+            using var card=MemoryCard.Mount((StorageDevice)device,new MemoryCardIdentity("AMTE","01"));
+            var archive=new CardArchive(card,new byte[0],new byte[0],device,initializeArchive:false,directoryOnly:true);
+            var names=archive.SharedNames();
+            if(TownDataDeletion.Pending(names))return TitleTown.None;
+            foreach(string name in names)
+                if(name==SplitSaveCodec.FileName(SplitSaveCodec.Commit,0)||name==SplitSaveCodec.FileName(SplitSaveCodec.Commit,1)||
+                    name=="AnimalTown0"||name=="AnimalTown1")
+                    return HasLink(card)?TitleTown.Linked:TitleTown.Unlinked;
+        }catch(Exception){/* Removed or unreadable card. */}
+        return TitleTown.None;
+    }
+    internal static StartupTown? ReadStartupTown(SaveCardInfo info,bool unlinkedOnly=false)
     {
         if(!info.CanSave||(!info.HasArchive&&!info.HasLooseTown))return null;
         try{
             using var card=MemoryCard.Mount((StorageDevice)info.Device,new MemoryCardIdentity("AMTE","01"));
             var storage=new CardSaveStorage(card,new byte[0],new byte[0],info.Device,initializeArchive:false);
+            if(unlinkedOnly&&HasLink(card))return null;
             if(TownDataDeletion.Pending(storage.Names()))return null;
             var state=new SaveRepository(storage).Load();
             return state==null?null:new StartupTown(info.Device,card.ReadContainerSerial(),state);
