@@ -22,10 +22,10 @@ The texture and Depot audits compare all three levels with the import.
 * Every mesh uses the resident 32 px image through the instance's first
   presented frame, even when a second actor shares an upgraded model.
   A newly loaded or restored model waits for that presentation before
-  requesting any fine pages. Projected villager height
-  determines demand. At 36 and 68 screen pixels the renderer requests 64
-  and 128 px respectively. On the way back it drops below each tier at
-  60 and 30 pixels. Shared species follow their largest visible instance.
+  requesting any fine pages. Outdoors, the renderer requests 64 px at
+  60 screen pixels tall and 128 px at 100. It drops back below 54 and 92
+  pixels respectively. Visible villagers indoors request 128 px. Shared
+  species follow their largest visible instance.
 * One cancellable reader loads each requested page in order. Publication
   between frames combines that page with the already resident mip chain.
   GX filters within the chain. Optional reads yield to essential assets.

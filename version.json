@@ -1420,12 +1420,12 @@
       ]
     },
     {
-      "id": "shared-saving-feedback-20261215",
+      "id": "villager-texture-thresholds-20261215",
       "lines": [
-        "Look for the spinning memory card when saving settings, travelling or syncing online.",
-        "The same Saving label appears for villager changes and postcards.",
-        "Two-card trips keep the indicator visible during writes.",
-        "Reading settings and playing without a card still work as before."
+        "Outdoor villagers wait until they fill more of the screen before loading finer textures.",
+        "The player and neighbours request 64x64 textures at 60 pixels tall and 128x128 at 100.",
+        "Villagers keep their current detail briefly as they move away from the camera.",
+        "Visible villagers indoors still request full texture detail."
       ]
     },
     {
@@ -1435,6 +1435,15 @@
         "The broadband adapter now wraps incoming packets within its receive buffer.",
         "Damaged packets no longer leave the game reading the same entry repeatedly.",
         "You can keep the broadband adapter enabled when starting the game."
+      ]
+    },
+    {
+      "id": "shared-saving-feedback-20261215",
+      "lines": [
+        "Look for the spinning memory card when saving settings, travelling or syncing online.",
+        "The same Saving label appears for villager changes and postcards.",
+        "Two-card trips keep the indicator visible during writes.",
+        "Reading settings and playing without a card still work as before."
       ]
     }
   ]
