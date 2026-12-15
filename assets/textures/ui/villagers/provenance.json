@@ -32,7 +32,7 @@
   "spaniel": {
     "source": "assets/models/villagers/villager_cockerspaniel.glb",
     "sourceSha256": "0d9a1cb44c8762785a348fa3ff050ad0ddf60425f067e1df85c1c8b166e30225",
-    "pngSha256": "6715592dc53b35889ae3604e6a1d0d99c0ff495c4d6cba9c85fdf7009933d2c4",
+    "pngSha256": "00f93386ebc223e28378c0a055736e24f49de67b655e048f6bab2e5bfa0574d1",
     "renderer": "Blender 4.3.2, Cycles CPU, 64 samples"
   },
   "tiger": {

@@ -13,26 +13,37 @@ static string Body(int profile,int slot)
 }
 static SaveRepository Mount(Blocks raw)=>new(new SaveReadCache(new MailStore(raw)));
 
-static void CheckMenuSaves()
+static void CheckMenuSaves(bool named)
 {
     // Exercise the real record store, including the first conversion from an
     // embedded town. Publication and the optional overlay have separate cut points.
     var pocketCard=new Blocks(32);
     var oldStore=new MailStore(pocketCard,true);
     var pocketState=new GameState(7319);
+    if(named)pocketState.Town.RestoreName("Brookside");
     pocketState.ResidentJobs.Enable(23495,JobCalendar.At(2027,7,15,12));
     pocketState.Town.SetCardBinding(42,"0123456789ABCDEF0123456789ABCDEF");
     pocketState.Town.Traffic.Visits[33]=61;
+    if(named){
+        // The first Koban preview wrote the full named layout as v13.
+        var preview=SplitSaveCodec.Encode(pocketState);
+        var town=preview[0];
+        town[4]=13;
+        BinaryPrimitives.WriteUInt32LittleEndian(town.AsSpan(town.Length-4),SaveCodec.Crc(town,0,town.Length-4));
+        var loadedPreview=SplitSaveCodec.Decode(preview);
+        Require(loadedPreview.Town.Name=="Brookside"&&loadedPreview.Town.Traffic.Visits[33]==61,"named preview save");
+    }
     new SaveRepository(oldStore).Save(pocketState);
     var original=pocketCard.Clone();
     var oldTown=oldStore.Read("AT-Town0");
+    Require(SplitSaveCodec.ReadVersion(oldTown)==(named?14:12)&&Mount(original.Clone()).Load()!.Town.Name==pocketState.Town.Name,"full town name");
     pocketState.Pockets[0]=Catalog.Pear;
     pocketCard.Writes.Clear();
     Mount(pocketCard).SaveFromMenu(pocketState);
     int conversionWrites=pocketCard.Writes.Count;
     var converted=new MailStore(pocketCard);
     var leanTown=converted.Read("AT-Town0");
-    Require(SplitSaveCodec.ReadVersion(leanTown)==13&&oldTown.Length-leanTown.Length>=TileTraffic.Bytes+TownPaths.PackedBytes,"traffic still embedded");
+    Require(SplitSaveCodec.ReadVersion(leanTown)==(named?15:13)&&oldTown.Length-leanTown.Length>=TileTraffic.Bytes+TownPaths.PackedBytes,"traffic still embedded");
     Require(!converted.Contains(FootstepCheckpoint.Name)&&Mount(pocketCard).Load()!.Pockets[0]==Catalog.Pear,"missing footsteps invalidated pockets");
     for(int cut=0;cut<conversionWrites;cut++)foreach(bool torn in new[]{false,true}){
         var disk=original.Clone();
@@ -53,6 +64,7 @@ static void CheckMenuSaves()
     var overlay=FootstepCheckpoint.Capture(pocketState);
     converted.Write(FootstepCheckpoint.Name,overlay);
     var restored=Mount(pocketCard).Load()!;
+    Require(restored.Town.Name==pocketState.Town.Name,"menu save lost town name");
     Require(restored.Town.Traffic.Visits[33]==61&&restored.Town.Paths.At(33,0)==1&&restored.Town.Traffic.Winter&&
         restored.Town.Traffic.Snow!.VisitCount(snowy%Town.Width,snowy/Town.Width)==1,"checkpoint failed to restore");
     restored.Town.Traffic.Visits[33]=70;
@@ -102,7 +114,8 @@ static void CheckMenuSaves()
     Require(cachedDisk.Reads.Count==2&&sector[1]==7,"verification did not reach card");
     Console.WriteLine($"Menu save checks passed with {conversionWrites} conversion writes, three pocket writes, independent winter paths and interrupted publications.");
 }
-CheckMenuSaves();
+CheckMenuSaves(false);
+CheckMenuSaves(true);
 
 var raw=new Blocks(192);
 var store=new MailStore(raw,initialize:true);
