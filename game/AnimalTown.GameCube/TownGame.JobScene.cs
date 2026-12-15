@@ -7,8 +7,17 @@ internal sealed partial class TownGame
 {
     private static readonly Color32 NoticeBoardWood=new Color32(127,85,58);
     private static readonly Color32 NoticeBoardPaper=new Color32(246,236,203);
-    private static readonly (string Label,string FirstKey,string? SecondKey,float Rotation)[] NoticeControls={
-        ("Switch posts","<",">",90),("Scroll","<",">",0),("Write","X",null,0),("Close","B",null,0)
+    private readonly struct NoticeControl
+    {
+        internal readonly string Label,FirstKey;
+        internal readonly string? SecondKey;
+        internal readonly float Rotation;
+        internal NoticeControl(string label,string firstKey,string? secondKey=null,float rotation=0)
+        {Label=label;FirstKey=firstKey;SecondKey=secondKey;Rotation=rotation;}
+    }
+    private static readonly NoticeControl[] NoticeControls={
+        new NoticeControl("Switch posts","<",">",90),new NoticeControl("Scroll","<",">"),
+        new NoticeControl("Write","X"),new NoticeControl("Close","B")
     };
     private readonly JobSceneRenderer jobScene=new JobSceneRenderer();
     // Opt-in read-only controller diagnostics. No per-frame logging, saved
