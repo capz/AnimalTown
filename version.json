@@ -1438,6 +1438,15 @@
       ]
     },
     {
+      "id": "save-settings-on-exit-20261215",
+      "lines": [
+        "Options now saves your changes when you leave the screen.",
+        "Apply video settings immediately to see the result.",
+        "Revert your changes before leaving to skip the save.",
+        "Online channel changes also wait until you leave Options."
+      ]
+    },
+    {
       "id": "shared-saving-feedback-20261215",
       "lines": [
         "Look for the spinning memory card when saving settings, travelling or syncing online.",
