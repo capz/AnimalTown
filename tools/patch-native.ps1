@@ -255,22 +255,28 @@ if(([regex]::Matches($makeSource,[regex]::Escape($heapSetting))).Count -ne 1){th
 # Maximum text mail plus two-card transfer readback is qualified at 6 MiB.
 $makeSource=$makeSource.Replace($heapSetting,'DND_MANAGED_HEAP_BYTES ?= 6291456')
 # Generated managed exceptions and GC use explicit runtime frames, not the C
-# unwinder. No linked native code calls _Unwind. Avoid loading hundreds of KiB
-# of unused C unwind tables beside the six-MiB heap; keep ordinary debug info.
+# unwinder. Suppress C unwind tables when compiling and discard the remaining
+# tables from prebuilt archives at link time. Keep ordinary debug info.
 foreach($flags in @('CFLAGS += -O3 -flto -fno-strict-aliasing','LDFLAGS += -flto')){
     if(([regex]::Matches($makeSource,[regex]::Escape($flags))).Count -ne 1){throw 'Pinned SDK native optimization flags changed'}
     $makeSource=$makeSource.Replace($flags,$flags+' -fno-asynchronous-unwind-tables -fno-unwind-tables')
 }
+$linkFlags='LDFLAGS := -g $(MACHDEP) -Wl,-Map,$(notdir $@).map'
+if(([regex]::Matches($makeSource,[regex]::Escape($linkFlags))).Count -ne 1){throw 'Pinned SDK link flags changed'}
+$linkTarget='$(OUTPUT).elf: $(OFILES) .dnd-native-flags'
+if(([regex]::Matches($makeSource,[regex]::Escape($linkTarget))).Count -ne 1){throw 'Pinned SDK link target changed'}
+$unwindScript='$(VPATH)/animaltown-unwind.ld'
+$makeSource=$makeSource.Replace($linkFlags,$linkFlags+' -T "'+$unwindScript+'" -T "$(DEVKITPPC)/powerpc-eabi/lib/ogc.ld" -Wl,--no-eh-frame-hdr')
+$makeSource=$makeSource.Replace($linkTarget,$linkTarget+' '+$unwindScript)
+Copy-Item -LiteralPath (Join-Path $Root 'tools/native-unwind.ld') -Destination (Join-Path $nativeRoot 'source/animaltown-unwind.ld') -Force
 $loaderCheck='python3 boot/gamecube/pack.py apploader.elf apploader.img --dol "$(OUTPUT).dol"'
 if(([regex]::Matches($makeSource,[regex]::Escape($loaderCheck))).Count -ne 1){throw 'Pinned SDK apploader verification changed'}
 $makeSource=$makeSource.Replace($loaderCheck,'powerpc-eabi-size "$(OUTPUT).elf"'+"`n`t"+$loaderCheck)
 [IO.File]::WriteAllText($makePath,$makeSource)
 [IO.File]::WriteAllText($entryPath,$entrySource)
-# The complete online client adds enough generated AOT code that -O3's
-# expansion overlaps the disc apploader when combined with the six-MiB heap.
-# Size-optimize only the generated managed translation unit. GCC records these
-# per-function options through LTO; native GX, audio, TLS and terrain kernels
-# retain their existing optimization. Keep the loader's address checks intact.
+# Keep the generated managed code and the six-MiB heap below the disc
+# apploader. GCC retains this size optimization through LTO. Native GX,
+# audio, TLS and terrain kernels retain their existing optimization.
 $generated=[IO.File]::ReadAllText($generatedPath)
 $generated="#if defined(__GNUC__) && (defined(__PPC__) || defined(__powerpc__))`n#pragma GCC optimize (`"Os`")`n#endif`n"+$generated
 [IO.File]::WriteAllText($generatedPath,$generated)

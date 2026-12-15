@@ -137,7 +137,10 @@ Dev-config version 5 uses the final reserved byte in the existing 40-byte record
 versions 1–4 still load with the new diagnostic disabled and retain strict checks
 on their historical padding and checksum.
 Teleport/debug-location actions remain actions rather than stored settings.
-UI grain starts at 10% strength; tree grain remains unchanged.
+UI grain starts at 10% strength. **Texture-free trees** in the in-game
+**Debug / testing** menu defaults to Off. Press A to apply and save the mode.
+When enabled, trees use vertex color variation and release their shared
+32×32 grain texture. The mode is stored in the separate dev config record.
 
 God mode is available only in the in-game **Debug / testing** menu. It starts
 off for every town session and is never written to the town save or dev config.

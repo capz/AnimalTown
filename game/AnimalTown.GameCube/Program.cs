@@ -303,10 +303,11 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     // Stable IDs keep hidden/retired controls out of both debug menus.
     private const int SeasonPreviewOption=18,TimePreviewOption=39;
     private const int ProfilingModeOption=41,ExportProfileOption=42,VillagerVisualOption=44,CloudsOption=45,VillagerMipOption=49,VillagerTintOption=51;
+    private const int TextureFreeTreesOption=52;
     private bool villagerLodTint;
     private const int SnowDarknessOption=46,SnowRimStrengthOption=47,SnowRimSpreadOption=48,SnowEnabledOption=50;
-    private bool snowConfigDirty,debugVisibilityChanged;
-    private static readonly int[] testingOptions={0,2,3,11,16,17,SnowEnabledOption,35,SeasonPreviewOption,TimePreviewOption,19,SnowDarknessOption,SnowRimStrengthOption,SnowRimSpreadOption,21,22,23,34,36,37,38,31,32,ProfilingModeOption,ExportProfileOption,VillagerVisualOption,CloudsOption,VillagerMipOption,VillagerTintOption};
+    private bool debugConfigDirty,debugVisibilityChanged,textureFreeTreesSaved=true;
+    private static readonly int[] testingOptions={0,2,3,11,16,17,SnowEnabledOption,35,SeasonPreviewOption,TimePreviewOption,19,SnowDarknessOption,SnowRimStrengthOption,SnowRimSpreadOption,21,22,23,34,36,37,38,31,32,ProfilingModeOption,ExportProfileOption,VillagerVisualOption,CloudsOption,VillagerMipOption,VillagerTintOption,TextureFreeTreesOption};
     private readonly int[] cloudMemory=new int[NativeMemory.SnapshotLength];
     private void SetClouds(bool enabled)
     {
@@ -364,6 +365,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         DebugOverlay.WriteLine("ANIMALTOWN WORLD RENDERERS BEGIN");
         buildings=new BuildingRenderer(worldRoot,actorVisibility.Occlusion){InteriorView=indoorCamera};
         trees=new LowPolyTrees(worldRoot);terrain=new TerrainRenderer();villagerShadows=new VillagerShadows(state.IsOnlineProjection?2:0);
+        trees.SetTextureFree(config.TextureFreeTrees);
         buildings.Memory=visualMemory.Pressure;modelResidency.Memory=visualMemory.Pressure;
         trees.Memory=visualMemory.Pressure;droppedItems.Memory=visualMemory.Pressure;
         terrain.Memory=visualMemory.Pressure;
@@ -888,8 +890,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         }
         if(!chord&&(TestingFocused(SnowDarknessOption)||TestingFocused(SnowRimStrengthOption)||TestingFocused(SnowRimSpreadOption))){
             int row=TestingFocused(SnowDarknessOption)?DevConfig.SnowDarknessIndex:TestingFocused(SnowRimStrengthOption)?DevConfig.SnowRimStrengthIndex:DevConfig.SnowRimSpreadIndex;
-            if(left||right){debugConfig.Adjust(row,right?1:-1);snowConfigDirty=true;ApplySnowSettings();return;}
-            if(p.A.WasPressed){debugConfig.Reset(row);snowConfigDirty=true;ApplySnowSettings();return;}
+            if(left||right){debugConfig.Adjust(row,right?1:-1);debugConfigDirty=true;ApplySnowSettings();return;}
+            if(p.A.WasPressed){debugConfig.Reset(row);debugConfigDirty=true;ApplySnowSettings();return;}
         }
         if(p.L.IsHeld&&p.R.IsHeld&&p.Z.WasPressed){FrameProfile.Enabled=!FrameProfile.OverlayVisible;debugConfig.SelectProfilingMode(FrameProfile.Mode);return;}
         if(p.L.IsHeld&&p.R.IsHeld)return;
@@ -1065,6 +1067,12 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             case VillagerTintOption:
                 villagerLodTint=NativeModelTextures.Tint(villagerLodTint?0:1)!=0;
                 break;
+            case TextureFreeTreesOption:
+                debugConfig.TextureFreeTrees=!debugConfig.TextureFreeTrees;
+                trees.SetTextureFree(debugConfig.TextureFreeTrees);
+                textureFreeTreesSaved=false;debugConfigDirty=true;
+                SaveMenuSettings(includeVisibility:false);
+                break;
             case CloudsOption:SetClouds(!terrain.CloudsEnabled);break;
             case 2:case 3:
                 int next=uvDebug^(TestingOption(selected)==2?1:2);
@@ -1073,7 +1081,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             case 11:RuntimeOptions.ToggleFramePacing();break;
             case 16:weather.RainEnabled=!weather.RainEnabled;break;
             case SnowEnabledOption:
-                debugConfig.Adjust(DevConfig.SnowEnabledIndex,1);snowConfigDirty=true;ApplySnowSettings();break;
+                debugConfig.Adjust(DevConfig.SnowEnabledIndex,1);debugConfigDirty=true;ApplySnowSettings();break;
             case 35:if(weather.SnowAllowed)weather.SnowEnabled=!weather.SnowEnabled;break;
             case 17:weather.RoughOceanWhenRaining=!weather.RoughOceanWhenRaining;break;
             case SeasonPreviewOption:renderDebug.ApplySeason();break;
@@ -1100,16 +1108,17 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         renderDebug.SnowRimStrength=debugConfig.Values[DevConfig.SnowRimStrengthIndex];
         renderDebug.SnowRimSpread=debugConfig.Values[DevConfig.SnowRimSpreadIndex];
     }
-    private void SaveMenuSettings()
+    private void SaveMenuSettings(bool includeVisibility=true)
     {
-        if(!snowConfigDirty&&!debugVisibilityChanged)return;
+        bool saveVisibility=includeVisibility&&debugVisibilityChanged;
+        if(!debugConfigDirty&&!saveVisibility)return;
         bool saved=false;
         saveIndicator.Run(()=>{
-            if(debugVisibilityChanged)UserOptionsStorage.Save(UserOptionsStorage.Current);
-            if(snowConfigDirty)saved=DevConfigStorage.Save(debugConfig);
+            if(saveVisibility)UserOptionsStorage.Save(UserOptionsStorage.Current);
+            if(debugConfigDirty)saved=DevConfigStorage.Save(debugConfig);
         },Draw);
-        if(debugVisibilityChanged){saveStatus=UserOptionsStorage.Status;debugVisibilityChanged=false;}
-        if(saved)snowConfigDirty=false;
+        if(saveVisibility){saveStatus=UserOptionsStorage.Status;debugVisibilityChanged=false;}
+        if(saved){debugConfigDirty=false;textureFreeTreesSaved=true;}
     }
     private static string PreviewSeasonName(int season)=>season<0?"Auto":TerrainTiles.SeasonName(season);
     private static string PreviewTimeName(int minute)=>minute<0?"Live":TownClock.FormatTime(minute);
@@ -1123,6 +1132,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             case ExportProfileOption:return "Export profiling capture to debug log";
             case VillagerVisualOption:return "Villager visuals (session)";
             case VillagerTintOption:return "Villager LOD tint: "+OnOff(villagerLodTint)+" (session)";
+            case TextureFreeTreesOption:return "Texture-free trees: "+OnOff(debugConfig.TextureFreeTrees)+(textureFreeTreesSaved?" (saved)":" (session)");
             case VillagerMipOption:return "Villager mip limit   < "+villagerMipLimit+" px >";
             case CloudsOption:return "Clouds: "+OnOff(terrain.CloudsEnabled)+" (session)";
             case 2:return "UV island colors: "+OnOff((uvDebug&1)!=0);
@@ -1791,6 +1801,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             return;
         }
         Text(screen=="lost"?(state.Visiting?"Town residents may collect these items. B close":"A collect   X undo visitor removal   B close"):
+            TestingFocused(TextureFreeTreesOption)?"A toggle and save    B close":
             TestingFocused(VillagerTintOption)?"A toggle    B close":
             TestingFocused(VillagerMipOption)?"Left/Right or A change    B close":
             TestingFocused(SeasonPreviewOption)?"Left/Right: choose   A: apply   B: close":
