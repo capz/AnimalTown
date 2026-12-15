@@ -28,8 +28,11 @@ internal static class ModelTextureMipChecks
             Check(TexturePixels.Pixel(image,x,y)==((uint)(8*x+2)<<24|(uint)(8*y+2)<<16|255),"Wrong 2x2 filter or GX tile order");
         var plan=ModelMemoryPlan.Estimate(low);
         Check(plan.OneInstancePeak<ModelMemoryPlan.Estimate(original).OneInstancePeak-220000,"Low mip should reduce admission");
-        Check(VillagerLod.TextureEdge(26,128)==32&&VillagerLod.TextureEdge(52,32)==64&&VillagerLod.TextureEdge(90,64)==128,"Projected LOD");
-        Check(VillagerLod.TextureEdge(32,64)==64&&VillagerLod.TextureEdge(32,32)==32&&VillagerLod.TextureEdge(64,128)==128&&VillagerLod.TextureEdge(64,64)==64,"Mip hysteresis");
+        Check(VillagerLod.TextureEdge(59.9f,32)==32&&VillagerLod.TextureEdge(60,32)==64,"64 px upgrade threshold");
+        Check(VillagerLod.TextureEdge(99.9f,64)==64&&VillagerLod.TextureEdge(100,64)==128,"128 px upgrade threshold");
+        Check(VillagerLod.TextureEdge(53.9f,64)==32&&VillagerLod.TextureEdge(54,64)==64,"64 px hysteresis");
+        Check(VillagerLod.TextureEdge(91.9f,128)==64&&VillagerLod.TextureEdge(92,128)==128,"128 px hysteresis");
+        Check(VillagerLod.TextureEdge(50,128)==32&&VillagerLod.TextureEdge(100,32)==128,"Projected LOD can cross both thresholds");
         Console.WriteLine("Villager mip checks passed for 32/64/128, tiled sampling, geometry preservation, hysteresis and admission");
     }
 }

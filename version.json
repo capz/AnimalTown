@@ -1409,6 +1409,15 @@
         "Distance and available memory determine when finer textures load.",
         "Turn on Villager LOD tint in Debug to see stronger magenta at lower detail."
       ]
+    },
+    {
+      "id": "villager-texture-thresholds-20261215",
+      "lines": [
+        "Outdoor villagers wait until they fill more of the screen before loading finer textures.",
+        "The player and neighbours request 64x64 textures at 60 pixels tall and 128x128 at 100.",
+        "Villagers keep their current detail briefly as they move away from the camera.",
+        "Visible villagers indoors still request full texture detail."
+      ]
     }
   ]
 }
