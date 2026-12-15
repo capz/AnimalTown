@@ -32,7 +32,7 @@ internal sealed class TextPages
     internal TextPages(int columns):this(columns,null){}
     internal TextPages(float maxWidth,Func<char,float>? glyphWidth)
     {
-        if(!float.IsFinite(maxWidth)||maxWidth<1)throw new ArgumentOutOfRangeException(nameof(maxWidth));
+        if(!(maxWidth>=1&&maxWidth<=float.MaxValue))throw new ArgumentOutOfRangeException(nameof(maxWidth));
         this.maxWidth=maxWidth;this.glyphWidth=glyphWidth;
     }
     private float Advance(char c)=>glyphWidth==null?(c>=0x1100?2:1):c=='\t'?4*glyphWidth(' '):glyphWidth(c);
