@@ -20,7 +20,7 @@ internal sealed class ModelTextureResidency : IDisposable
     // The global low watermark can stay asserted throughout a town session.
     // Only spend observed spare bytes after protecting the next scenery grant.
     private const int SceneGuard=64*1024;
-    private bool reclaim,discardWarm;
+    private bool reclaim;
     private readonly Model?[] models=new Model?[Capacity];
     private readonly string?[] names=new string?[Capacity];
     private readonly float[] edges=new float[Capacity];
@@ -38,6 +38,7 @@ internal sealed class ModelTextureResidency : IDisposable
     private void Detail(int slot,int bytes)
     {
         int delta=bytes-detailBytes[slot];detailBytes[slot]=bytes;if(delta!=0)ComponentBudget?.DetailChanged(slot,delta);
+        if(delta<0)Memory?.RequestObservation();
         if(delta<0)DebugOverlay.WriteLine("ANIMALTOWN MODEL MIP RETIRE slot "+slot+" bytes "+(-delta));
     }
     internal void Demand(int slot,Model? model,string? name,float targetEdge)
@@ -49,10 +50,7 @@ internal sealed class ModelTextureResidency : IDisposable
     internal void Forget(int slot)=>Demand(slot,null,null,0);
     private int State(int slot)
     {
-        // 32 selects the base and frees only the high chain. Zero also
-        // retires the warm middle chain for hidden actors or a hard limit.
-        float target=edges[slot];
-        if(reclaim&&target>0)target=discardWarm?0:32;
+        float target=reclaim&&edges[slot]>0?32:edges[slot];
         int next=NativeModelTextures.State(models[slot]!,target,info);
         Detail(slot,info[1]);return next;
     }
@@ -60,21 +58,12 @@ internal sealed class ModelTextureResidency : IDisposable
     {
         if(stopped)return;
         var memory=Memory;
-        bool needed=memory!=null&&(memory.WaitingPeakBytes>0||now<memory.RetryAt||
+        reclaim=memory!=null&&(memory.WaitingPeakBytes>0||now<memory.RetryAt||
             memory.Available&&memory.SpendableBytes<SceneGuard);
-        if(needed&&!reclaim){
-            // Measure actual savings from shared GX leases before evicting
-            // the 64px cache. A second pump can run in the same frame.
-            memory!.RequestObservation();
-        }else if(needed&&!memory!.RequiresObservation){
-            discardWarm=memory.WaitingPeakBytes>memory.SpendableBytes||
-                memory.FreeBytes-memory.ReservedBytes<VisualMemoryPressure.SafetyBytes;
-        }else if(!needed)discardWarm=false;
-        reclaim=needed;
+        // Reclaim every stale lease before spending the frame's single read.
+        for(int i=0;i<models.Length;i++)if(models[i]!=null&&detailBytes[i]>0)State(i);
         if(pending!=null){
             bool wanted=allowRead&&models[active]==readingModel&&generation[active]==readingGeneration&&edges[active]>0&&!reclaim;
-            // Retire stale levels promptly even while another read is draining.
-            for(int i=0;i<models.Length;i++)if(i!=active&&models[i]!=null&&detailBytes[i]>0)State(i);
             if(models[active]!=null)wanted=State(active)==readingTexture&&wanted;
             if(!wanted&&!cancellation!.IsCancellationRequested){cancellation.Cancel();Cancellations++;}
             if(!pending.IsCompleted||wanted&&Clock.Timestamp>=deadline)return;

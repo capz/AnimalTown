@@ -52,7 +52,7 @@ int main(int argc,char **argv) {
             assert(m->bytes==before&&animaltown_model_texture_apply(token,edge,page)==1);
             DndTexture *t=animaltown_model_texture(&first,0);
             assert(t->width==(unsigned)edge&&t->levels==(edge==64?2u:3u)&&!memcmp(t->data,page->data,page->length));
-            assert(m->bytes==before+report[2]);free(page);
+            assert(m->bytes==baseline+report[2]&&texture_cache_bytes==coarse+report[2]);free(page);
         }
         // Interleave two actors sharing a ready model, as in a sorted batch.
         assert(animaltown_model_texture(&second,0)->width==32);
@@ -60,19 +60,25 @@ int main(int argc,char **argv) {
         assert(animaltown_model_texture(&second,0)->width==32);
         presented++;
         assert(animaltown_model_texture(&second,0)->width==128);
-        void *warm=m->town_textures->mid.data;
-        assert(animaltown_model_texture_state(token,32,info)==-1&&animaltown_model_texture(&first,0)->width==32);
-        assert(!m->town_textures->high.data&&warm&&m->town_textures->mid.data==warm&&m->bytes==baseline+20512);
-        assert(animaltown_model_texture_state(token,64,info)==-1&&animaltown_model_texture(&first,0)->data==warm);
+        assert(!m->town_textures->mid.data);
+        assert(animaltown_model_texture_state(token,64,info)==64);
+        assert(!m->town_textures->high.data&&texture_cache_bytes==coarse);
+        assert(animaltown_model_texture(&first,0)->width==32);
+        char name[256];snprintf(name,sizeof(name),"%.*s-tex64-mip0.bin",(int)(suffix-path),path);
+        DndArray *mid=read_asset(name);
+        assert(animaltown_model_texture_apply(token,64,mid)==1);free(mid);
+        assert(animaltown_model_texture(&first,0)->width==64);
         int shared=dnd_model_begin_bytes(package,3*1024*1024);assert(shared&&animaltown_model_retain(shared)==1);
         DndModel *other=dnd_model_find(shared,false);
         DndInstance replacement={.model=other};
-        assert(other->town_textures->mid.data==warm);
+        assert(!other->town_textures->mid.data);
         assert(animaltown_model_texture_state(shared,128,info)==-1);
         assert(animaltown_model_texture(&replacement,0)->width==32);
         assert(animaltown_model_texture(&replacement,0)->width==32);
         presented++;
-        assert(animaltown_model_texture(&replacement,0)->data==warm);
+        assert(animaltown_model_texture(&replacement,0)->width==32);
+        assert(animaltown_model_texture_state(token,32,info)==-1&&report[1]==0);
+        assert(m->bytes==baseline&&texture_cache_bytes==coarse);
         assert(!dnd_model_dispose(shared)&&!memcmp(package->data,m->package,package->length));
         int instance=dnd_model_instance(token,512*1024),aram=dnd_aram_allocate(package->length);assert(instance&&aram);
         assert(!dnd_model_residency_begin(token,aram,0));drain(token,0);assert(!m->ready&&!texture_cache_bytes);
@@ -86,5 +92,5 @@ int main(int argc,char **argv) {
         assert(!dnd_model_instance_dispose(instance)&&!dnd_aram_dispose(aram));
         assert(!dnd_model_dispose(token)&&!texture_cache_bytes&&!dnd_model_live_handles());free(package);
     }
-    free(info);printf("Verified three-level villager cache, warm return and ARAM lifecycle on %d packages\n",argc-1);
+    free(info);printf("Verified three-level villager cache, immediate retirement and ARAM lifecycle on %d packages\n",argc-1);
 }

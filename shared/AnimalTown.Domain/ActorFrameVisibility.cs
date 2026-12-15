@@ -8,7 +8,6 @@ public sealed class ActorFrameVisibility
     public readonly bool[] Visible=new bool[BuildingWorld.Actors];
     public readonly ActorLocation[] Locations=new ActorLocation[BuildingWorld.Actors];
     public readonly int[] GeometryLod=new int[BuildingWorld.Actors],AnimationStride=new int[BuildingWorld.Actors];
-    public readonly int[] TextureEdges=new int[BuildingWorld.Actors];
     private readonly int[] animationLod=new int[BuildingWorld.Actors];
     private readonly int[] previousSpecies=new int[BuildingWorld.Actors];
     private readonly OpaqueActorOcclusion occlusion=new OpaqueActorOcclusion();
@@ -27,10 +26,10 @@ public sealed class ActorFrameVisibility
         OccludedActors=NeededMask=ImminentMask=LookaheadMask=0;bool preparedOcclusion=false;
         for(int actor=0;actor<Visible.Length;actor++){
             if(actor>0&&!state.NpcPresent(actor-1)){
-                Visible[actor]=false;TextureEdges[actor]=0;Locations[actor]=default;GeometryLod[actor]=animationLod[actor]=0;AnimationStride[actor]=1;previousSpecies[actor]=-1;continue;
+                Visible[actor]=false;Locations[actor]=default;GeometryLod[actor]=animationLod[actor]=0;AnimationStride[actor]=1;previousSpecies[actor]=-1;continue;
             }
             int species=actor==0?state.Species:state.NpcSpecies(actor-1);
-            if(previousSpecies[actor]!=species){TextureEdges[actor]=0;GeometryLod[actor]=animationLod[actor]=0;previousSpecies[actor]=species;}
+            if(previousSpecies[actor]!=species){GeometryLod[actor]=animationLod[actor]=0;previousSpecies[actor]=species;}
             var p=doors.VisualLocation(state,actor);Locations[actor]=p;
             bool visible=sceneVisible&&p.Space.Value==room&&!(actor==0&&inspection!=0);
             bool imminent=false,lookahead=false;
@@ -54,14 +53,12 @@ public sealed class ActorFrameVisibility
                         if(visible&&occlusion.Hidden(p.X,center.Y,center.Z,radius)){visible=false;OccludedActors++;}
                     }
                     float pixels=VillagerLod.PixelHeight(center.Y,center.Z,state.Z,eyeHeight);
-                    TextureEdges[actor]=VillagerLod.TextureEdge(pixels,TextureEdges[actor]);
                     GeometryLod[actor]=actor==0||!VillagerLod.CoarseAvailable(species)?0:VillagerLod.Select(pixels,GeometryLod[actor]);
                     animationLod[actor]=actor==0?0:VillagerLod.SelectAnimation(pixels,animationLod[actor]);
                 }else imminent=lookahead=visible=interior.Sphere(p.X,scale*.5f,p.Z,radius,size);
             }
             if(room!=0||actor==0){GeometryLod[actor]=0;animationLod[actor]=0;}
             AnimationStride[actor]=VillagerLod.AnimationStride(animationLod[actor]);
-            if(!visible)TextureEdges[actor]=0;else if(room!=0)TextureEdges[actor]=128;
             Visible[actor]=visible;
             if(visible)NeededMask|=1<<actor;
             if(imminent||visible)ImminentMask|=1<<actor;

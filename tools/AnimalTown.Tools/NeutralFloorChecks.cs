@@ -24,7 +24,7 @@ internal static class NeutralFloorChecks
         foreach(string name in RepeatFloorAssets.Names)if(name!="floor")config["neutralFloor"]!["tints"]![name]="#72B955";
         Build();string disc=Path.Combine(root,"out/disc");var winter=File.ReadAllBytes(Path.Combine(disc,"floor-winter.bin"));var spring=File.ReadAllBytes(Path.Combine(disc,"floor-spring.bin"));
         Check(File.ReadAllBytes(imageFile).SequenceEqual(source),"original neutral PNG preserved");
-        Check(Directory.GetFiles(disc,"floor-outdoor-*.dndtex").Length==2&&!File.Exists(Path.Combine(disc,"floor-winter-0.dndtex")),"two shared outdoor textures across seasons");
+        Check(Directory.GetFiles(disc,"floor-outdoor-*.dndtex").Length==3&&!File.Exists(Path.Combine(disc,"floor-winter-0.dndtex")),"three shared outdoor textures across seasons");
         foreach(string season in new[]{"spring","summer","fall","winter"}){
             var data=File.ReadAllBytes(Path.Combine(disc,$"floor-{season}.bin"));FloorStrips.Validate(data);
             for(int surface=0;surface<TerrainTiles.SurfaceCount;surface++){int slot=FloorStrips.Read(data,24+surface*20);Check(FloorStrips.TextureSlot(data,slot)==(surface==TerrainTiles.Floor?1:0),"all outdoor materials reference shared texture; indoor stays separate");}
@@ -36,6 +36,9 @@ internal static class NeutralFloorChecks
         Check(TexturePixels.Int(package,24)==2&&package.Length==32+40960,"neutral floor ships exactly its default base and half-size levels");
         var authored=FloorTexture.Encode(master,256,256,fullMipChain:true);
         CheckPrepared(package,authored,"CMPR neutral floor");
+        var half=File.ReadAllBytes(Path.Combine(disc,NeutralFloorAssets.HalfTexture));
+        CheckPrepared(half,FloorTexture.ExtractMipTail(authored,firstLevel:1),"CMPR half ground");
+        Check(TexturePixels.Width(half)==128&&TexturePixels.Height(half)==128&&half.Length==32+10240,"128px ground ships with its 64px mip");
         var smaller=FloorTexture.Prepare(package,TextureResolution.Size128);
         Check(TexturePixels.Width(smaller)==128&&TexturePixels.Int(smaller,24)==2,"a smaller floor limit still prepares two levels at that size");
         uint dark=TexturePixels.Pixel(package,4,0),light=TexturePixels.Pixel(package,8,0);Check((dark>>24)>=210&&(light>>24)>(dark>>24),"bright neutral master retains source contrast for snow");
@@ -75,6 +78,7 @@ internal static class NeutralFloorChecks
             var chain=FloorTexture.Encode(pixels,256,256,fullMipChain:true);
             Check(TexturePixels.Int(full,8)==4&&full.Length==32+163840,"high-contrast neutral artwork retains RGB565 fallback");
             Check(TexturePixels.Int(preview,8)==4&&preview.Length==32+10240,"RGB565 preview retains its authored format");
+            CheckPrepared(File.ReadAllBytes(Path.Combine(disc,NeutralFloorAssets.HalfTexture)),FloorTexture.ExtractMipTail(chain,firstLevel:1),"RGB565 half ground");
             CheckPrepared(full,chain,"RGB565 neutral floor");
             CheckPrepared(preview,FloorTexture.ExtractMipTail(chain,firstLevel:2),"RGB565 neutral preview");
             Check(preview.AsSpan(32).SequenceEqual(chain.AsSpan(32+256*256*2+128*128*2,preview.Length-32)),"RGB565 preview retains authored full-texture LOD 2 and 3");

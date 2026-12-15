@@ -7,6 +7,7 @@ using SkiaSharp;
 internal static class NeutralFloorAssets
 {
     internal const string FullTexture="floor-outdoor-neutral.dndtex";
+    internal const string HalfTexture="floor-outdoor-neutral-128.dndtex";
     internal const string PreviewTexture="floor-outdoor-neutral-64.dndtex";
 
     internal static void Build(string root,JsonNode config,string output)
@@ -29,8 +30,9 @@ internal static class NeutralFloorAssets
             int at=(y*edge+x)*4;master[at]=master[at+1]=master[at+2]=v;master[at+3]=255;
         }
         byte[] authored=FloorTexture.Encode(master,edge,edge,fullMipChain:true);
-        // Derive the preview from the authored native LODs before limiting either
-        // package to the two levels used by the default ground upload.
+        // Extract both smaller packages before trimming the shipping chain.
+        byte[] half=FloorTexture.Prepare(FloorTexture.ExtractMipTail(authored,firstLevel:1));
+        File.WriteAllBytes(Path.Combine(output,HalfTexture),half);
         byte[] preview=FloorTexture.Prepare(FloorTexture.ExtractMipTail(authored,firstLevel:2));
         byte[] package=FloorTexture.Prepare(authored);
         File.WriteAllBytes(Path.Combine(output,FullTexture),package);

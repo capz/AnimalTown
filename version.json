@@ -1481,6 +1481,15 @@
         "The setting is off by default and remembers your choice after restarting.",
         "Turn it off to restore the original tree grain."
       ]
+    },
+    {
+      "id": "distance-villager-ground-memory-20261215",
+      "lines": [
+        "Villagers appear at low detail first and sharpen as you approach.",
+        "Outdoor villagers use three evenly spaced texture ranges.",
+        "Unused texture detail is released as soon as you move away.",
+        "The ground switches to half resolution when memory is tight and recovers automatically."
+      ]
     }
   ]
 }
