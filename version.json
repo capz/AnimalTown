@@ -1411,6 +1411,15 @@
       ]
     },
     {
+      "id": "saving-card-indicator-20261215",
+      "lines": [
+        "A spinning highlight around a memory card shows when your town is saving.",
+        "The indicator sits in the bottom right so you can still see the town.",
+        "The Saving label stays above the buttons during town review.",
+        "Keep your memory card inserted until saving finishes."
+      ]
+    },
+    {
       "id": "villager-texture-thresholds-20261215",
       "lines": [
         "Outdoor villagers wait until they fill more of the screen before loading finer textures.",

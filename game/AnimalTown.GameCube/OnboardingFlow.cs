@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using AnimalTown;
 using Dolphin.Input;
 using Dolphin.Timing;
@@ -36,18 +37,31 @@ internal static class OnboardingFlow
     {LoadingScreen.Finish();TextureCache.TrimUnused();AnimalTown.GameCube.NativeTexturePages.Collect();}
     private static bool Review(TownSession session)
     {
-        var state=session.State;using var view=new OnboardingUi(OnboardingUi.Review,state.Species);string error="";
+        var state=session.State;int species=state.Species;string name=state.Name;
+        using var view=new OnboardingUi(OnboardingUi.Review,species);string error="";
         bool daylightShortcut=!session.Loaded&&!session.Damaged;
         while(true){
-            view.DrawReview(state,error,false,daylightShortcut);RuntimeOptions.Wait();Controller.Update();var p=Controller.GetState(0);
+            view.DrawReview(species,name,error,false,daylightShortcut);RuntimeOptions.Wait();Controller.Update();var p=Controller.GetState(0);
             if(daylightShortcut&&p.X.WasPressed){EditDaylight(view,state.Town);continue;}
             if(p.B.WasPressed){
                 int x=state.Town.HouseX,z=state.Town.HouseZ;session.Draft!.ClearHome();
                 state.X=x+3.5f;state.Z=z+TownGame.PlotCursorDepth(state)+.5f;return false;
             }
             if(p.A.WasPressed){
-                if(SaveCards.Enabled)view.DrawReview(state,"",true,daylightShortcut);
-                if(session.SaveOnboarding())return true;
+                if(!SaveCards.Enabled)return session.SaveOnboarding();
+                // Only draw the captured review fields while the worker owns the draft.
+                string warning="Keep the memory card in "+SaveCards.Slot+".";
+                var save=Task.Run(()=>session.SaveOnboarding());
+                try{
+                    do{
+                        view.DrawReview(species,name,warning,true,daylightShortcut);
+                        RuntimeOptions.Wait();
+                    }while(!save.IsCompleted);
+                }finally{
+                    // Even a render error must not strand the mounted card.
+                    while(!save.IsCompleted)RuntimeOptions.Wait();
+                }
+                if(save.GetAwaiter().GetResult())return true;
                 error=session.OnboardingSaveError;
             }
         }

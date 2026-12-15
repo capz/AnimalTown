@@ -262,8 +262,10 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private readonly byte[] banner,icon;
     private readonly Sound syllable;
     private readonly DialogueVoice dialogueVoice;
+    private readonly SaveIndicator saveIndicator=new SaveIndicator();
     private MenuCardSave? pendingSave;
     private int saveFrames;
+    private long saveStarted,saveEnded;
     internal bool Saving=>pendingSave!=null;
     private string screen="world",message="",speaker="AnimalTown",saveStatus="Not saved";
     private bool returnToMenu;
@@ -461,7 +463,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         for(int i=0;i<models.Length;i++){models[i]?.Dispose();models[i]=null!;}
         startupAdmission.Cancel();
         jobScene.Dispose();attention.Dispose();rain.Dispose();foliage.Dispose();trees.Dispose();droppedItems.Dispose();buildings.Dispose();terrain.Dispose();fences.Dispose();helipad.Dispose();
-        clockHud.Dispose();uiShapes.Dispose();mapBackground.Dispose();cube.Dispose();ui.Dispose();
+        saveIndicator.Dispose();clockHud.Dispose();uiShapes.Dispose();mapBackground.Dispose();cube.Dispose();ui.Dispose();
         font.Release();
         headingFont?.Release();
         if(itemIcons!=null)TextureCache.Release(itemIcons);
@@ -755,7 +757,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             state.Facing=facingYaw;
             try{
                 pendingSave=new MenuCardSave(state,banner,icon,quit,afterTravelSave);
-                saveFrames=0;
+                saveFrames=0;saveStarted=Clock.Timestamp;saveEnded=0;
                 screen="saving";
                 return;
             }catch(Exception error){SaveFailed(error,"start",afterTravelSave!=null);}
@@ -776,7 +778,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     {
         var save=pendingSave!;
         if(!save.Completed)return;
-        pendingSave=null;
+        pendingSave=null;saveEnded=Clock.Timestamp;
         screen=save.AfterTravelSave!=null&&!save.Quit?"travel-menu":"menu";
         try{saveStatus=save.Finish(saveFrames);}
         catch(Exception error){
@@ -1518,7 +1520,14 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
 #endif
         ui.Begin();
         submissionAt=FrameProfile.SubmissionStart();
-        if(!session.Flight.Active)DrawHud();
+        if(!Saving&&!session.Flight.Active)DrawHud();
+        if(Saving||saveEnded!=0){
+            long now=Clock.Timestamp;
+            float alpha=Math.Min(1f,(now-saveStarted+33333)/160000f);
+            if(!Saving)alpha*=1-(now-saveEnded)/200000f;
+            if(alpha>0)saveIndicator.Draw(ui,font,opacity:(byte)(alpha*255));
+            else saveEnded=0;
+        }
         if(FrameProfile.OverlayVisible)ui.Flush();
         FrameProfile.SubmissionEnd(5,submissionAt);FrameProfile.End(8,phase);FrameProfile.Draw(ui);
         float fade=villagers.Doors.PlayerFade;if(fade>0)ui.FillRectangle(new RectF(0,0,640,480),new Color32(12,19,25,(byte)(fade*255)));
@@ -1723,8 +1732,6 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(screen=="dialogue")
         { SpeechBubble();return; }
         if(screen=="map"){DrawMap();return;}
-        if(screen=="saving")
-        { Panel(115,181,410,132);Heading("Saving your town",142,199,ink);Text("Please keep the memory\ncard inserted.",142,245,ink,1.25f);return; }
         if(SettingsOpen){DrawSettings();return;}
         if(screen=="save-quit"){
             ui.FillRectangle(new RectF(0,0,640,480),new Color32(19,37,24,96));
