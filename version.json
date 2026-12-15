@@ -1427,6 +1427,15 @@
         "Damaged packets no longer leave the game reading the same entry repeatedly.",
         "You can keep the broadband adapter enabled when starting the game."
       ]
+    },
+    {
+      "id": "persistent-texture-free-trees-20261215",
+      "lines": [
+        "Debug / testing now offers a saved Texture-free trees option.",
+        "Turn it on to give trees stronger vertex colors and free their shared grain texture.",
+        "The setting is off by default and remembers your choice after restarting.",
+        "Turn it off to restore the original tree grain."
+      ]
     }
   ]
 }
