@@ -22,10 +22,7 @@ internal sealed partial class TownGame
     private readonly TextPages letterPages=new TextPages(48),draftPages=new TextPages(48);
     private const float NoticeBodyScale=1.68f,NoticeBodyTop=151,NoticeBodyWidth=516,NoticeControlsTop=400;
     private TextPages? noticePages;
-    private int noticeLineCount;
-    private static readonly (string Label,string FirstKey,string? SecondKey,float Rotation)[] NoticeControls={
-        ("Switch posts","<",">",90),("Scroll","<",">",0),("Write","X",null,0),("Close","B",null,0)
-    };
+    private int noticeLineCount=8;
     private void OpenLetterComposer(bool notice=false,int paper=-1,int gift=-1)
     {
         letterReturnScreen=screen=="item"?"menu":screen;letterReturnTab=screen=="item"?0:menuTab;letterReturnSelection=screen=="item"?slot:selected;
@@ -145,10 +142,11 @@ internal sealed partial class TownGame
             noticeHeading=n.Id.IsEmpty?"Nothing posted here yet.":JobPlayerName(n.Author)+" · "+JobCalendar.Display(n.At);
         }
         letterCursor=0;
-        const float scale=NoticeBodyScale/1.5f;
-        noticePages??=new TextPages(NoticeBodyWidth/scale,font.MeasureGlyph);
+        if(noticePages==null){
+            PrepareNoticeLayout();
+            noticePages??=new TextPages(32);
+        }
         noticePages.Set(letterBody);
-        noticeLineCount=font.LinesThatFit(NoticeControlsTop-NoticeBodyTop-12,scale);
         letterPage=noticePages.Window(0,noticeLineCount);
     }
     private bool MailUiInput(ControllerState p)
@@ -238,29 +236,9 @@ internal sealed partial class TownGame
     {letterPages.Set(letterBody);letterPage=letterPages.Window(letterCursor,8);}
     private void RefreshLetterPreview()
     {draftPages.Set(letterDraft);letterPreview=draftPages.Window(Math.Max(0,draftPages.Lines-3),3);}
+    partial void PrepareNoticeLayout();
     partial void DrawNoticeBoardBanner();
-    private void DrawNoticeControls(Color32 ink)
-    {
-        const float keyWidth=16,keyGap=2,labelGap=6,groupGap=24,labelScale=.9f;
-        float width=groupGap*(NoticeControls.Length-1);
-        foreach(var hint in NoticeControls){
-            width+=keyWidth+labelGap+font.Measure(hint.Label,labelScale/1.5f);
-            if(hint.SecondKey!=null)width+=keyWidth+keyGap;
-        }
-        float x=(640-width)*.5f;
-        foreach(var hint in NoticeControls){
-            ButtonGlyph(hint.FirstKey,x+1,NoticeControlsTop,hint.Rotation);
-            x+=keyWidth;
-            if(hint.SecondKey!=null){
-                x+=keyGap;
-                ButtonGlyph(hint.SecondKey,x+1,NoticeControlsTop,hint.Rotation);
-                x+=keyWidth;
-            }
-            x+=labelGap;
-            Text(hint.Label,x,NoticeControlsTop,ink,labelScale);
-            x+=font.Measure(hint.Label,labelScale/1.5f)+groupGap;
-        }
-    }
+    partial void DrawNoticeControls(Color32 ink);
     private bool DrawMailUi(Color32 ink)
     {
         if(!JobsLive||!screen.StartsWith("letter-")&&screen!="notice-board")return false;
