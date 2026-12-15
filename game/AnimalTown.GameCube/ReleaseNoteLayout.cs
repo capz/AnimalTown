@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Text;
 
 internal sealed class ReleaseNoteLayout
@@ -31,7 +30,8 @@ internal sealed class ReleaseNoteLayout
         var bodyPages=new TextPages((width-1)/bodyScale,bodyAdvance);
         var itemPages=new TextPages((width-indent-1)/bodyScale,bodyAdvance);
         var headingPages=new TextPages(width/headingScale,headingAdvance);
-        var rows=new List<Row>();
+        var rows=new Row[16];
+        int rowCount=0;
         foreach(string block in markdown.Split('\n')){
             int hashes=0;
             while(hashes<block.Length&&block[hashes]=='#')hashes++;
@@ -48,12 +48,18 @@ internal sealed class ReleaseNoteLayout
             foreach(string line in pages.Wrapped.Split('\n')){
                 // Wrapping only inserts line breaks and drops their preceding spaces.
                 int start=text.IndexOf(line,sourceAt,StringComparison.Ordinal);
-                rows.Add(new Row(MakeRuns(line,bold,start,advance),heading,item,item&&first));
+                if(rowCount==rows.Length){
+                    var expanded=new Row[rows.Length*2];
+                    Array.Copy(rows,expanded,rowCount);
+                    rows=expanded;
+                }
+                rows[rowCount++]=new Row(MakeRuns(line,bold,start,advance),heading,item,item&&first);
                 if(start>=0)sourceAt=start+line.Length;
                 first=false;
             }
         }
-        Rows=rows.ToArray();
+        Rows=new Row[rowCount];
+        Array.Copy(rows,Rows,rowCount);
     }
 
     private static string ReadInline(string block,int start,out bool[] bold)
@@ -82,17 +88,22 @@ internal sealed class ReleaseNoteLayout
 
     private static TextRun[] MakeRuns(string row,bool[] bold,int sourceAt,Func<char,float> advance)
     {
-        var runs=new List<TextRun>();
+        int runCount=row.Length==0?0:1;
+        if(sourceAt>=0){
+            for(int i=1;i<row.Length;i++){
+                if(bold[sourceAt+i-1]!=bold[sourceAt+i])runCount++;
+            }
+        }
+        var runs=new TextRun[runCount];
         float offset=0;
-        int start=0;
-        while(start<row.Length){
+        for(int start=0,run=0;run<runCount;run++){
             bool emphasis=sourceAt>=0&&bold[sourceAt+start];
             int end=start+1;
             while(end<row.Length&&(sourceAt>=0&&bold[sourceAt+end])==emphasis)end++;
-            runs.Add(new TextRun(row.Substring(start,end-start),offset,emphasis));
+            runs[run]=new TextRun(row.Substring(start,end-start),offset,emphasis);
             for(int i=start;i<end;i++)offset+=advance(row[i]);
             start=end;
         }
-        return runs.ToArray();
+        return runs;
     }
 }
