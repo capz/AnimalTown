@@ -95,6 +95,19 @@ internal sealed class UiFont
     internal float Measure(string text,float scale=1)=>font.MeasureText(text,scale*factor).X;
     internal float MeasureGlyph(char c)=>font.GetGlyph(c).Advance*factor;
     internal RectF GlyphBounds(string text,float scale=1)=>font.GlyphBounds(text,scale*factor);
+    internal int LinesThatFit(float height,float scale)
+    {
+        float available=height/(scale*factor);
+        return Math.Max(1,1+(int)Math.Floor((available-font.CellHeight)/font.LineHeight));
+    }
+
+    internal void DrawCentered(Draw2D ui,string text,float x,float y,Color32 color,float scale,float rotation)
+    {
+        float size=scale*factor;
+        var bounds=font.GlyphBounds(text,size);
+        var origin=new Vector2(bounds.X+bounds.Width*.5f,bounds.Y+bounds.Height*.5f);
+        ui.DrawText(font,text,new Vector2(x-origin.X,y-origin.Y),color,size,rotation,origin);
+    }
 
     internal void Draw(Draw2D ui,string text,float x,float y,Color32 color,float scale=1,float rotation=0,int visibleCharacters=-1)
     {
