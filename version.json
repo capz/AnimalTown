@@ -1409,6 +1409,15 @@
         "Distance and available memory determine when finer textures load.",
         "Turn on Villager LOD tint in Debug to see stronger magenta at lower detail."
       ]
+    },
+    {
+      "id": "dolphin-title-adapter-20261215",
+      "lines": [
+        "The title screen stays responsive while checking the online service in Dolphin.",
+        "The broadband adapter now wraps incoming packets within its receive buffer.",
+        "Damaged packets no longer leave the game reading the same entry repeatedly.",
+        "You can keep the broadband adapter enabled when starting the game."
+      ]
     }
   ]
 }
