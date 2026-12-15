@@ -121,7 +121,8 @@ app.MapPost("/v1/account/link",async(HttpContext c,DeviceLinkApproval request)=>
 }).RequireRateLimiting("device-link-approve");
 app.MapGet("/v1/account/devices",(Delegate)(async(HttpContext c)=>await db.Devices(Me(c))));
 app.MapDelete("/v1/account/devices/{device:guid}",async(HttpContext c,Guid device)=>await db.RevokeDevice(Me(c),device));
-app.MapGet("/link",(HttpContext c)=>
+foreach(string page in new[]{"/link","/restore"})
+app.MapGet(page,(HttpContext c)=>
 {
     c.Response.Headers.CacheControl="no-store";
     c.Response.Headers.ContentSecurityPolicy="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";

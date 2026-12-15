@@ -52,7 +52,7 @@ sealed partial class GameDatabase
            Town.FormatCardBindingId(state.Town.Jobs.TownId)!=town)
             throw new GameError(409,"restore-pending");
         string code=state.Town.TownLinkCode;
-        if(code.Length==0)code=Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+        if(!Town.ValidTownLinkCode(code))throw new GameError(409,"restore-pending");
         BindRestoredTown(state,container,code);
         state.Sequence=checked(state.Sequence+1);
         var records=SplitSaveCodec.Encode(state);

@@ -25,7 +25,7 @@ internal sealed class CloudRestore
         catch(Exception error)
         {
             string detail=error.Message=="restore-pending"?"Finish pending visits or town reviews before restoring.":
-                error.Message=="link-expired"?"The code expired. Request a new code.":
+                error.Message=="link-expired"?"The console request expired. Start Restore save again.":
                 error.Message=="card-lineage-changed"?"The online save changed. Try again.":
                 "Check your connection, linked account and memory card. Keep any saved town on the card.";
             ui.Set("Restore interrupted",SaveCards.Slot,detail,new[]{"Return to title"},"A: continue");ui.Choose();
@@ -86,9 +86,7 @@ internal sealed class CloudRestore
         var start=Post(api,"start","{\"container\":"+OnlineApi.Quote(Town.FormatCardBindingId(serial))+"}");
         api.RestoreSecret=start.Field("secret").Text;
         string body="{\"secret\":"+OnlineApi.Quote(api.RestoreSecret);
-        string code=start.Field("code").Text;
-        ui.Set("Restore save","Link code  "+code.Substring(0,4)+" "+code.Substring(4),
-            "Open "+origin+"/link and enter this code. Sign in with the account linked to your town. The code expires in five minutes.",null,"B: cancel");
+        ui.ShowRestoreLink(origin,start.Field("code").Text,start.Field("expiresIn").Int32);
         OnlineJson info;
         do{
             Wait(Task.Delay(start.Field("interval").Int32*1000,stop.Token));
@@ -101,7 +99,7 @@ internal sealed class CloudRestore
         long revision=info.Field("revision").Number;
         GameState state;
         using(var download=transfer.GetAwaiter().GetResult())state=download.DecodeRestore(serial,town);
-        ui.Set("Restore "+state.Town.Name+"?",SaveCards.Slot,"Only this card will be able to sync the restored town.",
+        ui.Set("Restore "+state.Town.Name+"?",SaveCards.Slot,"Only one memory card can sync at a time. Restoring makes the card in "+SaveCards.Slot+" the synced card. Previously used cards will no longer sync.",
             new[]{"Cancel","Restore save"},"A: select   B: cancel");
         if(ui.Choose()!=1)return;
         ui.Set("Restore save","Keep the card inserted.","Writing and verifying your town…",null,"");

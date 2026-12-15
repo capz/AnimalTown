@@ -4,11 +4,13 @@
 
 ## Restore a synced town
 
+Before changing cards, sync your town and open **Online → Account and service → Permanent town code**. Keep the 32-character code private and save a copy away from the card.
+
 1. Insert a writable memory card with no town on it. Remove any other card that contains a town.
-2. Select **Restore save** and choose a slot. Open the displayed address on your phone, enter the new eight-digit code and sign in with the account that owns the town. The code expires after five minutes.
+2. Select **Restore save** and choose a slot. Scan the QR code on your phone, enter your permanent town code and sign in with the account that owns the town. If you open the address manually, also enter the console number. The console request expires after five minutes. Your town code stays the same.
 3. Check the town name and select **Restore save**. Keep the card inserted until the title screen returns.
 
-Restore uses the last synced save. Unsynced progress remains on the original card. Finish outstanding visits, returns and reviews before transferring. The old device loses sync access once the service accepts the new card's verified save. Video settings, debug settings and menu visibility are excluded from the transfer.
+Restore uses the last synced save. Unsynced progress remains on the original card. Finish outstanding visits, returns and reviews before transferring. Only one memory card can sync at a time. Restoring makes the current card the synced card. Previously used cards will no longer sync. Video settings, debug settings and menu visibility are excluded from the transfer.
 
 ## Other title controls
 

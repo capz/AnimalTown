@@ -1504,8 +1504,8 @@
       "id": "restore-synced-town-on-blank-card",
       "lines": [
         "Restore save brings your last synced town to an empty memory card.",
-        "Enter the new eight-digit code at the link page and sign in to your account.",
-        "Once the new card is verified, your previous card stops syncing.",
+        "Use your permanent town code from Account and service and sign in to restore.",
+        "Only the card you restore to can sync. Previously used cards stop syncing.",
         "Video and debug settings stay local."
       ]
     },

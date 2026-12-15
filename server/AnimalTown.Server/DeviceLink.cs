@@ -4,7 +4,7 @@ using Npgsql;
 
 record DeviceLinkStart(string Town);
 record DeviceLinkPoll(string Secret);
-record DeviceLinkApproval(string Code);
+record DeviceLinkApproval(string Code, string? TownCode = null);
 
 sealed partial class GameDatabase
 {
@@ -48,15 +48,20 @@ sealed partial class GameDatabase
         await using var transaction = await connection.BeginTransactionAsync();
         await LockTown(connection, transaction, player);
         string codeHash = Hash(request.Code);
+        string permanent=(request.TownCode??"").Replace(" ","").Replace("-","").ToUpperInvariant();
+        if(permanent.Length!=0&&!AnimalTown.Town.ValidTownLinkCode(permanent))
+            throw new GameError(404,"link-code-unavailable");
         await using var command = Cmd(connection, transaction, """
             UPDATE device_links AS link SET player=$2,
               town_identity=CASE WHEN restore_container IS NULL THEN link.town_identity
                 ELSE (SELECT town_identity FROM initial_town_imports WHERE player=$2) END
             WHERE user_code_hash=$1 AND expires>clock_timestamp() AND (player IS NULL OR player=$2)
-              AND device IS NULL AND (link.town_identity IS NOT NULL OR
-                (restore_container IS NOT NULL AND EXISTS (SELECT 1 FROM initial_town_imports WHERE player=$2)))
+              AND device IS NULL AND (
+                (restore_container IS NULL AND link.town_identity IS NOT NULL AND $3='') OR
+                (restore_container IS NOT NULL AND $3<>'' AND EXISTS (
+                    SELECT 1 FROM initial_town_imports WHERE player=$2 AND town_link_code=$3)))
               AND NOT EXISTS (SELECT 1 FROM initial_town_imports WHERE player=$2 AND town_identity<>link.town_identity)
-            """, codeHash, player);
+            """, codeHash, player, permanent);
         if (await command.ExecuteNonQueryAsync() != 1)
         {
             await using var issued = Cmd(connection, transaction, """
@@ -150,10 +155,13 @@ static class DeviceLinkPage
         <body>
           <main>
             <h1>Link AnimalTown</h1>
-            <p>Only approve a code on your own GameCube. Approving Restore save transfers your town to the new card and stops the previous card from syncing.</p>
+            <p id="notice">Only approve a code you can see on your own GameCube.</p>
             <form id="link" method="post">
               <label>GameCube code
                 <input name="code" required inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" placeholder="8 digits">
+              </label>
+              <label id="town-code" hidden>Permanent town code
+                <input name="townCode" disabled maxlength="47" autocomplete="off" placeholder="32 letters and digits" spellcheck="false">
               </label>
               <label>Account name
                 <input name="name" required maxlength="16" autocomplete="username">
@@ -199,6 +207,17 @@ static class DeviceLinkPage
         const submit = form.querySelector("[type=submit]");
         const toggle = form.querySelector("[type=button]");
         const password = form.elements.password;
+        const restoring = location.pathname === "/restore";
+        if (restoring) {
+          document.title = document.querySelector("h1").textContent = "Restore save";
+          document.getElementById("notice").textContent =
+            "Only one memory card can sync at a time. Restoring makes the card in this GameCube the synced card. Previously used cards will no longer sync. Only approve your own console.";
+          document.getElementById("town-code").hidden = false;
+          form.elements.townCode.disabled = false;
+          form.elements.townCode.required = true;
+          submit.textContent = "Sign in and approve restore";
+          toggle.hidden = true;
+        }
         let creating = false;
         const match = /^#code=([0-9]{8})$/.exec(location.hash);
         if (match) {
@@ -221,6 +240,11 @@ static class DeviceLinkPage
           event.preventDefault();
           if (submit.disabled) return;
           const fields = new FormData(form);
+          const townCode = restoring ? fields.get("townCode").replace(/[ -]/g, "").toUpperCase() : "";
+          if (restoring && !/^[0-9A-F]{32}$/.test(townCode)) {
+            status.textContent = "Enter the 32 characters from Account and service → Permanent town code.";
+            return;
+          }
           for (const field of form.elements) field.disabled = true;
           status.textContent = "Connecting…";
           let created = false;
@@ -243,15 +267,17 @@ static class DeviceLinkPage
             const approval = await fetch("/v1/account/link", {
               method: "POST",
               headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-              body: JSON.stringify({ code: fields.get("code") })
+              body: JSON.stringify({ code: fields.get("code"), townCode })
             });
             if (approval.ok) {
               form.reset();
               form.hidden = true;
-              status.textContent = "Link approved. Return to AnimalTown and wait for the memory card save.";
+              status.textContent = restoring
+                ? "Return to AnimalTown and confirm the town and memory card to finish restoring."
+                : "Link approved. Return to AnimalTown and wait for the memory card save.";
             } else {
               status.textContent = (created ? "Account created. " : "") + (approval.status === 404
-                ? "Check the code and account, or request a new code on your GameCube."
+                ? (restoring ? "Check the permanent town code, account and console request." : "Check the code and account, or request a new code on your GameCube.")
                 : "Linking is temporarily unavailable. Try again.");
             }
           } catch {
