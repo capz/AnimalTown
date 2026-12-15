@@ -22,17 +22,17 @@ on the application executor because the SDK card manager requires it.
 
 ### Pocket saves and paths
 
-For card-bound towns, Save Now and Save & Quit write a version 13 town
+For card-bound towns, Save Now and Save & Quit write a v13 (seed name) or v15 (chosen name) town
 record. It omits the tile visit counts, painted paths and seasonal snow wear.
 Old records still load their original overlays. Full exports and travel
-checkpoints remain self-contained. Ground items stay in the town record and
+checkpoints remain self-contained (v14 for named towns). Ground items stay in the town record and
 commit with pockets, money and other gameplay effects.
 
 The menu worker captures an immutable `AT-Footsteps` snapshot. After the
 player transaction closes, a separate task reopens the selected card,
 checks its serial and both committed manifests, then refreshes any staged
 villager entries and writes the snapshot in its own directory update.
-A newer publication wins. Loading a v13 town accepts an older checkpoint
+A newer publication wins. Loading a v13 or v15 town accepts an older checkpoint
 with the same town link and seed. Missing or damaged checkpoints leave
 the overlay empty. Closing the game immediately after a save can cost the
 latest footprints. Another operation on that card or a normal exit waits

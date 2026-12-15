@@ -149,7 +149,8 @@ internal static class IncrementalSaveCodec
         n=r.Range(0,256);for(int i=0;i<n*6;i++)r.Int();
         positions[at++]=r.Offset;r.Int();for(int i=0;i<(r.Version>=11?BuildingWorld.Count:BuildingSave.ProfileBuildingCount);i++)r.Int();
         for(int i=0;i<42;i++){positions[at++]=r.Offset;r.Int();}
-        if(r.Version!=13){
+        int layout=r.TownLayout();
+        if(layout!=13&&layout!=15){
             if(r.Version>=6)r.Paths(new TownPaths());
             if(r.Version>=7)r.Traffic(null);
             if(r.Version>=10)r.SnowCheckpoint(null,r.Version>=11);
@@ -160,7 +161,8 @@ internal static class IncrementalSaveCodec
         // restoring all words from the same committed reference manifest.
         if(r.Version>=9)for(int i=0;i<=Jobs.TownJobState.EncodedWordCount;i++){positions[at++]=r.Offset;r.Int();}
         if(r.Version>=11){r.Int();r.Int();r.SkipWords(r.Range(4,TownLostAndFound.MaximumEncodedWords));}
-        if(r.Version>=12)
+        if(layout>=14)r.SkipText(16);
+        if(layout==12||layout==13||layout>=14&&r.Range(0,1)==1)
         {
             r.SkipWords(2);
             r.SkipText(32);
