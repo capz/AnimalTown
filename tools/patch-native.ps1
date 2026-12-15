@@ -255,12 +255,15 @@ if(([regex]::Matches($makeSource,[regex]::Escape($heapSetting))).Count -ne 1){th
 # Maximum text mail plus two-card transfer readback is qualified at 6 MiB.
 $makeSource=$makeSource.Replace($heapSetting,'DND_MANAGED_HEAP_BYTES ?= 6291456')
 # Generated managed exceptions and GC use explicit runtime frames, not the C
-# unwinder. No linked native code calls _Unwind. Avoid loading hundreds of KiB
-# of unused C unwind tables beside the six-MiB heap; keep ordinary debug info.
+# unwinder. Suppress new tables and discard those from prebuilt libraries,
+# while retaining the startup markers and ordinary debug info.
 foreach($flags in @('CFLAGS += -O3 -flto -fno-strict-aliasing','LDFLAGS += -flto')){
     if(([regex]::Matches($makeSource,[regex]::Escape($flags))).Count -ne 1){throw 'Pinned SDK native optimization flags changed'}
     $makeSource=$makeSource.Replace($flags,$flags+' -fno-asynchronous-unwind-tables -fno-unwind-tables')
 }
+$linkFlags='LDFLAGS += -flto -fno-asynchronous-unwind-tables -fno-unwind-tables'
+$makeSource=$makeSource.Replace($linkFlags,$linkFlags+' -Wl,--no-eh-frame-hdr -T ../native-unwind.ld -T ogc.ld')
+Copy-Item -LiteralPath (Join-Path $Root 'tools/native-unwind.ld') -Destination $nativeRoot -Force
 $loaderCheck='python3 boot/gamecube/pack.py apploader.elf apploader.img --dol "$(OUTPUT).dol"'
 if(([regex]::Matches($makeSource,[regex]::Escape($loaderCheck))).Count -ne 1){throw 'Pinned SDK apploader verification changed'}
 $makeSource=$makeSource.Replace($loaderCheck,'powerpc-eabi-size "$(OUTPUT).elf"'+"`n`t"+$loaderCheck)
