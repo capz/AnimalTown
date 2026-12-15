@@ -1463,6 +1463,16 @@
         "The wooden notice board title is larger.",
         "Familiar controller glyphs sit in a centered row below each message."
       ]
+    },
+    {
+      "id": "notice-board-release-note-formatting",
+      "noticeMarkdown": "## Release notes\n- **Headings and bullets** organize the changes.\n- **Bold text** highlights important details.",
+      "lines": [
+        "Release notes on the town notice board can use headings, bullets and bold text.",
+        "Long release notes still wrap and scroll on the board.",
+        "Resident posts continue to use plain text.",
+        "The updater keeps its short plain-text summary."
+      ]
     }
   ]
 }

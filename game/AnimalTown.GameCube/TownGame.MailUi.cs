@@ -18,11 +18,11 @@ internal sealed partial class TownGame
     private string letterReturnScreen="world";
     private readonly int[] letterGiftRows=new int[GameState.MaximumPockets+1];
     private bool composingNotice,releaseNoticeUnseen;
-    private readonly string releaseNoticeVersion="",releaseNoticeText="";
+    private readonly string releaseNoticeVersion="",releaseNoticeText="",releaseNoticeMarkdown="";
     private readonly TextPages letterPages=new TextPages(48),draftPages=new TextPages(48);
     private const float NoticeBodyScale=1.68f,NoticeBodyTop=151,NoticeBodyWidth=516,NoticeControlsTop=400;
     private TextPages? noticePages;
-    private int noticeLineCount=8;
+    private int noticeLineCount=8,noticeTotalLines=1,noticeCursor;
     private void OpenLetterComposer(bool notice=false,int paper=-1,int gift=-1)
     {
         letterReturnScreen=screen=="item"?"menu":screen;letterReturnTab=screen=="item"?0:menuTab;letterReturnSelection=screen=="item"?slot:selected;
@@ -131,6 +131,7 @@ internal sealed partial class TownGame
     {screen="notice-board";noticeSelection=0;RefreshNotice();}
     private int ReleaseNoticeSlots=>releaseNoticeText.Length==0?0:1;
     private bool ReadingReleaseNotice=>ReleaseNoticeSlots!=0&&noticeSelection==0;
+    private bool ReadingFormattedNotice=>ReadingReleaseNotice&&releaseNoticeMarkdown.Length!=0;
     private void RefreshNotice()
     {
         if(ReadingReleaseNotice){
@@ -141,12 +142,17 @@ internal sealed partial class TownGame
             letterBody=n.Id.IsEmpty?"Leave a message for your neighbours.":n.Text;
             noticeHeading=n.Id.IsEmpty?"Nothing posted here yet.":JobPlayerName(n.Author)+" · "+JobCalendar.Display(n.At);
         }
-        letterCursor=0;
+        noticeCursor=0;
         if(noticePages==null){
             PrepareNoticeLayout();
             noticePages??=new TextPages(32);
         }
+        if(ReadingFormattedNotice){
+            PrepareReleaseNoticeLayout(ref noticeTotalLines);
+            return;
+        }
         noticePages.Set(letterBody);
+        noticeTotalLines=noticePages.Lines;
         letterPage=noticePages.Window(0,noticeLineCount);
     }
     private bool MailUiInput(ControllerState p)
@@ -181,10 +187,9 @@ internal sealed partial class TownGame
                 RefreshNotice();
             }
             if(dir==MenuNavigation.Left||dir==MenuNavigation.Right){
-                var pages=noticePages!;
                 int step=Math.Max(1,noticeLineCount-1);
-                letterCursor=Math.Clamp(letterCursor+(dir==MenuNavigation.Left?-step:step),0,Math.Max(0,pages.Lines-noticeLineCount));
-                letterPage=pages.Window(letterCursor,noticeLineCount);
+                noticeCursor=Math.Clamp(noticeCursor+(dir==MenuNavigation.Left?-step:step),0,Math.Max(0,noticeTotalLines-noticeLineCount));
+                if(!ReadingFormattedNotice)letterPage=noticePages!.Window(noticeCursor,noticeLineCount);
             }
             if(p.X.WasPressed)OpenLetterComposer(true);return true;
         }
@@ -237,8 +242,10 @@ internal sealed partial class TownGame
     private void RefreshLetterPreview()
     {draftPages.Set(letterDraft);letterPreview=draftPages.Window(Math.Max(0,draftPages.Lines-3),3);}
     partial void PrepareNoticeLayout();
+    partial void PrepareReleaseNoticeLayout(ref int lineCount);
     partial void DrawNoticeBoardBanner();
     partial void DrawNoticeControls(Color32 ink);
+    partial void DrawReleaseNoticeLayout(Color32 ink);
     private bool DrawMailUi(Color32 ink)
     {
         if(!JobsLive||!screen.StartsWith("letter-")&&screen!="notice-board")return false;
@@ -250,7 +257,9 @@ internal sealed partial class TownGame
         Panel(35,46,570,390);
         if(screen=="notice-board"){
             DrawNoticeBoardBanner();Text(noticeHeading,62,115,ink,1.1f);
-            Text(letterPage,62,NoticeBodyTop,ink,NoticeBodyScale);DrawNoticeControls(ink);
+            if(ReadingFormattedNotice)DrawReleaseNoticeLayout(ink);
+            else Text(letterPage,62,NoticeBodyTop,ink,NoticeBodyScale);
+            DrawNoticeControls(ink);
             if(ReadingReleaseNotice&&releaseNoticeUnseen){
                 state.Town.Jobs.MarkReleaseNoteSeen(releaseNoticeVersion);
                 releaseNoticeUnseen=false;

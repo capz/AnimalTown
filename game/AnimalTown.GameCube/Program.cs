@@ -357,6 +357,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         InitializeJobs();
         releaseNoticeVersion=BuildInfo.Version;
         releaseNoticeText=BuildInfo.ReleaseSummary;
+        releaseNoticeMarkdown=BuildInfo.ReleaseNoticeMarkdown;
         releaseNoticeUnseen=ReleaseNoticeSlots!=0&&JobsLive&&!state.Visiting&&
             !state.Town.Jobs.HasSeenReleaseNote(releaseNoticeVersion);
         if(session.Draft==null&&!state.IsOnlineProjection)state.Rollover(day,month);
