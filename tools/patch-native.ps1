@@ -275,13 +275,11 @@ if($IsLinux -and !$SkipTests){
     if($LASTEXITCODE){throw 'BBA receive fixture failed'}
 }
 [IO.File]::WriteAllText($entryPath,$entrySource)
-# The complete online client adds enough generated AOT code that -O3's
-# expansion overlaps the disc apploader when combined with the six-MiB heap.
-# Size-optimize only the generated managed translation unit. GCC records these
-# per-function options through LTO; native GX, audio, TLS and terrain kernels
-# retain their existing optimization. Keep the loader's address checks intact.
+# Keep the generated managed code and the six-MiB heap below the disc
+# apploader. GCC retains this size optimization through LTO. Native GX,
+# audio, TLS and terrain kernels retain their existing optimization.
 $generated=[IO.File]::ReadAllText($generatedPath)
-$generated="#if defined(__GNUC__) && (defined(__PPC__) || defined(__powerpc__))`n#pragma GCC optimize (`"Os`")`n#endif`n"+$generated
+$generated="#if defined(__GNUC__) && (defined(__PPC__) || defined(__powerpc__))`n#pragma GCC optimize (`"Oz`")`n#endif`n"+$generated
 [IO.File]::WriteAllText($generatedPath,$generated)
 # Keep the SDK's 16 MiB byte budget; the wider terrain prefetch pool needs more
 # small mesh handles. The ten-bit token index supports at most 1023 slots.
