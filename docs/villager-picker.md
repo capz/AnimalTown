@@ -17,8 +17,8 @@ Left/Right on the D-pad or main stick moves through the four cards and wraps.
 Up/Down remain equivalent for existing controls and automation. START confirms.
 The active saved profile is initially focused. Browsing and cancelling do not
 select/create a profile or write the memory card. A saved resident with a home
-continues to gameplay; an unused slot opens [four-step onboarding](onboarding.md)
-with an explicit **Save & begin**. Save formats and town ownership are unchanged.
+continues to gameplay. An unused slot opens the [Koban interview](onboarding.md)
+with an explicit **Save & begin**. A first resident also names the town.
 
 ## Artwork and memory
 

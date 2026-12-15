@@ -37,7 +37,7 @@ public sealed class OnboardingDraft : IDisposable
 
     public static bool ValidName(string name)
     {
-        if(name==null||name.Length<1||name.Length>16)return false;
+        if(name==null||name.Length<1||name.Length>NameKeyboard.Limit)return false;
         bool visible=false;
         for(int i=0;i<name.Length;i++){
             char c=name[i];
@@ -49,6 +49,15 @@ public sealed class OnboardingDraft : IDisposable
     public bool SetName(string name)
     {
         EnsureEditable();if(!ValidName(name))return false;State.Name=name.Trim();return true;
+    }
+    public bool FoundingTown=>!savedTown;
+    public string Destination=>State.Town.ChosenName;
+    public bool SetDestination(string name)
+    {
+        EnsureEditable();
+        if(!FoundingTown||!ValidName(name))return false;
+        State.Town.RestoreName(name.Trim());
+        return true;
     }
     public void SetSpecies(int species)
     {EnsureEditable();if(!VillagerSpecies.Valid(species))throw new ArgumentOutOfRangeException(nameof(species));State.Species=species;}
@@ -100,6 +109,7 @@ public sealed class OnboardingDraft : IDisposable
         var s=State;
         if(s.ActiveProfile!=Profile||!s.Profiles[Profile].Created)throw new InvalidOperationException("The selected villager has changed");
         if(!ValidName(s.Name)||!VillagerSpecies.Valid(s.Species))throw new InvalidOperationException("Choose a name and look first");
+        if(FoundingTown&&!ValidName(Destination))throw new InvalidOperationException("Choose a destination first");
         if(!s.HousePlaced)throw new InvalidOperationException("Choose a home before saving");
     }
     // A fresh town has no older bank to fall back to. After an interrupted
@@ -107,7 +117,7 @@ public sealed class OnboardingDraft : IDisposable
     // may be replaced. Directory names are authoritative: unreadable present
     // files must never be mistaken for absent records or an empty card.
     private bool MatchesAttemptedFiles(SaveRepository repository,string[]? townFiles)
-    {return attempted!=null&&townFiles!=null&&repository.MatchesAttemptedFiles(SaveCodec.ValidateSnapshot(attempted,State.Town),townFiles);}
+    {return attempted!=null&&townFiles!=null&&repository.MatchesAttemptedFiles(SaveCodec.ValidateDraft(attempted,State.Town),townFiles);}
     private static byte[] CaptureAttempt(GameState s)
     {
         int sequence=s.Sequence;if(sequence==int.MaxValue)throw new InvalidOperationException("Save sequence exhausted");

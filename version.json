@@ -1456,6 +1456,15 @@
       ]
     },
     {
+      "id": "options-button-legend-20261215",
+      "lines": [
+        "Options now shows centered controller hints.",
+        "The left and right arrows show how to select a value.",
+        "The green A button applies your choice.",
+        "The red B button returns to the title screen."
+      ]
+    },
+    {
       "id": "shared-saving-feedback-20261215",
       "lines": [
         "Look for the spinning memory card when saving settings, travelling or syncing online.",
@@ -1480,6 +1489,34 @@
         "Turn it on to give trees stronger vertex colors and free their shared grain texture.",
         "The setting is off by default and remembers your choice after restarting.",
         "Turn it off to restore the original tree grain."
+      ]
+    },
+    {
+      "id": "pocket-save-footstep-checkpoints-20261215",
+      "lines": [
+        "Saving your pockets takes fewer memory card writes.",
+        "Footsteps, worn paths and snow tracks save in the background.",
+        "Pocket and ground changes stay together if saving is interrupted.",
+        "Existing towns switch to the new layout when you save from the menu."
+      ]
+    },
+    {
+      "id": "koban-residence-card-20261215",
+      "lines": [
+        "Meet the officer, name your town and choose a photo for your residence card.",
+        "The first resident types their name and destination on the same keyboard.",
+        "Your town keeps its name when you return or add another resident.",
+        "See detailed villagers while choosing a photo and placing your home."
+      ]
+    },
+    {
+      "id": "notice-board-release-note-formatting",
+      "noticeMarkdown": "## Release notes\n- **Headings and bullets** organize the changes.\n- **Bold text** highlights important details.",
+      "lines": [
+        "Release notes on the town notice board can use headings, bullets and bold text.",
+        "Long release notes still wrap and scroll on the board.",
+        "Resident posts continue to use plain text.",
+        "The updater keeps its short plain-text summary."
       ]
     }
   ]

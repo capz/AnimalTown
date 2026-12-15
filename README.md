@@ -26,8 +26,8 @@ only this README. [Release packaging](docs/depot-release.md)
 
 ## Life in town
 
-- Create a villager from ten playable species, choose a home, and share a town with up to
-  four saved player profiles. Each profile keeps its own inventory, Bells, mail, jobs, and
+- Name your town at the Koban, choose a residence card photo from ten playable
+  species, and pick a home. Up to four residents can share the town. Each profile keeps its own inventory, Bells, mail, jobs, and
   progress. [Onboarding](docs/onboarding.md) ·
   [Shared town profiles](docs/shared-town-profiles.md) ·
   [Villager assets](docs/villager-assets.md)
