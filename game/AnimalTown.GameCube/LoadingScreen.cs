@@ -9,6 +9,44 @@ internal sealed class LoadingScreen : IDisposable,Hypercube.GameCube.IFrameScene
 {
     private static LoadingScreen? current;
     private static HelipadCruise? flight;
+    private static SaveIndicator? saving;
+    private static UiFont? saveFont;
+    private static Draw2D? flightOverlay;
+
+    // Two-card handoffs must stay on the application thread. Their existing
+    // block I/O pulses redraw the flight or loading screen between writes.
+    private static void BeginWrite()
+    {
+        if(!Dolphin.Threading.Tasks.Scheduler.IsApplicationThread||saving!=null)return;
+        saving=new SaveIndicator();
+        saveFont=UiFont.FromSystem();
+        if(flight!=null)flightOverlay=new Draw2D(GraphicsDevice.Default,new Draw2DOptions{Width=640,Height=480,VertexCapacity=512,SpriteCapacity=UiFont.BatchCapacity});
+    }
+    internal static void EndWrite()
+    {
+        flightOverlay?.Dispose();flightOverlay=null;
+        saveFont?.Release();saveFont=null;
+        saving?.Dispose();saving=null;
+    }
+    internal static void DrawFlightSave()
+    {
+        if(flightOverlay==null)return;
+        flightOverlay.Begin();saving!.Draw(flightOverlay,saveFont!);flightOverlay.End();
+    }
+    internal static void ShowWrite()
+    {
+        current??=new LoadingScreen();
+        BeginWrite();
+        current.Frame(null,null);
+    }
+    internal static void Save(Action write)
+    {
+        try{
+            current??=new LoadingScreen();
+            BeginWrite();
+            saving!.Run(write,()=>current.Frame(null,null));
+        }finally{Finish();}
+    }
     private readonly Draw2D ui=new Draw2D(GraphicsDevice.Default,new Draw2DOptions{Width=640,Height=480,VertexCapacity=1024,SpriteCapacity=UiFont.BatchCapacity});
     private readonly TitleBackdrop background=new TitleBackdrop();
     private readonly bool performance=DebugOverlay.PerformanceVisible,text=DebugOverlay.TextVisible;
@@ -17,7 +55,9 @@ internal sealed class LoadingScreen : IDisposable,Hypercube.GameCube.IFrameScene
     {
         if(flight!=null&&error==null){flight.Draw();return;}
         if(flight!=null)Finish();
+        EndWrite();
         if(current==null)current=new LoadingScreen();
+        NativeCardBlocks.BeforeWrite=BeginWrite;
         current.link=panel;
         current.Frame(error,font);
     }
@@ -27,10 +67,11 @@ internal sealed class LoadingScreen : IDisposable,Hypercube.GameCube.IFrameScene
         if(GraphicsDevice.Default.IsFrameActive)return;
         if(flight!=null)flight.Draw();else current?.Frame(null,null);
     }
-    internal static void BeginFlight(int direction){Finish();flight=new HelipadCruise(direction);flight.Draw();}
+    internal static void BeginFlight(int direction){Finish();NativeCardBlocks.BeforeWrite=BeginWrite;flight=new HelipadCruise(direction);flight.Draw();}
     internal static bool FlightFinished()=>flight==null||flight.FinishWhenReady();
     internal static void Finish()
     {
+        NativeCardBlocks.BeforeWrite=null;EndWrite();
         flight?.Dispose();flight=null;
         current?.Dispose();current=null;
     }
@@ -44,7 +85,8 @@ internal sealed class LoadingScreen : IDisposable,Hypercube.GameCube.IFrameScene
     {
         DebugOverlay.PerformanceVisible=false;DebugOverlay.TextVisible=false;
         string? error=frameError;UiFont? font=frameFont;ui.Begin();background.Draw(ui);
-        if(link!=null)link.Draw(ui);else Sprout(frameNow);
+        if(saving!=null)saving.Draw(ui,saveFont!);
+        else if(link!=null)link.Draw(ui);else Sprout(frameNow);
         if(error!=null&&font!=null){TitleArt.Panel(ui,90,182,460,116);font.Draw(ui,error,112,209,TitleArt.Ink,.9f);}
         FrameProfile.Draw(ui);
         ui.End();

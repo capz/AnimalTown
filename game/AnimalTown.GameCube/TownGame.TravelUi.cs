@@ -82,7 +82,7 @@ internal sealed partial class TownGame
         Text("Home: "+travelHome,118,177,ink,1.05f);Text("Destination: "+travelDestination,118,205,ink,1.05f);
         string info=screen=="travel-moving"||travelAction==3?travelFromName+" moves away. "+travelToName+" moves here. Both keep their identities and friendships.":travelStatus;
         Text(saveStatusText.Get(info),118,243,ink,1.02f);
-        if(screen=="travel-busy"){Text("Saving both towns...",118,331,ink,1.1f);return true;}
+        if(screen=="travel-busy")return true;
         if(screen=="travel-recovery"){Text("A / B: return to title to recover",118,331,ink,1.05f);return true;}
         if(screen=="travel-moving"){Text("Up/Down: home   Left/Right: destination",118,310,ink,.95f);Text("A: confirm move   X: recheck   B: back",118,340,ink,.95f);return true;}
         bool confirm=screen=="travel-confirm";

@@ -13,7 +13,7 @@ internal sealed partial class OnlinePlay
     void RequireAudit()
     {
         auditRequired=true;
-        OnlineAuditCard.Begin(home,onlineCardContainer,api.Origin,api.Account);
+        Ui.Save(()=>OnlineAuditCard.Begin(home,onlineCardContainer,api.Origin,api.Account));
     }
 
     void CompleteAudit()
@@ -21,7 +21,7 @@ internal sealed partial class OnlinePlay
         if(!auditRequired)return;
         while(true)
         {
-            try{OnlineAuditCard.Complete(home,onlineCardContainer,api.Origin,api.Account);break;}
+            try{Ui.Save(()=>OnlineAuditCard.Complete(home,onlineCardContainer,api.Origin,api.Account));break;}
             catch(Exception error)
             {
                 if(!IsServiceFailure(error)&&error is not InvalidOperationException)throw;

@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using AnimalTown;
 using Dolphin.Graphics;
 using Dolphin.Timing;
@@ -12,6 +13,24 @@ internal sealed class SaveIndicator : IDisposable
         new Color32(87,148,130),new Color32(123,187,161),new Color32(173,237,210),
         new Color32(242,188,80),new Color32(255,231,157),new Color32(255,252,231)
     };
+    internal bool Busy {get;private set;}
+
+    // Single-card work owns the mount through verification and close. Only the
+    // application thread draws frames. Never abandon the writer on a UI error.
+    internal void Run(Action write,Action draw)
+    {
+        if(!SaveCards.Enabled){write();return;}
+        var work=Task.Run(write);
+        Busy=true;
+        try{
+            do{draw();RuntimeOptions.Wait();}while(!work.IsCompleted);
+        }finally{
+            Busy=false;
+            while(!work.IsCompleted)RuntimeOptions.Wait();
+            work.GetAwaiter().GetResult();
+        }
+    }
+
     public void Dispose()=>TextureCache.Release(card);
 
     // Walk clockwise from the middle of the top edge. Opposite quadrants

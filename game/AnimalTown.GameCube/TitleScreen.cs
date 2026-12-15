@@ -13,6 +13,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     private readonly Draw2D ui=new Draw2D(GraphicsDevice.Default,new Draw2DOptions{VertexCapacity=8192,SpriteCapacity=UiFont.BatchCapacity});
     private readonly Camera2D composition=new Camera2D();
     private float canvasMargin;
+    private readonly SaveIndicator saveIndicator=new SaveIndicator();
     private readonly UiFont font=UiFont.FromSystem();
     private readonly CachedTexture logo=TextureCache.Load(AnimalTown.ContentPaths.Asset("wordmark.dndtex"),true);
     private readonly TitleBackdrop background=new TitleBackdrop();
@@ -85,6 +86,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
             if(!title.cardOpen)title.onlineStatus.Update(title.onlineOrigin,Clock.Timestamp);
 #endif
             if(!title.cardOpen&&DebugMenuSettings.Read(p)){
+                title.SaveOptions();
                 if(!options.ShowDebugMenus){title.Save();title.debugOpen=false;title.selected=Math.Min(title.selected,title.MenuCount-1);}
                 title.status=UserOptionsStorage.Status;continue;
             }
@@ -155,7 +157,9 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     private void Save()
     {
         if(!dirty)return;
-        if(DevConfigStorage.Save(config))dirty=false;
+        bool saved=false;
+        saveIndicator.Run(()=>saved=DevConfigStorage.Save(config),Draw);
+        if(saved)dirty=false;
         status=DevConfigStorage.Status;
     }
     private void Draw()
@@ -171,7 +175,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         // height as Fit would, while retaining the full display for modal shade.
         var size=ui.LogicalSize;composition.Zoom=size.Y/480;canvasMargin=(size.X/composition.Zoom-640)*.5f;
         composition.Position=new Vector2(-canvasMargin,0);ui.Begin(composition);
-        if(cardOpen){DrawCards();ui.End();return;}
+        if(cardOpen){DrawCards();if(saveIndicator.Busy)saveIndicator.Draw(ui,font,aboveControls:true);ui.End();return;}
         // Fit the approved logo and menu column with 36px side padding and
         // 24-25px above/below. Status messages retain their own bounded footer.
         bool showStatus=status.Length>0&&!optionsOpen&&!debugOpen&&!cardOpen;
@@ -201,6 +205,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
             float badgeY=showStatus?451:menuY+TitleRowStep*(MenuCount-1)+TitleRowHeight+4;
             DrawBuildBadge(badgeY);
         }
+        if(saveIndicator.Busy)saveIndicator.Draw(ui,font,aboveControls:true);
         ui.End();
     }
     private RectF ScreenBounds()=>new RectF(-canvasMargin,0,640+2*canvasMargin,480);
@@ -276,8 +281,13 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         }
         // Present before physical-card I/O; mode switching holds output black
         // until the first completed frame in the replacement mode.
-        optionsStatus=SaveCards.Enabled?"Saving to memory card in "+SaveCards.Slot+"...":"Applying for this session...";Draw();
-        UserOptionsStorage.Save(options);optionsStatus=UserOptionsStorage.Status;
+        optionsStatus="";
+        if(!SaveCards.Enabled)Draw();
+        SaveOptions();optionsStatus=UserOptionsStorage.Status;
+    }
+    private void SaveOptions()
+    {
+        saveIndicator.Run(()=>UserOptionsStorage.Save(options),Draw);
     }
     private void DrawOptions()
     {
@@ -298,7 +308,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         font.Draw(ui,"Data",76,305,TitleArt.Leaf,1.25f);
         TitleArt.Rounded(ui,62,331,516,44,19,optionRow==DeleteOptionRow?new Color32(232,202,168):new Color32(236,226,197));
         font.Draw(ui,"Delete town data",82,338,TitleArt.Ink,BodyScale);
-        DrawStatus(optionsStatus,74,383,492);
+        if(!saveIndicator.Busy)DrawStatus(optionsStatus,74,383,492);
         font.Draw(ui,"Left/Right: select   A: apply   B: back",74,431,TitleArt.Ink,HelpScale);
         if(confirmDelete)DrawDeleteConfirmation();
     }
@@ -344,7 +354,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         font.Draw(ui,page,558-font.Measure(page,HelpScale),90,TitleArt.Ink,HelpScale);
         font.Draw(ui,DevConfig.IsSnowSlider(rows[debugSelected])?"Left/Right: change   A: reset":"A / Left / Right: change",74,342,TitleArt.Ink,HelpScale);
         font.Draw(ui,"X: reset slider   B: save and close",74,371,TitleArt.Ink,HelpScale);
-        DrawStatus(DevConfig.SessionOnly(rows[debugSelected])?"Session only. Resets on restart.":dirty?"Changes will be saved to dev config.":DevConfigStorage.Status,74,404,492);
+        if(!saveIndicator.Busy)DrawStatus(DevConfig.SessionOnly(rows[debugSelected])?"Session only. Resets on restart.":dirty?"Changes will be saved to dev config.":DevConfigStorage.Status,74,404,492);
     }
     // Reflow only when a message changes. Keep two readable lines instead of
     // scaling small status/error text down to fit a TV-sized panel.
@@ -427,7 +437,9 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         RefreshOnlineChannel();
         if(next==onlineOrigin){optionsStatus=onlineChannel+" is already selected on "+SaveCards.Slot+".";return;}
         try{
-            if(!OnlineServiceOrigin.TrySwitchChannel(next)){
+            bool switched=false;
+            saveIndicator.Run(()=>switched=OnlineServiceOrigin.TrySwitchChannel(next),Draw);
+            if(!switched){
                 optionsStatus="This town is linked. Use a separate card for the other channel.";return;
             }
         }catch(Exception){
@@ -442,6 +454,6 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
 #if ANIMALTOWN_ONLINE_PAIRING
         onlineStatus.Dispose();
 #endif
-        CloseCards();optionsHeading?.Release();background.Dispose();TextureCache.Release(logo);font.Release();ui.Dispose();TextureCache.TrimUnused();
+        CloseCards();saveIndicator.Dispose();optionsHeading?.Release();background.Dispose();TextureCache.Release(logo);font.Release();ui.Dispose();TextureCache.TrimUnused();
     }
 }

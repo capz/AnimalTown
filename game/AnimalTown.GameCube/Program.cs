@@ -44,7 +44,7 @@ internal static class Program
         FrameProfile.Checkpoint(1);
         var session=TownSession.Load(selectedTown);LoadingScreen.Finish();
         if(session==null)return;
-        if(saveConfig&&!session.Damaged)DevConfigStorage.Save(config);
+        if(saveConfig&&!session.Damaged)LoadingScreen.Save(()=>DevConfigStorage.Save(config));
 #if ANIMALTOWN_ONLINE_PAIRING
         if(TitleScreen.LinkRequested){
             if(!session.State.Town.Jobs.Initialized){
@@ -828,6 +828,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(session.Flight.Active){if(loadingFailed&&p.B.WasPressed){session.Flight.Cancel();ExitToTitle=true;}return;}
         if(!resourcesReady||!modelSceneReady||room==0&&!terrain.Ready){walkingTicks=0;if(loadingFailed&&session.Draft!=null&&p.B.WasPressed)ExitToTitle=true;return;}
         if(DebugMenuSettings.Read(p)){
+            saveIndicator.Run(()=>UserOptionsStorage.Save(UserOptionsStorage.Current),Draw);
             if(!DebugMenuSettings.Visible){
                 if(screen==VillagerVisualScreen){screen="menu";menuTab=SettingsTab;selected=0;}
                 ClearChatAttention();
@@ -1088,7 +1089,13 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         renderDebug.SnowRimStrength=debugConfig.Values[DevConfig.SnowRimStrengthIndex];
         renderDebug.SnowRimSpread=debugConfig.Values[DevConfig.SnowRimSpreadIndex];
     }
-    private void SaveSnowSettings(){if(snowConfigDirty&&DevConfigStorage.Save(debugConfig))snowConfigDirty=false;}
+    private void SaveSnowSettings()
+    {
+        if(!snowConfigDirty)return;
+        bool saved=false;
+        saveIndicator.Run(()=>saved=DevConfigStorage.Save(debugConfig),Draw);
+        if(saved)snowConfigDirty=false;
+    }
     private static string PreviewSeasonName(int season)=>season<0?"Auto":TerrainTiles.SeasonName(season);
     private static string PreviewTimeName(int minute)=>minute<0?"Live":TownClock.FormatTime(minute);
     private string TestingLabel(int row)
@@ -1521,7 +1528,11 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         ui.Begin();
         submissionAt=FrameProfile.SubmissionStart();
         if(!Saving&&!session.Flight.Active)DrawHud();
-        if(Saving||saveEnded!=0){
+        if(saveIndicator.Busy)saveIndicator.Draw(ui,font,aboveControls:true);
+#if ANIMALTOWN_ONLINE_PLAY
+        else if(OnlineSaving)saveIndicator.Draw(ui,font,aboveControls:screen!="world");
+#endif
+        else if(Saving||saveEnded!=0){
             long now=Clock.Timestamp;
             float alpha=Math.Min(1f,(now-saveStarted+33333)/160000f);
             if(!Saving)alpha*=1-(now-saveEnded)/200000f;

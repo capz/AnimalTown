@@ -33,5 +33,6 @@ internal sealed partial class TownSession
             PrepareLanding();
             TravelError="";return true;
         }catch(Exception error){Flight.Cancel();LoadingScreen.Finish();TravelError=error.Message??"Trip interrupted. Keep both town cards.";DebugOverlay.WriteLine("ANIMALTOWN TRAVEL RECOVERY "+TravelError);var saved=Load();if(saved.Loaded&&saved.State.Town.Jobs.TownId==State.Town.Jobs.TownId){State=saved.State;Loaded=true;}return false;}
+        finally{LoadingScreen.EndWrite();}
     }
 }

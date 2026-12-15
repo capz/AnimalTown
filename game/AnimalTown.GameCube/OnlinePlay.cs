@@ -84,9 +84,9 @@ internal sealed partial class OnlinePlay:IDisposable
         return error is OperationCanceledException?"cancelled":error is TimeoutException?"timeout":error is FormatException?"reply":error is OutOfMemoryException?"memory":error is IOException?"io":error is InvalidOperationException?"operation":error is ArgumentException?"argument":error is IndexOutOfRangeException?"index":error is NullReferenceException?"null-reference":error is NotSupportedException?"unsupported":"runtime";
     }
     OnlineMenuUi Ui=>ui??=new OnlineMenuUi(session);
-    T Await<T>(Task<T> request,string title="Travelling",string detail="Connecting…")
+    T Await<T>(Task<T> request,string title="Travelling",string detail="Connecting…",bool saving=false)
     {
-        PumpRequest(request,title,detail);
+        PumpRequest(request,title,detail,saving);
         return request.GetAwaiter().GetResult();
     }
     void Await(Task request,string title,string detail)
@@ -94,29 +94,29 @@ internal sealed partial class OnlinePlay:IDisposable
         PumpRequest(request,title,detail);
         request.GetAwaiter().GetResult();
     }
-    void PumpRequest(Task request,string title,string detail)
+    void PumpRequest(Task request,string title,string detail,bool saving=false)
     {
         var cancellation=stopping;
         Ui.Set(title,"Keep your home card in "+SaveCards.Slot,detail,null,auditRequired?"":"B: cancel safely");
         while(!request.IsCompleted)
         {
-            var pad=Ui.Present(serviceTick);
+            var pad=saving?Ui.PresentSave(serviceTick):Ui.Present(serviceTick);
             if(!auditRequired&&pad.B.WasPressed&&!cancellation.IsCancellationRequested)
             {cancellation.Cancel();Ui.Set("Returning safely","Your accepted progress is safe.","Finishing the interrupted step…",null,"");}
         }
         if(cancellation.IsCancellationRequested){stopping=new CancellationTokenSource();cancellation.Dispose();}
     }
-    OnlineJson Request(string method,string path,string? body=null,string title="Travelling",string detail="Connecting…")
+    OnlineJson Request(string method,string path,string? body=null,string title="Travelling",string detail="Connecting…",bool saving=false)
     {
         EnsureAccess();
-        try{return Await(api.Json(method,path,body,stopping.Token),title,detail);}
+        try{return Await(api.Json(method,path,body,stopping.Token),title,detail,saving);}
         catch(IOException error)
         {
             if(reviewLeaseActive||error.Message!=OnlineApi.ExpiredAuthorization)throw;
             // The console clock can fall behind the service. This response
             // comes from authentication before the operation handler runs.
             EnsureAccess(forceRenewal:true);
-            return Await(api.Json(method,path,body,stopping.Token),title,detail);
+            return Await(api.Json(method,path,body,stopping.Token),title,detail,saving);
         }
     }
     void EnsureAccess(bool forceRenewal=false)
@@ -241,13 +241,13 @@ internal sealed partial class OnlinePlay:IDisposable
         if(!Sync(allowHostedNpcVisits:false))return false;
         state=Request("GET","/v1/online/card",title:title,detail:"Checking the final verified card head…");
         string id=Await(OnlineApi.NewId(stopping.Token),title,"Preparing a durable closure…");
-        var closed=Request("POST","/v1/online/closure","{\"id\":"+OnlineApi.Quote(id)+",\"revision\":"+state.Field("revision").Number+",\"fingerprint\":"+OnlineApi.Quote(state.Field("sha256").Text)+",\"wholeTown\":"+(erasingTown?"true":"false")+"}",title,"Preserving confirmed guest progress before closure…");
+        var closed=Request("POST","/v1/online/closure","{\"id\":"+OnlineApi.Quote(id)+",\"revision\":"+state.Field("revision").Number+",\"fingerprint\":"+OnlineApi.Quote(state.Field("sha256").Text)+",\"wholeTown\":"+(erasingTown?"true":"false")+"}",title,"Preserving confirmed guest progress before closure…",saving:true);
         return closed.Field("closed").Flag&&closed.Field("sha256").Text==Fingerprint()&&(!erasingTown||RetireTown());
     }
     bool RetireTown()
     {
         string id=Await(OnlineApi.NewId(stopping.Token),"Town closure","Preparing recoverable town retirement…");
-        var result=Request("POST","/v1/online/retire","{\"id\":"+OnlineApi.Quote(id)+"}","Town closure","Keeping the old checkpoint and protecting guest earnings…");
+        var result=Request("POST","/v1/online/retire","{\"id\":"+OnlineApi.Quote(id)+"}","Town closure","Keeping the old checkpoint and protecting guest earnings…",saving:true);
         return result.Field("retired").Flag&&result.Field("town").Text==session.OnlineCredentials!.Town;
     }
     string? ChooseFriend()
@@ -325,7 +325,7 @@ internal sealed partial class OnlinePlay:IDisposable
         if(!auditRequired&&(revision!=parent||savedFingerprint!=status.Field("sha256").Text))
         {
             if(revision==0&&parent!=1)throw new IOException("card-lineage-changed");
-            var uploaded=Await(api.Upload(home,revision==0?null:parent,onlineCardContainer,stopping.Token),"Sync town","Uploading and verifying this card’s offline progress…");
+            var uploaded=Await(api.Upload(home,revision==0?null:parent,onlineCardContainer,stopping.Token),"Sync town","Uploading and verifying this card’s offline progress…",saving:true);
             head=Request("GET","/v1/online/card",title:"Sync town",detail:"Verifying the acknowledged checkpoint…");
             if(head.Field("revision").Number!=uploaded.Field("revision").Number)throw new IOException("card-lineage-changed");
         }
@@ -346,7 +346,7 @@ internal sealed partial class OnlinePlay:IDisposable
     void Remember(OnlineTravelPhase phase,long revision,string fingerprint,string reservation)
     {
         var value=new OnlineTravelRecord(api.Origin,session.OnlineCredentials!.Town,api.Account,reservation,revision,home.ActiveProfile,phase,fingerprint);
-        journal=OnlineTravelCard.Save(home,journal,value);home.HostedCommerceLocked=true;
+        Ui.Save(()=>journal=OnlineTravelCard.Save(home,journal,value));home.HostedCommerceLocked=true;
         DebugOverlay.WriteLine("ANIMALTOWN ONLINE JOURNAL phase "+(int)phase+" revision "+revision);
     }
     void Reserve(string host,string visit)
@@ -354,9 +354,9 @@ internal sealed partial class OnlinePlay:IDisposable
         if(journal==null||journal.Record.Phase!=OnlineTravelPhase.Ready)throw new IOException("card-reservation-required");
         string id=Await(OnlineApi.NewId(stopping.Token),"Travelling","Preparing your home card…");
         Remember(OnlineTravelPhase.Ready,journal.Record.Revision,journal.Record.Fingerprint,id);
-        Request("POST","/v1/online/reservations","{\"id\":"+OnlineApi.Quote(id)+",\"host\":"+OnlineApi.Quote(host)+",\"visit\":"+OnlineApi.Quote(visit)+",\"revision\":"+journal.Record.Revision+",\"fingerprint\":"+OnlineApi.Quote(journal.Record.Fingerprint)+",\"profile\":"+home.ActiveProfile+"}");
+        Request("POST","/v1/online/reservations","{\"id\":"+OnlineApi.Quote(id)+",\"host\":"+OnlineApi.Quote(host)+",\"visit\":"+OnlineApi.Quote(visit)+",\"revision\":"+journal.Record.Revision+",\"fingerprint\":"+OnlineApi.Quote(journal.Record.Fingerprint)+",\"profile\":"+home.ActiveProfile+"}",saving:true);
         Remember(OnlineTravelPhase.Reserved,journal.Record.Revision,journal.Record.Fingerprint,id);
-        Request("POST","/v1/online/reservations/"+id+"/activate","{}");
+        Request("POST","/v1/online/reservations/"+id+"/activate","{}",saving:true);
         Remember(OnlineTravelPhase.Active,journal.Record.Revision,journal.Record.Fingerprint,id);
     }
     bool Review()
@@ -388,7 +388,7 @@ internal sealed partial class OnlinePlay:IDisposable
     int ReviewSession()
     {
         OnlineJson started;
-        try{started=Request("POST","/v1/review?checkpoint=true","{}","Town review","Checking for changes around town…");}
+        try{started=Request("POST","/v1/review?checkpoint=true","{}","Town review","Checking for changes around town…",saving:true);}
         catch(IOException error)
         {
             if(error.Message=="review-empty")return 1;
@@ -589,7 +589,7 @@ internal sealed partial class OnlinePlay:IDisposable
                     if(publication.Field("phase").Int32<2)
                     {
                         if(!Review())return false;
-                        publication=Request("POST",path+"/settlement","{}","Heading home","Preparing your home, purchases and earnings…");
+                        publication=Request("POST",path+"/settlement","{}","Heading home","Preparing your home, purchases and earnings…",saving:true);
                     }
                     Remember(OnlineTravelPhase.Publishing,publication.Field("revision").Number,publication.Field("sha256").Text,journal.Record.Reservation);
                 }
@@ -605,7 +605,7 @@ internal sealed partial class OnlinePlay:IDisposable
                 {
                     using var download=Await(api.Download(journal.Record.Reservation,publication,stopping.Token),"Heading home","Downloading and checking your home checkpoint…");
                     Ui.Set("Heading home","Keep your home card in "+SaveCards.Slot,"Saving and reading back your home…",null,"");Ui.Present();
-                    if(auditRequired)PublishAudit(download);else Publish(download);
+                    if(auditRequired)PublishAudit(download);else Ui.Save(()=>Publish(download));
                 }
                 Remember(OnlineTravelPhase.Published,journal.Record.Revision,journal.Record.Fingerprint,journal.Record.Reservation);
                 Acknowledge();CompleteAudit();return true;
@@ -625,7 +625,7 @@ internal sealed partial class OnlinePlay:IDisposable
                 if(choice==1)
                 {
                     string? changed=Ui.EditService(api.Origin);if(changed==null)continue;
-                    OnlineServiceOrigin.Save(changed);session.OnlineCredentials=null;
+                    Ui.Save(()=>OnlineServiceOrigin.Save(changed));session.OnlineCredentials=null;
                     Message("Recover online progress","Open this same town again and relink your account. The new service must prove it still holds this pending return.");
                 }
                 toTitle=true;return false;
@@ -670,7 +670,7 @@ internal sealed partial class OnlinePlay:IDisposable
     }
     void Acknowledge()
     {
-        Request("POST","/v1/online/reservations/"+journal!.Record.Reservation+"/published","{\"fingerprint\":"+OnlineApi.Quote(journal.Record.Fingerprint)+"}","Heading home","Confirming the card readback…");
+        Request("POST","/v1/online/reservations/"+journal!.Record.Reservation+"/published","{\"fingerprint\":"+OnlineApi.Quote(journal.Record.Fingerprint)+"}","Heading home","Confirming the card readback…",saving:true);
         Remember(OnlineTravelPhase.Ready,journal.Record.Revision,journal.Record.Fingerprint,journal.Record.Reservation);
     }
     void Connect(OnlinePlayVisit visit,bool reconnect=false)

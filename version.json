@@ -1420,6 +1420,15 @@
       ]
     },
     {
+      "id": "shared-saving-feedback-20261215",
+      "lines": [
+        "Look for the spinning memory card when saving settings, travelling or syncing online.",
+        "The same Saving label appears for villager changes and postcards.",
+        "Two-card trips keep the indicator visible during writes.",
+        "Reading settings and playing without a card still work as before."
+      ]
+    },
+    {
       "id": "dolphin-title-adapter-20261215",
       "lines": [
         "The title screen stays responsive while checking the online service in Dolphin.",

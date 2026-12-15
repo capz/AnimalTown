@@ -9,7 +9,7 @@ internal sealed partial class OnlinePlay
 
     OnlineJson NpcAuthorityRequest(string method,string suffix)
     {
-        return Request(method,NpcAuthorityPath+suffix,method=="POST"?"{}":null,"Sync town","Checking this card’s acknowledged save…");
+        return Request(method,NpcAuthorityPath+suffix,method=="POST"?"{}":null,"Sync town","Checking this card’s acknowledged save…",saving:method=="POST");
     }
 
     bool RecoverNpcAuthorityMarker(OnlineJson authority,bool allowHostedVisits)
@@ -51,7 +51,7 @@ internal sealed partial class OnlinePlay
                 throw new IOException("card-lineage-changed");
             if(!SaveNpcAuthorityMarker(marker,true))return head;
             long parent=head.Field("revision").Number;
-            var uploaded=Await(api.Upload(home,parent,onlineCardContainer,stopping.Token),"Sync town","Uploading and verifying this card’s offline progress…");
+            var uploaded=Await(api.Upload(home,parent,onlineCardContainer,stopping.Token),"Sync town","Uploading and verifying this card’s offline progress…",saving:true);
             head=Request("GET","/v1/online/card",title:"Sync town",detail:"Verifying the acknowledged checkpoint…");
             if(head.Field("revision").Number!=uploaded.Field("revision").Number||!head.Field("residentReview").Null)
                 throw new IOException("card-lineage-changed");
@@ -67,6 +67,13 @@ internal sealed partial class OnlinePlay
     }
 
     bool SaveNpcAuthorityMarker(string id,bool stage)
+    {
+        bool saved=false;
+        Ui.Save(()=>saved=WriteNpcAuthorityMarker(id,stage));
+        return saved;
+    }
+
+    bool WriteNpcAuthorityMarker(string id,bool stage)
     {
         try
         {
