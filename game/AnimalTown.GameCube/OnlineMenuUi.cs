@@ -243,6 +243,6 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
         }
         Text(friendCodeEntry?"A: type   X: erase   START: look up   B: back":"A: type   X: erase   START: save   B: back",74,429,.68f,500,TitleArt.Ink);
     }
-    public void Dispose(){ClearPostcards();lostIcon.Dispose();EndReview();if(icons!=null)TextureCache.Release(icons);icons=null;heading.Release();font.Release();ui.Dispose();}
+    public void Dispose(){ClearPostcards();saveIndicator.Dispose();lostIcon.Dispose();EndReview();if(icons!=null)TextureCache.Release(icons);icons=null;heading.Release();font.Release();ui.Dispose();}
 }
 #endif

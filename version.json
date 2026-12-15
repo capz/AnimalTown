@@ -1409,6 +1409,15 @@
         "Distance and available memory determine when finer textures load.",
         "Turn on Villager LOD tint in Debug to see stronger magenta at lower detail."
       ]
+    },
+    {
+      "id": "saving-card-indicator-20261215",
+      "lines": [
+        "A spinning highlight around a memory card shows when your town is saving.",
+        "The indicator sits in the bottom right so you can still see the town.",
+        "The Saving label stays above the buttons during town review.",
+        "Keep your memory card inserted until saving finishes."
+      ]
     }
   ]
 }
