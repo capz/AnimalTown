@@ -16,6 +16,7 @@ internal sealed class ProfilePickerUi : IDisposable,Hypercube.GameCube.IFrameSce
     private readonly string[] labels=new string[4];
     private readonly int[] species=new int[4];
     private UiFont? font,heading;
+    private bool newTown;
     internal int Selected;
     internal const int Confirm=1,Busy=2,Failure=3;
     internal int Modal;
@@ -34,6 +35,7 @@ internal sealed class ProfilePickerUi : IDisposable,Hypercube.GameCube.IFrameSce
     }
     internal void Refresh(GameState state,bool savedTown)
     {
+        newTown=!savedTown;
         var used=new bool[VillagerSpecies.Count];
         for(int i=0;i<GameState.ProfileCount;i++){
                 bool occupied=state.Profiles[i].Created&&(savedTown||i!=0);
@@ -69,13 +71,14 @@ internal sealed class ProfilePickerUi : IDisposable,Hypercube.GameCube.IFrameSce
         TitleArt.Panel(ui,36,18,568,440);
         Leaves(186,62);Leaves(454,62);
         TitleArt.Rounded(ui,174,42,292,37,18,Warm);
-        const string welcome="Welcome back!";
-        heading!.Draw(ui,welcome,320-heading.Measure(welcome,1.18f)*.5f,44,TitleArt.Ink,1.18f);
+        string welcome=newTown?"Welcome, neighbor!":"Welcome back!";
+        float headingScale=Math.Min(1.18f,264/heading!.Measure(welcome));
+        heading.Draw(ui,welcome,320-heading.Measure(welcome,headingScale)*.5f,44,TitleArt.Ink,headingScale);
         for(int i=0;i<3;i++){TitleArt.Ellipse(ui,146+i*9,60,2,2,Honey);TitleArt.Ellipse(ui,476+i*9,60,2,2,Honey);}
         Vignette();
-        Center("Who is visiting today?",440,154,1,248);
-        Center("Choose your villager to continue",440,192,.76f,248);
-        Center("playing where you left off.",440,212,.76f,248);
+        Center(newTown?"Who's moving in?":"Who is visiting today?",440,154,1,248);
+        Center(newTown?"Choose an empty slot to":"Choose your villager to continue",440,192,.76f,248);
+        Center(newTown?"create your first villager.":"playing where you left off.",440,212,.76f,248);
         if(labels[Selected]!=names[Selected])Center(names[Selected],440,238,.82f,248);
         TitleArt.Rounded(ui,61,264,240,2,1,new Color32(187,205,163));TitleArt.Rounded(ui,339,264,240,2,1,new Color32(187,205,163));
         TitleArt.Rounded(ui,318,263,3,8,1,new Color32(183,130,65));

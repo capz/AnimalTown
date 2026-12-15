@@ -68,7 +68,14 @@ public sealed partial class Town
     public readonly TownShop Shop=new TownShop();
     public readonly TownLostAndFound LostAndFound;
     public int Seed,Day=-1,Month=-1,GroundCount,PlacedCount,Spending,StockCount=6;
-    public string Name=>NameForSeed(Seed);
+    internal string ChosenName {get;private set;}="";
+    public string Name=>ChosenName.Length==0?NameForSeed(Seed):ChosenName;
+    internal void RestoreName(string name)
+    {
+        if(!OnboardingDraft.ValidName(name)||name!=name.Trim())
+            throw new InvalidOperationException("Invalid town name");
+        ChosenName=name;
+    }
     // Older saves already carry a stable town seed. Use it for the town's
     // display name across copies, slots, and save versions.
     private static readonly string[] NameStarts={"Alder","Ash","Birch","Cedar","Clover","Elm","Fern","Hazel","Holly","Juniper","Maple","Oak","Pine","Rowan","Willow","Yew"};

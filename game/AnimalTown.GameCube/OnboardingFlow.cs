@@ -37,11 +37,11 @@ internal static class OnboardingFlow
     {LoadingScreen.Finish();TextureCache.TrimUnused();AnimalTown.GameCube.NativeTexturePages.Collect();}
     private static bool Review(TownSession session)
     {
-        var state=session.State;int species=state.Species;string name=state.Name;
+        var state=session.State;int species=state.Species;string name=state.Name,town=state.Town.Name;
         using var view=new OnboardingUi(OnboardingUi.Review,species);string error="";
         bool daylightShortcut=!session.Loaded&&!session.Damaged;
         while(true){
-            view.DrawReview(species,name,error,false,daylightShortcut);RuntimeOptions.Wait();Controller.Update();var p=Controller.GetState(0);
+            view.DrawReview(species,name,town,error,false,daylightShortcut);RuntimeOptions.Wait();Controller.Update();var p=Controller.GetState(0);
             if(daylightShortcut&&p.X.WasPressed){EditDaylight(view,state.Town);continue;}
             if(p.B.WasPressed){
                 int x=state.Town.HouseX,z=state.Town.HouseZ;session.Draft!.ClearHome();
@@ -54,7 +54,7 @@ internal static class OnboardingFlow
                 var save=Task.Run(()=>session.SaveOnboarding());
                 try{
                     do{
-                        view.DrawReview(species,name,warning,true,daylightShortcut);
+                        view.DrawReview(species,name,town,warning,true,daylightShortcut);
                         RuntimeOptions.Wait();
                     }while(!save.IsCompleted);
                 }finally{
@@ -80,51 +80,69 @@ internal static class OnboardingFlow
             if(p.A.WasPressed){town.DaylightLocation=menu.Location;return;}
         }
     }
-    internal static bool Identity(TownSession session,bool lookFirst=false)
+    private static bool Identity(TownSession session,bool lookFirst)
     {
         var draft=session.Draft??throw new InvalidOperationException("Missing onboarding draft");
-        string entry=draft.IsNewProfile&&!lookFirst?"":draft.State.Name;
-        int stage=lookFirst?OnboardingUi.Look:OnboardingUi.Name,key=0;
+        var state=draft.State;
+        bool founding=draft.FoundingTown;
+        var name=new NameKeyboard(draft.IsNewProfile&&!lookFirst?"":state.Name);
+        var destination=new NameKeyboard(draft.Destination);
+        int stage=lookFirst?OnboardingUi.Look:OnboardingUi.Name;
+        using var view=new OnboardingUi(stage,state.Species);
+        var navigation=new MenuNavigation();
+        bool exit=false,discard=false;
+        string message="";
+        int previousStage=-1;
         while(true){
-            using var view=new OnboardingUi(stage,draft.State.Species);
-            var navigation=new MenuNavigation();bool exit=false,discard=false;string message="";
-            while(true){
-                if(stage==OnboardingUi.Name)view.DrawName(entry,key,exit,discard,message);
-                else view.DrawLook(entry,draft.State.Species,exit,discard);
-                RuntimeOptions.Wait();Controller.Update();var p=Controller.GetState(0);
-                int direction=navigation.Read(exit?"onboard-exit":stage==OnboardingUi.Name?"onboard-name":"onboard-look",0,p.Stick.X,p.Stick.Y,(int)p.PressedButtons,Clock.Timestamp,true);
-                if(exit){
-                    if(direction==MenuNavigation.Left||direction==MenuNavigation.Up)discard=false;
-                    if(direction==MenuNavigation.Right||direction==MenuNavigation.Down)discard=true;
-                    if(p.B.WasPressed){exit=false;continue;}
-                    if(p.A.WasPressed||p.Start.WasPressed){if(discard)return false;exit=false;}
-                    continue;
-                }
-                if(stage==OnboardingUi.Name){
-                    if(direction==MenuNavigation.Left)key=(key+39)%40;
-                    if(direction==MenuNavigation.Right)key=(key+1)%40;
-                    if(direction==MenuNavigation.Up)key=(key+30)%40;
-                    if(direction==MenuNavigation.Down)key=(key+10)%40;
-                    if(p.A.WasPressed&&entry.Length<16){
-                        char c="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .!?"[key];
-                        if(c>='A'&&c<='Z'&&entry.Length>0&&entry[entry.Length-1]!=' ')c=(char)(c+32);
-                        entry+=new string(new[]{c});message="";
-                    }
-                    if(p.X.WasPressed&&entry.Length>0){entry=entry.Substring(0,entry.Length-1);message="";}
-                    if(p.B.WasPressed){exit=true;discard=false;continue;}
-                    if(p.Start.WasPressed){
-                        if(!draft.SetName(entry)){message="Please enter a name (up to 16 characters).";continue;}
-                        entry=draft.State.Name;stage=OnboardingUi.Look;break;
-                    }
-                }else{
-                    int previous=draft.State.Species;
-                    if(direction==MenuNavigation.Left||direction==MenuNavigation.Up)draft.SetSpecies((previous+VillagerSpecies.Count-1)%VillagerSpecies.Count);
-                    if(direction==MenuNavigation.Right||direction==MenuNavigation.Down)draft.SetSpecies((previous+1)%VillagerSpecies.Count);
-                    if(previous!=draft.State.Species)view.PrepareLook(draft.State.Species);
-                    if(p.B.WasPressed){stage=OnboardingUi.Name;break;}
-                    if(p.A.WasPressed||p.Start.WasPressed)return true;
-                }
+            if(stage!=previousStage){
+                message="";
+                view.PrepareStage(stage,state,founding);
+                previousStage=stage;
             }
+            var input=stage==OnboardingUi.Destination?destination:name;
+            if(stage==OnboardingUi.Look)view.DrawLook(state.Name,state.Species);
+            else view.DrawCounter(stage,input,state,exit,discard,message);
+            RuntimeOptions.Wait();Controller.Update();var p=Controller.GetState(0);
+            int direction=navigation.Read(exit?"onboard-exit":"onboard",stage,p.Stick.X,p.Stick.Y,(int)p.PressedButtons,Clock.Timestamp,true);
+            bool confirm=p.A.WasPressed||p.Start.WasPressed;
+            bool previous=direction==MenuNavigation.Left||direction==MenuNavigation.Up;
+            if(exit){
+                if(direction!=0)discard=!previous;
+                if(p.B.WasPressed)exit=false;
+                else if(confirm){if(discard)return false;exit=false;}
+                continue;
+            }
+            if(p.B.WasPressed){
+                if(stage==OnboardingUi.Name){exit=true;discard=false;}
+                else if(stage==OnboardingUi.Farewell)stage=OnboardingUi.Look;
+                else if(stage==OnboardingUi.Destination||!founding)stage=OnboardingUi.Name;
+                else stage=OnboardingUi.Destination;
+                continue;
+            }
+            if(stage==OnboardingUi.Name||stage==OnboardingUi.Destination){
+                if(direction==MenuNavigation.Left)input.Move(-1,0);
+                if(direction==MenuNavigation.Right)input.Move(1,0);
+                if(direction==MenuNavigation.Up)input.Move(0,-1);
+                if(direction==MenuNavigation.Down)input.Move(0,1);
+                if(p.A.WasPressed){input.Type();message="";}
+                if(p.X.WasPressed){input.Erase();message="";}
+                if(!p.Start.WasPressed)continue;
+                if(stage==OnboardingUi.Name){
+                    if(!draft.SetName(input.Entry)){message="Please enter your name.";continue;}
+                    stage=founding?OnboardingUi.Destination:OnboardingUi.Look;
+                }else{
+                    if(!draft.SetDestination(input.Entry)){message="Please enter a town name.";continue;}
+                    stage=OnboardingUi.Arrival;
+                }
+            }else if(stage==OnboardingUi.Arrival){
+                if(confirm)stage=OnboardingUi.Look;
+            }else if(stage==OnboardingUi.Look){
+                if(direction!=0){
+                    draft.SetSpecies((state.Species+(previous?-1:1)+VillagerSpecies.Count)%VillagerSpecies.Count);
+                    view.PrepareLook(state.Species);
+                }
+                if(confirm)stage=OnboardingUi.Farewell;
+            }else if(confirm)return true;
         }
     }
 }

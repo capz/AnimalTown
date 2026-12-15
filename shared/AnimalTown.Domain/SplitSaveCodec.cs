@@ -7,7 +7,7 @@ public static class SplitSaveCodec
     internal const int Magic=0x50535441;
     public const int TownData=0,HousePositions=1,ShopStates=2,PlayerVillager=3,Commit=4,MailData=9,JobData=10;
     public const int PartCount=7;
-    internal static bool IsProfileTownVersion(int version)=>version==4||version>=6&&version<=12;
+    internal static bool IsProfileTownVersion(int version)=>version==4||version>=6&&version<=13;
     // Schema 5 is independent for house anchors and vacant profile slots.
     // These records still participate in the v4 split snapshot family.
     internal static bool IsSlotKind(int kind)=>kind==PlayerVillager||kind>=5&&kind<=7;
@@ -90,7 +90,7 @@ public static class SplitSaveCodec
             bytes=source;if(bytes.Length<32||bytes.Length>SaveCodec.MaximumBytes)throw new InvalidOperationException("Invalid save record size");
             if(Int()!=Magic)throw new InvalidOperationException("Wrong save record magic");Version=Int();
             CatalogVersion=Int();
-            if((Version<1||Version>12||Version>=6&&kind!=TownData&&!(kind==Commit&&Version==6))||!Catalog.SupportsVersion(CatalogVersion)||Int()!=kind)throw new InvalidOperationException("Wrong save record type or version");
+            if((Version<1||Version>13||Version>=6&&kind!=TownData&&!(kind==Commit&&Version==6))||!Catalog.SupportsVersion(CatalogVersion)||Int()!=kind)throw new InvalidOperationException("Wrong save record type or version");
             family=Version>=6||Version==5&&(kind==HousePositions||IsSlotKind(kind))?4:Version;
             Sequence=Range(0,int.MaxValue);Seed=Int();if(Int()!=(verifiedLength==0?bytes.Length:verifiedLength))throw new InvalidOperationException("Save record length mismatch");
             if(verifiedLength==0){int crc=0;for(int i=0;i<4;i++)crc|=bytes[bytes.Length-4+i]<<(i*8);if((uint)crc!=SaveCodec.Crc(bytes,0,bytes.Length-4))throw new InvalidOperationException("Save record checksum failed");Checksum=crc;}
@@ -145,12 +145,13 @@ public static class SplitSaveCodec
         var t=s.Town;
         if(part==0){
         var snow=t.Traffic.Snow?.EncodeCheckpoint();
-        int version=t.TownLinkCode.Length==0?11:12;
+        bool bound=t.TownLinkCode.Length!=0;
+        int version=t.ChosenName.Length!=0?13:bound?12:11;
         var recovery=t.LostAndFound.Encode();
         int names=0;for(int i=0;i<6;i++)names+=t.Residents[i].Name.Length;
         // Exact capacity keeps Finish from retaining a second terrain/snow
         // record beside both maximum towns during card return.
-        int capacity=400+(version==12?152:0)+TownPaths.PackedBytes+TileTraffic.Bytes+24*(t.GroundCount+t.PlacedCount)+
+        int capacity=400+(bound?152:0)+(version==13?8+4*t.ChosenName.Length:0)+TownPaths.PackedBytes+TileTraffic.Bytes+24*(t.GroundCount+t.PlacedCount)+
             4*(s.BuildingTypes.Length+names+Runs(t.Tiles)+Runs(t.Elevation)+(snow?.Length??0)+Jobs.TownJobState.EncodedWordCount+recovery.Length);
         var w=new Writer(s,TownData,capacity,version);
         w.Int(Town.Width);w.Int(Town.Height);w.Int(TownGenerator.Version);w.Int(t.Day);w.Int(t.Month);w.Rle(t.Tiles);w.Rle(t.Elevation);
@@ -165,7 +166,9 @@ public static class SplitSaveCodec
         if(version>=8)w.Int(t.DaylightLocation);
         if(version>=9){var jobs=t.JobState.Encode();w.Int(jobs.Length);for(int i=0;i<jobs.Length;i++)w.Int(jobs[i]);}
         w.Int(t.Koban.X);w.Int(t.Koban.Z);w.Int(recovery.Length);for(int i=0;i<recovery.Length;i++)w.Int(recovery[i]);
-        if(version==12)
+        // Named towns may be unbound in drafts and portable snapshots.
+        if(version==13){w.Text(t.ChosenName);w.Int(bound?1:0);}
+        if(bound)
         {
             WriteCardSerial(w,t.CardContainerId);
             w.Text(t.TownLinkCode);
@@ -253,7 +256,8 @@ public static class SplitSaveCodec
             int count=r.Range(4,TownLostAndFound.MaximumEncodedWords);if(count>(records[0].Length-r.Offset-4)/4)throw new InvalidOperationException("Truncated lost-property records");
             var recovery=new int[count];for(int i=0;i<count;i++)recovery[i]=r.Int();t.LostAndFound.Decode(recovery);
         }
-        if(r.Version>=12)
+        if(r.Version==13)t.RestoreName(r.Text(16));
+        if(r.Version==12||r.Version==13&&r.Range(0,1)==1)
         {
             t.SetCardBinding(ReadCardSerial(r),r.Text(32));
             if(r.Range(0,1)==1)t.OfflineCardContainerId=ReadCardSerial(r);
