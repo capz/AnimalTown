@@ -137,7 +137,7 @@ internal static class BrandTextureAssets
     {
         VerifySources(root);Directory.CreateDirectory(Path.Combine(root,"out/disc"));Directory.CreateDirectory(Path.Combine(root,"out/brand"));
         using var card=SKBitmap.Decode(Path.Combine(root,"assets/textures/ui/saving-card.png"));
-        using var sprite=Fit(card,new SKRectI(0,0,card.Width,card.Height),36,36,1);
+        using var sprite=Fit(card,new SKRectI(0,0,card.Width,card.Height),32,32,0);
         File.WriteAllBytes(Path.Combine(root,"out/disc/saving-card.dndtex"),Package(sprite));
         using var logo=ComposeLogo(root);File.WriteAllBytes(Path.Combine(root,"out/disc",DiscName),Package(logo));Save(logo,Path.Combine(root,"out/brand/wordmark.png"));
         using var banner=BannerBitmap(root,96);Save(banner,Path.Combine(root,"out/brand/disc-banner.png"));
@@ -156,9 +156,9 @@ internal static class BrandTextureAssets
             throw new InvalidDataException("Title logo violates the 512x256 RGB5A3 native budget/header");
         byte[] card=File.ReadAllBytes(Path.Combine(root,"out/disc/saving-card.dndtex"));
         TexturePixels.Validate(card);
-        if(TexturePixels.Width(card)!=36||TexturePixels.Height(card)!=36||TexturePixels.Int(card,8)!=5||
-           card.Length!=32+36*36*2||(TexturePixels.Pixel(card,18,18)&255)!=255||(TexturePixels.Pixel(card,0,0)&255)!=0)
-            throw new InvalidDataException("Saving card needs a 36x36 RGB5A3 sprite with an opaque centre and clear margin");
+        if(TexturePixels.Width(card)!=32||TexturePixels.Height(card)!=32||TexturePixels.Int(card,8)!=5||
+           card.Length!=32+32*32*2||(TexturePixels.Pixel(card,16,16)&255)!=255||(TexturePixels.Pixel(card,0,0)&255)!=0)
+            throw new InvalidDataException("Saving card needs a 32x32 RGB5A3 sprite with an opaque centre and clear margin");
         using var expected=ComposeLogo(root);int clear=0,opaque=0,smooth=0;
         using var decoded=new SKBitmap(Width,Height,SKColorType.Rgba8888,SKAlphaType.Unpremul);
         for(int y=0;y<Height;y++)for(int x=0;x<Width;x++){

@@ -48,7 +48,7 @@ internal sealed class SaveIndicator : IDisposable
             ui.FillTriangle(center,previous,next,Gradient(i*.125f+8-phase,opacity));
             previous=next;
         }
-        card.Draw(ui,new RectF(0,0,36,36),new RectF(x-18,y-18,36,36),new Color32(255,255,255,opacity));
+        card.Draw(ui,new RectF(0,0,32,32),new RectF(x-17,y-17,34,34),new Color32(255,255,255,opacity));
         var background=TitleArt.Ink;var text=TitleArt.Cream;
         background.A=opacity;text.A=opacity;
         TitleArt.Rounded(ui,x-32,y+22,64,24,12,background);
