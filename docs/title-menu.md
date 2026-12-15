@@ -87,7 +87,8 @@ their saved device credentials for the same town and service.
 Options opens a cream modal with Video, Language and Data sections. Video offers
 480p/576p resolution and Yes/No widescreen choices, aligned on the right of each
 label. The underline marks the active output; Left/Right moves the candidate
-highlight and A applies and immediately saves it to Slot A. B closes the panel.
+highlight and A applies the choice immediately. B closes the panel and saves
+changed preferences and the selected online channel to the selected card.
 Language currently shows a disabled Coming soon entry. New console preferences
 do not change boot timing until a progressive mode is explicitly selected.
 
@@ -103,8 +104,7 @@ Auto/Auto for aspect-only changes so they retain timing and framebuffers.
 Progressive requires a compatible cable and display. Rejected modes/allocation
 failures preserve the active output and are not saved. Startup falls back to
 boot output if a saved mode is unavailable; hold X during startup to bypass a
-saved video mode when changing TVs. There is no extra keep/revert step: A is the
-requested commit action. The independent 16-byte options record is versioned,
+saved video mode when changing TVs. Reverting all edits before closing skips the write. The independent 16-byte options record is versioned,
 checksummed and read back after writing. Save failures explicitly report that
 the applied settings are session-only. Widescreen updates both drawing cameras
 and their outdoor/interior culling frusta. The title centers and fits its fixed

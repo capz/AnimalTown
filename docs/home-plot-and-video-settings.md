@@ -79,8 +79,8 @@ write or full card leaves the migration retryable. Temporary play writes neither
 record, and the selected memory-card slot remains authoritative.
 
 Title Options has three Video rows: Resolution, Widescreen and Edge smoothing.
-Left/Right selects On or Off and A applies and saves it through the normal
-options adapter. The applied underline follows the live hardware mode. A failed
+Left/Right selects On or Off and A applies it immediately. Exiting Options
+saves changed preferences together. The applied underline follows the live hardware mode. A failed
 display change leaves the preference unchanged. Enabling smoothing at 576p records
 the resulting 480p mode, and automatic interlaced timing remains automatic.
 The Language placeholder shares one line with Coming soon, preserving the

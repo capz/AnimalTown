@@ -305,7 +305,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private const int ProfilingModeOption=41,ExportProfileOption=42,VillagerVisualOption=44,CloudsOption=45,VillagerMipOption=49,VillagerTintOption=51;
     private bool villagerLodTint;
     private const int SnowDarknessOption=46,SnowRimStrengthOption=47,SnowRimSpreadOption=48,SnowEnabledOption=50;
-    private bool snowConfigDirty;
+    private bool snowConfigDirty,debugVisibilityChanged;
     private static readonly int[] testingOptions={0,2,3,11,16,17,SnowEnabledOption,35,SeasonPreviewOption,TimePreviewOption,19,SnowDarknessOption,SnowRimStrengthOption,SnowRimSpreadOption,21,22,23,34,36,37,38,31,32,ProfilingModeOption,ExportProfileOption,VillagerVisualOption,CloudsOption,VillagerMipOption,VillagerTintOption};
     private readonly int[] cloudMemory=new int[NativeMemory.SnapshotLength];
     private void SetClouds(bool enabled)
@@ -801,7 +801,16 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     }
     private void Say(string name,string text){ClearChatPresentation();if(!jobWritingDialogue)ResetJobConversation();dialogueVoice.Begin();voiceTick=0;returnToMenu=screen=="menu"&&(menuTab==SettingsTab||menuTab==TestingTab||godMode&&menuTab==2);if(returnToMenu){returnMenuTab=menuTab;returnMenuSelection=selected;}speaker=name;message=text;wrappedDialogue=dialogueText.Get(text);typeAt=0;screen="dialogue";}
     private bool Press(ControllerState p)=>p.A.WasPressed;
+    private bool EditingSettings=>SettingsOpen||screen=="menu"&&menuTab==TestingTab||
+        screen==VillagerVisualScreen||screen==DaylightLocationMenu.Screen||
+        screen=="dialogue"&&returnToMenu&&(returnMenuTab==SettingsTab||returnMenuTab==TestingTab);
     internal void Input(ControllerState p)
+    {
+        bool editing=EditingSettings;
+        HandleInput(p);
+        if(editing&&!EditingSettings&&!Saving)SaveMenuSettings();
+    }
+    private void HandleInput(ControllerState p)
     {
         if(Saving){FinishSave();return;}
         // Input can open and close a UI between 30 Hz movement ticks.
@@ -828,7 +837,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(session.Flight.Active){if(loadingFailed&&p.B.WasPressed){session.Flight.Cancel();ExitToTitle=true;}return;}
         if(!resourcesReady||!modelSceneReady||room==0&&!terrain.Ready){walkingTicks=0;if(loadingFailed&&session.Draft!=null&&p.B.WasPressed)ExitToTitle=true;return;}
         if(DebugMenuSettings.Read(p)){
-            saveIndicator.Run(()=>UserOptionsStorage.Save(UserOptionsStorage.Current),Draw);
+            if(EditingSettings)debugVisibilityChanged=!debugVisibilityChanged;
+            else saveIndicator.Run(()=>UserOptionsStorage.Save(UserOptionsStorage.Current),Draw);
             if(!DebugMenuSettings.Visible){
                 if(screen==VillagerVisualScreen){screen="menu";menuTab=SettingsTab;selected=0;}
                 ClearChatAttention();
@@ -836,7 +846,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
                 if(returnToMenu&&returnMenuTab==TestingTab){returnMenuTab=SettingsTab;returnMenuSelection=0;}
                 if(menuTab==SettingsTab)selected=Math.Min(selected,DaylightSettingsRow);
             }
-            saveStatus=UserOptionsStorage.Status;return;
+            if(!EditingSettings)saveStatus=UserOptionsStorage.Status;
+            return;
         }
         if(session.Draft!=null){OnboardingInput(p);return;}
         if(screen==VillagerVisualScreen){VillagerVisualInput(p);return;}
@@ -909,13 +920,13 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(p.Start.WasPressed){OpenSettings();return;}
         if(p.Y.WasPressed){screen=screen=="map"?"world":"map";return;}
         if(p.B.WasPressed&&screen=="item"){screen="menu";menuTab=0;selected=slot;return;}
-        if(p.B.WasPressed&&screen!="world"){if(screen=="menu")SaveSnowSettings();screen="world";return;}
+        if(p.B.WasPressed&&screen!="world"){screen="world";return;}
         if(screen=="lost"&&p.X.WasPressed){
             int index=LostIndex(selected),id=state.Town.LostAndFound.RecoveryIdAt(index);
             bool restored=KobanSite.InReach(state)&&TownItemActions.RestoreRecovery(state,state,TownItemActor.ForActivePlayer(state),id);
             Say("Koban",state.Visiting?"Lost property stays with this town's residents.":restored?"The visitor's removal has been undone.":id==0?"This item has no visitor removal to undo.":"The original spot is occupied. The item is still safe here.");return;
         }
-        if(p.X.WasPressed){if(screen=="menu")SaveSnowSettings();screen=screen=="menu"?"world":"menu";selected=0;menuTab=0;return;}
+        if(p.X.WasPressed){screen=screen=="menu"?"world":"menu";selected=0;menuTab=0;return;}
         if(screen=="map")return;
         if(screen=="world")
         {
@@ -1089,11 +1100,15 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         renderDebug.SnowRimStrength=debugConfig.Values[DevConfig.SnowRimStrengthIndex];
         renderDebug.SnowRimSpread=debugConfig.Values[DevConfig.SnowRimSpreadIndex];
     }
-    private void SaveSnowSettings()
+    private void SaveMenuSettings()
     {
-        if(!snowConfigDirty)return;
+        if(!snowConfigDirty&&!debugVisibilityChanged)return;
         bool saved=false;
-        saveIndicator.Run(()=>saved=DevConfigStorage.Save(debugConfig),Draw);
+        saveIndicator.Run(()=>{
+            if(debugVisibilityChanged)UserOptionsStorage.Save(UserOptionsStorage.Current);
+            if(snowConfigDirty)saved=DevConfigStorage.Save(debugConfig);
+        },Draw);
+        if(debugVisibilityChanged){saveStatus=UserOptionsStorage.Status;debugVisibilityChanged=false;}
         if(saved)snowConfigDirty=false;
     }
     private static string PreviewSeasonName(int season)=>season<0?"Auto":TerrainTiles.SeasonName(season);
