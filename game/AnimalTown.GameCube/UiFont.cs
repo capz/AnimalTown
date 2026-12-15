@@ -95,6 +95,7 @@ internal sealed class UiFont
     internal float Measure(string text,float scale=1)=>font.MeasureText(text,scale*factor).X;
     internal float MeasureGlyph(char c)=>font.GetGlyph(c).Advance*factor;
     internal RectF GlyphBounds(string text,float scale=1)=>font.GlyphBounds(text,scale*factor);
+    internal float LineHeight(float scale)=>font.LineHeight*factor*scale;
     internal int LinesThatFit(float height,float scale)
     {
         float available=height/(scale*factor);

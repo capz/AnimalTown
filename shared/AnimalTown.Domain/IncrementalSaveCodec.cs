@@ -71,7 +71,7 @@ internal static class IncrementalSaveCodec
         for(int i=0;i<a.Length-4;i++)if((i<16||i>=20)&&a[i]!=b[i])return false;
         return true;
     }
-    internal static byte[] Encode(GameState s,int part,bool legacy=false,bool externalInbox=false,Func<string,byte[]>? mailboxReader=null)
+    internal static byte[] Encode(GameState s,int part,bool legacy=false,bool externalInbox=false,Func<string,byte[]>? mailboxReader=null,bool separateTraffic=false)
     {
         if(part==MailPart||part==JobPart)return EncodeSection(s,part==MailPart,externalInbox,mailboxReader);
         if(part==ResidentPart){
@@ -83,7 +83,7 @@ internal static class IncrementalSaveCodec
             if(s.Town.Jobs.Initialized){long clock=s.Town.Jobs.Watermark;w.Int(JobClockMarker);w.Int((int)clock);w.Int((int)(clock>>32));}
             return w.Finish();
         }
-        var bytes=SplitSaveCodec.EncodePart(s,part,runtimeProjection:!legacy&&part>=2,legacyClock:legacy&&part==2);
+        var bytes=SplitSaveCodec.EncodePart(s,part,runtimeProjection:!legacy&&part>=2,legacyClock:legacy&&part==2,separateTraffic:separateTraffic);
         if(part==0){var offsets=RuntimeOffsets(bytes);for(int i=0;i<offsets.Length;i++)Put(bytes,offsets[i],0);Checksum(bytes);}
         return bytes;
     }
@@ -149,16 +149,20 @@ internal static class IncrementalSaveCodec
         n=r.Range(0,256);for(int i=0;i<n*6;i++)r.Int();
         positions[at++]=r.Offset;r.Int();for(int i=0;i<(r.Version>=11?BuildingWorld.Count:BuildingSave.ProfileBuildingCount);i++)r.Int();
         for(int i=0;i<42;i++){positions[at++]=r.Offset;r.Int();}
-        if(r.Version>=6)r.Paths(new TownPaths());
-        if(r.Version>=7)r.Traffic(null);
-        if(r.Version>=10)r.SnowCheckpoint(null,r.Version>=11);
+        int layout=r.TownLayout();
+        if(layout!=13&&layout!=15){
+            if(r.Version>=6)r.Paths(new TownPaths());
+            if(r.Version>=7)r.Traffic(null);
+            if(r.Version>=10)r.SnowCheckpoint(null,r.Version>=11);
+        }
         if(r.Version>=8)r.Range(r.Version>=9?0:1,DaylightLocations.Count);
         // Like NPC positions, the entire job extension belongs to AT-Residents.
         // Its static projection is zero; full semantic validation runs after
         // restoring all words from the same committed reference manifest.
         if(r.Version>=9)for(int i=0;i<=Jobs.TownJobState.EncodedWordCount;i++){positions[at++]=r.Offset;r.Int();}
         if(r.Version>=11){r.Int();r.Int();r.SkipWords(r.Range(4,TownLostAndFound.MaximumEncodedWords));}
-        if(r.Version>=12)
+        if(layout>=14)r.SkipText(16);
+        if(layout==12||layout==13||layout>=14&&r.Range(0,1)==1)
         {
             r.SkipWords(2);
             r.SkipText(32);

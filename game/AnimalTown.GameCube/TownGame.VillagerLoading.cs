@@ -29,10 +29,7 @@ internal sealed partial class TownGame
                 else modelTextures.Forget(slot);
                 continue;
             }
-            // The model package includes the base. Only choose detail after
-            // the instance exists. Native publication also waits for a draw.
-            var p=actorVisibility.Locations[actor];
-            int edge=room==0?VillagerLod.TextureAtOffset(p.X-state.X,p.Z-state.Z):128;
+            int edge=actorVisibility.TextureEdges[actor];
             if(visualOverrides[actor]){
                 int appearance=visualSwap!.Selection.Current(state,actor);
                 modelTextures.Demand(slot,actors[actor]!.Model,VillagerAppearance.Models[appearance],villagerMipLimit==32?0:Math.Min(edge,villagerMipLimit));
@@ -64,7 +61,8 @@ internal sealed partial class TownGame
         if(room!=0)indoorCamera.Configure(BuildingWorld.Definition(state,BuildingWorld.Building(room)));
         int opaque=0;
         for(int type=0;type<BuildingCatalog.Count;type++)if(buildings.ExteriorReady(type))opaque|=1<<type;
-        actorVisibility.Prepare(state,villagers.Doors,indoorCamera,waterInspection,cachedPlayerHeight,opaque,room==0&&terrain.Ready);
+        actorVisibility.Prepare(state,villagers.Doors,indoorCamera,waterInspection,cachedPlayerHeight,opaque,
+            room==0&&terrain.Ready,fullDetail:session.Draft!=null);
         // A visible base model is required even while scenery streams.
         // Suppress only speculative work until the opaque kits are ready.
         int needed=actorVisibility.NeededMask;

@@ -48,6 +48,18 @@ internal sealed class ModelTextureResidency : IDisposable
         edges[slot]=targetEdge;
     }
     internal void Forget(int slot)=>Demand(slot,null,null,0);
+    // The backpack restores its atlas synchronously between frames. Give
+    // its pages priority over warm model detail even when a short-lived
+    // menu opens before the next residency grant. Keep every base texture.
+    internal void MakeRoomForAtlas(int bytes,long now)
+    {
+        if(stopped||Memory==null||Memory.CanAdmit(bytes,now,true))return;
+        for(int i=0;i<models.Length;i++)if(models[i]!=null&&detailBytes[i]>0){
+            NativeModelTextures.State(models[i]!,0,info);
+            Detail(i,info[1]);
+        }
+        Memory.RequestObservation();
+    }
     private int State(int slot)
     {
         float target=reclaim&&edges[slot]>0?32:edges[slot];

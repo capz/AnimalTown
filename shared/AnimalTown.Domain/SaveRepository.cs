@@ -104,8 +104,11 @@ public sealed partial class SaveRepository
     {
         var wire=ReadReferenced(m);
         var parts=IncrementalSaveCodec.Restore(m,wire,out bool hasClock,out long clock,verified:true);
-        return SplitSaveCodec.DecodeProfiles(parts,snapshot,textMemo,m.Sequences[2],hasClock,clock,
+        var decoded=SplitSaveCodec.DecodeProfiles(parts,snapshot,textMemo,m.Sequences[2],hasClock,clock,
             m.Parts==IncrementalSaveCodec.Count?wire:null,m.Inbox,m.Inbox==null?null:MailboxReader());
+        if(snapshot==null&&(wire[0][4]==15||wire[0][4]==13&&decoded.Town.ChosenName.Length==0))
+            FootstepCheckpoint.Restore(storage,decoded);
+        return decoded;
     }
     public GameState? Load()=>Load(null);
     // Read the foreign town's committed resident roster without constructing
@@ -323,7 +326,8 @@ public sealed partial class SaveRepository
         return candidate;
     }
     public void Save(GameState state)=>Save(state,false);
-    private void Save(GameState state,bool forcePublication,bool bindTown=true)
+    public void SaveFromMenu(GameState state)=>Save(state,false,separateTraffic:true);
+    private void Save(GameState state,bool forcePublication,bool bindTown=true,bool separateTraffic=false)
     {
         if(state.IsOnlineProjection)throw new InvalidOperationException("An online destination cannot replace your home save");
         LastWrittenRecords=LastWrittenBytes=0;
@@ -336,7 +340,7 @@ public sealed partial class SaveRepository
             if(current.References==null||!MatchesCurrent(state,current.References))throw new InvalidOperationException("The town on this card has changed. Reload before saving.");
             state.Sequence=current.Sequence;
             if(current.References.Inbox!=null)state.Town.Jobs.AdoptMailbox(current.References.Inbox,MailboxReader());
-            Save(state,false,bindTown);return;
+            Save(state,false,bindTown,separateTraffic);return;
         }
         if(current!=null&&current.References==null)SplitSaveCodec.VerifyCommitted(current.Commit,ReadParts(current.Bank));
         if(bindTown&&storage is ITownCardBindingStorage binding)binding.PrepareTownBinding(state.Town);
@@ -346,8 +350,13 @@ public sealed partial class SaveRepository
             var m=new IncrementalSaveCodec.Manifest{Sequence=state.Sequence,Seed=state.Town.Seed,Bank=current==null?state.Sequence%2:1-current.Bank};
             bool changed=forcePublication||current?.References==null;
             var modified=new bool[MailboxPages.Count];
-            changed=PrepareMailbox(state,current?.References,m,modified,previous==int.MaxValue)||changed;
-            for(int i=0;i<IncrementalSaveCodec.Count;i++)changed=SavePart(state,i,current?.References,m,previous==int.MaxValue)||changed;
+            bool mailChanged=PrepareMailbox(state,current?.References,m,modified,previous==int.MaxValue);
+            changed|=mailChanged;
+            // New inbox pages keep their ordered publication protocol.
+            // Healthy, unchanged pages can be referenced by either root.
+            var batch=separateTraffic&&!mailChanged?storage as SaveReadCache:null;
+            batch?.BeginBatch();
+            for(int i=0;i<IncrementalSaveCodec.Count;i++)changed=SavePart(state,i,current?.References,m,previous==int.MaxValue,separateTraffic)||changed;
             if(!changed){state.Sequence=previous;m.Sequence=previous;}
             else if(previous==int.MaxValue)throw new InvalidOperationException("Save sequence exhausted");
             var commit=IncrementalSaveCodec.Commit(state,m);
@@ -355,7 +364,7 @@ public sealed partial class SaveRepository
             // temporaries in SavePart's separate native GC frame.
             if(changed)DecodeReference(IncrementalSaveCodec.Read(commit,m.Bank),state.Town);
             Publish(SplitSaveCodec.FileName(SplitSaveCodec.Commit,m.Bank),commit);
-            if(m.Inbox!=null)
+            if(m.Inbox!=null&&batch==null)
             {
                 state.Town.Jobs.AdoptMailbox(m.Inbox,MailboxReader());
                 MirrorMailbox(state,m.Inbox,modified);
@@ -364,8 +373,12 @@ public sealed partial class SaveRepository
             // A cut during mirror repair always leaves its new references intact.
             for(int i=0;i<IncrementalSaveCodec.Count;i++)RepairCopy(m,i);
             Publish(SplitSaveCodec.FileName(SplitSaveCodec.Commit,1-m.Bank),commit);
+            batch?.Flush();
             VerifyReferences(m);
-        }catch{state.Sequence=previous;throw;}
+        }catch{
+            if(storage is SaveReadCache cache)cache.DiscardBatch();
+            state.Sequence=previous;throw;
+        }
     }
     private void MatchStored(string name,byte[] expected)
     {if(expected.Length>8192&&storage is ISaveSnapshotStorage verified){if(!verified.Matches(name,expected,-1,expected.Length,0,false))throw new InvalidOperationException("Save readback differs from snapshot");}else Match(storage.Read(name),expected);}
@@ -384,10 +397,21 @@ public sealed partial class SaveRepository
     private bool MatchesCurrent(GameState state,IncrementalSaveCodec.Manifest current,bool streaming=false)
     {if(!MailboxMatches(state,current.Inbox))return false;for(int i=0;i<current.Parts;i++)if(!MatchesCurrentPart(state,current,i,streaming))return false;return true;}
     private bool MatchesCurrentPart(GameState state,IncrementalSaveCodec.Manifest current,int part,bool streaming)
-    {var encoded=IncrementalSaveCodec.Encode(state,part,current.Parts==IncrementalSaveCodec.LegacyCount,current.Inbox!=null,storage.Read);if((streaming||current.Lengths[part]>8192)&&storage is ISaveSnapshotStorage){LargeReference(current,part,encoded,out bool same);return same;}return IncrementalSaveCodec.SamePayload(ReadReference(current,part),encoded);}
-    private bool SavePart(GameState state,int part,IncrementalSaveCodec.Manifest? current,IncrementalSaveCodec.Manifest next,bool exhausted)
     {
-        var encoded=IncrementalSaveCodec.Encode(state,part,false,next.Inbox!=null,storage.Read);
+        var encoded=IncrementalSaveCodec.Encode(state,part,current.Parts==IncrementalSaveCodec.LegacyCount,current.Inbox!=null,storage.Read);
+        // A bound menu projection is always shorter by at least the two
+        // overlay arrays. Still compare all encoded bytes and the reference.
+        if(part==0&&current.Lengths[part]<encoded.Length&&state.Town.TownLinkCode.Length!=0)
+            encoded=IncrementalSaveCodec.Encode(state,0,separateTraffic:true);
+        if((streaming||current.Lengths[part]>8192)&&storage is ISaveSnapshotStorage){
+            LargeReference(current,part,encoded,out bool same);
+            return same;
+        }
+        return IncrementalSaveCodec.SamePayload(ReadReference(current,part),encoded);
+    }
+    private bool SavePart(GameState state,int part,IncrementalSaveCodec.Manifest? current,IncrementalSaveCodec.Manifest next,bool exhausted,bool separateTraffic)
+    {
+        var encoded=IncrementalSaveCodec.Encode(state,part,false,next.Inbox!=null,storage.Read,separateTraffic);
         if(current!=null&&part>=current.Parts)current=null;
         if(current!=null){
             if(current.Lengths[part]>8192&&storage is ISaveSnapshotStorage){LargeReference(current,part,encoded,out bool same);if(same){ReuseReference(current,next,part);return false;}}

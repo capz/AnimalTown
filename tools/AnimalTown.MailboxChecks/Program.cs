@@ -13,6 +13,110 @@ static string Body(int profile,int slot)
 }
 static SaveRepository Mount(Blocks raw)=>new(new SaveReadCache(new MailStore(raw)));
 
+static void CheckMenuSaves(bool named)
+{
+    // Exercise the real record store, including the first conversion from an
+    // embedded town. Publication and the optional overlay have separate cut points.
+    var pocketCard=new Blocks(32);
+    var oldStore=new MailStore(pocketCard,true);
+    var pocketState=new GameState(7319);
+    if(named)pocketState.Town.RestoreName("Brookside");
+    pocketState.ResidentJobs.Enable(23495,JobCalendar.At(2027,7,15,12));
+    pocketState.Town.SetCardBinding(42,"0123456789ABCDEF0123456789ABCDEF");
+    pocketState.Town.Traffic.Visits[33]=61;
+    if(named){
+        // The first Koban preview wrote the full named layout as v13.
+        var preview=SplitSaveCodec.Encode(pocketState);
+        var town=preview[0];
+        town[4]=13;
+        BinaryPrimitives.WriteUInt32LittleEndian(town.AsSpan(town.Length-4),SaveCodec.Crc(town,0,town.Length-4));
+        var loadedPreview=SplitSaveCodec.Decode(preview);
+        Require(loadedPreview.Town.Name=="Brookside"&&loadedPreview.Town.Traffic.Visits[33]==61,"named preview save");
+    }
+    new SaveRepository(oldStore).Save(pocketState);
+    var original=pocketCard.Clone();
+    var oldTown=oldStore.Read("AT-Town0");
+    Require(SplitSaveCodec.ReadVersion(oldTown)==(named?14:12)&&Mount(original.Clone()).Load()!.Town.Name==pocketState.Town.Name,"full town name");
+    pocketState.Pockets[0]=Catalog.Pear;
+    pocketCard.Writes.Clear();
+    Mount(pocketCard).SaveFromMenu(pocketState);
+    int conversionWrites=pocketCard.Writes.Count;
+    var converted=new MailStore(pocketCard);
+    var leanTown=converted.Read("AT-Town0");
+    Require(SplitSaveCodec.ReadVersion(leanTown)==(named?15:13)&&oldTown.Length-leanTown.Length>=TileTraffic.Bytes+TownPaths.PackedBytes,"traffic still embedded");
+    Require(!converted.Contains(FootstepCheckpoint.Name)&&Mount(pocketCard).Load()!.Pockets[0]==Catalog.Pear,"missing footsteps invalidated pockets");
+    for(int cut=0;cut<conversionWrites;cut++)foreach(bool torn in new[]{false,true}){
+        var disk=original.Clone();
+        var state=Mount(disk).Load()!;
+        state.Pockets[0]=Catalog.Pear;
+        disk.CutAt=cut;disk.Torn=torn;
+        try{Mount(disk).SaveFromMenu(state);throw new Exception("cut went unnoticed");}catch(IOException){}
+        var loaded=Mount(disk).Load()!;
+        Require(loaded.Sequence==1&&loaded.Pockets[0]==Catalog.WorkShirt||loaded.Sequence==2&&loaded.Pockets[0]==Catalog.Pear,"mixed pocket publication");
+        Mount(disk).SaveFromMenu(state);
+        Require(Mount(disk).Load()!.Pockets[0]==Catalog.Pear,"publication retry lost pockets");
+    }
+    pocketState.Town.Traffic.SetWinter(true);
+    int snowy=Enumerable.Range(34,Town.Cells-34).First(cell=>SnowWear.Covers(pocketState.Town,cell%Town.Width,cell/Town.Width)
+        &&pocketState.Town.Walkable(cell%Town.Width,cell/Town.Width));
+    pocketState.Town.Traffic.Enter(pocketState.Town,snowy%Town.Width,snowy/Town.Width);
+    pocketState.Town.Paths.Set(33,0,1);
+    var overlay=FootstepCheckpoint.Capture(pocketState);
+    converted.Write(FootstepCheckpoint.Name,overlay);
+    var restored=Mount(pocketCard).Load()!;
+    Require(restored.Town.Name==pocketState.Town.Name,"menu save lost town name");
+    Require(restored.Town.Traffic.Visits[33]==61&&restored.Town.Paths.At(33,0)==1&&restored.Town.Traffic.Winter&&
+        restored.Town.Traffic.Snow!.VisitCount(snowy%Town.Width,snowy/Town.Width)==1,"checkpoint failed to restore");
+    restored.Town.Traffic.Visits[33]=70;
+    pocketCard.Writes.Clear();
+    Mount(pocketCard).SaveFromMenu(restored);
+    Require(pocketCard.Writes.Count==0&&restored.Sequence==2,"steps advanced the player save");
+    restored.Pockets[0]=Catalog.WorkShirt;
+    Mount(pocketCard).SaveFromMenu(restored);
+    Require(pocketCard.Writes.Count==3&&new MailStore(pocketCard).Read("AT-Town0").SequenceEqual(leanTown),"pocket edit rewrote static town");
+    Require(Mount(pocketCard).Load()!.Town.Traffic.Visits[33]==61,"player transaction published live traffic");
+    var latestSteps=FootstepCheckpoint.Capture(restored);
+    for(int cut=0;cut<2;cut++){
+        var disk=pocketCard.Clone();disk.CutAt=cut;disk.Torn=true;
+        try{new MailStore(disk).Write(FootstepCheckpoint.Name,latestSteps);throw new Exception("footstep cut went unnoticed");}catch(IOException){}
+        var loaded=Mount(disk).Load()!;
+        Require(loaded.Sequence==3&&loaded.Pockets[0]==Catalog.WorkShirt,"footstep cut rolled back pockets");
+    }
+    var damaged=pocketCard.Clone();
+    damaged.Corrupt(FootstepCheckpoint.Name);
+    var recovered=Mount(damaged).Load()!;
+    Require(recovered.Sequence==3&&recovered.Pockets[0]==Catalog.WorkShirt&&recovered.Town.Traffic.Visits[33]==0,"damaged overlay affected save");
+    var foreign=new GameState(restored.Town.Seed);
+    foreign.Town.SetCardBinding(42,"ABCDEF0123456789ABCDEF0123456789");
+    foreign.Town.Traffic.Visits[33]=99;
+    new MailStore(pocketCard).Write(FootstepCheckpoint.Name,FootstepCheckpoint.Capture(foreign));
+    Require(Mount(pocketCard).Load()!.Town.Traffic.Visits[33]==0,"another town supplied footsteps");
+    // A torn directory during handoff still selects one complete source
+    // of personal banks. The browser entry has both copies before retirement.
+    foreach(bool torn in new[]{false,true}){
+        var disk=pocketCard.Clone();
+        var directory=new TownCardRecords(disk);
+        byte[] first=directory.Read("AT-Player0"),second=directory.Read("AT-Player1");
+        disk.CutAt=0;disk.Torn=torn;
+        try{directory.DeletePair("AT-Player0","AT-Player1");throw new Exception("retirement cut unnoticed");}catch(IOException){}
+        directory=new TownCardRecords(disk);
+        Require(directory.Contains("AT-Player0")==directory.Contains("AT-Player1"),"half-retired villager");
+        if(directory.Contains("AT-Player0"))
+            Require(directory.Read("AT-Player0").SequenceEqual(first)&&directory.Read("AT-Player1").SequenceEqual(second),"retirement changed bank");
+    }
+    var cachedDisk=new Blocks(8);
+    var sectors=new SaveBlockCache(cachedDisk);
+    var sector=new byte[8192];
+    sectors.Read(2,sector);sectors.Read(2,sector);
+    Require(cachedDisk.Reads.Count==1,"repeated sector read");
+    sector[1]=7;
+    sectors.Write(2,sector);sector[1]=0;sectors.Read(2,sector);
+    Require(cachedDisk.Reads.Count==2&&sector[1]==7,"verification did not reach card");
+    Console.WriteLine($"Menu save checks passed with {conversionWrites} conversion writes, three pocket writes, independent winter paths and interrupted publications.");
+}
+CheckMenuSaves(false);
+CheckMenuSaves(true);
+
 var raw=new Blocks(192);
 var store=new MailStore(raw,initialize:true);
 var repository=new SaveRepository(store);
@@ -198,11 +302,13 @@ Console.WriteLine("Travel postcard record checks passed: four bounded screenshot
 
 Console.WriteLine("Mailbox card checks passed: 512 letters, zero body-sector reads at boot/position save, one sector per page, "+cuts+" power-loss/retry cases, canonical export and corruption recovery.");
 
-sealed class MailStore : ISaveStorage,IPagedMailboxStorage
+sealed class MailStore : ISaveStorage,IPagedMailboxStorage,ISaveBatchStorage
 {
     private readonly Blocks blocks;
     private readonly TownCardRecords directory;
     internal MailStore(Blocks blocks,bool initialize=false){this.blocks=blocks;directory=new TownCardRecords(blocks,initialize);}
+    public bool TryWriteBatch(string[] names,byte[][] values,int count)=>directory.TryWriteBatch(names,values,count);
+    internal bool Contains(string name)=>directory.Contains(name);
     internal int PageRecords=>directory.Names().Count(MailboxPages.IsPageFile);
     public bool SupportsMailboxPages=>true;
     public Func<string,byte[]> ReopenMailboxReader()=>name=>new TownCardRecords(blocks,directoryOnly:true).Read(name);
@@ -243,7 +349,7 @@ sealed class Blocks : ICardBlockStorage
             int len=Array.IndexOf(root,(byte)0,at,32)-at;
             if(len<=0)continue;
             string name=Encoding.ASCII.GetString(root,at,len);
-            if(MailboxPages.IsPageFile(name))yield return (name,Int(root,at+32),Int(root,at+36));
+            if(name==FootstepCheckpoint.Name||MailboxPages.IsPageFile(name))yield return (name,Int(root,at+32),Int(root,at+36));
         }
     }
     internal IEnumerable<int> SectorsFor(string name)=>BodyEntries().Where(e=>e.Name==name).Select(e=>e.Sector);

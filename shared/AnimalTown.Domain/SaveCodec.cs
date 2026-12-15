@@ -26,6 +26,7 @@ public static class SaveCodec
     internal static void RequireLegacyProfile(GameState s)
     {
         if(s.Species>=VillagerSpecies.OriginalCount)throw new InvalidOperationException("Legacy export cannot represent this villager species");
+        if(s.Town.ChosenName.Length!=0)throw new InvalidOperationException("Legacy export cannot discard the town name");
         if(s.Town.DaylightLocation!=0)throw new InvalidOperationException("Legacy export cannot discard the daylight location");
         if(!s.Town.JobState.IsPristine)throw new InvalidOperationException("Legacy export cannot discard job availability or random streams");
         if(s.Town.Traffic.Snow?.HasCheckpoint==true)throw new InvalidOperationException("Legacy export cannot discard snow dents");
@@ -47,7 +48,7 @@ public static class SaveCodec
         var snow=profiles?s.Town.Traffic.Snow?.EncodeCheckpoint():null;
         int elevationRuns=1;for(int i=1;i<Town.Cells;i++)if(s.Town.Elevation[i]!=s.Town.Elevation[i-1])elevationRuns++;
         int jobWords=profiles&&s.Town.Jobs.Initialized?s.Town.Jobs.CountWords(externalInbox):0;
-        int version=profiles?16:7;
+        int version=!profiles?7:s.Town.ChosenName.Length==0?16:17;
         var recovery=profiles?s.Town.LostAndFound.Encode():null;
         var profileRecords=profiles?new byte[GameState.ProfileCount][]:null;
         if(profileRecords!=null)for(int i=0;i<profileRecords.Length;i++)profileRecords[i]=ProfileCodec.Encode(s,i);
@@ -85,6 +86,7 @@ public static class SaveCodec
             Put(b,ref p,s.Town.Koban.X);Put(b,ref p,s.Town.Koban.Z);
             Put(b,ref p,recovery!.Length);for(int i=0;i<recovery.Length;i++)Put(b,ref p,recovery[i]);
         }
+        if(version>=17)Text(b,ref p,s.Town.ChosenName);
         if(b!=null){int h=16;Put(b,ref h,p);Put(b,ref h,(int)Crc(b,24,p-24));}return p;
         }
     }
@@ -95,13 +97,20 @@ public static class SaveCodec
     internal static GameState ValidateSnapshot(byte[] b,Town snapshot)
     {return Decode(b,snapshot);}
     internal static GameState ValidateDraft(byte[] b,Town snapshot)
-    {return Decode(b,snapshot,snapshot.Jobs.CardMail,snapshot.Jobs.CardMailReader);}
+    {
+        // Combined snapshots exclude card-specific data. Keep it on the private
+        // draft and when reconstructing a first-save attempt for exact retry.
+        var state=Decode(b,snapshot,snapshot.Jobs.CardMail,snapshot.Jobs.CardMailReader);
+        if(snapshot.TownLinkCode.Length>0)state.Town.SetCardBinding(snapshot.CardContainerId,snapshot.TownLinkCode);
+        state.Town.OfflineCardContainerId=snapshot.OfflineCardContainerId;
+        return state;
+    }
     private static GameState Decode(byte[] b,Town? snapshot,MailboxPages.Reference[]? pages=null,Func<string,byte[]>? mailboxReader=null)
     {
         if(b.Length<160||b.Length>MaximumBytes)throw new InvalidOperationException("Invalid save size");int p=0;
         if(Get(b,ref p)!=0x41544f57)throw new InvalidOperationException("Invalid save magic");int version=Get(b,ref p);
         int catalogVersion=Get(b,ref p);
-        if((version<4||version>16)||!Catalog.SupportsVersion(catalogVersion))throw new InvalidOperationException("Unsupported save version");
+        if((version<4||version>17)||!Catalog.SupportsVersion(catalogVersion))throw new InvalidOperationException("Unsupported save version");
         if(snapshot!=null&&version<11)throw new InvalidOperationException("Readback requires current save format");
         int seq=Range(b,ref p,0,int.MaxValue);if(Get(b,ref p)!=b.Length||(uint)Get(b,ref p)!=Crc(b,24,b.Length-24))throw new InvalidOperationException("Save checksum failed");
         // Town dimensions must match exactly. Old larger towns are not cropped
@@ -194,6 +203,7 @@ public static class SaveCodec
             var recovery=new int[words];for(int i=0;i<words;i++)recovery[i]=Get(b,ref p);s.Town.LostAndFound.Decode(recovery);
             s.Town.Koban.Validate(s);
         }else s.Town.Koban.Migrate(s);
+        if(version>=17)s.Town.RestoreName(Text(b,ref p,16));
         int placedCount=s.Town.PlacedCount;s.Town.PlacedCount=0;
         for(int i=0;i<placedCount;i++){var q=s.Town.Placed[i];if(!s.CanPlace(q.Item,q.X,q.Z,q.Rotation,q.Room,q.Owner,true))throw new InvalidOperationException("Invalid placement");s.Town.PlacedCount++;}
         if(p!=b.Length)throw new InvalidOperationException("Trailing save bytes");
