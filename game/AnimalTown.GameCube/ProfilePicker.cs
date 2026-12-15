@@ -20,7 +20,9 @@ internal static class ProfilePicker
                 {
 #if ANIMALTOWN_ONLINE_PLAY
                     bool closed=OnlinePlay.CloseLastResident(config,session);
-                    status=closed&&session.DeleteProfile(session.OnlineDeletionProfile)?"Villager deleted. The online town is closed.":"Villager kept. Finish online closure before deleting.";
+                    bool deleted=false;
+                    if(closed)LoadingScreen.Save(()=>deleted=session.DeleteProfile(session.OnlineDeletionProfile));
+                    status=deleted?"Villager deleted. The online town is closed.":"Villager kept. Finish online closure before deleting.";
 #endif
                     continue;
                 }
@@ -57,8 +59,8 @@ internal static class ProfilePicker
 #endif
                         }
                     }
-                    view.Modal=ProfilePickerUi.Busy;view.Draw();
-                    if(!session.DeleteProfile(view.Selected)){view.Modal=ProfilePickerUi.Failure;continue;}
+                    view.Modal=ProfilePickerUi.Busy;
+                    if(!view.Delete(session)){view.Modal=ProfilePickerUi.Failure;continue;}
                     view.Refresh(session.State,session.Loaded);view.Modal=0;view.Status="Villager deleted.";
                 }
                 continue;

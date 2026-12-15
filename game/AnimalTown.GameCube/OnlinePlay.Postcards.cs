@@ -29,7 +29,7 @@ internal sealed partial class OnlinePlay
                 var incoming = ReadPostcards(path, cards);
                 if (incoming != cards)
                 {
-                    OnlinePostcardCard.Save(home, incoming);
+                    Ui.Save(()=>OnlinePostcardCard.Save(home, incoming));
                     cards = incoming;
                 }
             }
@@ -55,7 +55,9 @@ internal sealed partial class OnlinePlay
             if (choice >= 0)
             {
                 selection = choice;
-                if (!SavePostcardDeparture())
+                bool saved=false;
+                Ui.Save(()=>saved=SavePostcardDeparture());
+                if (!saved)
                 {
                     status = "Couldn't save your town. Try again before leaving.";
                     continue;
@@ -63,7 +65,7 @@ internal sealed partial class OnlinePlay
             }
             if (readChanged)
             {
-                OnlinePostcardCard.Save(home, cards);
+                Ui.Save(()=>OnlinePostcardCard.Save(home, cards));
                 readChanged = false;
             }
             if (choice < 0) return true;

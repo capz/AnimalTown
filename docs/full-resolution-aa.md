@@ -1,8 +1,8 @@
 # Full-resolution antialiasing
 
 Title **Options → Video → Edge smoothing** has **On / Off** choices, enabled by
-default. Left/Right selects a choice; A applies it and saves to the selected memory
-card. The underline follows the active display, while navigation alone changes
+default. Left/Right selects a choice and A applies it immediately. Closing Options
+saves any changes to the selected card. The underline follows the active display, while navigation alone changes
 neither the live mode nor the stored preference. A card error leaves the live
 choice active and reports that it was not saved. Temporary play applies only for
 the session. Both former debug AA controls are retired.

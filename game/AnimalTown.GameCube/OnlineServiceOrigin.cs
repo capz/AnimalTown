@@ -28,13 +28,24 @@ internal static class OnlineServiceOrigin
 
     // Keep an existing town's credentials and hosted journal on their original
     // service. The ordinary recovery and migration flows remain unchanged.
+    internal static bool CanSwitchChannel()
+    {
+        using var card=SaveCards.Mount();
+        return CanSwitchChannel(card);
+    }
+    private static bool CanSwitchChannel(MemoryCard card)
+    {
+        foreach(var entry in card.GetEntries())
+            if(TownDataDeletion.IsOnlineFile(entry.Name)||entry.Name==TownDataDeletion.Marker)return false;
+        return true;
+    }
     internal static bool TrySwitchChannel(string origin)
     {
         if(origin!=OnlineServiceChannel.ProdOrigin&&origin!=OnlineServiceChannel.StagingOrigin)
             throw new ArgumentException("Expected a predefined online channel.",nameof(origin));
         using var card=SaveCards.Mount();
-        foreach(var entry in card.GetEntries())
-            if(TownDataDeletion.IsOnlineFile(entry.Name)||entry.Name==TownDataDeletion.Marker)return false;
+        // The card may have changed since the player applied the choice.
+        if(!CanSwitchChannel(card))return false;
         Write(card,origin);
         return true;
     }

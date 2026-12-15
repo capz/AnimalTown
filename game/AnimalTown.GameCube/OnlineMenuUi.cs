@@ -162,7 +162,7 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
             TitleArt.Rounded(ui,336,start+i*47,288,42,14,i==selected?new Color32(221,231,188):new Color32(236,226,197));
             Text(rows[i],350,start+12+i*47,.75f,260,TitleArt.Ink);
         }
-        if(!auditSaving)Text(auditDialogue.Length==0?hint:"D-pad / A: choose",340,452,.58f,280,TitleArt.Ink);
+        if(!auditSaving&&!saveIndicator.Busy)Text(auditDialogue.Length==0?hint:"D-pad / A: choose",340,452,.58f,280,TitleArt.Ink);
         TitleArt.Rounded(ui,12,15,296,32,14,TitleArt.Cream);
         string comparison=reviewHasBefore?"Before: outline   After: solid":reviewComparison?"After: current town":"Current town";
         Text(comparison,24,23,.68f,270,TitleArt.Ink);

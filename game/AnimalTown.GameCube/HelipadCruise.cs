@@ -51,6 +51,7 @@ internal sealed class HelipadCruise : IDisposable,Hypercube.GameCube.IFrameScene
         }
         art.DrawCraft(renderer,new Vector3(x,1.3f+.11f*(float)Math.Sin(age*3.4f),0),rotation,0,age*16,0xffffff);
         renderer.End3D();
+        LoadingScreen.DrawFlightSave();
     }
 
     public void Dispose()
