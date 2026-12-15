@@ -187,3 +187,19 @@ edge certificate. Neither backend clients nor native CPU fixtures constitute
 a GameCube or DOL-015 measurement. Record those
 results against the exact source, SDK and release artifact hashes before
 closing the corresponding acceptance gates.
+
+## Title screen and the broadband adapter
+
+The title checks service availability in the background. Dolphin treats the
+adapter's high receive page as inclusive. The game's two native builds use
+the SDK's pinned libogc2 overlay with the usual 2,920-byte TCP window.
+The receive loop in `tools/native-bba-rx.inc` keeps page zero for registers,
+uses pages 1 through 15 for data, and splits reads that cross the boundary.
+This prevents the title from repeatedly requesting a descriptor at 0x1000.
+The driver also discards a corrupt batch when its cursor cannot advance.
+
+To check a build in Dolphin, enable the built-in adapter as above and SP1
+logging. Leave the title open across multiple status checks, open Options,
+return, and select Start. Check that the background keeps moving and that
+the log contains no invalid adapter reads. The host fixture exercises every
+receive start page, split packet buffers, and recovery after bad descriptors.
