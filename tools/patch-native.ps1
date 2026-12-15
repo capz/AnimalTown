@@ -273,15 +273,6 @@ $loaderCheck='python3 boot/gamecube/pack.py apploader.elf apploader.img --dol "$
 if(([regex]::Matches($makeSource,[regex]::Escape($loaderCheck))).Count -ne 1){throw 'Pinned SDK apploader verification changed'}
 $makeSource=$makeSource.Replace($loaderCheck,'powerpc-eabi-size "$(OUTPUT).elf"'+"`n`t"+$loaderCheck)
 [IO.File]::WriteAllText($makePath,$makeSource)
-& python3 (Join-Path $Root 'tools/patch-bba.py') $nativeRoot
-if($LASTEXITCODE){throw 'Pinned BBA receive patch failed'}
-if($IsLinux -and !$SkipTests){
-    $bbaCheck=Join-Path $Root 'out/native-bba-rx-check'
-    & cc -std=c11 -O2 -Wall -Wextra -Werror (Join-Path $Root 'tools/test-bba-rx.c') -o $bbaCheck
-    if($LASTEXITCODE){throw 'BBA receive fixture build failed'}
-    & $bbaCheck
-    if($LASTEXITCODE){throw 'BBA receive fixture failed'}
-}
 [IO.File]::WriteAllText($entryPath,$entrySource)
 # Keep the generated managed code and the six-MiB heap below the disc
 # apploader. GCC retains this size optimization through LTO. Native GX,
