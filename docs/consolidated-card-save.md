@@ -20,7 +20,34 @@ without copying the town or introducing automatic saves. Quit and travel
 continue only after success. The separate NPC visit check runs afterwards
 on the application executor because the SDK card manager requires it.
 
-The record engine is owned by DolphinDotNet (SDK PR 187), pinned by the
+### Pocket saves and paths
+
+For card-bound towns, Save Now and Save & Quit write a version 13 town
+record. It omits the tile visit counts, painted paths and seasonal snow wear.
+Old records still load their original overlays. Full exports and travel
+checkpoints remain self-contained. Ground items stay in the town record and
+commit with pockets, money and other gameplay effects.
+
+The menu worker captures an immutable `AT-Footsteps` snapshot. After the
+player transaction closes, a separate task reopens the selected card,
+checks its serial and both committed manifests, then writes the snapshot.
+A newer publication wins. Loading a v13 town accepts an older checkpoint
+with the same town link and seed. Missing or damaged checkpoints leave
+the overlay empty. Closing the game immediately after a save can cost the
+latest footprints. Another operation on that card or a normal exit waits
+for the background task. Town deletion removes the checkpoint too.
+
+The menu transaction holds up to twelve 8 KiB data sectors on one mount.
+Writes invalidate cached sectors before touching the card. With unchanged
+inbox pages, up to 32 KiB of changed records can be staged together. Each
+logical bank gets its own fresh sectors. The game reads them back before
+publishing one verified directory. During that handoff, the archive owns
+any changed villager banks. The game replaces each affected browser file
+once and verifies it before retiring both temporary banks together.
+Oversized or fragmented batches use the ordered record writer. Changed
+inbox pages retain their own publication and repair order.
+
+The original record engine is from DolphinDotNet (SDK PR 187), pinned by the
 `vendor/card-store-sdk` gitlink. It is source-linked until a matching SDK package
 can be consumed; this avoids changing the game's pinned renderer/compiler and
 engine dependency versions. Its native adapter/bridge are included by the guarded

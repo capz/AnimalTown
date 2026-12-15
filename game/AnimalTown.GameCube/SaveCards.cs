@@ -1,4 +1,6 @@
 using System;
+using System.Threading.Tasks;
+using Dolphin.Diagnostics;
 using AnimalTown;
 using Dolphin.Storage;
 
@@ -66,14 +68,44 @@ internal static class SaveCards
     }
     internal static void SelectVerifiedDevice(int device){if(device!=4&&device!=5)throw new ArgumentOutOfRangeException(nameof(device));Device=device;Chosen=true;}
     internal static void WithoutSaving(){Device=-1;Chosen=true;}
+    private static Task? footstepWrite;
+    internal static void QueueFootsteps(ulong serial,byte[] commit,byte[] snapshot)
+    {
+        int selected=Device;
+        try{
+            footstepWrite=Task.Run(()=>WriteFootsteps(selected,serial,commit,snapshot));
+        }catch(Exception e){DebugOverlay.WriteLine("ANIMALTOWN FOOTSTEPS SKIPPED "+e.Message);}
+    }
+    private static void WriteFootsteps(int selected,ulong serial,byte[] commit,byte[] snapshot)
+    {
+        try{
+            using(var card=MemoryCard.Mount((StorageDevice)selected,new MemoryCardIdentity("AMTE","01"))){
+                if(card.ReadContainerSerial()!=serial)return;
+                var archive=new CardArchive(card,new byte[0],new byte[0],selected,initializeArchive:false,cacheBlocks:true);
+                archive.SaveFootsteps(commit,snapshot);
+            }
+            DebugOverlay.WriteLine("ANIMALTOWN FOOTSTEPS COMPLETE "+snapshot.Length);
+        }catch(Exception e){DebugOverlay.WriteLine("ANIMALTOWN FOOTSTEPS SKIPPED "+e.Message);}
+    }
+    // Card consumers and shutdown must serialize with the one optional
+    // worker. Ordinary gameplay and rendering never wait for it.
+    internal static void WaitForFootsteps()
+    {
+        var task=footstepWrite;
+        if(task==null)return;
+        task.GetAwaiter().GetResult();
+        footstepWrite=null;
+    }
     internal static MemoryCard Mount()
     {
+        WaitForFootsteps();
         if(!Enabled)throw new InvalidOperationException("Saving is disabled for this session.");
         // Never fall back to the other slot after the town has been loaded.
         return MemoryCard.Mount((StorageDevice)Device,new MemoryCardIdentity("AMTE","01"));
     }
     internal static SaveCardInfo Inspect(int device)
     {
+        if(device==Device)WaitForFootsteps();
         if(device!=4&&device!=5)throw new ArgumentOutOfRangeException(nameof(device));
         try{
             using var manager=MemoryCardManager.Open((StorageDevice)device);

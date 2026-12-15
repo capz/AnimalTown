@@ -15,6 +15,8 @@ internal sealed class MenuCardSave
     private long mountAt,saveAt,closeAt,closedAt;
     private int records,bytes,reads,hits;
     private bool movedVillagers;
+    private byte[]? footsteps,commit;
+    private ulong serial;
     internal string Phase {get;private set;}="mount";
     internal bool Completed=>work.IsCompleted;
 
@@ -33,17 +35,24 @@ internal sealed class MenuCardSave
         {
             Phase="save set";
             saveAt=Clock.Timestamp;
-            var storage=new CardSaveStorage(card,banner,icon,SaveCards.Device,state,preserveVillagerLayout:travel);
+            var storage=new CardSaveStorage(card,banner,icon,SaveCards.Device,state,preserveVillagerLayout:travel,cacheBlocks:!travel);
             var cache=new SaveReadCache(storage);
             var repository=new SaveRepository(cache);
             if(travel){
                 Phase="travel checkpoint";
                 CardSaveStorage.SaveTravelCheckpoint(repository,state);
             }else{
-                repository.Save(state);
+                repository.SaveFromMenu(state);
                 Phase="villager card layout";
                 movedVillagers=storage.UpdateVillagerFiles(state);
                 storage.MigrateSettings();
+                // Freeze the overlay before gameplay resumes. No background
+                // task will hold a reference to the live town or this mount.
+                if(state.Town.TownLinkCode.Length!=0)try{
+                    serial=card.ReadContainerSerial();
+                    commit=cache.Read(SplitSaveCodec.FileName(SplitSaveCodec.Commit,0));
+                    footsteps=FootstepCheckpoint.Capture(state);
+                }catch(Exception e){DebugOverlay.WriteLine("ANIMALTOWN FOOTSTEPS SKIPPED "+e.Message);}
             }
             records=repository.LastWrittenRecords;
             bytes=repository.LastWrittenBytes;
@@ -53,6 +62,11 @@ internal sealed class MenuCardSave
             closeAt=Clock.Timestamp;
         }
         closedAt=Clock.Timestamp;
+    }
+
+    internal void QueueFootsteps()
+    {
+        if(footsteps!=null&&commit!=null)SaveCards.QueueFootsteps(serial,commit,footsteps);
     }
 
     internal string Finish(int frames)

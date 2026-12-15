@@ -435,6 +435,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             while(!pendingSave.Completed)NativeFrame.Service();
             FinishSave(resume:false);
         }
+        SaveCards.WaitForFootsteps();
 #if ANIMALTOWN_ONLINE_PLAY
         if(session.Online!=null)NativeFrame.OnlineProbe(50);
 #endif
@@ -786,6 +787,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             if(save.AfterTravelSave!=null&&!save.Quit)travelStatus=saveStatus;
             return;
         }
+        save.QueueFootsteps();
         if(!resume)return;
         ExitToTitle=save.Quit;
         if(save.AfterTravelSave!=null)save.AfterTravelSave();

@@ -1436,6 +1436,15 @@
         "Damaged packets no longer leave the game reading the same entry repeatedly.",
         "You can keep the broadband adapter enabled when starting the game."
       ]
+    },
+    {
+      "id": "pocket-save-footstep-checkpoints-20261215",
+      "lines": [
+        "Saving your pockets takes fewer memory card writes.",
+        "Footsteps, worn paths and snow tracks save in the background.",
+        "Pocket and ground changes stay together if saving is interrupted.",
+        "Existing towns switch to the new layout when you save from the menu."
+      ]
     }
   ]
 }
