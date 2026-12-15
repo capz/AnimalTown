@@ -1420,6 +1420,15 @@
       ]
     },
     {
+      "id": "villager-texture-thresholds-20261215",
+      "lines": [
+        "Outdoor villagers wait until they fill more of the screen before loading finer textures.",
+        "The player and neighbours request 64x64 textures at 60 pixels tall and 128x128 at 100.",
+        "Villagers keep their current detail briefly as they move away from the camera.",
+        "Visible villagers indoors still request full texture detail."
+      ]
+    },
+    {
       "id": "dolphin-title-adapter-20261215",
       "lines": [
         "The title screen stays responsive while checking the online service in Dolphin.",
