@@ -1447,6 +1447,15 @@
       ]
     },
     {
+      "id": "options-button-legend-20261215",
+      "lines": [
+        "Options now shows centered controller hints.",
+        "The left and right arrows show how to select a value.",
+        "The green A button applies your choice.",
+        "The red B button returns to the title screen."
+      ]
+    },
+    {
       "id": "shared-saving-feedback-20261215",
       "lines": [
         "Look for the spinning memory card when saving settings, travelling or syncing online.",

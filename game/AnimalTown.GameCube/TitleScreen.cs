@@ -343,8 +343,27 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         TitleArt.Rounded(ui,62,331,516,44,19,optionRow==DeleteOptionRow?new Color32(232,202,168):new Color32(236,226,197));
         font.Draw(ui,"Delete town data",82,338,TitleArt.Ink,BodyScale);
         if(!saveIndicator.Busy)DrawStatus(optionsStatus,74,383,492);
-        font.Draw(ui,"Left/Right: select   A: apply   B: back",74,431,TitleArt.Ink,HelpScale);
+        DrawOptionsLegend();
         if(confirmDelete)DrawDeleteConfirmation();
+    }
+    private void DrawOptionsLegend()
+    {
+        const float y=437,diameter=20,pairGap=3,labelGap=6,groupGap=28;
+        float select=font.Measure("Select",HelpScale),apply=font.Measure("Apply",HelpScale);
+        float width=4*diameter+pairGap+3*labelGap+2*groupGap+select+apply+font.Measure("Back",HelpScale);
+        float x=(640-width)*.5f;
+        TitleArt.ButtonGlyph(ui,font,"<",x+diameter*.5f,y,onCream:true);
+        x+=diameter+pairGap;
+        TitleArt.ButtonGlyph(ui,font,">",x+diameter*.5f,y,onCream:true);
+        x+=diameter+labelGap;
+        font.Draw(ui,"Select",x,y-11,TitleArt.Ink,HelpScale);
+        x+=select+groupGap;
+        TitleArt.ButtonGlyph(ui,font,"A",x+diameter*.5f,y,onCream:true);
+        x+=diameter+labelGap;
+        font.Draw(ui,"Apply",x,y-11,TitleArt.Ink,HelpScale);
+        x+=apply+groupGap;
+        TitleArt.ButtonGlyph(ui,font,"B",x+diameter*.5f,y,onCream:true);
+        font.Draw(ui,"Back",x+diameter+labelGap,y-11,TitleArt.Ink,HelpScale);
     }
     private void OptionRow(int row,string label,string first,string second,float y,int active)
     {

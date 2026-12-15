@@ -1642,7 +1642,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private void ButtonGlyph(string key,float x,float y)
     {
         bool shoulder=key=="R";float width=shoulder?20:14,radius=shoulder?4:7;
-        Color32 fill=key=="A"?new Color32(53,139,101):key=="B"?new Color32(205,71,69):new Color32(118,129,130);
+        Color32 fill=TitleArt.ButtonFill(key);
         Rounded(x-1,y-1,width+2,16,radius+1,new Color32(49,72,62));
         Rounded(x,y,width,14,radius,fill);
         Strong(key,x+(width-strongFont.Measure(key,1/1.5f))*.5f,y-.25f,Color32.White,1);
