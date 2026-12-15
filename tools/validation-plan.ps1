@@ -123,9 +123,6 @@ function Get-ValidationPlan {
         }
         if($p -eq '.github/actions/release-tests/action.yml'){$policy=$true;continue}
         if($p -in @('tools/publish-release.ps1','tools/invoke-resource-guard.ps1')){$policy=$true;[void]$tooling.Add('depot');continue}
-        if($p -in @('tools/patch-bba.py','tools/native-bba-rx.inc','tools/test-bba-rx.c')){
-            Add-Managed 'menu';[void]$native.Add('patched');continue
-        }
         if($p -eq 'tools/patch-native.ps1'){[void]$native.Add('patched');continue}
         if($p -eq 'tools/test-native-card-background.c'){[void]$native.Add('patched');[void]$native.Add('card');continue}
         if($p -match '^(tools/patch-native-model-io\.py|tests/native-model-io\.c)$'){

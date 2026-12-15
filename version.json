@@ -1438,6 +1438,15 @@
       ]
     },
     {
+      "id": "dolphin-sdk-adapter-20261215",
+      "lines": [
+        "The title screen stays responsive with the broadband adapter enabled.",
+        "The game uses the SDK's corrected receive buffer when building for GameCube.",
+        "The temporary game-specific driver patch is no longer needed.",
+        "The title stays responsive while checking the online service in Dolphin."
+      ]
+    },
+    {
       "id": "save-settings-on-exit-20261215",
       "lines": [
         "Options now saves your changes when you leave the screen.",

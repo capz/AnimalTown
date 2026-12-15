@@ -31,13 +31,20 @@ function RunNative([string]$Directory,[string]$Command,[string[]]$Arguments){
     }
 }
 function VerifyNativeNetworking([string]$Directory){
-    $libraryLine=Get-Content -LiteralPath (Join-Path $Directory 'Makefile') | Where-Object { $_ -match '^LIBS :=' }
+    $makefile=Join-Path $Directory 'Makefile'
+    $libraryLine=Get-Content -LiteralPath $makefile | Where-Object { $_ -match '^LIBS :=' }
     if(!$libraryLine){throw "Missing native library list in $Directory/Makefile"}
     $libraries=$libraryLine -split '\s+'
     foreach($library in @('-ldndtls','-ldndentropy')){
         if($library -notin $libraries){
             throw "Missing required networking library $library in $Directory"
         }
+    }
+    $makeSource=[IO.File]::ReadAllText($makefile)
+    if($makeSource -notmatch '(?m)^DND_BBA_TCP_WINDOW_BYTES \?= 2920\r?$' -or
+       !(Test-Path -LiteralPath (Join-Path $Directory 'scripts/patch_bba_driver.py')) -or
+       !(Test-Path -LiteralPath (Join-Path $Directory 'scripts/native_bba_rx.inc'))){
+        throw "Missing SDK broadband adapter receive fix in $Directory"
     }
 }
 Run dotnet @('build', 'tools/AnimalTown.Tools', '-c', 'Release', '-v', 'quiet')
