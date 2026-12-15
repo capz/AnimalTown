@@ -14,7 +14,7 @@ internal sealed partial class OnboardingUi
         townName=state.Town.Name;
         if(stage==Look)PrepareLook(state.Species);
         else if(stage==Name){
-            greeting=founding?"Excuse me! Just a couple":"Welcome back! I just need";
+            greeting=founding?"Excuse me! Just a couple":"Excuse me! I just need";
             followup=founding?"of routine questions.":"one detail for your card.";
         }
         else if(stage==Destination)greeting="Thanks, "+state.Name+"!";

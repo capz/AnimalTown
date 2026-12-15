@@ -9,7 +9,7 @@ from pathlib import Path
 import sys
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 args = sys.argv[sys.argv.index('--') + 1:]
 root = Path(args[0]).resolve()
@@ -49,6 +49,16 @@ for name, filename in sources.items():
                     track.mute = True
                 obj.animation_data.action = actions[0]
     scene.frame_set(1)
+    if name == 'spaniel':
+        # The supplied spaniel has no relaxed idle. Lower both upper arms
+        # on the offline rig so they stay below the residence photo crop.
+        rig = next(obj for obj in scene.objects if obj.type == 'ARMATURE')
+        for side, number in ((-1, 27), (1, 32)):
+            joint = rig.pose.bones['Bone_%03d' % number]
+            joint.matrix = (Matrix.Translation(joint.matrix.translation)
+                            @ Matrix.Rotation(side * 1.22, 4, 'Y')
+                            @ joint.matrix.to_3x3().to_4x4())
+        bpy.context.view_layer.update()
     depsgraph = bpy.context.evaluated_depsgraph_get()
     points = [obj.matrix_world @ Vector(corner) for obj in scene.objects if obj.type == 'MESH'
               for corner in obj.evaluated_get(depsgraph).bound_box]

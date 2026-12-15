@@ -20,7 +20,7 @@ public sealed class ActorFrameVisibility
     public int ImminentMask {get;private set;}
     public int LookaheadMask {get;private set;}
     public OpaqueActorOcclusion Occlusion=>occlusion;
-    public void Prepare(GameState state,PortalSystem doors,InteriorCamera interior,int inspection,float eyeHeight,int opaqueBuildingTypes=0,bool terrainOcclusion=false)
+    public void Prepare(GameState state,PortalSystem doors,InteriorCamera interior,int inspection,float eyeHeight,int opaqueBuildingTypes=0,bool terrainOcclusion=false,bool fullDetail=false)
     {
         bool sceneVisible=doors.PlayerFade<1;int room=state.Space;
         float size=room==0?0:BuildingWorld.Size(state,room);
@@ -59,9 +59,10 @@ public sealed class ActorFrameVisibility
                     animationLod[actor]=actor==0?0:VillagerLod.SelectAnimation(pixels,animationLod[actor]);
                 }else imminent=lookahead=visible=interior.Sphere(p.X,scale*.5f,p.Z,radius,size);
             }
-            if(room!=0||actor==0){GeometryLod[actor]=0;animationLod[actor]=0;}
+            // The onboarding plot preview keeps indoor detail outdoors as well.
+            if(fullDetail||room!=0||actor==0){GeometryLod[actor]=0;animationLod[actor]=0;}
             AnimationStride[actor]=VillagerLod.AnimationStride(animationLod[actor]);
-            if(!visible)TextureEdges[actor]=0;else if(room!=0)TextureEdges[actor]=128;
+            if(!visible)TextureEdges[actor]=0;else if(fullDetail||room!=0)TextureEdges[actor]=128;
             Visible[actor]=visible;
             if(visible)NeededMask|=1<<actor;
             if(imminent||visible)ImminentMask|=1<<actor;
