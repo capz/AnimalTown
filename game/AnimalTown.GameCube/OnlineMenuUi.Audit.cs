@@ -33,20 +33,24 @@ internal sealed partial class OnlineMenuUi
         reviewWorld?.PrepareAuditOfficer();
     }
 
-    internal void PresentAuditSave(Action? tick=null)
+    internal void Save(Action write)=>saveIndicator.Run(write,Draw);
+
+    internal Dolphin.Input.ControllerState PresentSave(Action? tick=null)
     {
         auditSaving=true;
-        try
-        {
-            var pad=Present(tick);
-            reviewWorld?.InspectReview(pad);
-        }
+        try{return Present(tick);}
         finally{auditSaving=false;}
+    }
+
+    internal void PresentAuditSave(Action? tick=null)
+    {
+        var pad=PresentSave(tick);
+        reviewWorld?.InspectReview(pad);
     }
 
     private void FinishFrame()
     {
-        if(auditSaving)saveIndicator.Draw(ui,font,aboveControls:true);
+        if(auditSaving||saveIndicator.Busy)saveIndicator.Draw(ui,font,aboveControls:true);
         FrameProfile.Draw(ui);
         ui.End();
     }

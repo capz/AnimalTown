@@ -44,7 +44,7 @@ internal static class Program
         FrameProfile.Checkpoint(1);
         var session=TownSession.Load(selectedTown);LoadingScreen.Finish();
         if(session==null)return;
-        if(saveConfig&&!session.Damaged)DevConfigStorage.Save(config);
+        if(saveConfig&&!session.Damaged)LoadingScreen.Save(()=>DevConfigStorage.Save(config));
 #if ANIMALTOWN_ONLINE_PAIRING
         if(TitleScreen.LinkRequested){
             if(!session.State.Town.Jobs.Initialized){
@@ -306,7 +306,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private const int TextureFreeTreesOption=52;
     private bool villagerLodTint;
     private const int SnowDarknessOption=46,SnowRimStrengthOption=47,SnowRimSpreadOption=48,SnowEnabledOption=50;
-    private bool debugConfigDirty,textureFreeTreesSaved=true;
+    private bool debugConfigDirty,debugVisibilityChanged,textureFreeTreesSaved=true;
     private static readonly int[] testingOptions={0,2,3,11,16,17,SnowEnabledOption,35,SeasonPreviewOption,TimePreviewOption,19,SnowDarknessOption,SnowRimStrengthOption,SnowRimSpreadOption,21,22,23,34,36,37,38,31,32,ProfilingModeOption,ExportProfileOption,VillagerVisualOption,CloudsOption,VillagerMipOption,VillagerTintOption,TextureFreeTreesOption};
     private readonly int[] cloudMemory=new int[NativeMemory.SnapshotLength];
     private void SetClouds(bool enabled)
@@ -803,7 +803,16 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     }
     private void Say(string name,string text){ClearChatPresentation();if(!jobWritingDialogue)ResetJobConversation();dialogueVoice.Begin();voiceTick=0;returnToMenu=screen=="menu"&&(menuTab==SettingsTab||menuTab==TestingTab||godMode&&menuTab==2);if(returnToMenu){returnMenuTab=menuTab;returnMenuSelection=selected;}speaker=name;message=text;wrappedDialogue=dialogueText.Get(text);typeAt=0;screen="dialogue";}
     private bool Press(ControllerState p)=>p.A.WasPressed;
+    private bool EditingSettings=>SettingsOpen||screen=="menu"&&menuTab==TestingTab||
+        screen==VillagerVisualScreen||screen==DaylightLocationMenu.Screen||
+        screen=="dialogue"&&returnToMenu&&(returnMenuTab==SettingsTab||returnMenuTab==TestingTab);
     internal void Input(ControllerState p)
+    {
+        bool editing=EditingSettings;
+        HandleInput(p);
+        if(editing&&!EditingSettings&&!Saving)SaveMenuSettings();
+    }
+    private void HandleInput(ControllerState p)
     {
         if(Saving){FinishSave();return;}
         // Input can open and close a UI between 30 Hz movement ticks.
@@ -830,6 +839,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(session.Flight.Active){if(loadingFailed&&p.B.WasPressed){session.Flight.Cancel();ExitToTitle=true;}return;}
         if(!resourcesReady||!modelSceneReady||room==0&&!terrain.Ready){walkingTicks=0;if(loadingFailed&&session.Draft!=null&&p.B.WasPressed)ExitToTitle=true;return;}
         if(DebugMenuSettings.Read(p)){
+            if(EditingSettings)debugVisibilityChanged=!debugVisibilityChanged;
+            else saveIndicator.Run(()=>UserOptionsStorage.Save(UserOptionsStorage.Current),Draw);
             if(!DebugMenuSettings.Visible){
                 if(screen==VillagerVisualScreen){screen="menu";menuTab=SettingsTab;selected=0;}
                 ClearChatAttention();
@@ -837,7 +848,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
                 if(returnToMenu&&returnMenuTab==TestingTab){returnMenuTab=SettingsTab;returnMenuSelection=0;}
                 if(menuTab==SettingsTab)selected=Math.Min(selected,DaylightSettingsRow);
             }
-            saveStatus=UserOptionsStorage.Status;return;
+            if(!EditingSettings)saveStatus=UserOptionsStorage.Status;
+            return;
         }
         if(session.Draft!=null){OnboardingInput(p);return;}
         if(screen==VillagerVisualScreen){VillagerVisualInput(p);return;}
@@ -910,13 +922,13 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(p.Start.WasPressed){OpenSettings();return;}
         if(p.Y.WasPressed){screen=screen=="map"?"world":"map";return;}
         if(p.B.WasPressed&&screen=="item"){screen="menu";menuTab=0;selected=slot;return;}
-        if(p.B.WasPressed&&screen!="world"){if(screen=="menu")SaveDebugSettings();screen="world";return;}
+        if(p.B.WasPressed&&screen!="world"){screen="world";return;}
         if(screen=="lost"&&p.X.WasPressed){
             int index=LostIndex(selected),id=state.Town.LostAndFound.RecoveryIdAt(index);
             bool restored=KobanSite.InReach(state)&&TownItemActions.RestoreRecovery(state,state,TownItemActor.ForActivePlayer(state),id);
             Say("Koban",state.Visiting?"Lost property stays with this town's residents.":restored?"The visitor's removal has been undone.":id==0?"This item has no visitor removal to undo.":"The original spot is occupied. The item is still safe here.");return;
         }
-        if(p.X.WasPressed){if(screen=="menu")SaveDebugSettings();screen=screen=="menu"?"world":"menu";selected=0;menuTab=0;return;}
+        if(p.X.WasPressed){screen=screen=="menu"?"world":"menu";selected=0;menuTab=0;return;}
         if(screen=="map")return;
         if(screen=="world")
         {
@@ -1059,7 +1071,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
                 debugConfig.TextureFreeTrees=!debugConfig.TextureFreeTrees;
                 trees.SetTextureFree(debugConfig.TextureFreeTrees);
                 textureFreeTreesSaved=false;debugConfigDirty=true;
-                SaveDebugSettings();
+                SaveMenuSettings(includeVisibility:false);
                 break;
             case CloudsOption:SetClouds(!terrain.CloudsEnabled);break;
             case 2:case 3:
@@ -1096,10 +1108,17 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         renderDebug.SnowRimStrength=debugConfig.Values[DevConfig.SnowRimStrengthIndex];
         renderDebug.SnowRimSpread=debugConfig.Values[DevConfig.SnowRimSpreadIndex];
     }
-    private void SaveDebugSettings()
+    private void SaveMenuSettings(bool includeVisibility=true)
     {
-        if(!debugConfigDirty||!DevConfigStorage.Save(debugConfig))return;
-        debugConfigDirty=false;textureFreeTreesSaved=true;
+        bool saveVisibility=includeVisibility&&debugVisibilityChanged;
+        if(!debugConfigDirty&&!saveVisibility)return;
+        bool saved=false;
+        saveIndicator.Run(()=>{
+            if(saveVisibility)UserOptionsStorage.Save(UserOptionsStorage.Current);
+            if(debugConfigDirty)saved=DevConfigStorage.Save(debugConfig);
+        },Draw);
+        if(saveVisibility){saveStatus=UserOptionsStorage.Status;debugVisibilityChanged=false;}
+        if(saved){debugConfigDirty=false;textureFreeTreesSaved=true;}
     }
     private static string PreviewSeasonName(int season)=>season<0?"Auto":TerrainTiles.SeasonName(season);
     private static string PreviewTimeName(int minute)=>minute<0?"Live":TownClock.FormatTime(minute);
@@ -1534,7 +1553,11 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         ui.Begin();
         submissionAt=FrameProfile.SubmissionStart();
         if(!Saving&&!session.Flight.Active)DrawHud();
-        if(Saving||saveEnded!=0){
+        if(saveIndicator.Busy)saveIndicator.Draw(ui,font,aboveControls:true);
+#if ANIMALTOWN_ONLINE_PLAY
+        else if(OnlineSaving)saveIndicator.Draw(ui,font,aboveControls:screen!="world");
+#endif
+        else if(Saving||saveEnded!=0){
             long now=Clock.Timestamp;
             float alpha=Math.Min(1f,(now-saveStarted+33333)/160000f);
             if(!Saving)alpha*=1-(now-saveEnded)/200000f;
@@ -1626,13 +1649,14 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private void Text(string text,float x,float y,Color32 c,float scale=1.5f,int visibleCharacters=-1)=>font.Draw(ui,text,x,y,c,scale/1.5f,0,visibleCharacters);
     private void Strong(string text,float x,float y,Color32 c,float scale=1.5f)=>strongFont.Draw(ui,text,x,y,c,scale/1.5f);
     private void Heading(string text,float x,float y,Color32 c,float scale=1)=>headingFont.Draw(ui,text,x,y,c,scale);
-    private void ButtonGlyph(string key,float x,float y)
+    private void ButtonGlyph(string key,float x,float y,float rotation=0)
     {
         bool shoulder=key=="R";float width=shoulder?20:14,radius=shoulder?4:7;
         Color32 fill=key=="A"?new Color32(53,139,101):key=="B"?new Color32(205,71,69):new Color32(118,129,130);
         Rounded(x-1,y-1,width+2,16,radius+1,new Color32(49,72,62));
         Rounded(x,y,width,14,radius,fill);
-        Strong(key,x+(width-strongFont.Measure(key,1/1.5f))*.5f,y-.25f,Color32.White,1);
+        if(rotation==0)Strong(key,x+(width-strongFont.Measure(key,1/1.5f))*.5f,y-.25f,Color32.White,1);
+        else strongFont.DrawCentered(ui,key,x+width*.5f,y+7,Color32.White,1/1.5f,rotation);
     }
     private void DoorPopover(string label,bool action)
     {

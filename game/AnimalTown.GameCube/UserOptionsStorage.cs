@@ -3,6 +3,20 @@ using AnimalTown;
 using Dolphin.Diagnostics;
 using Dolphin.Storage;
 
+// Keep the values from entry separate from the live display preferences.
+internal readonly struct OptionsSnapshot
+{
+    private readonly int resolution;
+    private readonly bool wide,smoothing,debug;
+    internal OptionsSnapshot(UserOptions options)
+    {
+        resolution=options.Resolution;wide=options.Widescreen;
+        smoothing=options.EdgeSmoothing;debug=options.ShowDebugMenus;
+    }
+    internal bool Changed(UserOptions options)=>resolution!=options.Resolution||wide!=options.Widescreen||
+        smoothing!=options.EdgeSmoothing||debug!=options.ShowDebugMenus;
+}
+
 internal static class UserOptionsStorage
 {
     internal const string FileName="options";

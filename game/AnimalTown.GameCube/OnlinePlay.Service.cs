@@ -97,7 +97,7 @@ internal sealed partial class OnlinePlay
     {
         string? address=Ui.EditService(origin);
         if(address==null)return false;
-        OnlineServiceOrigin.Save(address);
+        Ui.Save(()=>OnlineServiceOrigin.Save(address));
         session.OnlineCredentials=null;
         return true;
     }
@@ -114,7 +114,7 @@ internal sealed partial class OnlinePlay
             recovery.Field("parentRevision").Number!=(publishing?previous.Revision-1:previous.Revision)||
             (publishing?recovery.Field("revision").Number!=previous.Revision||recovery.Field("sha256").Text!=previous.Fingerprint:recovery.Field("parentFingerprint").Text!=previous.Fingerprint))
             throw new IOException("original-service-required");
-        journal=OnlineTravelCard.Rebind(home,journal,api.Origin);
+        Ui.Save(()=>journal=OnlineTravelCard.Rebind(home,journal,api.Origin));
     }
 }
 #endif

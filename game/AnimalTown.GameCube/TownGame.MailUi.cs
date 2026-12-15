@@ -20,6 +20,9 @@ internal sealed partial class TownGame
     private bool composingNotice,releaseNoticeUnseen;
     private readonly string releaseNoticeVersion="",releaseNoticeText="";
     private readonly TextPages letterPages=new TextPages(48),draftPages=new TextPages(48);
+    private const float NoticeBodyScale=1.68f,NoticeBodyTop=151,NoticeBodyWidth=516,NoticeControlsTop=400;
+    private TextPages? noticePages;
+    private int noticeLineCount=8;
     private void OpenLetterComposer(bool notice=false,int paper=-1,int gift=-1)
     {
         letterReturnScreen=screen=="item"?"menu":screen;letterReturnTab=screen=="item"?0:menuTab;letterReturnSelection=screen=="item"?slot:selected;
@@ -63,7 +66,7 @@ internal sealed partial class TownGame
         Array.Clear(mailLabels,0,mailLabels.Length);
         ReleaseReadLetter();
     }
-    private void ReleaseReadLetter(){letterBody="";letterPage="";letterFrom="";letterStatus="";letterPages.Set("");}
+    private void ReleaseReadLetter(){letterBody="";letterPage="";letterFrom="";letterStatus="";letterPages.Set("");noticePages?.Set("");}
     private void FetchMailboxPage(bool retry=false)
     {
         int first=selected/MailboxPages.PageSize*MailboxPages.PageSize;
@@ -139,7 +142,12 @@ internal sealed partial class TownGame
             noticeHeading=n.Id.IsEmpty?"Nothing posted here yet.":JobPlayerName(n.Author)+" · "+JobCalendar.Display(n.At);
         }
         letterCursor=0;
-        RefreshLetterPage(11);
+        if(noticePages==null){
+            PrepareNoticeLayout();
+            noticePages??=new TextPages(32);
+        }
+        noticePages.Set(letterBody);
+        letterPage=noticePages.Window(0,noticeLineCount);
     }
     private bool MailUiInput(ControllerState p)
     {
@@ -172,7 +180,12 @@ internal sealed partial class TownGame
                 noticeSelection=(noticeSelection+count+change)%count;
                 RefreshNotice();
             }
-            if(dir==MenuNavigation.Left||dir==MenuNavigation.Right){letterCursor=Math.Max(0,Math.Min(Math.Max(0,letterPages.Lines-11),letterCursor+(dir==MenuNavigation.Left?-10:10)));RefreshLetterPage(11);}
+            if(dir==MenuNavigation.Left||dir==MenuNavigation.Right){
+                var pages=noticePages!;
+                int step=Math.Max(1,noticeLineCount-1);
+                letterCursor=Math.Clamp(letterCursor+(dir==MenuNavigation.Left?-step:step),0,Math.Max(0,pages.Lines-noticeLineCount));
+                letterPage=pages.Window(letterCursor,noticeLineCount);
+            }
             if(p.X.WasPressed)OpenLetterComposer(true);return true;
         }
         if(screen=="letter-read"){
@@ -219,11 +232,13 @@ internal sealed partial class TownGame
         }
         return true;
     }
-    private void RefreshLetterPage(int lines=8)
-    {letterPages.Set(letterBody);letterPage=letterPages.Window(letterCursor,lines);}
+    private void RefreshLetterPage()
+    {letterPages.Set(letterBody);letterPage=letterPages.Window(letterCursor,8);}
     private void RefreshLetterPreview()
     {draftPages.Set(letterDraft);letterPreview=draftPages.Window(Math.Max(0,draftPages.Lines-3),3);}
+    partial void PrepareNoticeLayout();
     partial void DrawNoticeBoardBanner();
+    partial void DrawNoticeControls(Color32 ink);
     private bool DrawMailUi(Color32 ink)
     {
         if(!JobsLive||!screen.StartsWith("letter-")&&screen!="notice-board")return false;
@@ -235,7 +250,7 @@ internal sealed partial class TownGame
         Panel(35,46,570,390);
         if(screen=="notice-board"){
             DrawNoticeBoardBanner();Text(noticeHeading,62,115,ink,1.1f);
-            Text(letterPage,62,151,ink,1.12f);Text("Up/Down: posts   Left/Right: scroll   X: write   B: close",60,399,ink,.9f);
+            Text(letterPage,62,NoticeBodyTop,ink,NoticeBodyScale);DrawNoticeControls(ink);
             if(ReadingReleaseNotice&&releaseNoticeUnseen){
                 state.Town.Jobs.MarkReleaseNoteSeen(releaseNoticeVersion);
                 releaseNoticeUnseen=false;

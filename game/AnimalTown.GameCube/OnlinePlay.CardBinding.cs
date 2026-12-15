@@ -84,13 +84,15 @@ internal sealed partial class OnlinePlay
         SaveCardBinding();
         long revision=check.Field("revision").Number;
         var uploaded=Await(api.Upload(home,revision==0?null:revision,onlineCardContainer,stopping.Token,replace:true),
-            "Replace online town","Uploading and verifying this card’s save…");
+            "Replace online town","Uploading and verifying this card’s save…",saving:true);
         string intent=Await(OnlineApi.NewId(stopping.Token),"Sync town","Recording the new card checkpoint…");
         Remember(OnlineTravelPhase.Ready,uploaded.Field("revision").Number,Fingerprint(),intent);
         return true;
     }
 
-    void SaveCardBinding()
+    void SaveCardBinding()=>Ui.Save(WriteCardBinding);
+
+    void WriteCardBinding()
     {
         using var card=SaveCards.Mount();
         if(card.ReadContainerSerial()!=onlineCardContainer)throw new IOException("town-card-changed");
