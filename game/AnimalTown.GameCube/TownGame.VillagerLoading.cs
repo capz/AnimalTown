@@ -62,7 +62,8 @@ internal sealed partial class TownGame
         if(room!=0)indoorCamera.Configure(BuildingWorld.Definition(state,BuildingWorld.Building(room)));
         int opaque=0;
         for(int type=0;type<BuildingCatalog.Count;type++)if(buildings.ExteriorReady(type))opaque|=1<<type;
-        actorVisibility.Prepare(state,villagers.Doors,indoorCamera,waterInspection,cachedPlayerHeight,opaque,room==0&&terrain.Ready);
+        actorVisibility.Prepare(state,villagers.Doors,indoorCamera,waterInspection,cachedPlayerHeight,opaque,
+            room==0&&terrain.Ready,fullDetail:session.Draft!=null);
         // Establish visible opaque kits before admitting villagers behind them.
         int needed=buildings.RequiredWorkPending?1:actorVisibility.NeededMask;
         int imminent=buildings.RequiredWorkPending?1:actorVisibility.ImminentMask;

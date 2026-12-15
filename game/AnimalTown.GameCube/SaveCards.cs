@@ -1,4 +1,6 @@
 using System;
+using System.Threading.Tasks;
+using Dolphin.Diagnostics;
 using AnimalTown;
 using Dolphin.Storage;
 
@@ -90,14 +92,44 @@ internal static class SaveCards
     }
     internal static void SelectVerifiedDevice(int device){if(device!=4&&device!=5)throw new ArgumentOutOfRangeException(nameof(device));Device=device;Chosen=true;}
     internal static void WithoutSaving(){Device=-1;Chosen=true;}
+    private static Task? maintenance;
+    internal static void QueueMaintenance(ulong serial,byte[] commit,int deferred,byte[]? snapshot,byte[] banner,byte[] icon)
+    {
+        int selected=Device;
+        try{
+            maintenance=Task.Run(()=>CompleteMenuSave(selected,serial,commit,deferred,snapshot,banner,icon));
+        }catch(Exception e){DebugOverlay.WriteLine("ANIMALTOWN CARD MAINTENANCE SKIPPED "+e.Message);}
+    }
+    private static void CompleteMenuSave(int selected,ulong serial,byte[] commit,int deferred,byte[]? snapshot,byte[] banner,byte[] icon)
+    {
+        try{
+            using(var card=MemoryCard.Mount((StorageDevice)selected,new MemoryCardIdentity("AMTE","01"))){
+                if(card.ReadContainerSerial()!=serial)return;
+                var archive=new CardArchive(card,banner,icon,selected,initializeArchive:false,cacheBlocks:true);
+                archive.CompleteMenuSave(commit,deferred,snapshot);
+            }
+            DebugOverlay.WriteLine("ANIMALTOWN CARD MAINTENANCE COMPLETE footsteps "+(snapshot?.Length??0));
+        }catch(Exception e){DebugOverlay.WriteLine("ANIMALTOWN CARD MAINTENANCE SKIPPED "+e.Message);}
+    }
+    // Card consumers and shutdown must serialize with the one optional
+    // worker. Ordinary gameplay and rendering never wait for it.
+    internal static void WaitForMaintenance()
+    {
+        var task=maintenance;
+        if(task==null)return;
+        task.GetAwaiter().GetResult();
+        maintenance=null;
+    }
     internal static MemoryCard Mount()
     {
+        WaitForMaintenance();
         if(!Enabled)throw new InvalidOperationException("Saving is disabled for this session.");
         // Never fall back to the other slot after the town has been loaded.
         return MemoryCard.Mount((StorageDevice)Device,new MemoryCardIdentity("AMTE","01"));
     }
     internal static SaveCardInfo Inspect(int device)
     {
+        if(device==Device)WaitForMaintenance();
         if(device!=4&&device!=5)throw new ArgumentOutOfRangeException(nameof(device));
         try{
             using var manager=MemoryCardManager.Open((StorageDevice)device);

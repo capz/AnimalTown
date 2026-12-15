@@ -1,23 +1,27 @@
 # New-villager onboarding
 
-> The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
-
-Selecting **New Villager** on the [four-card picker](villager-picker.md) starts
-the approved [four-screen storyboard](concepts/onboarding-storyboard.png).
-Hearth introduces name entry, then the player chooses a look, previews a home
-in the actual town and explicitly chooses **Save & begin**. The same flow serves
-the first resident, an additional resident and a town whose residents were all
-[deleted](villager-deletion.md). Existing residents with homes continue directly
-to gameplay.
+Choose **Start** and an empty slot on the [villager picker](villager-picker.md)
+to meet the officer at the Koban. Only a new town asks for a destination.
+Residents joining an existing town go straight from their name to the photo
+picker, even when all previous residents were [deleted](villager-deletion.md).
+Residents with homes continue directly to gameplay.
 
 ## Screens and controls
 
 | Screen | Controls and behavior |
 | --- | --- |
-| Welcome and name | Stick/D-pad moves around the 10×4 keyboard. A types; X erases; START accepts. Names allow 1–16 letters, digits, spaces and `. ! ?`; a blank/space-only name cannot continue. Letters after the first character of a word are lower case. B opens the exit confirmation. |
-| Find your look | Stick/D-pad cycles the original six, then Tiger, Chihuahua, Wolf and Horse. A/START accepts. B returns to the name keyboard with the entered name intact. The approved six-card row shows the original six on page one and the four additions on page two, switching automatically and wrapping in either direction. Cards and the large preview use model-derived portraits. |
-| Find your little corner | Stick/D-pad moves through the real outdoor town with the proposed cottage and its 15×13 home/garden boundary. Green indicates a valid plot; red and Hearth's explanation describe an invalid one. A chooses a valid spot. B returns to look selection, where B can also return to the name. |
-| Ready to put down roots? | Name, species and home appear together. A activates **Save & begin**. B **Review** returns to the home preview without saving. When founding a town, X opens its optional **Daylight location** settings. |
+| What's your name? | Move with the stick or D-pad. A types, X erases and START accepts. B opens the exit confirmation. |
+| Where are you headed? | Enter the name of the new town with the same keyboard. B returns to the player name. Each keyboard keeps its text and cursor. |
+| But that's THIS town! | The officer repeats the destination. A or START continues to the photo picker. B returns to the destination. |
+| Choose your photo | Browse ten species with the stick or D-pad. The row wraps across two pages. A or START chooses the displayed portrait and species. B returns to the last keyboard. |
+| Residence card handoff | Check the photo, resident and town on the finished card. A or START continues to house placement. B returns to the photos. |
+| Find your little corner | Move around town with the cottage and its 15×13 garden boundary. Green means a valid plot. Red and Hearth's explanation describe an invalid one. A chooses a valid spot. B returns to the photos. |
+| Ready to put down roots? | Review the name, species and town. A activates **Save & begin**. B returns to the home preview. When founding a town, X opens **Daylight location** settings. |
+
+Both keyboards accept up to 16 letters, digits, spaces and `. ! ?`. They
+capitalize the first letter of each word, trim outer spaces on acceptance and
+reject blank names. The residence card previews the selected species using the
+same portrait as the profile picker.
 
 The home preview uses the ordinary resident cottage model and materials, with an
 opaque, bounded border around the garden reserve. It shares the gameplay world
@@ -34,11 +38,11 @@ snapshot from before onboarding, including after visiting the outdoor preview.
 ## Draft and explicit save
 
 `OnboardingDraft` owns a private candidate and encoded baseline until the final
-save. Identity and home edits affect that candidate. It shares existing terrain
-read-only and never regenerates a saved town. Name entry, look selection, plot
+save. Identity, destination and home edits affect that candidate. It shares existing terrain
+read-only and never regenerates a saved town. The interview, photo selection, plot
 preview, back navigation, review and discard do not write the town to the card.
 
-**Save & begin** mounts Slot A and uses the existing complete-bank save and
+**Save & begin** mounts the selected card and uses the existing complete-bank save and
 readback verification. Before publishing, it reloads the mounted card and checks
 that the saved town still matches the baseline. A changed/swapped town or missing
 required save is refused. An interrupted attempt that already committed the
@@ -52,7 +56,11 @@ After that first explicit save, the normal **Settings → Save now** action rema
 the way to save subsequent progress. Gameplay does not add an automatic save.
 
 Other residents' personal records, home plots, possessions, progression and the
-shared terrain are preserved. No new save schema is required for this flow.
+shared terrain are preserved. Named towns use combined snapshot version 17
+and split town record version 13. The destination belongs to the town and
+survives profile changes, deletion and reload. Older saves keep the original
+name derived from the map seed. Public town views carry the town name while
+postcard scenery continues to omit personal details.
 
 If **Play without saving** was chosen at Start, onboarding creates a temporary
 town. The review action says **Start playing** and warns that progress lasts
@@ -64,11 +72,15 @@ new session; temporary progress is not transferred to it.
 
 ## Resource lifetime
 
-Name, look and review each own a short-lived `OnboardingUi`. The name screen loads
-only Hearth's Spaniel portrait; look selection loads at most six portraits from
-the current page, releasing the previous page before loading the next; review loads
-only the chosen species. No portrait/image loading happens in the drawing loop.
-Keyboard glyphs/count labels are prepared once for their screen.
+One `OnboardingUi` owns the officer, Koban interior and both keyboard layouts.
+The officer uses the full model with the 64px and 128px texture levels loaded
+before the interview. The photo picker holds at most six model-derived portraits
+and releases the old page before loading the next. The handoff reuses the card
+and selected portrait. No portrait loading happens inside a render frame.
+
+The counter is released before outdoor placement. Visible actors in this
+preview request full geometry, full animation rate and 128px textures. Review
+loads only the chosen portrait after the outdoor renderer has been released.
 
 Disposal releases every view's portraits, wordmark, font leases, background
 texture and Draw2D buffers, clears managed layout references and trims unused
@@ -100,11 +112,11 @@ run against a disposable card/output directory:
 python3 tools/iso-smoke.py out/AnimalTown-VERSION.nkit.iso out/smoke-onboarding --onboarding
 ```
 
-The smoke waits for actual name/look/review/world screen signatures. It exercises
-blank-name rejection, default Keep editing, look/name and home/look back paths,
+The smoke waits for the officer, photo picker, plot, review and world screens. It exercises
+both blank answers, default Keep editing, interview and photo back paths,
 discard after outdoor loading, review/back, idle review, explicit saving and
 idle gameplay. It compares card bytes before Save & begin, verifies the committed
-name/species/home, and writes screenshots plus `onboarding.json`. Reaching the
+name, town, species and home, and writes screenshots plus `onboarding.json`. Reaching the
 gameplay screenshot also passes the runtime cleanup invariant.
 
 For an additional resident, use a disposable fixture card with an unused slot

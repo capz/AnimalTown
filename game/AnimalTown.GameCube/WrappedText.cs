@@ -29,6 +29,7 @@ internal sealed class TextPages
     private readonly Func<char,float>? glyphWidth;
     private string source="",wrapped="";
     internal int Lines { get; private set; }=1;
+    internal string Wrapped=>wrapped;
     internal TextPages(int columns):this(columns,null){}
     internal TextPages(float maxWidth,Func<char,float>? glyphWidth)
     {

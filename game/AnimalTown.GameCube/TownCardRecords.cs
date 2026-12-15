@@ -64,7 +64,7 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
             if(AnimalTown.MailboxPages.IsPageFile(name)){if(offset+length>BlockBytes||length<44)return false;continue;}
             // The archive root and the record checksum are verified
             // independently. Read postcard images only at the pinboard.
-            if(directoryOnly||AnimalTown.Online.TravelPostcards.IsRecord(name))continue;
+            if(directoryOnly||name==AnimalTown.FootstepCheckpoint.Name||AnimalTown.Online.TravelPostcards.IsRecord(name))continue;
             uint crc=2166136261;int done=0;
             for(int p=0;p<pages;p++){
                 storage.Read(page+p,scratch);int begin=p==0?offset:0,count=Math.Min(length-done,BlockBytes-begin);
@@ -219,8 +219,72 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
         Put(next,8,Get(root,8)+1);Seal(next);storage.Write(1-bank,next);storage.Read(1-bank,scratch);Match(next,scratch);
         previous=root;root=next;bank=1-bank;
     }
-    public void Delete(string name)
-    {Alive();Key(name);int i=Find(name);if(i<0)return;var next=(byte[])root.Clone();Array.Clear(next,At(i),Stride);try{Publish(next);}catch{faulted=true;throw;}}
+    public void Delete(string name)=>DeletePair(name,null);
+    internal void DeletePair(string first,string? second)
+    {
+        Alive();Key(first);if(second!=null)Key(second);
+        int a=Find(first),b=second==null?-1:Find(second);
+        if(a<0&&b<0)return;
+        var next=(byte[])root.Clone();
+        if(a>=0)Array.Clear(next,At(a),Stride);
+        if(b>=0)Array.Clear(next,At(b),Stride);
+        try{Publish(next);}catch{faulted=true;throw;}
+    }
+
+    // Stage both logical banks in free sectors. Small records of the same
+    // bank share a sector. Never overwrite either live directory's data.
+    internal bool TryWriteBatch(string[] names,byte[][] values,int count)
+    {
+        Alive();
+        var next=(byte[])root.Clone();
+        var used=new bool[storage.Blocks];
+        Protect(root,used);Protect(previous,used);
+        var slots=new int[count];
+        int[] packedPage={-1,-1},filled={0,0};
+        for(int i=0;i<count;i++){
+            string name=names[i];Key(name);
+            if(!AnimalTown.SplitSaveCodec.IsFile(name)||values[i].Length==0)return false;
+            for(int j=0;j<i;j++)if(names[j]==name)return false;
+            int index=Find(name);
+            if(index<0)for(int j=0;j<MaximumRecords;j++)if(next[At(j)]==0){index=j;break;}
+            if(index<0)return false;
+            if(index>=LegacyMaximumRecords)Put(next,4,2);
+            int side=name[name.Length-1]-'0',length=values[i].Length;
+            int page=packedPage[side],offset=filled[side];
+            if(page<0||length>BlockBytes-offset){
+                int pages=(length+BlockBytes-1)/BlockBytes;
+                page=FreeRun(used,pages);offset=0;
+                if(page<0)return false;
+                for(int p=0;p<pages;p++)used[page+p]=true;
+            }
+            // The last sector of a multi-sector record can also hold
+            // following small records from this bank.
+            packedPage[side]=page+(offset+length-1)/BlockBytes;
+            filled[side]=(offset+length-1)%BlockBytes+1;
+            int at=slots[i]=At(index);
+            Array.Clear(next,at,Stride);
+            for(int j=0;j<name.Length;j++)next[at+j]=(byte)name[j];
+            Put(next,at+32,page);Put(next,at+36,offset);Put(next,at+40,length);
+            Put(next,at+44,(int)Hash(values[i],0,length));
+        }
+        try{
+            var verified=new byte[BlockBytes];
+            for(int i=0;i<count;i++){
+                int at=slots[i],page=Get(next,at+32);
+                if(Get(next,at+36)!=0)continue;
+                for(int pos=0;pos<values[i].Length;pos+=BlockBytes){
+                    Array.Clear(scratch,0,BlockBytes);
+                    Array.Copy(values[i],pos,scratch,0,Math.Min(BlockBytes,values[i].Length-pos));
+                    for(int j=i+1;j<count;j++)if(Get(next,slots[j]+32)==page)
+                        Array.Copy(values[j],0,scratch,Get(next,slots[j]+36),values[j].Length);
+                    storage.Write(page,scratch);storage.Read(page,verified);Match(scratch,verified);
+                    page++;
+                }
+            }
+            Publish(next);
+            return true;
+        }catch{faulted=true;throw;}
+    }
     public void Write(string name,byte[] bytes)
     {
         Alive();Key(name);if(bytes==null)throw new ArgumentNullException("bytes");
@@ -249,9 +313,9 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
         bool inbox=AnimalTown.MailboxPages.IsPageFile(name);
         string? otherInboxCopy=inbox?OtherInboxCopy(name):null;
         if(index>=LegacyMaximumRecords||inbox)Put(next,4,2);
-        if(pages==1){
+        if(pages==1&&name!=AnimalTown.FootstepCheckpoint.Name){
             for(int i=0;i<MaximumRecords;i++)if(i!=index&&root[At(i)]!=0){
-                if(AnimalTown.MailboxPages.IsPageFile(Name(root,At(i)))!=inbox)continue;
+                if(EqualName(root,At(i),AnimalTown.FootstepCheckpoint.Name)||AnimalTown.MailboxPages.IsPageFile(Name(root,At(i)))!=inbox)continue;
                 int candidate=Get(root,At(i)+32),size=Math.Max(1,bytes.Length);
                 for(int j=0;j<MaximumRecords;j++)if(j!=index&&root[At(j)]!=0&&Get(root,At(j)+32)==candidate){
                     int n=Get(root,At(j)+40);
@@ -279,5 +343,36 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
             int target=At(index);Array.Clear(next,target,Stride);for(int i=0;i<name.Length;i++)next[target+i]=(byte)name[i];
             Put(next,target+32,page);Put(next,target+36,offset);Put(next,target+40,bytes.Length);Put(next,target+44,(int)Hash(bytes,0,bytes.Length));Publish(next);
         }catch{faulted=true;throw;}
+    }
+}
+
+// Bounded to one exclusive mount. The directory checks and the repository
+// often ask for the same packed sector dozens of times. Never populate a
+// cache line from a write buffer, including on an interrupted replacement.
+internal sealed class SaveBlockCache : ICardBlockStorage
+{
+    private readonly ICardBlockStorage storage;
+    private readonly int[] tags=new int[12];
+    private readonly byte[][] data=new byte[12][];
+    private int next;
+    internal SaveBlockCache(ICardBlockStorage storage){this.storage=storage;}
+    public int Blocks=>storage.Blocks;
+    public void Read(int block,byte[] bytes)
+    {
+        if(block<2){storage.Read(block,bytes);return;}
+        for(int i=0;i<tags.Length;i++)if(tags[i]==block){
+            Array.Copy(data[i],bytes,TownCardRecords.BlockBytes);
+            return;
+        }
+        storage.Read(block,bytes);
+        data[next]??=new byte[TownCardRecords.BlockBytes];
+        Array.Copy(bytes,data[next],TownCardRecords.BlockBytes);
+        tags[next]=block;
+        next=(next+1)%tags.Length;
+    }
+    public void Write(int block,byte[] bytes)
+    {
+        for(int i=0;i<tags.Length;i++)if(tags[i]==block)tags[i]=0;
+        storage.Write(block,bytes);
     }
 }

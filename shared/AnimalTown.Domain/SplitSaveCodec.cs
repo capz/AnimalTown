@@ -7,7 +7,7 @@ public static class SplitSaveCodec
     internal const int Magic=0x50535441;
     public const int TownData=0,HousePositions=1,ShopStates=2,PlayerVillager=3,Commit=4,MailData=9,JobData=10;
     public const int PartCount=7;
-    internal static bool IsProfileTownVersion(int version)=>version==4||version>=6&&version<=12;
+    internal static bool IsProfileTownVersion(int version)=>version==4||version>=6&&version<=15;
     // Schema 5 is independent for house anchors and vacant profile slots.
     // These records still participate in the v4 split snapshot family.
     internal static bool IsSlotKind(int kind)=>kind==PlayerVillager||kind>=5&&kind<=7;
@@ -90,7 +90,7 @@ public static class SplitSaveCodec
             bytes=source;if(bytes.Length<32||bytes.Length>SaveCodec.MaximumBytes)throw new InvalidOperationException("Invalid save record size");
             if(Int()!=Magic)throw new InvalidOperationException("Wrong save record magic");Version=Int();
             CatalogVersion=Int();
-            if((Version<1||Version>12||Version>=6&&kind!=TownData&&!(kind==Commit&&Version==6))||!Catalog.SupportsVersion(CatalogVersion)||Int()!=kind)throw new InvalidOperationException("Wrong save record type or version");
+            if((Version<1||Version>15||Version>=6&&kind!=TownData&&!(kind==Commit&&Version==6))||!Catalog.SupportsVersion(CatalogVersion)||Int()!=kind)throw new InvalidOperationException("Wrong save record type or version");
             family=Version>=6||Version==5&&(kind==HousePositions||IsSlotKind(kind))?4:Version;
             Sequence=Range(0,int.MaxValue);Seed=Int();if(Int()!=(verifiedLength==0?bytes.Length:verifiedLength))throw new InvalidOperationException("Save record length mismatch");
             if(verifiedLength==0){int crc=0;for(int i=0;i<4;i++)crc|=bytes[bytes.Length-4+i]<<(i*8);if((uint)crc!=SaveCodec.Crc(bytes,0,bytes.Length-4))throw new InvalidOperationException("Save record checksum failed");Checksum=crc;}
@@ -106,6 +106,16 @@ public static class SplitSaveCodec
         internal void SkipText(int limit){int n=Range(0,limit);for(int i=0;i<n;i++)Range(0,65535);}
         internal void SkipTerrain(){int n=Range(1,Town.Width*Town.Height);for(int i=0;i<n;i++)Int();}
         internal void Match(Reader other){if(family!=other.family||Seed!=other.Seed||Sequence!=other.Sequence)throw new InvalidOperationException("Mixed save generations");}
+        // Two preview builds used v13. Named snapshots start with the paths
+        // header here. Menu saves start with daylight location and job size.
+        internal int TownLayout()
+        {
+            if(Version!=13)return Version;
+            int start=at;
+            int first=Int(),second=Int();
+            at=start;
+            return first==1&&second==TownPaths.PackedBytes?14:13;
+        }
         internal void Paths(TownPaths paths,bool compare=false)
         {
             Range(1,1);Range(TownPaths.PackedBytes,TownPaths.PackedBytes);
@@ -131,7 +141,7 @@ public static class SplitSaveCodec
         }
         internal void End(){if(at!=bytes.Length-4)throw new InvalidOperationException("Trailing save record data");}
     }
-    private static int Runs(byte[] a){int n=1;for(int i=1;i<a.Length;i++)if(a[i]!=a[i-1])n++;return n;}
+    internal static int Runs(byte[] a){int n=1;for(int i=1;i<a.Length;i++)if(a[i]!=a[i-1])n++;return n;}
     public static byte[][] Encode(GameState s)
     {
         s.CaptureProfile();var records=new byte[PartCount][];
@@ -140,17 +150,21 @@ public static class SplitSaveCodec
     // The caller has already captured the live player. Write the town's resident
     // slot directly so the renderer can keep drawing a visitor throughout a save.
     internal static int ResidentSlot(GameState s)=>s.Visiting?s.Town.Jobs.Trip.ResidentAnchor:s.ActiveProfile;
-    internal static byte[] EncodePart(GameState s,int part,bool runtimeProjection=false,bool legacyClock=false,Func<string,byte[]>? mailboxReader=null)
+    internal static byte[] EncodePart(GameState s,int part,bool runtimeProjection=false,bool legacyClock=false,Func<string,byte[]>? mailboxReader=null,bool separateTraffic=false)
     {
         var t=s.Town;
         if(part==0){
-        var snow=t.Traffic.Snow?.EncodeCheckpoint();
-        int version=t.TownLinkCode.Length==0?11:12;
+        bool bound=t.TownLinkCode.Length!=0;
+        // Named towns use v14 for full snapshots and v15 for local menu saves.
+        bool named=t.ChosenName.Length!=0;
+        bool checkpoint=bound&&separateTraffic;
+        int version=named?(checkpoint?15:14):checkpoint?13:bound?12:11;
+        var snow=checkpoint?null:t.Traffic.Snow?.EncodeCheckpoint();
         var recovery=t.LostAndFound.Encode();
         int names=0;for(int i=0;i<6;i++)names+=t.Residents[i].Name.Length;
         // Exact capacity keeps Finish from retaining a second terrain/snow
         // record beside both maximum towns during card return.
-        int capacity=400+(version==12?152:0)+TownPaths.PackedBytes+TileTraffic.Bytes+24*(t.GroundCount+t.PlacedCount)+
+        int capacity=400+(bound?152:0)+(named?8+4*t.ChosenName.Length:0)+(checkpoint?0:TownPaths.PackedBytes+TileTraffic.Bytes)+24*(t.GroundCount+t.PlacedCount)+
             4*(s.BuildingTypes.Length+names+Runs(t.Tiles)+Runs(t.Elevation)+(snow?.Length??0)+Jobs.TownJobState.EncodedWordCount+recovery.Length);
         var w=new Writer(s,TownData,capacity,version);
         w.Int(Town.Width);w.Int(Town.Height);w.Int(TownGenerator.Version);w.Int(t.Day);w.Int(t.Month);w.Rle(t.Tiles);w.Rle(t.Elevation);
@@ -159,13 +173,17 @@ public static class SplitSaveCodec
         w.Int(t.PlacedCount);for(int i=0;i<t.PlacedCount;i++){var p=t.Placed[i];w.Int(p.Item);w.Int(p.X);w.Int(p.Z);w.Int(p.Rotation);w.Int(p.Room);w.Int(p.Owner);}
         w.Int(ResidentSlot(s));for(int i=0;i<s.BuildingTypes.Length;i++)w.Int(s.BuildingTypes[i]);
         for(int i=0;i<6;i++){var v=t.Residents[i];w.Int(v.Space);w.Int(v.JourneyBuilding);w.Int(v.JourneyPhase);w.Int(v.Dwell);w.Int((int)(v.Yaw*1024));w.Int(v.JourneyNextX);w.Int(v.JourneyNextZ);}
-        t.Paths.Validate();w.Int(1);w.Int(TownPaths.PackedBytes);for(int i=0;i<TownPaths.PackedBytes;i+=4)w.Int(t.Paths.Packed[i]|t.Paths.Packed[i+1]<<8|t.Paths.Packed[i+2]<<16|t.Paths.Packed[i+3]<<24);
-        w.Int(1);w.Int(TileTraffic.Bytes);for(int i=0;i<TileTraffic.Bytes;i+=4)w.Int(t.Traffic.Visits[i]|t.Traffic.Visits[i+1]<<8|t.Traffic.Visits[i+2]<<16|t.Traffic.Visits[i+3]<<24);
-        w.Int(snow?.Length??0);if(snow!=null)for(int i=0;i<snow.Length;i++)w.Int(snow[i]);
+        if(!checkpoint){
+            t.Paths.Validate();w.Int(1);w.Int(TownPaths.PackedBytes);for(int i=0;i<TownPaths.PackedBytes;i+=4)w.Int(t.Paths.Packed[i]|t.Paths.Packed[i+1]<<8|t.Paths.Packed[i+2]<<16|t.Paths.Packed[i+3]<<24);
+            w.Int(1);w.Int(TileTraffic.Bytes);for(int i=0;i<TileTraffic.Bytes;i+=4)w.Int(t.Traffic.Visits[i]|t.Traffic.Visits[i+1]<<8|t.Traffic.Visits[i+2]<<16|t.Traffic.Visits[i+3]<<24);
+            w.Int(snow?.Length??0);if(snow!=null)for(int i=0;i<snow.Length;i++)w.Int(snow[i]);
+        }
         if(version>=8)w.Int(t.DaylightLocation);
         if(version>=9){var jobs=t.JobState.Encode();w.Int(jobs.Length);for(int i=0;i<jobs.Length;i++)w.Int(jobs[i]);}
         w.Int(t.Koban.X);w.Int(t.Koban.Z);w.Int(recovery.Length);for(int i=0;i<recovery.Length;i++)w.Int(recovery[i]);
-        if(version==12)
+        // Named towns may be unbound in drafts and portable snapshots.
+        if(named){w.Text(t.ChosenName);w.Int(bound?1:0);}
+        if(bound)
         {
             WriteCardSerial(w,t.CardContainerId);
             w.Text(t.TownLinkCode);
@@ -243,9 +261,12 @@ public static class SplitSaveCodec
         t.PlacedCount=r.Range(0,256);for(int i=0;i<t.PlacedCount;i++){var p=t.Placed[i];p.Item=r.Int();p.X=r.Int();p.Z=r.Int();p.Rotation=r.Int();p.Room=r.Int();p.Owner=r.Int();}
         int active=r.Range(0,3);for(int i=0;i<(r.Version>=11?BuildingWorld.Count:BuildingSave.ProfileBuildingCount);i++)s.BuildingTypes[i]=(byte)r.Range(0,255);
         for(int i=0;i<6;i++){var v=t.Residents[i];v.Space=r.Range(0,43);v.JourneyBuilding=r.Range(-1,BuildingWorld.Count-1);v.JourneyPhase=r.Range(0,5);v.Dwell=r.Range(0,36000);v.Yaw=r.Range(-6434,6434)/1024f;v.JourneyNextX=r.Range(-1,Town.Width-1);v.JourneyNextZ=r.Range(-1,Town.Height-1);if(!BuildingWorld.ValidSpace(v.Space)||(v.JourneyNextX<0)!=(v.JourneyNextZ<0)||v.JourneyPhase==1&&v.JourneyBuilding<0)throw new InvalidOperationException("Invalid shared NPC journey");}
-        if(r.Version>=6)r.Paths(t.Paths,snapshot!=null);else if(snapshot!=null&&t.Paths.Count!=0)throw new InvalidOperationException("Legacy snapshot contains paths");
-        if(r.Version>=7)r.Traffic(t.Traffic,snapshot!=null);
-        if(r.Version>=10)r.SnowCheckpoint(t.Traffic,r.Version>=11);
+        int layout=r.TownLayout();
+        if(layout!=13&&layout!=15){
+            if(r.Version>=6)r.Paths(t.Paths,snapshot!=null);else if(snapshot!=null&&t.Paths.Count!=0)throw new InvalidOperationException("Legacy snapshot contains paths");
+            if(r.Version>=7)r.Traffic(t.Traffic,snapshot!=null);
+            if(r.Version>=10)r.SnowCheckpoint(t.Traffic,r.Version>=11);
+        }
         if(r.Version>=8)t.DaylightLocation=r.Range(r.Version>=9?0:1,DaylightLocations.Count);
         if(r.Version>=9)r.JobState(t.JobState);
         if(r.Version>=11){
@@ -253,7 +274,8 @@ public static class SplitSaveCodec
             int count=r.Range(4,TownLostAndFound.MaximumEncodedWords);if(count>(records[0].Length-r.Offset-4)/4)throw new InvalidOperationException("Truncated lost-property records");
             var recovery=new int[count];for(int i=0;i<count;i++)recovery[i]=r.Int();t.LostAndFound.Decode(recovery);
         }
-        if(r.Version>=12)
+        if(layout>=14)t.RestoreName(r.Text(16));
+        if(layout==12||layout==13||layout>=14&&r.Range(0,1)==1)
         {
             t.SetCardBinding(ReadCardSerial(r),r.Text(32));
             if(r.Range(0,1)==1)t.OfflineCardContainerId=ReadCardSerial(r);

@@ -19,6 +19,9 @@ internal sealed class StartupKoban : IDisposable
     private readonly ModelInstance?[] instances=new ModelInstance?[5];
     private readonly Material ceilingMaterial=new Material{Cull=CullMode.None,Color=new Color32(192,174,145)};
     private Mesh? ceiling;
+    private int headNode=-1;
+    private Quaternion facing;
+
 
     internal StartupKoban()
     {
@@ -69,8 +72,47 @@ internal sealed class StartupKoban : IDisposable
             float y=offset.X*head[4]+offset.Y*head[5]+offset.Z*head[6]-.13f;
             float z=offset.X*head[8]+offset.Y*head[9]+offset.Z*head[10];
             float length=(float)Math.Sqrt(x*x+y*y+z*z);
-            attendant.SetNodeOffset(node,Vector3.Zero,new Quaternion(-y,x,0,length+z),Vector3.One);
+            headNode=node;
+            facing=new Quaternion(-y,x,0,length+z);
+            SetSurprised(false);
             return;
+        }
+    }
+
+    internal void SetSurprised(bool surprised)
+    {
+        if(headNode<0||instances[4]==null)return;
+        // A small local roll keeps the attendant looking at the player.
+        var q=facing;
+        if(surprised){
+            const float sin=.087156f,cos=.996195f;
+            q=new Quaternion(q.X*cos+q.Y*sin,q.Y*cos-q.X*sin,q.Z*cos+q.W*sin,q.W*cos-q.Z*sin);
+        }
+        instances[4]!.SetNodeOffset(headNode,Vector3.Zero,q,Vector3.One);
+    }
+
+    // The streamer needs a completed first draw before accepting either fine
+    // level. Warm up behind the backdrop, outside the visible conversation.
+    internal void PreparePortrait(Draw2D ui,TitleBackdrop background)
+    {
+        var model=models[4];
+        if(model==null)return;
+        var device=GraphicsDevice.Default;
+        background.Prepare();device.BeginFrame(TitleBackdrop.Color);
+        do{Draw();ui.Begin();background.Draw(ui);ui.End();}while(device.NextFramePart());
+        device.EndFrame();
+        var info=new int[4];
+        for(int level=0;level<2;level++){
+            int edge=NativeModelTextures.State(model,128,info);
+            if(edge<0)break;
+            try{
+                var bytes=ModelMipRead.ReadAsync(ContentPaths.Root+"pugofficer-tex"+edge+"-mip0.bin",info[3],default).GetAwaiter().GetResult();
+                if(NativeModelTextures.Apply(model,edge,bytes)<=0)break;
+                DebugOverlay.WriteLine("ANIMALTOWN KOBAN DETAIL "+edge);
+            }catch(Exception error){
+                DebugOverlay.WriteLine("ANIMALTOWN KOBAN DETAIL FALLBACK "+error.Message);
+                break;
+            }
         }
     }
 

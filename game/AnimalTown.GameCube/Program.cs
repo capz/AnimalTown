@@ -361,6 +361,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         InitializeJobs();
         releaseNoticeVersion=BuildInfo.Version;
         releaseNoticeText=BuildInfo.ReleaseSummary;
+        releaseNoticeMarkdown=BuildInfo.ReleaseNoticeMarkdown;
         releaseNoticeUnseen=ReleaseNoticeSlots!=0&&JobsLive&&!state.Visiting&&
             !state.Town.Jobs.HasSeenReleaseNote(releaseNoticeVersion);
         if(session.Draft==null&&!state.IsOnlineProjection)state.Rollover(day,month);
@@ -440,6 +441,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             while(!pendingSave.Completed)NativeFrame.Service();
             FinishSave(resume:false);
         }
+        SaveCards.WaitForMaintenance();
 #if ANIMALTOWN_ONLINE_PLAY
         if(session.Online!=null)NativeFrame.OnlineProbe(50);
 #endif
@@ -791,6 +793,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             if(save.AfterTravelSave!=null&&!save.Quit)travelStatus=saveStatus;
             return;
         }
+        save.QueueMaintenance(banner,icon);
         if(!resume)return;
         ExitToTitle=save.Quit;
         if(save.AfterTravelSave!=null)save.AfterTravelSave();
@@ -1418,7 +1421,12 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             headingFont.Release(evict:true);
             headingFont=null!;
         }
+        if(needIcons&&itemIcons==null){
+            visualMemory.Sample(now,true);
+            modelTextures.MakeRoomForAtlas(256*1024+(headingFont==null?128*1024:0),now);
+        }
         if(needHeading&&headingFont==null)headingFont=UiFont.Load("gorditas-bold",headings);
+        if(screen=="notice-board"&&ReadingFormattedNotice)PrepareReleaseNoticeLayout();
         if(needIcons&&itemIcons==null)itemIcons=TextureCache.Load(ContentPaths.Asset("item-icons.dndtex"),true,backing:icons);
     }
     private bool SceneVillagersReady=>AuditSceneryOnly||ForegroundVillagersReady&&modelLod.FullForSpace(state,villagers.Doors,room);
@@ -1647,7 +1655,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private void ButtonGlyph(string key,float x,float y,float rotation=0)
     {
         bool shoulder=key=="R";float width=shoulder?20:14,radius=shoulder?4:7;
-        Color32 fill=key=="A"?new Color32(53,139,101):key=="B"?new Color32(205,71,69):new Color32(118,129,130);
+        Color32 fill=TitleArt.ButtonFill(key);
         Rounded(x-1,y-1,width+2,16,radius+1,new Color32(49,72,62));
         Rounded(x,y,width,14,radius,fill);
         if(rotation==0)Strong(key,x+(width-strongFont.Measure(key,1/1.5f))*.5f,y-.25f,Color32.White,1);

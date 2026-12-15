@@ -15,6 +15,9 @@ internal sealed class MenuCardSave
     private long mountAt,saveAt,closeAt,closedAt;
     private int records,bytes,reads,hits;
     private bool movedVillagers;
+    private byte[]? footsteps,commit;
+    private ulong serial;
+    private int deferred;
     internal string Phase {get;private set;}="mount";
     internal bool Completed=>work.IsCompleted;
 
@@ -33,16 +36,25 @@ internal sealed class MenuCardSave
         {
             Phase="save set";
             saveAt=Clock.Timestamp;
-            var storage=new CardSaveStorage(card,banner,icon,SaveCards.Device,state,preserveVillagerLayout:travel);
+            var storage=new CardSaveStorage(card,banner,icon,SaveCards.Device,state,preserveVillagerLayout:travel,cacheBlocks:!travel);
             var cache=new SaveReadCache(storage);
             var repository=new SaveRepository(cache);
             if(travel){
                 Phase="travel checkpoint";
                 CardSaveStorage.SaveTravelCheckpoint(repository,state);
             }else{
-                repository.Save(state);
+                repository.SaveFromMenu(state);
                 Phase="villager card layout";
-                movedVillagers=storage.UpdateVillagerFiles(state);
+
+                // Freeze the overlay before gameplay resumes. No background
+                // task will hold a reference to the live town or this mount.
+                if(state.Town.TownLinkCode.Length!=0)try{
+                    serial=card.ReadContainerSerial();
+                    commit=cache.Read(SplitSaveCodec.FileName(SplitSaveCodec.Commit,0));
+                    deferred=storage.StagedVillagers;
+                    footsteps=FootstepCheckpoint.Capture(state);
+                }catch(Exception e){DebugOverlay.WriteLine("ANIMALTOWN FOOTSTEPS SKIPPED "+e.Message);}
+                movedVillagers=storage.UpdateVillagerFiles(state,deferred);
                 storage.MigrateSettings();
             }
             records=repository.LastWrittenRecords;
@@ -53,6 +65,12 @@ internal sealed class MenuCardSave
             closeAt=Clock.Timestamp;
         }
         closedAt=Clock.Timestamp;
+    }
+
+    internal void QueueMaintenance(byte[] banner,byte[] icon)
+    {
+        if(commit!=null&&(footsteps!=null||deferred!=0))
+            SaveCards.QueueMaintenance(serial,commit,deferred,footsteps,banner,icon);
     }
 
     internal string Finish(int frames)
