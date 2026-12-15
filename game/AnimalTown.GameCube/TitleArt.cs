@@ -39,8 +39,20 @@ internal static class TitleArt
         for(int i=0;i<12;i++){float a=i*.5235988f,b=a+.5235988f;ui.FillTriangle(new Vector2(x,y),new Vector2(x+rx*(float)Math.Cos(a),y+ry*(float)Math.Sin(a)),new Vector2(x+rx*(float)Math.Cos(b),y+ry*(float)Math.Sin(b)),color);}
     UiNoise.End();}
 
-    internal static void ButtonGlyph(Draw2D ui, UiFont font, string key, float x, float y)
+    internal static Color32 ButtonFill(string key) =>
+        key == "A" ? new Color32(53,139,101) : key == "B" ? new Color32(205,71,69) : new Color32(118,129,130);
+
+    internal static void ButtonGlyph(Draw2D ui, UiFont font, string key, float x, float y, bool onCream=false)
     {
+        if (onCream)
+        {
+            Ellipse(ui, x, y, 10, 10, Ink);
+            Ellipse(ui, x, y, 8, 8, ButtonFill(key));
+            const float size = .8f;
+            var bounds = font.GlyphBounds(key, size);
+            font.Draw(ui, key, x - bounds.X - bounds.Width * .5f, y - bounds.Y - bounds.Height * .5f, Color32.White, size);
+            return;
+        }
         const float scale = .96f;
         Ellipse(ui, x, y, 11, 11, Cream);
         font.Draw(ui, key, x - font.Measure(key, scale) * .5f, y - 11, Leaf, scale);

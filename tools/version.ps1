@@ -68,7 +68,14 @@ function Read-VersionRequests([string]$Root,[string]$Commit){
                 throw "Request $($request.id) needs short, printable summary lines"
             }
         }
-        [pscustomobject]@{id=$request.id;lines=@($request.lines)}
+        $entry=[ordered]@{id=$request.id;lines=@($request.lines)}
+        if($null -ne $request.PSObject.Properties['noticeMarkdown']){
+            if($request.noticeMarkdown -isnot [string] -or $request.noticeMarkdown -cmatch '[^ -~\r\n]'){
+                throw "Request $($request.id) needs printable notice Markdown"
+            }
+            $entry.noticeMarkdown=$request.noticeMarkdown.Replace("`r`n","`n").Replace("`r","`n").Trim()
+        }
+        [pscustomobject]$entry
     }
 }
 function Get-ReleaseSummary($Requests){
@@ -88,6 +95,15 @@ function Get-ReleaseSummary($Requests){
         $summary=$next
     }
     return $summary
+}
+function Get-ReleaseNoticeMarkdown($Requests){
+    if(!($Requests | Where-Object {$_.PSObject.Properties['noticeMarkdown'] -and $_.noticeMarkdown})){return ''}
+    $notes=foreach($request in $Requests){
+        if($request.PSObject.Properties['noticeMarkdown'] -and $request.noticeMarkdown){
+            $request.noticeMarkdown
+        }else{$request.lines[0]}
+    }
+    return ($notes -join ("`n"*2))
 }
 function Get-BuildVersion {
     param(
@@ -180,7 +196,7 @@ function Get-BuildVersion {
         $requests=@(Read-VersionRequests $Root $notesCommit | Where-Object {!$known.Contains($_.id)})
     }
     $dirty=[bool](Invoke-VersionGit $Root @('status','--porcelain','--untracked-files=normal'))
-    [pscustomobject]@{schema=2;version=$version;tag="v$version";baseVersion=$baseVersion;major=$config.major;minor=$minor;patch=$patch;increment=$increment;bb=$bb;commit=$commit;mainCommit=$mainCommit;policySource=$policySource;isMain=$isMain;dirty=$dirty;baseCommit=$config.baseCommit;changes=$changes;requestSummaries=$requests;summary=(Get-ReleaseSummary $requests);canPublish=(!$isMain -or $commit -ceq $config.baseCommit -or $commit -cin @($changes.commit))}
+    [pscustomobject]@{schema=2;version=$version;tag="v$version";baseVersion=$baseVersion;major=$config.major;minor=$minor;patch=$patch;increment=$increment;bb=$bb;commit=$commit;mainCommit=$mainCommit;policySource=$policySource;isMain=$isMain;dirty=$dirty;baseCommit=$config.baseCommit;changes=$changes;requestSummaries=$requests;summary=(Get-ReleaseSummary $requests);noticeMarkdown=(Get-ReleaseNoticeMarkdown $requests);canPublish=(!$isMain -or $commit -ceq $config.baseCommit -or $commit -cin @($changes.commit))}
 }
 function Write-VersionMetadata {
     param($Version,[string]$Root)

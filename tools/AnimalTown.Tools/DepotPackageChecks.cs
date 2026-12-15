@@ -18,9 +18,12 @@ internal static class DepotPackageChecks
             string digest=new('A',64),disc=Path.Combine(root,"out/disc"),native=Path.Combine(root,"out/native-depot"),notices=Path.Combine(root,"out/depot-notices");
             Directory.CreateDirectory(disc);Directory.CreateDirectory(Path.Combine(native,"source"));Directory.CreateDirectory(notices);
             const string summary="A villager says \"hello\".";
-            File.WriteAllText(Path.Combine(root,"out/version.json"),JsonSerializer.Serialize(new{commit,version,summary}));
+            const string noticeMarkdown="## Villagers\n- A villager says **\"hello\"**.";
+            File.WriteAllText(Path.Combine(root,"out/version.json"),JsonSerializer.Serialize(new{commit,version,summary,noticeMarkdown}));
             DepotPackage.Prepare(root,commit,version,digest,3,commit.Substring(0,12));
-            Check(File.ReadAllText(Path.Combine(root,"out/BuildInfo.cs")).Contains("ReleaseSummary="+JsonSerializer.Serialize(summary)+";",StringComparison.Ordinal),"console identity embeds the release summary as a literal");
+            string buildInfo=File.ReadAllText(Path.Combine(root,"out/BuildInfo.cs"));
+            Check(buildInfo.Contains("ReleaseSummary="+JsonSerializer.Serialize(summary)+";",StringComparison.Ordinal),"console identity embeds the release summary as a literal");
+            Check(buildInfo.Contains("ReleaseNoticeMarkdown="+JsonSerializer.Serialize(noticeMarkdown)+";",StringComparison.Ordinal),"console identity embeds formatted release notes separately");
             File.WriteAllText(Path.Combine(root,"out/build-revisions.txt"),$"Version: {version}\nGame source: {commit}\nSource digest: {digest}\nRuntime profile: 3\nDirty: False\n");
             var dol=new byte[288];void Big(int at,uint value)=>BinaryPrimitives.WriteUInt32BigEndian(dol.AsSpan(at),value);
             Big(0,256);Big(0x48,0x80003100);Big(0x90,32);Big(0xe0,0x80003100);File.WriteAllBytes(Path.Combine(native,"Game.dol"),dol);
@@ -119,11 +122,11 @@ internal static class DepotPackageChecks
             // Fresh PowerShell processes can serialize hashtable properties in
             // another order. Equal snapshots remain equal; new fields do not.
             string versionFile=Path.Combine(root,"out/version.json");
-            File.WriteAllText(versionFile,JsonSerializer.Serialize(new{version,commit,summary}));
+            File.WriteAllText(versionFile,JsonSerializer.Serialize(new{version,commit,summary,noticeMarkdown}));
             DepotPackage.Verify(root,zip);Check(true,"version metadata object order does not change the source snapshot");
-            File.WriteAllText(versionFile,JsonSerializer.Serialize(new{commit,version,summary,mainCommit="another snapshot"}));
+            File.WriteAllText(versionFile,JsonSerializer.Serialize(new{commit,version,summary,noticeMarkdown,mainCommit="another snapshot"}));
             Reject(()=>DepotPackage.Verify(root,zip),"version snapshot differences are still rejected");
-            File.WriteAllText(versionFile,JsonSerializer.Serialize(new{commit,version,summary}));
+            File.WriteAllText(versionFile,JsonSerializer.Serialize(new{commit,version,summary,noticeMarkdown}));
             void Mutated(string entry,byte[]? bytes=null,int? attributes=null){
                 string changed=Path.Combine(root,"bad.zip");File.Copy(zip,changed,true);
                 using(var archive=ZipFile.Open(changed,ZipArchiveMode.Update)){
