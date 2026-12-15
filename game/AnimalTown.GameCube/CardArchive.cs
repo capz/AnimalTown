@@ -20,27 +20,34 @@ internal sealed class CardArchive
     private bool unverifiedLegacyTarget;
     internal void ReuseTextFrom(GameState state){textReuse=state;}
     private int phase,epoch,growBlocks;
-    internal CardArchive(MemoryCard card,byte[] banner,byte[] icon,int device,GameState? textReuse=null,bool preserveVillagerLayout=false,bool initializeArchive=true,bool directoryOnly=false)
+    internal CardArchive(MemoryCard card,byte[] banner,byte[] icon,int device,GameState? textReuse=null,bool preserveVillagerLayout=false,bool initializeArchive=true,bool directoryOnly=false,bool cacheBlocks=false)
     {
         this.card=card;this.banner=banner;this.icon=icon;this.device=device;this.textReuse=textReuse;this.preserveVillagerLayout=preserveVillagerLayout;
         var entries=card.GetEntries();bool legacy=false;foreach(var entry in entries)legacy|=SplitSaveCodec.IsFile(entry.Name);
         villagers=new VillagerCardFiles(card,banner,icon,entries);
         // A source growth intent also permits recovery of a target whose
         // initial zero filling was interrupted before it had a checkpoint.
-        for(int pass=0;pass<2;pass++)for(int i=0;i<entries.Length;i++){
-            string name=entries[i].Name;if(name!=Container&&name!=Expanded)continue;
-            try{
-                var candidate=new TownCardRecords(new NativeCardBlocks(device,false,banner,icon,name),initializeArchive&&!legacy,directoryOnly);
-                ReadMarker(candidate,out int p,out int e,out int growth);
-                if(p>0&&(store==null||phase==0||e>epoch||e==0&&epoch==0&&name==Expanded)){store=candidate;container=name;phase=p;epoch=e;growBlocks=growth;}
-                else if(store==null&&name==Container){store=candidate;container=name;}
-            }catch(IOException){
-                // Creation can stop midway through zero filling, before either
-                // root exists. The legacy files remain the read authority; a
-                // later write must validate that complete town before replacing
-                // this temporary target. Opening the card makes no writes.
-                if(legacy&&name==Container&&store==null){unverifiedLegacyTarget=true;continue;}
-                if(pass==1&&(store==null||phase!=3||name==container))throw;
+        bool retry=true;
+        for(int pass=0;pass<2&&retry;pass++){
+            retry=false;
+            for(int i=0;i<entries.Length;i++){
+                string name=entries[i].Name;if(name!=Container&&name!=Expanded)continue;
+                try{
+                    ICardBlockStorage backing=new NativeCardBlocks(device,false,banner,icon,name);
+                    if(cacheBlocks)backing=new SaveBlockCache(backing);
+                    var candidate=new TownCardRecords(backing,initializeArchive&&!legacy,directoryOnly);
+                    ReadMarker(candidate,out int p,out int e,out int growth);
+                    if(p>0&&(store==null||phase==0||e>epoch||e==0&&epoch==0&&name==Expanded)){store=candidate;container=name;phase=p;epoch=e;growBlocks=growth;}
+                    else if(store==null&&name==Container){store=candidate;container=name;}
+                }catch(IOException){
+                    retry=true;
+                    // Creation can stop midway through zero filling, before either
+                    // root exists. The legacy files remain the read authority; a
+                    // later write must validate that complete town before replacing
+                    // this temporary target. Opening the card makes no writes.
+                    if(legacy&&name==Container&&store==null){unverifiedLegacyTarget=true;continue;}
+                    if(pass==1&&(store==null||phase!=3||name==container))throw;
+                }
             }
         }
         if(store==null)foreach(var entry in entries)if(entry.Name==Expanded)throw new IOException("Unpublished expanded archive has no source; data kept");
@@ -158,6 +165,11 @@ internal sealed class CardArchive
         villagers.Write(slot,banks);
     }
 
+    // The verified archive owns both banks until the existing migration
+    // code has replaced and verified the dedicated villager entry once.
+    internal bool TryWriteBatch(string[] names,byte[][] values,int count)
+        =>phase==2&&!preserveVillagerLayout&&store!.TryWriteBatch(names,values,count);
+
     private bool MoveArchivedBanks(int slot)
     {
         var first=VillagerCardFiles.BankName(slot,0);
@@ -175,8 +187,7 @@ internal sealed class CardArchive
         if(needsWrite)villagers.Write(slot,banks);
         // A bank stays authoritative in the archive until its external copy
         // has been verified. Either location yields the same committed bytes.
-        if(hasFirst)store!.Delete(first);
-        if(hasSecond)store!.Delete(second);
+        store!.DeletePair(first,second);
         return true;
     }
 
@@ -203,6 +214,19 @@ internal sealed class CardArchive
         for(int slot=0;slot<GameState.ProfileCount;slot++)
             if(state.Profiles[slot].Created)changed=MoveArchivedBanks(slot)||changed;
         return changed;
+    }
+
+    internal void SaveFootsteps(byte[] commit,byte[] snapshot)
+    {
+        // Never migrate, expand, or initialize an archive for an optional
+        // overlay. A different publication takes precedence over queued work.
+        if(phase!=2)return;
+        for(int bank=0;bank<2;bank++)
+            if(!store!.Matches(SplitSaveCodec.FileName(SplitSaveCodec.Commit,bank),commit,-1,commit.Length,0,false))return;
+        try{
+            if(store!.Matches(FootstepCheckpoint.Name,snapshot,-1,snapshot.Length,0,true))return;
+        }catch(IOException){/* A damaged optional record can be replaced. */}
+        store!.Write(FootstepCheckpoint.Name,snapshot);
     }
 
     internal void MigrateSettings()

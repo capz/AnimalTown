@@ -2,7 +2,7 @@ using AnimalTown;
 using Dolphin.Storage;
 using Dolphin.Timing;
 
-internal sealed class CardSaveStorage : ISaveStorage,ISaveSnapshotStorage,ISaveVerifiedPrefixStorage,ISaveVerifiedRecordStorage,ISaveWritePreparationStorage,ITownCardBindingStorage,IPagedMailboxStorage
+internal sealed class CardSaveStorage : ISaveStorage,ISaveBatchStorage,ISaveSnapshotStorage,ISaveVerifiedPrefixStorage,ISaveVerifiedRecordStorage,ISaveWritePreparationStorage,ITownCardBindingStorage,IPagedMailboxStorage
 {
     private readonly CardArchive archive;
     private readonly MemoryCard mountedCard;
@@ -13,8 +13,8 @@ internal sealed class CardSaveStorage : ISaveStorage,ISaveSnapshotStorage,ISaveV
             town.SetCardBinding(mountedCard.ReadContainerSerial(),
                 Town.FormatCardBindingId(town.Jobs.TownId)+Town.FormatCardBindingId(unchecked((ulong)Clock.Timestamp)));
     }
-    internal CardSaveStorage(MemoryCard card,byte[] banner,byte[] icon,int device,GameState? textReuse=null,bool preserveVillagerLayout=false,bool initializeArchive=true)
-    {mountedCard=card;this.device=device;archive=new CardArchive(card,banner,icon,device,textReuse,preserveVillagerLayout,initializeArchive);}
+    internal CardSaveStorage(MemoryCard card,byte[] banner,byte[] icon,int device,GameState? textReuse=null,bool preserveVillagerLayout=false,bool initializeArchive=true,bool cacheBlocks=false)
+    {mountedCard=card;this.device=device;archive=new CardArchive(card,banner,icon,device,textReuse,preserveVillagerLayout,initializeArchive,cacheBlocks:cacheBlocks);}
     public bool SupportsMailboxPages=>true;
     public System.Func<string,byte[]> ReopenMailboxReader()
     {
@@ -25,6 +25,7 @@ internal sealed class CardSaveStorage : ISaveStorage,ISaveSnapshotStorage,ISaveV
     private static byte[] ReadMailboxPage(int selected,ulong expected,string name)
     {
         if(!MailboxPages.IsPageFile(name))throw new System.IO.IOException("Invalid inbox page request");
+        SaveCards.WaitForFootsteps();
         using var card=MemoryCard.Mount((StorageDevice)selected,new MemoryCardIdentity("AMTE","01"));
         if(card.ReadContainerSerial()!=expected)throw new System.IO.IOException("Reinsert the original town card");
         return new CardArchive(card,new byte[0],new byte[0],selected,initializeArchive:false,directoryOnly:true).Read(name);
@@ -43,6 +44,7 @@ internal sealed class CardSaveStorage : ISaveStorage,ISaveSnapshotStorage,ISaveV
             throw new System.InvalidOperationException("Town card changed. Return to title and reload.");
         repository.Save(state);
     }
+    public bool TryWriteBatch(string[] names,byte[][] values,int count)=>archive.TryWriteBatch(names,values,count);
     public void PrepareWrite()=>archive.PrepareWrite();
     public byte[] Read(string name)=>archive.Read(name);
     public byte[] ReadVerifiedPrefix(string name,int count,int sequence,int length,uint checksum)=>archive.ReadVerifiedPrefix(name,count,sequence,length,checksum);
