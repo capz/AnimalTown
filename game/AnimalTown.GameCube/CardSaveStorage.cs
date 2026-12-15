@@ -25,14 +25,15 @@ internal sealed class CardSaveStorage : ISaveStorage,ISaveBatchStorage,ISaveSnap
     private static byte[] ReadMailboxPage(int selected,ulong expected,string name)
     {
         if(!MailboxPages.IsPageFile(name))throw new System.IO.IOException("Invalid inbox page request");
-        SaveCards.WaitForFootsteps();
+        SaveCards.WaitForMaintenance();
         using var card=MemoryCard.Mount((StorageDevice)selected,new MemoryCardIdentity("AMTE","01"));
         if(card.ReadContainerSerial()!=expected)throw new System.IO.IOException("Reinsert the original town card");
         return new CardArchive(card,new byte[0],new byte[0],selected,initializeArchive:false,directoryOnly:true).Read(name);
     }
     internal string[] Names()=>archive.Names();
     internal void Delete(string name)=>archive.Delete(name);
-    internal bool UpdateVillagerFiles(GameState state)=>archive.UpdateVillagerFiles(state);
+    internal int StagedVillagers=>archive.StagedVillagers;
+    internal bool UpdateVillagerFiles(GameState state,int deferred=0)=>archive.UpdateVillagerFiles(state,deferred);
     internal void MigrateSettings()=>archive.MigrateSettings();
     internal void ReuseTextFrom(GameState state)=>archive.ReuseTextFrom(state);
     internal static void SaveTravelCheckpoint(SaveRepository repository,GameState state)
