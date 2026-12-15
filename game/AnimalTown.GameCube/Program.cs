@@ -1425,6 +1425,10 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             headingFont.Release(evict:true);
             headingFont=null!;
         }
+        if(needIcons&&itemIcons==null){
+            visualMemory.Sample(now,true);
+            modelTextures.MakeRoomForAtlas(256*1024+(headingFont==null?128*1024:0),now);
+        }
         if(needHeading&&headingFont==null)headingFont=UiFont.Load("gorditas-bold",headings);
         if(needIcons&&itemIcons==null)itemIcons=TextureCache.Load(ContentPaths.Asset("item-icons.dndtex"),true,backing:icons);
     }
