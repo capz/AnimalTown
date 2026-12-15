@@ -7,6 +7,18 @@ internal sealed partial class TownGame
 {
     private static readonly Color32 NoticeBoardWood=new Color32(127,85,58);
     private static readonly Color32 NoticeBoardPaper=new Color32(246,236,203);
+    private readonly struct NoticeControl
+    {
+        internal readonly string Label,FirstKey;
+        internal readonly string? SecondKey;
+        internal readonly float Rotation;
+        internal NoticeControl(string label,string firstKey,string? secondKey=null,float rotation=0)
+        {Label=label;FirstKey=firstKey;SecondKey=secondKey;Rotation=rotation;}
+    }
+    private static readonly NoticeControl[] NoticeControls={
+        new NoticeControl("Switch posts","<",">",90),new NoticeControl("Scroll","<",">"),
+        new NoticeControl("Write","X"),new NoticeControl("Close","B")
+    };
     private readonly JobSceneRenderer jobScene=new JobSceneRenderer();
     // Opt-in read-only controller diagnostics. No per-frame logging, saved
     // setting or simulation override; the town continues while inspected.
@@ -49,10 +61,40 @@ internal sealed partial class TownGame
         // The notice board reuses the existing wood/paper colours and box batch.
         Box(42.4f,0,12.9f,.12f,1.65f,.12f,NoticeBoardWood);Box(43.5f,0,12.9f,.12f,1.65f,.12f,NoticeBoardWood);Box(42.25f,.8f,12.85f,1.5f,.9f,.12f,NoticeBoardWood);Box(42.4f,.92f,12.98f,1.18f,.6f,.025f,NoticeBoardPaper);
     }
+    partial void PrepareNoticeLayout()
+    {
+        const float scale=NoticeBodyScale/1.5f;
+        noticePages=new TextPages(NoticeBodyWidth/scale,font.MeasureGlyph);
+        noticeLineCount=font.LinesThatFit(NoticeControlsTop-NoticeBodyTop-12,scale);
+    }
+
+    partial void DrawNoticeControls(Color32 ink)
+    {
+        const float keyWidth=16,keyGap=2,labelGap=6,groupGap=24,labelScale=.9f;
+        float width=groupGap*(NoticeControls.Length-1);
+        foreach(var hint in NoticeControls){
+            width+=keyWidth+labelGap+font.Measure(hint.Label,labelScale/1.5f);
+            if(hint.SecondKey!=null)width+=keyWidth+keyGap;
+        }
+        float x=(640-width)*.5f;
+        foreach(var hint in NoticeControls){
+            ButtonGlyph(hint.FirstKey,x+1,NoticeControlsTop,hint.Rotation);
+            x+=keyWidth;
+            if(hint.SecondKey!=null){
+                x+=keyGap;
+                ButtonGlyph(hint.SecondKey,x+1,NoticeControlsTop,hint.Rotation);
+                x+=keyWidth;
+            }
+            x+=labelGap;
+            Text(hint.Label,x,NoticeControlsTop,ink,labelScale);
+            x+=font.Measure(hint.Label,labelScale/1.5f)+groupGap;
+        }
+    }
+
     partial void DrawNoticeBoardBanner()
     {
         const float left=104,top=29,width=432,height=61;
-        const float titleScale=1.05f;
+        const float titleScale=1.2f;
         const string title="Notice board";
         var rim=new Color32(102,67,45);
         var grain=new Color32(150,103,68);
