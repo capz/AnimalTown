@@ -357,6 +357,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         InitializeJobs();
         releaseNoticeVersion=BuildInfo.Version;
         releaseNoticeText=BuildInfo.ReleaseSummary;
+        releaseNoticeMarkdown=BuildInfo.ReleaseNoticeMarkdown;
         releaseNoticeUnseen=ReleaseNoticeSlots!=0&&JobsLive&&!state.Visiting&&
             !state.Town.Jobs.HasSeenReleaseNote(releaseNoticeVersion);
         if(session.Draft==null&&!state.IsOnlineProjection)state.Rollover(day,month);
@@ -1420,6 +1421,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             modelTextures.MakeRoomForAtlas(256*1024+(headingFont==null?128*1024:0),now);
         }
         if(needHeading&&headingFont==null)headingFont=UiFont.Load("gorditas-bold",headings);
+        if(screen=="notice-board"&&ReadingFormattedNotice)PrepareReleaseNoticeLayout();
         if(needIcons&&itemIcons==null)itemIcons=TextureCache.Load(ContentPaths.Asset("item-icons.dndtex"),true,backing:icons);
     }
     private bool SceneVillagersReady=>AuditSceneryOnly||ForegroundVillagersReady&&modelLod.FullForSpace(state,villagers.Doors,room);

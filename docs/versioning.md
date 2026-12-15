@@ -89,6 +89,11 @@ in the GitHub release notes. It fits within 220 characters. Longer collections
 name the remaining count, and all their details are available in the Depot ZIP's
 `release/version.json`. Historical versions without new entries omit the section.
 
+An entry can also include `noticeMarkdown` with printable ASCII and line breaks
+for the in-game release note. Use `## Heading`, `- Bullet`, and `**bold**`. Each
+plain entry in a formatted release contributes its first summary line. The
+updater and GitHub release use the short plain-text summary.
+
 ## Main snapshots and local builds
 
 The exact source and main commits are recorded separately in `out/version.json`.
