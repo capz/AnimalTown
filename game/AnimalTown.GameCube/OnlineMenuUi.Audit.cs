@@ -14,13 +14,13 @@ internal sealed partial class OnlineMenuUi
 
     internal bool AuditOnLocation=>auditDialogue.Length!=0&&reviewWorld?.AuditOfficerAvailable==true;
 
-    internal int ShowReviewIntroduction(Action? tick,long until)
+    internal int ShowReviewIntroduction(Action? tick,long until,bool textureFreeBuildings)
     {
         EndReview();
         Set("Town review","",AuditIntroduction,null,"A: continue");
         auditParagraphs.Set(AuditIntroduction);
         auditDialogue=auditParagraphs.Window(0,auditParagraphs.Lines);
-        using var counter=new StartupKoban();
+        using var counter=new StartupKoban(textureFreeBuildings);
         auditCounter=counter;
         try{return Choose(tick,false,until);}
         finally{auditCounter=null;auditDialogue="";}

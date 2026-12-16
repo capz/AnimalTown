@@ -23,17 +23,17 @@ internal sealed class StartupKoban : IDisposable
     private Quaternion facing;
 
 
-    internal StartupKoban()
+    internal StartupKoban(bool textureFree)
     {
         var eye=new Vector3(2.31f,1.86f,5.75f);
         camera.LookAt(eye,new Vector3(eye.X,.90f,0),new Vector3(0,1,0));
         lighting.Lights[0]=new SceneLight(LightKind.Directional,new Color32(122,119,114),Vector3.Zero,new Vector3(-.45f,-.42f,-.80f));
         var koban=BuildingCatalog.Koban;
         try{
-            Load(0,koban.Floor,true);
-            Load(1,koban.North,true);
-            Load(2,koban.West,true);
-            Load(3,koban.East,true);
+            Load(0,koban.Floor,true,textureFree);
+            Load(1,koban.North,true,textureFree);
+            Load(2,koban.West,true,textureFree);
+            Load(3,koban.East,true,textureFree);
             Load(4,"pugofficer",false);
             // The game normally views interiors from above with no ceiling.
             // Close the top of the existing shell for the wider counter view.
@@ -116,10 +116,9 @@ internal sealed class StartupKoban : IDisposable
         }
     }
 
-    private void Load(int index,string name,bool building)
+    private void Load(int index,string name,bool building,bool textureFree=false)
     {
-        var path=TexturePolicy.ModelPath(name,TextureResolution.Size128);
-        var load=building?Model.LoadAsync(path,default,256*1024):ModelResources.LoadAsync(name);
+        var load=building?Model.LoadAsync(ContentPaths.Root+TexturePolicy.BuildingModelFile(name,textureFree),default,256*1024):ModelResources.LoadAsync(name);
         var model=load.GetAwaiter().GetResult();
         models[index]=model;
         if(building&&NativeBuildings.Retain(model)!=1)throw new InvalidOperationException("Could not retain "+name);

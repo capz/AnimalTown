@@ -80,10 +80,15 @@ furniture. The player home retains its 4/6/8m expansion sizes and old room keys.
 
 The host importer validates source confinement, identifiers, static geometry,
 triangle/material limits, bounds, normals, UVs, fixture bounds and exit clearance.
-Generated source GLBs embed the same 128px palette. The native renderer loads the
-smallest compiled variants, with 64px textures and a 32px mip; larger variants
-retain the author's resolution. Variant suffixes specify a maximum texture size.
+Generated source GLBs embed each building's palette. The native renderer loads
+the variants capped at 128px. The cottage atlas in those packages is 64px, and
+the shop and Koban atlases are 32px. Each includes a half-size mip. Variant
+suffixes specify a maximum texture size.
 The ISO verifier requires the catalog and every part.
+The debug texture-free mode loads separate vertex-colored versions of those
+parts. These use the original indexed geometry and bake the atlas colors at
+each vertex. Changing modes releases the previous parts before loading the
+new ones, so the shared texture cache can release their atlases.
 Source GLBs retain standard counterclockwise winding and outward normals. The
 build converts freshly imported package indices to the game's clockwise GX
 submission convention. Native checks verify that winding without changing normals.

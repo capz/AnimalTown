@@ -14,7 +14,7 @@ internal static class OnboardingFlow
         int phase=ToLook;bool lookFirst=false;
         while(true){
             if(phase==ToLook){
-                if(!Identity(session,lookFirst))return false;
+                if(!Identity(session,lookFirst,config.TextureFreeBuildings))return false;
                 Retire();phase=0;
             }
             if(phase==0){
@@ -80,7 +80,7 @@ internal static class OnboardingFlow
             if(p.A.WasPressed){town.DaylightLocation=menu.Location;return;}
         }
     }
-    private static bool Identity(TownSession session,bool lookFirst)
+    private static bool Identity(TownSession session,bool lookFirst,bool textureFreeBuildings)
     {
         var draft=session.Draft??throw new InvalidOperationException("Missing onboarding draft");
         var state=draft.State;
@@ -88,7 +88,7 @@ internal static class OnboardingFlow
         var name=new NameKeyboard(draft.IsNewProfile&&!lookFirst?"":state.Name);
         var destination=new NameKeyboard(draft.Destination);
         int stage=lookFirst?OnboardingUi.Look:OnboardingUi.Name;
-        using var view=new OnboardingUi(stage,state.Species);
+        using var view=new OnboardingUi(stage,state.Species,textureFreeBuildings);
         var navigation=new MenuNavigation();
         bool exit=false,discard=false;
         string message="";

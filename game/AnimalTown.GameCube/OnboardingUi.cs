@@ -25,7 +25,7 @@ internal sealed partial class OnboardingUi : IDisposable
         get{int bytes=0;if(portraits!=null)for(int i=0;i<portraits.Length;i++)if(portraits[i]!=null)bytes+=portraits[i]!.Bytes;return bytes;}
     }
 
-    internal OnboardingUi(int stage,int species=0)
+    internal OnboardingUi(int stage,int species=0,bool textureFreeBuildings=false)
     {
         try{
             if(stage<Name||stage>Review||!VillagerSpecies.Valid(species))throw new ArgumentOutOfRangeException("stage/species");
@@ -36,7 +36,7 @@ internal sealed partial class OnboardingUi : IDisposable
             files=VillagerSpecies.Models;
             labels=VillagerSpecies.Names;
             if(stage!=Review){
-                counter=new StartupKoban();
+                counter=new StartupKoban(textureFreeBuildings);
                 counter.PreparePortrait(ui,background);
                 keys=new string[NameKeyboard.Keys.Length];
                 counts=new string[NameKeyboard.Limit+1];

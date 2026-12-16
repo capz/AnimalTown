@@ -1572,6 +1572,15 @@
         "The title debug switch and controller shortcut are gone.",
         "Older debug settings still load."
       ]
+    },
+    {
+      "id": "persistent-texture-free-buildings-20261216",
+      "lines": [
+        "Debug / testing has a saved Texture-free buildings option.",
+        "Turn it on to free the shared cottage, shop and Koban textures.",
+        "Buildings use vertex colors and simpler painted details in this mode.",
+        "Turn the option off to restore their original textures."
+      ]
     }
   ]
 }
