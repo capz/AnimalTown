@@ -22,7 +22,7 @@ internal sealed class IrisColor
 
     internal IrisColor() => Select(0);
 
-    private void Select(int index)
+    internal void Select(int index)
     {
         preset=(index+Palette.Length)%Palette.Length;
         Color=Palette[preset];

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="DolphinDotNet.GameCube" Version="[0.1.0-preview.419.1]" />
+    <ProjectReference Include="../../shared/AnimalTown.Domain/AnimalTown.Domain.csproj" />
+    <Compile Include="../../game/AnimalTown.EyeStudy/EyeCatalog.cs" Link="EyeCatalog.cs" />
+    <Compile Include="../../game/AnimalTown.EyeStudy/PolygonEyes.cs" Link="PolygonEyes.cs" />
+    <Compile Include="../../game/AnimalTown.EyeStudy/IrisColor.cs" Link="IrisColor.cs" />
+  </ItemGroup>
+</Project>

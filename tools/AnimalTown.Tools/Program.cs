@@ -42,6 +42,8 @@ static class Program
             else if(args[0]=="prepare")Prepare(args[2],args[3],args.Length>4&&args[4]=="--villager-runtime");
             else if(args[0]=="prune-model-variants")ModelVariants.Prune(Root);
             else if(args[0]=="art")Art();
+            else if(args[0]=="eye-study")EyeStudyAssets.Prepare(Root);
+            else if(args[0]=="eye-study-pack")EyeStudyAssets.Pack(Root);
             else if(args[0]=="brand-check"){BrandTextureAssets.Check(Root);DiscBannerFile.Check();}
             else if(args[0]=="dropped-item-import")DroppedItemAssets.Import(Root);
             else if(args[0]=="dropped-item-check")DroppedItemAssets.Check(Root);

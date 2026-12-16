@@ -1599,6 +1599,15 @@
         "Use the C-stick for eight colors and brightness, or hold Y to fine-tune hue and saturation.",
         "Your color stays in place when you change looks, blink or move the pupils."
       ]
+    },
+    {
+      "id": "eye-study-villager-preset-transfer",
+      "lines": [
+        "Try 22 eye presets on all 22 villagers in the standalone Dolphin demo.",
+        "Change villagers with the D-pad and carry your eye shape and custom color across faces.",
+        "Press up for the villager's own look or down to hide the label.",
+        "The polygon eyes share one drawing buffer while you aim, blink and compare the original artwork."
+      ]
     }
   ]
 }
