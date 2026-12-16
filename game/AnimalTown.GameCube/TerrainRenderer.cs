@@ -46,8 +46,6 @@ internal sealed partial class TerrainRenderer : IDisposable
     private readonly CliffShadows cliffs=new CliffShadows();
     private readonly Material[] materials=new Material[FloorStrips.MaximumMaterials];
     private readonly CachedTexture?[] textures=new CachedTexture?[FloorStrips.MaximumMaterials];
-    private enum GroundLoad { Unloaded,Preview,Visible,Reading,Complete,Failed }
-    private GroundLoad groundLoad;
     private Task<byte[]>? pendingGround;
     private readonly Mesh[] batch=new Mesh[128];
     internal const float SnowHeight=SnowVisibility.Height;
@@ -513,7 +511,6 @@ internal sealed partial class TerrainRenderer : IDisposable
     internal void Draw(Renderer renderer,Transform parent,int room)
     {
         waterBump.Begin();
-        if(groundLoad==GroundLoad.Preview)groundLoad=GroundLoad.Visible;
         if(legacy){
             DrawLegacyWaterOpaque(renderer);
             for(int i=0;i<stream.Count;i++)if(stream.Visible[i])Add(renderer,soil.Material,sections[i]!.Walls.SoilMesh);

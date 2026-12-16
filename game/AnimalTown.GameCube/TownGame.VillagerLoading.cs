@@ -12,7 +12,7 @@ internal sealed partial class TownGame
 
     private readonly ModelTextureResidency modelTextures=new ModelTextureResidency();
     private readonly int[] speciesEdges=new int[VillagerSpecies.Count];
-    private int villagerMipLimit=128;
+    private int villagerMipLimit=64;
     private void AdjustVillagerMip(int direction)
     {
         if(direction>0)villagerMipLimit=villagerMipLimit==128?32:villagerMipLimit*2;

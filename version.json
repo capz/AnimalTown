@@ -1581,6 +1581,15 @@
         "Buildings use vertex colors and simpler painted details in this mode.",
         "Turn the option off to restore their original textures."
       ]
+    },
+    {
+      "id": "saved-ground-resolution-and-villager-mip-default-20261216",
+      "lines": [
+        "Outdoor ground defaults to 32x32, with a saved 64x64 option.",
+        "Open Settings and press A on Ground texture to change it.",
+        "Villager textures now default to a 64x64 maximum, including your character.",
+        "Debug / testing still lets you adjust the villager mip limit."
+      ]
     }
   ]
 }

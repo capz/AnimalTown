@@ -24,7 +24,7 @@ internal static class NeutralFloorChecks
         foreach(string name in RepeatFloorAssets.Names)if(name!="floor")config["neutralFloor"]!["tints"]![name]="#72B955";
         Build();string disc=Path.Combine(root,"out/disc");var winter=File.ReadAllBytes(Path.Combine(disc,"floor-winter.bin"));var spring=File.ReadAllBytes(Path.Combine(disc,"floor-spring.bin"));
         Check(File.ReadAllBytes(imageFile).SequenceEqual(source),"original neutral PNG preserved");
-        Check(Directory.GetFiles(disc,"floor-outdoor-*.dndtex").Length==3&&!File.Exists(Path.Combine(disc,"floor-winter-0.dndtex")),"three shared outdoor textures across seasons");
+        Check(Directory.GetFiles(disc,"floor-outdoor-*.dndtex").Length==4&&!File.Exists(Path.Combine(disc,"floor-winter-0.dndtex")),"four shared outdoor textures across seasons");
         foreach(string season in new[]{"spring","summer","fall","winter"}){
             var data=File.ReadAllBytes(Path.Combine(disc,$"floor-{season}.bin"));FloorStrips.Validate(data);
             for(int surface=0;surface<TerrainTiles.SurfaceCount;surface++){int slot=FloorStrips.Read(data,24+surface*20);Check(FloorStrips.TextureSlot(data,slot)==(surface==TerrainTiles.Floor?1:0),"all outdoor materials reference shared texture; indoor stays separate");}
@@ -36,6 +36,9 @@ internal static class NeutralFloorChecks
         Check(TexturePixels.Int(package,24)==2&&package.Length==32+40960,"neutral floor ships exactly its default base and half-size levels");
         var authored=FloorTexture.Encode(master,256,256,fullMipChain:true);
         CheckPrepared(package,authored,"CMPR neutral floor");
+        var small=File.ReadAllBytes(Path.Combine(disc,FloorTexture.Outdoor32File));
+        Check(TexturePixels.Width(small)==32&&TexturePixels.Height(small)==32&&TexturePixels.Int(small,8)==14&&small.Length==32+640,"default ground is a 32x32 CMPR texture with its 16x16 mip");
+        CheckPrepared(small,FloorTexture.ExtractMipTail(authored,firstLevel:3),"32px ground");
         var half=File.ReadAllBytes(Path.Combine(disc,NeutralFloorAssets.HalfTexture));
         CheckPrepared(half,FloorTexture.ExtractMipTail(authored,firstLevel:1),"CMPR half ground");
         Check(TexturePixels.Width(half)==128&&TexturePixels.Height(half)==128&&half.Length==32+10240,"128px ground ships with its 64px mip");

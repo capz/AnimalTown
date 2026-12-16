@@ -5,6 +5,8 @@ namespace AnimalTown;
 public static class FloorTexture
 {
     public const int Maximum=256,MaximumMipLevels=2,GroundMipLevels=9;
+    public const string Outdoor32File="floor-outdoor-neutral-32.dndtex",Outdoor64File="floor-outdoor-neutral-64.dndtex";
+    public static int OutdoorEdge(bool sixtyFour)=>sixtyFour?64:32;
     public static byte[] Prepare(byte[] source,TextureResolution resolution=TexturePolicy.Default,bool fullMipChain=false)
     {
         TexturePixels.Validate(source);int sw=TexturePixels.Width(source),sh=TexturePixels.Height(source),w=sw,h=sh;
