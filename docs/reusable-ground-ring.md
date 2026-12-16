@@ -50,8 +50,8 @@ adds this bounded allocation to the current 160-section terrain stream; it does
 not restore the older patch-cache budget or eviction policy. No per-frame vertex
 or index allocations are made after creation.
 
-The prototype starts disabled. Outdoors, hold L+R, push C-stick up and press Z to
-toggle it. Profiling adds `Ring /` to the shadow status when active. L+R+Z with the
+The ring is automatic for supported outdoor floors. The former controller
+shortcut and debug setting have been removed. Profiling adds `Ring /` to the shadow status when active. L+R+Z with the
 C-stick centred retains its existing profiling toggle. Telemetry v5 word 23 adds
 bit 14 for ring-active and bit 15 for a ring upload; lower fields are unchanged.
 The decoder reports those flags separately.

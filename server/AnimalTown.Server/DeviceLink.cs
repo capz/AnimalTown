@@ -274,7 +274,7 @@ static class DeviceLinkPage
               form.hidden = true;
               status.textContent = restoring
                 ? "Return to AnimalTown and confirm the town and memory card to finish restoring."
-                : "Link approved. Return to AnimalTown and wait for the memory card save.";
+                : "Link approved. Return to AnimalTown and wait for the memory card save. Deleting a town erases only the local copy. Cloud towns are deleted after more than four months without a sync.";
             } else {
               status.textContent = (created ? "Account created. " : "") + (approval.status === 404
                 ? (restoring ? "Check the permanent town code, account and console request." : "Check the code and account, or request a new code on your GameCube.")

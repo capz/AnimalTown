@@ -65,6 +65,13 @@ internal sealed class CardArchive
     {store!.SetArchiveMarker(value,generation,growth);ReadMarker(store,out int readPhase,out int readEpoch,out int readGrowth);if(readPhase!=value||readEpoch!=generation||readGrowth!=growth)throw new IOException("Archive root publication differs");phase=value;epoch=generation;growBlocks=growth;}
     private static bool Known(string name)=>SplitSaveCodec.IsFile(name)||name==TownDataDeletion.Marker||name=="options"||name=="dev_config";
     private bool Published=>phase>0;
+    internal string PublishedName=>Published?container:"";
+    internal bool HasArchivedSettings=>Published&&(Archived("options")||Archived("dev_config"));
+    internal void EraseTownKeepingSettings()
+    {
+        if(!HasArchivedSettings)throw new InvalidOperationException();
+        store!.KeepSettingsOnly(epoch);
+    }
     internal string[] SharedNames()
     {
         string[] shared;

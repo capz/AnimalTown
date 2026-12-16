@@ -37,6 +37,7 @@ var db=new GameDatabase(data)
 };
 await db.Initialize();
 builder.Services.AddSingleton(db);
+builder.Services.AddHostedService<TownRetention>();
 builder.Services.AddSingleton<LiveTownTransport>();
 builder.Services.AddHostedService(service=>service.GetRequiredService<LiveTownTransport>());
 if(onlinePlay)builder.Services.AddHostedService<HostedSimulation>();

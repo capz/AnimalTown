@@ -219,6 +219,21 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
         Put(next,8,Get(root,8)+1);Seal(next);storage.Write(1-bank,next);storage.Read(1-bank,scratch);Match(next,scratch);
         previous=root;root=next;bank=1-bank;
     }
+    // A legacy archive can be the sole copy of console preferences. Replace
+    // both directories without allocating space or resuming archive growth.
+    internal void KeepSettingsOnly(int epoch)
+    {
+        Alive();
+        var next=(byte[])root.Clone();
+        for(int i=0;i<MaximumRecords;i++){
+            int at=At(i);
+            if(next[at]==0)continue;
+            string name=Name(next,at);
+            if(name!="options"&&name!="dev_config")Array.Clear(next,at,Stride);
+        }
+        Put(next,16,0x32435241);Put(next,20,epoch);Put(next,24,0);Put(next,28,2);
+        Publish(next);Publish((byte[])root.Clone());
+    }
     public void Delete(string name)=>DeletePair(name,null);
     internal void DeletePair(string first,string? second)
     {

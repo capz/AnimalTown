@@ -111,13 +111,13 @@ and their outdoor/interior culling frusta. The title centers and fits its fixed
 composition in display-correct logical coordinates, retaining readable proportions
 in either aspect. The dot backdrop and modal shade cover the full display.
 
-Data contains Delete town data. A opens a Slot A confirmation with Cancel focused;
-A on Cancel or B returns without writing. Select Delete and press A to erase all
-town records: both banks, all four player villagers, NPC villagers, and legacy
-migration copies. Options and dev config remain. A small verified deletion-intent
-record is published first and removed last; an interrupted operation blocks town
-loading until deletion is retried in Options. Deletion does not construct a town
-or load models. The options heading/font is released when the modal closes.
+Select **Delete town data** under Data. If both cards have town data, use
+Up or Down to change slots. Cancel starts focused each time. Press B to go
+back or choose Delete and press A to confirm. The game checks the card serial
+again before removing the town, villagers, online credentials, travel records
+and legacy copies. It preserves video and debug settings. Deletion works
+offline and leaves the cloud copy available until it goes more than four
+months without syncing. Keep your permanent town code for recovery.
 
 Debug configuration opens a modal above the dimmed title. Inside it, Up/Down
 selects a paged setting; A or Left/Right changes it; X resets the rim or
@@ -131,7 +131,7 @@ the title's configuration is the saved startup configuration.
 Persisted startup options cover frame/profile overlays, model/UV/batch/text
 paths, rim lighting, cliff/water previews, runtime wait/clear flags,
 rain/rough ocean/season, villager attention, rim strength, ground mipmaps,
-distance and mip-level bands, frozen landscape motion, mesh recreation and the legacy ground ring.
+distance and mip-level bands, frozen landscape motion and mesh recreation.
 The mip-band switch sits beside the other ground controls and defaults off.
 Dev-config version 5 uses the final reserved byte in the existing 40-byte record;
 versions 1–4 still load with the new diagnostic disabled and retain strict checks

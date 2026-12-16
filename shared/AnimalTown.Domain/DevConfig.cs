@@ -4,8 +4,8 @@ namespace AnimalTown;
 public sealed class DevConfig
 {
     public const int Count=38,SnowEnabledIndex=37,SnowDarknessIndex=34,SnowRimStrengthIndex=35,SnowRimSpreadIndex=36,RetiredFullResolutionAaIndex=30,GroundMipBandsIndex=31,RetiredWarmTerrainPrefetchIndex=32,ProfilingModeIndex=33,SdkPerformanceIndex=21,TreeNoiseStrength=27,TreeNoiseScale=28,RetiredTerrainCacheIndex=29;
-    public const int RetiredProductiveWaitsIndex=12,RetiredFrameClearIndex=13,RequiredRuntimeFlags=6;
-    public const int SettingCount=Count-18;
+    public const int RetiredGroundRingIndex=26,RetiredProductiveWaitsIndex=12,RetiredFrameClearIndex=13,RequiredRuntimeFlags=6;
+    public const int SettingCount=Count-19;
     public readonly int[] Values=new int[Count];
     // Migration input only. New debug records never store the player's video
     // preference; UserOptions owns it after the old record has been imported.
@@ -29,7 +29,7 @@ public sealed class DevConfig
     }
     // Retired fields keep their historic value ranges for old cards.
     public static bool IsSetting(int row)=>row>=0&&row<Count&&row!=1&&row!=4&&row!=5&&row!=6&&
-        row!=7&&row!=8&&row!=9&&row!=10&&row!=RetiredProductiveWaitsIndex&&row!=RetiredFrameClearIndex&&row!=14&&row!=15&&row!=20&&row!=TreeNoiseStrength&&row!=TreeNoiseScale&&row!=RetiredTerrainCacheIndex&&row!=RetiredFullResolutionAaIndex&&row!=RetiredWarmTerrainPrefetchIndex;
+        row!=7&&row!=8&&row!=9&&row!=10&&row!=RetiredProductiveWaitsIndex&&row!=RetiredFrameClearIndex&&row!=14&&row!=15&&row!=20&&row!=RetiredGroundRingIndex&&row!=TreeNoiseStrength&&row!=TreeNoiseScale&&row!=RetiredTerrainCacheIndex&&row!=RetiredFullResolutionAaIndex&&row!=RetiredWarmTerrainPrefetchIndex;
     public static bool IsSnowSlider(int row)=>row==SnowDarknessIndex||row==SnowRimStrengthIndex||row==SnowRimSpreadIndex;
     public static bool IsSlider(int row)=>row==23||IsSnowSlider(row);
     public static int Maximum(int row)=>row==SnowDarknessIndex?50:row==SnowRimStrengthIndex||row==SnowRimSpreadIndex?20:row==ProfilingModeIndex?3:row==TreeNoiseStrength?30:row==TreeNoiseScale?15:row==8?2:row==10?5:row==18?4:row==20?200:row==23?RenderDebugOptions.MaximumGroundMipDistance:row==14||row==15?0:1;
@@ -49,7 +49,7 @@ public sealed class DevConfig
     {
         // The opt-in uses a formerly reserved byte. Default records remain readable in v10 builds.
         var data=new byte[48];data[0]=65;data[1]=84;data[2]=68;data[3]=(byte)(TextureFreeTrees?11:10);
-        for(int i=0;i<Count;i++){if(SessionOnly(i)||i==RetiredFullResolutionAaIndex)continue;if(Values[i]<0||Values[i]>Maximum(i)||i==20&&Values[i]%5!=0)throw new InvalidOperationException("Invalid dev config");data[4+i]=(byte)Values[i];}
+        for(int i=0;i<Count;i++){if(SessionOnly(i)||i==RetiredGroundRingIndex||i==RetiredFullResolutionAaIndex)continue;if(Values[i]<0||Values[i]>Maximum(i)||i==20&&Values[i]%5!=0)throw new InvalidOperationException("Invalid dev config");data[4+i]=(byte)Values[i];}
         if(TextureFreeTrees)data[4+Count]=1;
         uint hash=Hash(data,44);for(int i=0;i<4;i++)data[44+i]=(byte)(hash>>(i*8));return data;
     }
@@ -65,7 +65,7 @@ public sealed class DevConfig
         var config=new DevConfig{TextureFreeTrees=hasTreeMode&&data[4+Count]!=0};for(int i=0;i<count;i++){
             if(data[4+i]>Maximum(i)||i==20&&data[4+i]%5!=0||data[3]>=7&&i==RetiredFullResolutionAaIndex&&data[4+i]!=0)throw new IOException("Invalid dev option");
             if(i==RetiredFullResolutionAaIndex){if(data[3]<7)config.LegacyEdgeSmoothing=data[4+i]!=0;}
-            else if(!SessionOnly(i))config.Values[i]=data[4+i];
+            else if(!SessionOnly(i)&&i!=RetiredGroundRingIndex)config.Values[i]=data[4+i];
         }return config;
     }
     private static uint Hash(byte[] data,int count){uint hash=2166136261;for(int i=0;i<count;i++)hash=unchecked((hash^data[i])*16777619);return hash;}

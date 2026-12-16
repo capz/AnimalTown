@@ -197,11 +197,16 @@ removed identity's receipts. Completed two-card moves are preserved, unfinished
 online errands are retired without a player penalty, and undelivered letters
 are returned without consuming more stationery. Last-player deletion checks a
 durable closure barrier after guest returns, placements and mail have settled.
-Whole-town erasure uses that same approved split view. It archives and retires
-the closed town on the backend before writing the card's deletion intent, so
-an interrupted erase can resume without discarding another player's purchases
-or earned rewards. A replacement town can link to the same account; the retired
-identity and its stale publications cannot overwrite that replacement.
+Whole-town deletion is local. It requires no network connection, closure,
+or unlink request. Keep the permanent town code to restore a synced copy.
+The account remains linked until the cloud town expires. The service checks
+at startup and hourly for towns over four calendar months past their last
+successful card sync. The first upload starts the clock. Publishing a card
+checkpoint or completing a restore resets it. Sign-ins, reads and hosted
+simulation have no effect. Existing towns get four months from migration.
+Expiration removes saved progress and revokes the card while keeping the
+account and friends. Older clients' retired saves expire four months after
+retirement.
 
 Host fixtures exercise three linked cards through real WebSockets, restart the
 actual backend with its durable database, resume all three seats under the new

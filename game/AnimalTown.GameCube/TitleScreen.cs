@@ -30,8 +30,9 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     private string buildBadge="";
     private int selected,debugSelected,optionRow,optionChoice;
     private bool debugOpen,dirty,optionsOpen,confirmDelete,deleteFocus,deleting;
-    private bool eraseOnline;
-    internal static bool OnlineEraseRequested {get;private set;}
+    private int deleteDevice;
+    private bool twoDeleteCards;
+    private ulong deleteSerialA,deleteSerialB;
     private string optionsStatus="";
     private string status="";
     private const float BodyScale=1.2f,HelpScale=1;
@@ -94,7 +95,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     }
     internal static bool Run(DevConfig config,UserOptions options,out StartupTown? selectedTown,out bool saveConfig)
     {
-        OnlineEraseRequested=false;LinkRequested=false;RestoreRequested=false;
+        LinkRequested=false;RestoreRequested=false;
         selectedTown=null;saveConfig=false;
         using var title=new TitleScreen(config,options);
         if(TownDataStorage.Status.Length>0){title.status=TownDataStorage.Status;TownDataStorage.Status="";}
@@ -118,7 +119,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
                 if(title.StartTown(out selectedTown,out saveConfig))return true;
                 continue;
             }
-            if(title.optionsOpen){title.OptionsInput(direction,p.A.WasPressed,p.B.WasPressed);if(title.eraseOnline){title.CloseOptions();title.Save();OnlineEraseRequested=true;return false;}continue;}
+            if(title.optionsOpen){title.OptionsInput(direction,p.A.WasPressed,p.B.WasPressed);continue;}
             if(title.debugOpen){
                 if(p.B.WasPressed||p.Start.WasPressed){title.Save();title.debugOpen=false;continue;}
                 if(direction==MenuNavigation.Up)title.debugSelected=(title.debugSelected+title.rows.Length-1)%title.rows.Length;
@@ -273,13 +274,16 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     {
         if(confirmDelete){
             if(back){confirmDelete=false;return;}
+            if(twoDeleteCards&&(direction==MenuNavigation.Up||direction==MenuNavigation.Down)){
+                deleteDevice=deleteDevice==4?5:4;deleteFocus=false;return;
+            }
             if(direction==MenuNavigation.Left||direction==MenuNavigation.Up)deleteFocus=false;
             if(direction==MenuNavigation.Right||direction==MenuNavigation.Down)deleteFocus=true;
             if(!activate)return;
             if(deleteFocus){
                 deleting=true;Draw();
-                if(TownDataStorage.RequiresOnlineReview())eraseOnline=true;
-                else{TownDataStorage.Delete();RefreshTowns();optionsStatus=TownDataStorage.Status;}
+                TownDataStorage.Delete(deleteDevice,deleteDevice==4?deleteSerialA:deleteSerialB);
+                RefreshTowns();optionsStatus=TownDataStorage.Status;TownDataStorage.Status="";
                 deleting=false;
             }
             confirmDelete=false;return;
@@ -298,7 +302,13 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
 #endif
         if(optionRow<VideoOptionCount&&(direction==MenuNavigation.Left||direction==MenuNavigation.Right))optionChoice=1-optionChoice;
         if(!activate)return;
-        if(optionRow==DeleteOptionRow){if(!SaveCards.Enabled){optionsStatus="Select a memory card before deleting town data.";return;}confirmDelete=true;deleteFocus=false;return;}
+        if(optionRow==DeleteOptionRow){
+            bool a=TownDataStorage.HasData(4,out deleteSerialA),b=TownDataStorage.HasData(5,out deleteSerialB);
+            if(!a&&!b){optionsStatus="No town data found. Check your memory card.";return;}
+            twoDeleteCards=a&&b;
+            deleteDevice=b&&(!a||SaveCards.Device==5)?5:4;
+            confirmDelete=true;deleteFocus=false;return;
+        }
         if(optionRow==2){
             if(!VideoOptions.ApplyEdgeSmoothing(options,optionChoice==0)){optionsStatus=VideoOptions.Status;return;}
         }else{
@@ -409,7 +419,9 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         ui.FillRectangle(ScreenBounds(),new Color32(25,44,36,165));
         TitleArt.Panel(ui,44,108,552,268);
         optionsHeading!.Draw(ui,deleting?"Deleting town...":"Delete town data?",76,132,TitleArt.Ink,1.25f);
-        font.Draw(ui,"Erase this town and ALL villagers\nfrom the memory card in "+SaveCards.Slot+"?\nThis cannot be undone.",76,184,TitleArt.Ink,1.15f);
+        string slot=deleteDevice==5?"Slot B":"Slot A";
+        font.Draw(ui,"Erase the town and ALL villagers on "+slot+"?\nThis erases only this card. Cloud saves\nexpire after 4 months without a sync."+
+            (twoDeleteCards?"\nUp / Down to change slot":""),76,177,TitleArt.Ink,1.05f);
         if(deleting)return;
         TitleArt.Rounded(ui,76,298,216,48,22,!deleteFocus?TitleArt.Leaf:new Color32(236,226,197));
         TitleArt.Rounded(ui,348,298,216,48,22,deleteFocus?new Color32(162,69,55):new Color32(236,226,197));
@@ -489,7 +501,6 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
             case DevConfig.SnowRimSpreadIndex:return "Snow rim spread: "+(value*25)+"%";
             case DevConfig.ProfilingModeIndex:return "Profiling: "+FrameProfile.Status+" (session)";
             case 24:return "Freeze landscape motion: "+toggle;case 25:return "Recreate terrain meshes: "+toggle;
-            case 26:return "Legacy ground ring: "+toggle;
             default:throw new InvalidOperationException("Unknown debug setting");
         }
     }

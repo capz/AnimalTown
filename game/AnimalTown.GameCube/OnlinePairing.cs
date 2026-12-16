@@ -271,9 +271,10 @@ internal sealed class OnlinePairing
             throw new FormatException("Invalid pairing approval.");
         var credential=new OnlineCardCredential(origin,town,reply.AccountId,reply.DeviceId,reply.RefreshToken,reply.Generation);
         LoadingScreen.Save(()=>Remember(credential));
+        string notice=renewing?"":"\nDeleting only erases this card.\nCloud towns are deleted after more\nthan 4 months without a sync.";
         if(reply.ExpiresIn==0)
         {
-            Complete("Online link recovered. Reopen Online to renew access.");
+            Complete("Online link recovered. Reopen Online to renew access."+notice);
             return;
         }
         session.OnlineCredentials=new OnlineDeviceLink(origin,town,reply.AccountId,reply.DeviceId,
@@ -281,7 +282,7 @@ internal sealed class OnlinePairing
         long deadline=session.OnlineCredentials.AccessExpiresAt;
         FrameProfile.QualificationEvent(1,unchecked((uint)deadline),unchecked((uint)((ulong)deadline>>32)));
         DebugOverlay.WriteLine("ANIMALTOWN ONLINE LINK SAVED");
-        Complete("Town linked. Saved to "+SaveCards.Slot+".");
+        Complete("Town linked. Saved to "+SaveCards.Slot+"."+notice);
     }
 
     private void Remember(OnlineCardCredential credential)
