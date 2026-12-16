@@ -23,6 +23,8 @@ internal static class TextureAudit
             TexturePolicy.ModelEdge(model,(TextureResolution)limit);
             if(TexturePolicy.IsVillagerModel(model))limit=Math.Min(limit,128);
             int start=Read(16+3*16+4),length=Read(16+3*16+8),count=Read(start),at=start+4;
+            if(stem.EndsWith(TexturePolicy.BuildingVertexColorSuffix,StringComparison.Ordinal)&&count!=0)
+                throw new InvalidDataException("Texture-free building contains a texture: "+path);
             string sourceSha=Convert.ToHexString(SHA256.HashData(bytes));
             for(int i=0;i<count;i++)
             {

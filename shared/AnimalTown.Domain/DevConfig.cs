@@ -12,6 +12,7 @@ public sealed class DevConfig
     public bool? LegacyEdgeSmoothing {get;private set;}
     public bool SdkPerformanceOverlay {get;private set;}
     public bool TextureFreeTrees {get;set;}
+    public bool TextureFreeBuildings {get;set;}
     private int profilingMode=-1;
     public int ProfilingMode=>profilingMode<0?(Values[0]==0?0:2):profilingMode;
     public void SelectProfilingMode(int mode){if(mode<0||mode>3)throw new ArgumentOutOfRangeException(nameof(mode));profilingMode=mode;}
@@ -47,22 +48,24 @@ public sealed class DevConfig
     public int RuntimeMode=>Values[11]|RequiredRuntimeFlags;
     public byte[] Encode()
     {
-        // The opt-in uses a formerly reserved byte. Default records remain readable in v10 builds.
-        var data=new byte[48];data[0]=65;data[1]=84;data[2]=68;data[3]=(byte)(TextureFreeTrees?11:10);
+        // Use the oldest format that can represent the selected modes.
+        var data=new byte[48];data[0]=65;data[1]=84;data[2]=68;data[3]=(byte)(TextureFreeBuildings?12:TextureFreeTrees?11:10);
         for(int i=0;i<Count;i++){if(SessionOnly(i)||i==RetiredGroundRingIndex||i==RetiredFullResolutionAaIndex)continue;if(Values[i]<0||Values[i]>Maximum(i)||i==20&&Values[i]%5!=0)throw new InvalidOperationException("Invalid dev config");data[4+i]=(byte)Values[i];}
         if(TextureFreeTrees)data[4+Count]=1;
+        if(TextureFreeBuildings)data[5+Count]=1;
         uint hash=Hash(data,44);for(int i=0;i<4;i++)data[44+i]=(byte)(hash>>(i*8));return data;
     }
     public static DevConfig Decode(byte[] data)
     {
-        if(data.Length<4||data[0]!=65||data[1]!=84||data[2]!=68||data[3]<1||data[3]>11)throw new IOException("Invalid dev config");
+        if(data.Length<4||data[0]!=65||data[1]!=84||data[2]!=68||data[3]<1||data[3]>12)throw new IOException("Invalid dev config");
         int checksum=data[3]==1?32:data[3]<6?36:data[3]<9?40:44,count=data[3]==1?27:data[3]==2?29:data[3]==3?30:data[3]==4?31:data[3]==5?32:data[3]<8?34:data[3]==8?36:data[3]==9?37:Count;
         if(data.Length!=checksum+4)throw new IOException("Invalid dev config length");
-        bool hasTreeMode=data[3]>=11;
+        bool hasTreeMode=data[3]>=11,hasBuildingMode=data[3]>=12;
         if(hasTreeMode&&data[4+Count]>1)throw new IOException("Invalid tree texture mode");
-        for(int i=4+count+(hasTreeMode?1:0);i<checksum;i++)if(data[i]!=0)throw new IOException("Invalid dev config padding");
+        if(hasBuildingMode&&data[5+Count]>1)throw new IOException("Invalid building texture mode");
+        for(int i=4+count+(hasBuildingMode?2:hasTreeMode?1:0);i<checksum;i++)if(data[i]!=0)throw new IOException("Invalid dev config padding");
         uint hash=0;for(int i=0;i<4;i++)hash|=(uint)data[checksum+i]<<(i*8);if(hash!=Hash(data,checksum))throw new IOException("Damaged dev config");
-        var config=new DevConfig{TextureFreeTrees=hasTreeMode&&data[4+Count]!=0};for(int i=0;i<count;i++){
+        var config=new DevConfig{TextureFreeTrees=hasTreeMode&&data[4+Count]!=0,TextureFreeBuildings=hasBuildingMode&&data[5+Count]!=0};for(int i=0;i<count;i++){
             if(data[4+i]>Maximum(i)||i==20&&data[4+i]%5!=0||data[3]>=7&&i==RetiredFullResolutionAaIndex&&data[4+i]!=0)throw new IOException("Invalid dev option");
             if(i==RetiredFullResolutionAaIndex){if(data[3]<7)config.LegacyEdgeSmoothing=data[4+i]!=0;}
             else if(!SessionOnly(i)&&i!=RetiredGroundRingIndex)config.Values[i]=data[4+i];

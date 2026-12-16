@@ -52,6 +52,7 @@ Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-bui
 Run dotnet @('tool','restore')
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','audit',$projectRoot)
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','prune-model-variants',$projectRoot)
+$buildingImports=Get-Content out/building-assets.json -Raw|ConvertFrom-Json -AsHashtable
 if (!$SkipAssets) {
     $assetMap = [ordered]@{
         fox='villagers/Meshy_AI_Rigged_Fox_All_Animations.glb'
@@ -79,7 +80,6 @@ if (!$SkipAssets) {
         building='world-stuctures/Meshy_AI_animal_crossing_konbi_1102122741_texture.glb'
         tent='world-stuctures/structure_tent.glb'
     }
-    $buildingImports=Get-Content out/building-assets.json -Raw|ConvertFrom-Json -AsHashtable
     foreach($key in $buildingImports.Keys){$assetMap[$key]=$buildingImports[$key]}
     # Retire stale generated outputs from the previous species list without
     # touching artist sources. Never package both old and replacement villagers.
@@ -119,6 +119,16 @@ if (!$SkipAssets) {
         Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-native',$projectRoot,"out/disc/$name$suffix.dndmodel")
         }
     }
+}
+# These variants follow the current building catalog even when ordinary model
+# packages are reused. The closed composites never enter the runtime draw.
+$buildingVertexColorParts=foreach($name in ($buildingImports.Keys|Sort-Object)){
+    if($name.EndsWith('-exterior-closed')){continue}
+    $stem="$name-vertex-color"
+    $output="out/disc/$stem.dndmodel"
+    Run dotnet @('tool','run','dnd-assets','--','model',"out/derived-buildings/$stem.glb",$output,'--compile-gx-materials') | Out-Host
+    Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-native',$projectRoot,$output) | Out-Host
+    $output
 }
 # Rebuild geometric LODs from the selected normalized packages even with
 # SkipAssets, so a reused staging directory cannot ship a stale LOD cohort.
@@ -181,7 +191,8 @@ Run dotnet @("$sdkRoot/tools/compiler/DolphinDotNet.Compiler.dll",'--bundle','ga
 VerifyNativeNetworking 'out/native'
 & (Join-Path $PSScriptRoot 'patch-native.ps1') -Root $projectRoot -SkipTests:(!$testPatches)
 if($testBuildings){
-    RunNative '.' 'sh' (@('-c','cc -DANIMALTOWN_RETAIN_BUILDINGS -std=c11 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/native/include tests/native-building-assets.c out/native/source/model.c out/native/source/model_animation.c out/native/source/verified_copy.c out/native/source/aram.c -Wl,--gc-sections -lm -o /tmp/animaltown-building-retained && /tmp/animaltown-building-retained "$@"','building-retained')+$buildingResidentParts)
+    RunNative '.' 'sh' (@('-c','cc -DANIMALTOWN_RETAIN_BUILDINGS -std=c11 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/native/include tests/native-building-assets.c out/native/source/model.c out/native/source/model_animation.c out/native/source/verified_copy.c out/native/source/aram.c -Wl,--gc-sections -lm -o out/native-building-retained && out/native-building-retained "$@"','building-retained')+$buildingResidentParts)
+    RunNative '.' './out/native-building-retained' $buildingVertexColorParts
 }
 if($testModels){
     $villagerModels=@(Get-ChildItem out/disc -Filter '*-tex64-mip0.bin' | ForEach-Object {"out/disc/"+$_.Name.Replace('-tex64-mip0.bin','-tex128.dndmodel')})

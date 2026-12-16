@@ -35,7 +35,7 @@ internal sealed partial class OnlinePlay
     bool AuditIntroduction()
     {
         if(!auditIntroductionPending)return true;
-        if(Ui.ShowReviewIntroduction(serviceTick,session.OnlineCredentials!.AccessExpiresAt-30000000)<0)return false;
+        if(Ui.ShowReviewIntroduction(serviceTick,session.OnlineCredentials!.AccessExpiresAt-30000000,config.TextureFreeBuildings)<0)return false;
         auditIntroductionPending=false;
         return true;
     }

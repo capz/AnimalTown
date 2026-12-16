@@ -141,6 +141,9 @@ UI grain starts at 10% strength. **Texture-free trees** in the in-game
 **Debug / testing** menu defaults to Off. Press A to apply and save the mode.
 When enabled, trees use vertex color variation and release their shared
 32×32 grain texture. The mode is stored in the separate dev config record.
+The next row, **Texture-free buildings**, also defaults to Off and saves with A.
+It loads vertex-colored cottages, shop and Koban parts, including interiors.
+Painted details such as the Koban lettering become simplified surface colors.
 
 God mode is available only in the in-game **Debug / testing** menu. It starts
 off for every town session and is never written to the town save or dev config.
