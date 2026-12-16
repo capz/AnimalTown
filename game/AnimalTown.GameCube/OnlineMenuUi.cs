@@ -24,22 +24,29 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
     CachedTexture? icons;int preview;
     TownGame? reviewWorld;string reviewSubject="Current town";bool reviewLoading,reviewFrameReady,reviewComparison,reviewHasBefore;
     Action<int>? selectionChanged;
-    private readonly TownSession session;
+    private readonly TownSession? session;
     private readonly ClockPlayIcon lostIcon=new ClockPlayIcon();
     private TownClock? recoveryClock;
     private bool unavailable,showClock;
     private long nextClockRead;
 
-    internal OnlineMenuUi(TownSession session){this.session=session;}
+    internal OnlineMenuUi(TownSession? session){this.session=session;}
 
     internal void Set(string title,string subtitle,string details,string[]? rows=null,string hint="B: back",bool unreachable=false)
     {
-        unavailable=unreachable;
+        restorePanel=null;unavailable=unreachable;
         if(title!="Town review"&&icons!=null){TextureCache.Release(icons);icons=null;}
         auditDialogue="";
         preview=0;selectionChanged=null;reviewComparison=reviewHasBefore=false;
         reviewWorld?.SetReviewOutlines(OnlinePlacementPreview.NoOutlines);reviewWorld?.ResetReviewPlacement();
         this.title=title;this.subtitle=subtitle;this.details=details;this.rows=rows??new string[0];this.hint=hint;paragraphs.Set(details);reviewParagraphs.Set(details);selected=0;rowDetails=null;
+    }
+    private OnlineLinkPanel? restorePanel;
+    private long restoreExpiry;
+    internal void ShowRestoreLink(string origin,string code,int seconds)
+    {
+        restorePanel=new OnlineLinkPanel(font,"Restore save",origin,"/restore",code);
+        restoreExpiry=Clock.Timestamp+seconds*1000000L;
     }
     internal void RowDetails(string[] tags)=>rowDetails=tags;
     internal void SelectRow(int index)=>selected=index;
@@ -77,7 +84,7 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
         if(reviewWorld!=null){reviewFrameReady=false;reviewWorld.AdvanceLoading();reviewWorld.AdvanceResidency();reviewWorld.Draw();reviewWorld.AdvanceResidency(true);return;}
         // The world renderer is released before reconnect. Keep the time and
         // cross visible through the handoff, even during snapshot recovery.
-        var visit=session.Online;
+        var visit=session?.Online;
         showClock=unavailable||visit!=null&&(!visit.Connected||visit.Recovering);
         if(showClock){
             lostIcon.Prepare(ClockPlayStatus.Disconnected);
@@ -118,6 +125,10 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
             FinishFrame();return;
         }
         for(int y=8;y<480;y+=48)for(int x=8;x<640;x+=48)TitleArt.Ellipse(ui,x,y,2,2,new Color32(177,216,205));
+        if(restorePanel!=null){
+            restorePanel.Update(Math.Max(0,(int)((restoreExpiry-Clock.Timestamp)/1000000)));
+            restorePanel.Draw(ui);FinishFrame();return;
+        }
         if(postcards!=null){DrawPostcards();FinishFrame();return;}
         TitleArt.Panel(ui,44,24,552,432);
         if(entry!=null){DrawEntry();FinishFrame();return;}

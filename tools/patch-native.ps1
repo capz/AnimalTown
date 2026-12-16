@@ -244,10 +244,26 @@ foreach($file in $nativeHelpers){
 }
 $entryPath=Join-Path $nativeRoot 'source/main.c'
 $entrySource=[IO.File]::ReadAllText($entryPath)
-foreach($signature in @('dnd_platform_init();','managed_heap_memory[DND_MANAGED_HEAP_BYTES]')){
+# Reserve the full heap at startup, after the IPL has transferred control.
+# A six-MiB static BSS reservation would overlap the disc apploader as the
+# executable grows. Allocate before platform setup to keep it contiguous.
+$heapArray='static uint8_t managed_heap_memory[DND_MANAGED_HEAP_BYTES];'
+$heapInit='dnd_managed_heap_init(&heap,managed_heap_memory,sizeof(managed_heap_memory));'
+foreach($signature in @('dnd_platform_init();',$heapArray,$heapInit)){
     if(([regex]::Matches($entrySource,[regex]::Escape($signature))).Count -ne 1){throw "Pinned native entry signature changed: $signature"}
 }
-$entrySource=$entrySource.Replace('dnd_platform_init();','dnd_platform_init(); dnd_console_set_visible(0);')
+$startup=@'
+uint8_t *managed_heap_memory = calloc(1, DND_MANAGED_HEAP_BYTES);
+    dnd_platform_init();
+    if (!managed_heap_memory) {
+        dnd_console_set_visible(1);
+        dnd_console_write_line("Insufficient memory for AnimalTown.");
+        return 1;
+    }
+    dnd_console_set_visible(0);
+'@
+$entrySource=$entrySource.Replace($heapArray,'').Replace('dnd_platform_init();',$startup)
+$entrySource=$entrySource.Replace($heapInit,'dnd_managed_heap_init(&heap,managed_heap_memory,DND_MANAGED_HEAP_BYTES);')
 $makePath=Join-Path $nativeRoot 'Makefile'
 $makeSource=[IO.File]::ReadAllText($makePath)
 $heapSetting='DND_MANAGED_HEAP_BYTES ?= 262144'
@@ -274,8 +290,7 @@ if(([regex]::Matches($makeSource,[regex]::Escape($loaderCheck))).Count -ne 1){th
 $makeSource=$makeSource.Replace($loaderCheck,'powerpc-eabi-size "$(OUTPUT).elf"'+"`n`t"+$loaderCheck)
 [IO.File]::WriteAllText($makePath,$makeSource)
 [IO.File]::WriteAllText($entryPath,$entrySource)
-# Keep the generated managed code and the six-MiB heap below the disc
-# apploader. GCC retains this size optimization through LTO. Native GX,
+# Keep the generated managed code below the disc apploader. GCC retains this size optimization through LTO. Native GX,
 # audio, TLS and terrain kernels retain their existing optimization.
 $generated=[IO.File]::ReadAllText($generatedPath)
 $generated="#if defined(__GNUC__) && (defined(__PPC__) || defined(__powerpc__))`n#pragma GCC optimize (`"Os`")`n#endif`n"+$generated

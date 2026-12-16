@@ -1501,6 +1501,33 @@
       ]
     },
     {
+      "id": "title-saved-town-session-debug",
+      "lines": [
+        "Saved towns now show Continue, and linked towns no longer need Link town.",
+        "Start remains available when there is no saved town.",
+        "Press Z three times to show or hide debug menus for this session.",
+        "Debug menus start hidden every time you launch the game."
+      ]
+    },
+    {
+      "id": "restore-synced-town-on-blank-card",
+      "lines": [
+        "Restore save brings your last synced town to an empty memory card.",
+        "Use your permanent town code from Account and service and sign in to restore.",
+        "Only the card you restore to can sync. Previously used cards stop syncing.",
+        "Video and debug settings stay local."
+      ]
+    },
+    {
+      "id": "title-release-check-and-layout",
+      "lines": [
+        "Update appears when a newer stable disc build is available.",
+        "The title screen checks for updates in the background.",
+        "The channel and build number now sit above the logo.",
+        "The menu panel starts behind the bottom third of the logo."
+      ]
+    },
+    {
       "id": "pocket-save-footstep-checkpoints-20261215",
       "lines": [
         "Saving your pockets takes fewer memory card writes.",

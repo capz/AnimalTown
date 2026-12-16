@@ -12,7 +12,7 @@ internal sealed partial class OnlinePlay
     {
         while(true)
         {
-            Ui.Set("Account and service","Linked as "+home.Name,"",new[]{"Friends and blocks","Link account","Change service"},"A: choose   B: back");
+            Ui.Set("Account and service","Linked as "+home.Name,"",new[]{"Friends and blocks","Link account","Change service","Permanent town code"},"A: choose   B: back");
             int choice=Ui.Choose();
             if(choice<0)return false;
             if(choice==0)
@@ -20,6 +20,15 @@ internal sealed partial class OnlinePlay
                 try{FriendsAndBlocks();}
                 catch(OperationCanceledException){}
                 catch(IOException error){Message("Friends and blocks",Describe(error));}
+                continue;
+            }
+            if(choice==3)
+            {
+                string code=home.Town.TownLinkCode;
+                if(code.Length==0){Message("Permanent town code","Sync this town before restoring it.");continue;}
+                string display="";
+                for(int i=0;i<32;i+=4)display+=(i==0?"":i==16?"\n":" ")+code.Substring(i,4);
+                Message("Permanent town code","Keep this private. Save a copy away from your card.\n"+display+"\nSync your town before changing cards.");
                 continue;
             }
             if(choice==2&&!ChangeService(api.Origin))continue;

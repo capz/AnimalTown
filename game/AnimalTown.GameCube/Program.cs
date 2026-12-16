@@ -30,6 +30,9 @@ internal static class Program
         while(true){
             bool start=TitleScreen.Run(config,options,out var selectedTown,out bool saveConfig);
             if(TitleScreen.OnlineEraseRequested)TownDataStorage.DeleteOnline(config);
+#if ANIMALTOWN_ONLINE_PLAY
+            else if(TitleScreen.RestoreRequested)CloudRestore.Run();
+#endif
             else if(start)RunTown(config,selectedTown,saveConfig);
             else return 0;
             // The entire prior town frame must unwind, including its session,
@@ -306,7 +309,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private const int TextureFreeTreesOption=52;
     private bool villagerLodTint;
     private const int SnowDarknessOption=46,SnowRimStrengthOption=47,SnowRimSpreadOption=48,SnowEnabledOption=50;
-    private bool debugConfigDirty,debugVisibilityChanged,textureFreeTreesSaved=true;
+    private bool debugConfigDirty,textureFreeTreesSaved=true;
     private static readonly int[] testingOptions={0,2,3,11,16,17,SnowEnabledOption,35,SeasonPreviewOption,TimePreviewOption,19,SnowDarknessOption,SnowRimStrengthOption,SnowRimSpreadOption,21,22,23,34,36,37,38,31,32,ProfilingModeOption,ExportProfileOption,VillagerVisualOption,CloudsOption,VillagerMipOption,VillagerTintOption,TextureFreeTreesOption};
     private readonly int[] cloudMemory=new int[NativeMemory.SnapshotLength];
     private void SetClouds(bool enabled)
@@ -842,8 +845,6 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(session.Flight.Active){if(loadingFailed&&p.B.WasPressed){session.Flight.Cancel();ExitToTitle=true;}return;}
         if(!resourcesReady||!modelSceneReady||room==0&&!terrain.Ready){walkingTicks=0;if(loadingFailed&&session.Draft!=null&&p.B.WasPressed)ExitToTitle=true;return;}
         if(DebugMenuSettings.Read(p)){
-            if(EditingSettings)debugVisibilityChanged=!debugVisibilityChanged;
-            else saveIndicator.Run(()=>UserOptionsStorage.Save(UserOptionsStorage.Current),Draw);
             if(!DebugMenuSettings.Visible){
                 if(screen==VillagerVisualScreen){screen="menu";menuTab=SettingsTab;selected=0;}
                 ClearChatAttention();
@@ -851,7 +852,6 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
                 if(returnToMenu&&returnMenuTab==TestingTab){returnMenuTab=SettingsTab;returnMenuSelection=0;}
                 if(menuTab==SettingsTab)selected=Math.Min(selected,DaylightSettingsRow);
             }
-            if(!EditingSettings)saveStatus=UserOptionsStorage.Status;
             return;
         }
         if(session.Draft!=null){OnboardingInput(p);return;}
@@ -1074,7 +1074,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
                 debugConfig.TextureFreeTrees=!debugConfig.TextureFreeTrees;
                 trees.SetTextureFree(debugConfig.TextureFreeTrees);
                 textureFreeTreesSaved=false;debugConfigDirty=true;
-                SaveMenuSettings(includeVisibility:false);
+                SaveMenuSettings();
                 break;
             case CloudsOption:SetClouds(!terrain.CloudsEnabled);break;
             case 2:case 3:
@@ -1111,16 +1111,11 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         renderDebug.SnowRimStrength=debugConfig.Values[DevConfig.SnowRimStrengthIndex];
         renderDebug.SnowRimSpread=debugConfig.Values[DevConfig.SnowRimSpreadIndex];
     }
-    private void SaveMenuSettings(bool includeVisibility=true)
+    private void SaveMenuSettings()
     {
-        bool saveVisibility=includeVisibility&&debugVisibilityChanged;
-        if(!debugConfigDirty&&!saveVisibility)return;
+        if(!debugConfigDirty)return;
         bool saved=false;
-        saveIndicator.Run(()=>{
-            if(saveVisibility)UserOptionsStorage.Save(UserOptionsStorage.Current);
-            if(debugConfigDirty)saved=DevConfigStorage.Save(debugConfig);
-        },Draw);
-        if(saveVisibility){saveStatus=UserOptionsStorage.Status;debugVisibilityChanged=false;}
+        saveIndicator.Run(()=>saved=DevConfigStorage.Save(debugConfig),Draw);
         if(saved){debugConfigDirty=false;textureFreeTreesSaved=true;}
     }
     private static string PreviewSeasonName(int season)=>season<0?"Auto":TerrainTiles.SeasonName(season);
