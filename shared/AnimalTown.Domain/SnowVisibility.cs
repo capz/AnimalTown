@@ -4,8 +4,9 @@ namespace AnimalTown;
 // exposed edges, neighbouring dent rims and path cutouts without sampling GX.
 public static class SnowVisibility
 {
-    public const float Height=.20f;
-    private const float BuriedTop=.15f;
+    public const float Height=.10f;
+    // Keep a 5 cm margin below the surface before omitting an object.
+    private const float BuriedTop=Height-.05f;
     public static bool Buried(Town town,float x,float z,float width,float depth,float top)
     {
         if(!float.IsFinite(x)||!float.IsFinite(z)||!float.IsFinite(width)||!float.IsFinite(depth)||
