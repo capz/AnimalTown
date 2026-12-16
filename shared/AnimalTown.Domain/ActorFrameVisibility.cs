@@ -54,7 +54,7 @@ public sealed class ActorFrameVisibility
                         if(visible&&occlusion.Hidden(p.X,center.Y,center.Z,radius)){visible=false;OccludedActors++;}
                     }
                     float pixels=VillagerLod.PixelHeight(center.Y,center.Z,state.Z,eyeHeight);
-                    TextureEdges[actor]=VillagerLod.TextureEdge(pixels,TextureEdges[actor]);
+                    TextureEdges[actor]=VillagerLod.TextureAtOffset(p.X-state.X,p.Z-state.Z);
                     GeometryLod[actor]=actor==0||!VillagerLod.CoarseAvailable(species)?0:VillagerLod.Select(pixels,GeometryLod[actor]);
                     animationLod[actor]=actor==0?0:VillagerLod.SelectAnimation(pixels,animationLod[actor]);
                 }else imminent=lookahead=visible=interior.Sphere(p.X,scale*.5f,p.Z,radius,size);

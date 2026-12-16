@@ -18,12 +18,13 @@ public static class VillagerLod
             (z-focusZ-CylinderWorld.CameraBack)*RenderView.ForwardZ;
         return depth<=.1f?float.MaxValue:ModelHeight*480/(2*RenderView.TanY*depth);
     }
-    // A small dead band around each mip boundary prevents repeated reads
-    // when an actor animates or the camera rocks across the threshold.
-    public static int TextureEdge(float pixels,int previous)
+    // On level ground the camera sees about 17.4 metres from the player
+    // to the cylinder horizon. Divide that arc into three equal bands.
+    public const float TextureBand=5.8f;
+    public static int TextureAtOffset(float dx,float dz)
     {
-        if(pixels>=(previous==128?92:100))return 128;
-        return pixels>=(previous>=64?54:60)?64:32;
+        float distanceSquared=dx*dx+dz*dz;
+        return distanceSquared<TextureBand*TextureBand?128:distanceSquared<4*TextureBand*TextureBand?64:32;
     }
     public static int Select(float pixels,int previous)=>previous==0?(pixels<=CoarsePixels?1:0):(pixels>=FullPixels?0:1);
     public static int SelectAnimation(float pixels,int previous)=>previous==0?(pixels<=AnimationCoarsePixels?1:0):(pixels>=AnimationFullPixels?0:1);

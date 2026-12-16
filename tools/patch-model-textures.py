@@ -13,7 +13,6 @@ replace(model,'static void drop_textures(DndModel *m) {','#include "native-model
 replace(model,'      DndTexture *t = &m->texture[i];','      DndTexture *t = &m->texture[i];\n      town_model_texture_drop(m);')
 replace(model,'  dnd_model_free(m->texture, &m->bytes);','  dnd_model_free(m->texture, &m->bytes);\n  dnd_model_free(m->town_textures, &m->bytes);')
 replace(model,'    ALLOC(clip, m->clips, DndClip);','    ALLOC(clip, m->clips, DndClip);\n    if(!town_model_textures_init(m,package))return false;')
-replace(model,'    if (!texture_acquire(m, t, data))\n      return false;','    if (!texture_acquire(m, t, data))\n      return false;\n    if(!restoring)town_model_share_mid(m);')
 residency=root/'source/model_residency.inc'
 replace(residency,'    DndTexture *t=&m->texture[w->texture++];','    DndTexture *t=&m->texture[w->texture++];\n    town_model_texture_drop(m);')
 graphics=root/'source/model_graphics.c'

@@ -178,56 +178,65 @@ internal sealed partial class TerrainRenderer
             " owned bytes "+FloorOwnedBytes+" source bytes "+sourceBytes);
         return true;
     }
+    private const int HalfGroundPeak=64*1024;
+    private bool groundHalf,readingHalf;
+    private string GroundPath=>ContentPaths.Asset(readingHalf?"floor-outdoor-neutral-128.dndtex":"floor-outdoor-neutral.dndtex");
     private bool AdvanceGroundTexture()
     {
         DrainDiscardedReads();
         if(floorTexturesSuspended||discardGroundRead)return false;
         long now=Clock.Timestamp;
-        // Draw marks the first preview frame. Optional full detail waits until
-        // system headroom recovers, while the essential preview stays drawable.
-        if(groundLoad==GroundLoad.Visible){
-            if(now<groundRetryAt||Memory!=null&&!Memory.TryReserve(FloorPeakBytes,now,false,out groundTicket))return false;
+        var memory=Memory;
+        // A low watermark alone is common. Drop full detail for a blocked
+        // allocation or less than another safety margin of spare headroom.
+        bool critical=memory!=null&&memory.Available&&
+            (memory.BlockedBytes(now)>0||memory.FreeBytes<2*VisualMemoryPressure.SafetyBytes);
+        bool pressure=memory?.UnderPressure==true||critical;
+        if(pendingGround==null){
+            if(groundLoad!=GroundLoad.Visible&&groundLoad!=GroundLoad.Complete)return false;
+            if(groundLoad==GroundLoad.Complete&&(groundHalf?pressure:!critical))return false;
+            if(now<groundRetryAt||pressure&&!critical)return false;
+            readingHalf=critical;
+            int peak=readingHalf?HalfGroundPeak:FloorPeakBytes;
+            if(memory!=null&&!memory.TryReserve(peak,now,readingHalf,out groundTicket))return false;
             try{
-                pendingGround=Dolphin.IO.File.ReadAllBytesAsync(ContentPaths.Asset("floor-outdoor-neutral.dndtex"));
-                groundLoad=GroundLoad.Reading;DebugOverlay.WriteLine("GROUND PREVIEW PRESENTED read full");
+                pendingGround=Dolphin.IO.File.ReadAllBytesAsync(GroundPath);
+                DebugOverlay.WriteLine(readingHalf?"GROUND READ HALF":"GROUND PREVIEW PRESENTED read full");
             }catch(Exception error){GroundTextureFailed(error,false);}
             return false;
         }
-        if(groundLoad==GroundLoad.Reading&&Memory?.UnderPressure==true){
-            DiscardGroundRead();groundLoad=GroundLoad.Visible;return false;
-        }
-        if(groundLoad!=GroundLoad.Reading||pendingGround?.IsCompleted!=true)return false;
-        CachedTexture full;bool allocating=false;
+        if(readingHalf!=pressure){DiscardGroundRead();return false;}
+        if(!pendingGround.IsCompleted)return false;
+        CachedTexture next;bool allocating=false;
         try{
             byte[] source=pendingGround.GetAwaiter().GetResult();
             TexturePixels.Validate(source);
-            if(TexturePixels.Width(source)!=FloorTexture.Maximum||TexturePixels.Height(source)!=FloorTexture.Maximum)
-                throw new InvalidDataException("Full ground texture must be 256x256");
+            int edge=readingHalf?FloorTexture.Maximum/2:FloorTexture.Maximum;
+            if(TexturePixels.Width(source)!=edge||TexturePixels.Height(source)!=edge)
+                throw new InvalidDataException("Unexpected ground texture size");
             allocating=true;
-            full=TextureCache.LoadFloor(ContentPaths.Asset("floor-outdoor-neutral.dndtex"),repeat:true,source:source);
+            next=TextureCache.LoadFloor(GroundPath,repeat:true,source:source);
         }catch(Exception error){GroundTextureFailed(error,allocating);return false;}
         pendingGround=null;
-        var preview=textures[0]!;int previewBytes=preview.Bytes;
+        var previous=textures[0]!;int previousBytes=previous.Bytes;
         for(int i=0;i<materials.Length;i++){
-            if(materials[i].Texture==preview.Pages[0])materials[i].Texture=full.Pages[0];
-            if(materials[i].SecondaryTexture==preview.Pages[0])materials[i].SecondaryTexture=full.Pages[0];
+            if(materials[i].Texture==previous.Pages[0])materials[i].Texture=next.Pages[0];
+            if(materials[i].SecondaryTexture==previous.Pages[0])materials[i].SecondaryTexture=next.Pages[0];
         }
-        textures[0]=full;if(paths.Bytes==0)materials[TownPaths.Material].Texture=full.Pages[0];
+        groundHalf=readingHalf;textures[0]=next;if(paths.Bytes==0)materials[TownPaths.Material].Texture=next.Pages[0];
         groundLoad=GroundLoad.Complete;Memory?.Complete(groundTicket);groundTicket=0;
         int before=GraphicsDevice.Default.NativeBytes;
-        for(int page=0;page<preview.Pages.Length;page++)mipBands.Forget(preview.Pages[page]);
-        TextureCache.Release(preview,evict:true);
-        DebugOverlay.WriteLine("GROUND FULL 256 bytes "+full.Bytes);
-        DebugOverlay.WriteLine("GROUND PREVIEW FREED "+previewBytes+" native "+before+" -> "+GraphicsDevice.Default.NativeBytes);
+        for(int page=0;page<previous.Pages.Length;page++)mipBands.Forget(previous.Pages[page]);
+        TextureCache.Release(previous,evict:true);
+        DebugOverlay.WriteLine((groundHalf?"GROUND HALF 128 bytes ":"GROUND FULL 256 bytes ")+next.Bytes);
+        DebugOverlay.WriteLine("GROUND PREVIOUS FREED "+previousBytes+" native "+before+" -> "+GraphicsDevice.Default.NativeBytes);
         return true;
     }
     private void GroundTextureFailed(Exception error,bool allocating)
     {
         pendingGround=null;Memory?.Cancel(groundTicket);groundTicket=0;
-        if(allocating){
-            Memory?.AllocationFailed(FloorPeakBytes,Clock.Timestamp);
-            groundRetryAt=Clock.Timestamp+VisualMemoryPressure.FailureBackoffUs;groundLoad=GroundLoad.Visible;
-        }else groundLoad=GroundLoad.Failed;
-        DebugOverlay.WriteLine("GROUND FULL LOAD FAILED keep preview: "+error.Message);
+        if(allocating)Memory?.AllocationFailed(readingHalf?HalfGroundPeak:FloorPeakBytes,Clock.Timestamp);
+        groundRetryAt=Clock.Timestamp+VisualMemoryPressure.FailureBackoffUs;
+        DebugOverlay.WriteLine("GROUND LOAD FAILED keep current texture: "+error.Message);
     }
 }
