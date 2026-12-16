@@ -1574,6 +1574,15 @@
       ]
     },
     {
+      "id": "persistent-texture-free-buildings-20261216",
+      "lines": [
+        "Debug / testing has a saved Texture-free buildings option.",
+        "Turn it on to free the shared cottage, shop and Koban textures.",
+        "Buildings use vertex colors and simpler painted details in this mode.",
+        "Turn the option off to restore their original textures."
+      ]
+    },
+    {
       "id": "standalone-spaniel-eye-study",
       "lines": [
         "A standalone Dolphin demo lets you move a spaniel's pupils and blink.",

@@ -25,6 +25,7 @@ internal sealed class BuildingRenderer : IDisposable
     private int pendingFailureCount;
     private long pendingAt;
     private bool tracedPending;
+    private bool textureFree,pendingTextureFree;
     private readonly int[] failureSnapshot=new int[5];
     internal VisualMemoryPressure? Memory;
     private int used;
@@ -70,6 +71,16 @@ internal sealed class BuildingRenderer : IDisposable
     {
         parts[slot]?.Dispose();parts[slot]=null;models[slot]?.Dispose();models[slot]=null;
         ResidentBytes-=ownedBytes[slot];ownedBytes[slot]=0;
+    }
+    internal void SetTextureFree(bool enabled)
+    {
+        if(textureFree==enabled)return;
+        textureFree=enabled;
+        for(int slot=0;slot<parts.Length;slot++)ReleasePart(slot);
+        for(int type=0;type<BuildingCatalog.Count;type++)ready[type]=true;
+        Array.Clear(retryAt,0,retryAt.Length);
+        Memory?.RequestObservation();
+        Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN BUILDING VERTEX COLORS "+(enabled?1:0));
     }
     private int WantedParts(int type)=>graphicsDemand.Parts[type]|((graphicsDemand.LookaheadTypes&(1<<type))!=0?3:0);
     internal void PrepareDemand(GameState state,PortalSystem? doors,long now,bool pressure)
@@ -117,7 +128,8 @@ internal sealed class BuildingRenderer : IDisposable
             // also drain in a required phase: its already-owned peak must not
             // block a newly required villager while optional starts are paused.
             int candidateType=residencySlot/PartsPerDefinition;
-            bool stillWanted=(WantedParts(candidateType)&(1<<(residencySlot%PartsPerDefinition)))!=0;
+            bool matchingMode=pendingTextureFree==textureFree;
+            bool stillWanted=matchingMode&&(WantedParts(candidateType)&(1<<(residencySlot%PartsPerDefinition)))!=0;
             if(stillWanted&&Clock.Timestamp>=deadline)return;
             int slot=residencySlot,type=slot/PartsPerDefinition;residencySlot=-1;
             Model? loaded=null;
@@ -131,8 +143,10 @@ internal sealed class BuildingRenderer : IDisposable
                 Memory?.Complete(memoryTicket);memoryTicket=0;
                 Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN BUILDING PART READY type "+type+" part "+slot%PartsPerDefinition+" required "+(required[type]?1:0)+" bytes "+ownedBytes[slot]);
             }catch(Exception error){
-                pending=null;loaded?.Dispose();ReleasePart(slot);retryAt[type]=now+RetryDelayUs;
+                pending=null;loaded?.Dispose();ReleasePart(slot);
                 Memory?.Cancel(memoryTicket);memoryTicket=0;
+                if(!matchingMode)return;
+                retryAt[type]=now+RetryDelayUs;
                 if(AllocationEvidence(error,now))Memory?.AllocationFailed(PartPeakBytes,now);else ready[type]=false;
                 Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN BUILDING RESIDENCY RETRY "+type+": "+error.Message);
             }
@@ -150,7 +164,8 @@ internal sealed class BuildingRenderer : IDisposable
                 try{
                     LoadingLabel="Loading "+PartName(BuildingCatalog.Get(type),part);
                     pendingFailureCount=Memory?.FailureCount??0;
-                    pending=Model.LoadAsync(TexturePolicy.ModelPath(PartName(BuildingCatalog.Get(type),part),TextureResolution.Size128),default,ModelBudgetBytes);
+                    pending=Model.LoadAsync(ContentPaths.Root+TexturePolicy.BuildingModelFile(PartName(BuildingCatalog.Get(type),part),textureFree),default,ModelBudgetBytes);
+                    pendingTextureFree=textureFree;
                     residencySlot=type*PartsPerDefinition+part;
                     pendingAt=Clock.Timestamp;tracedPending=false;
                     Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN BUILDING PART BEGIN type "+type+" part "+part+" required "+(required[type]?1:0));

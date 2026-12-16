@@ -5,6 +5,7 @@ namespace AnimalTown;
 public enum TextureResolution { Size32=32, Size64=64, Size128=128, Size256=256, Size512=512, Size1024=1024, Size64Wide=0x10040, Size128Wide=0x10080, Size256Wide=0x10100 }
 public static class TexturePolicy
 {
+    public const string BuildingVertexColorSuffix="-vertex-color";
     public const TextureResolution Default=TextureResolution.Size256;
     public const TextureResolution VillagerDefault=TextureResolution.Size128;
     public static bool IsVillagerModel(string name)=>Array.IndexOf(VillagerAppearance.Models,name)>=0;
@@ -27,4 +28,6 @@ public static class TexturePolicy
     public static string ModelPath(string name)=>ModelPath(name,DefaultForModel(name));
     public static string ModelPath(string name,TextureResolution resolution)
     {int edge=ModelEdge(name,resolution);return ContentPaths.Root+name+(edge==256?"":"-tex"+edge)+".dndmodel";}
+    public static string BuildingModelFile(string name,bool textureFree)
+        =>name+(textureFree?BuildingVertexColorSuffix:"-tex128")+".dndmodel";
 }

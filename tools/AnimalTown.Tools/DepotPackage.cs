@@ -83,7 +83,11 @@ internal static class DepotPackage
         BuildingCatalog.Configure(File.ReadAllBytes(At(directory,"buildings.bin")));
         for(int i=0;i<BuildingCatalog.Count;i++){
             var d=BuildingCatalog.Get(i);
-            foreach(string name in new[]{d.Exterior,d.Exterior+"-closed",d.Door,d.Floor,d.North,d.East,d.South,d.West})models.Add(name);
+            models.Add(d.Exterior+"-closed");
+            foreach(string name in new[]{d.Exterior,d.Door,d.Floor,d.North,d.East,d.South,d.West}){
+                models.Add(name);
+                files.Add(TexturePolicy.BuildingModelFile(name,textureFree:true));
+            }
         }
         foreach(string model in models){
             var limits=new[]{128,256};

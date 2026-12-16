@@ -116,7 +116,7 @@ internal static class BuildingAssets
                 string source=(part=="exterior"||part=="door"?b:r).GetProperty(part).GetString()!;string full=Path.GetFullPath(Path.Combine(root,source));if(!full.StartsWith(Path.GetFullPath(Path.Combine(root,"assets/models"))+Path.DirectorySeparatorChar,StringComparison.Ordinal)||!full.EndsWith(".glb",StringComparison.Ordinal))throw new InvalidDataException("Building source escapes assets/models");
                 Audit(full,part);string alias=prefix+"-"+part;
                 string derived="out/derived-buildings/"+alias+".glb";
-                IndexStatic(full,Path.Combine(root,derived));
+                IndexStatic(full,Path.Combine(root,derived),bakeVertexColors:true);
                 if(!imports.TryAdd(alias,derived))throw new InvalidDataException("Duplicate building runtime model");Text(alias);
             }
             // Derived output only: preserve supplied source art and the seven-name
@@ -217,7 +217,7 @@ internal static class BuildingAssets
     // Only the derived static building imports are indexed. Authored sources
     // and MergeClosed inputs retain their deliberately narrow source contract;
     // animated models never pass through this cooker.
-    private static void IndexStatic(string source,string output)
+    private static void IndexStatic(string source,string output,bool bakeVertexColors=false)
     {
         var original=ReadMergePart(source,out byte[] png,out var template);var unique=new MeshData();
         var lookup=new Dictionary<(int,int,int,int,int,int,int,int),int>();int count=original.Positions.Count/3;var indices=new int[count];
@@ -238,6 +238,10 @@ internal static class BuildingAssets
         if(!Same(original.Positions,expanded.Positions)||!Same(original.Normals,expanded.Normals)||!Same(original.Uvs,expanded.Uvs)||!png.AsSpan().SequenceEqual(indexedPng))throw new InvalidDataException("Static building indexing changed expanded attributes/atlas");
         foreach(string key in new[]{"materials","textures","samplers"})
             if(!System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse(template.GetProperty(key).GetRawText()),System.Text.Json.Nodes.JsonNode.Parse(indexedTemplate.GetProperty(key).GetRawText())))throw new InvalidDataException("Static building indexing changed material: "+key);
+        if(bakeVertexColors){
+            string vertexColorOutput=Path.ChangeExtension(output,null)+TexturePolicy.BuildingVertexColorSuffix+".glb";
+            Write(vertexColorOutput,unique,png,template,indices,textureFree:true);
+        }
     }
     private static void ValidateName(string name){if(name.Length<1||name.Length>64||name.Any(c=>!(c>='a'&&c<='z'||c>='0'&&c<='9'||c=='_'||c=='-')))throw new InvalidDataException("Invalid asset identifier");}
     private static void Audit(string path,string part)
@@ -257,12 +261,16 @@ internal static class BuildingAssets
         internal void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,int swatch){Triangle(a,b,c,swatch);Triangle(a,c,d,swatch);}
         internal void Box(float x,float y,float z,float w,float h,float d,int swatch){Vector3 a=new(x,y,z),b=new(x+w,y,z),c=new(x+w,y+h,z),e=new(x,y+h,z),f=new(x,y,z+d),g=new(x+w,y,z+d),j=new(x+w,y+h,z+d),k=new(x,y+h,z+d);Quad(a,e,c,b,swatch);Quad(f,g,j,k,swatch);Quad(a,f,k,e,swatch);Quad(b,c,j,g,swatch);Quad(e,k,j,c,swatch);Quad(a,b,g,f,swatch);}
     }
-    private static void Write(string path,MeshData mesh,byte[] png,JsonElement? template=null,int[]? indices=null)
+    private static void Write(string path,MeshData mesh,byte[] png,JsonElement? template=null,int[]? indices=null,bool textureFree=false)
     {
-        using var stream=new MemoryStream();using var writer=new BinaryWriter(stream);foreach(float f in mesh.Positions)writer.Write(f);int normal=(int)stream.Position;foreach(float f in mesh.Normals)writer.Write(f);int uv=(int)stream.Position;foreach(float f in mesh.Uvs)writer.Write(f);int image=(int)stream.Position;writer.Write(png);while(stream.Length%4!=0)writer.Write((byte)0);
+        using var stream=new MemoryStream();using var writer=new BinaryWriter(stream);foreach(float f in mesh.Positions)writer.Write(f);int normal=(int)stream.Position;foreach(float f in mesh.Normals)writer.Write(f);int uv=(int)stream.Position;foreach(float f in mesh.Uvs)writer.Write(f);
+        int image=(int)stream.Position;
+        if(textureFree)WriteVertexColors(writer,mesh,png);else writer.Write(png);
+        int appearanceBytes=(int)stream.Position-image;
+        while(stream.Length%4!=0)writer.Write((byte)0);
         int indexOffset=(int)stream.Position;if(indices!=null)foreach(int index in indices)writer.Write(index);
         int count=mesh.Positions.Count/3;float[] min={float.MaxValue,float.MaxValue,float.MaxValue},max={float.MinValue,float.MinValue,float.MinValue};for(int i=0;i<count;i++)for(int axis=0;axis<3;axis++){min[axis]=Math.Min(min[axis],mesh.Positions[i*3+axis]);max[axis]=Math.Max(max[axis],mesh.Positions[i*3+axis]);}
-        var gltf=new{asset=new{version="2.0",generator="AnimalTown original cottage kit"},buffers=new[]{new{byteLength=stream.Length}},bufferViews=new[]{new{buffer=0,byteOffset=0,byteLength=normal},new{buffer=0,byteOffset=normal,byteLength=uv-normal},new{buffer=0,byteOffset=uv,byteLength=image-uv},new{buffer=0,byteOffset=image,byteLength=png.Length}},accessors=new object[]{new{bufferView=0,componentType=5126,count,type="VEC3",min,max},new{bufferView=1,componentType=5126,count,type="VEC3"},new{bufferView=2,componentType=5126,count,type="VEC2"}},images=new[]{new{bufferView=3,mimeType="image/png"}},samplers=new[]{new{magFilter=9729,minFilter=9987,wrapS=33071,wrapT=33071}},textures=new[]{new{sampler=0,source=0}},materials=new[]{new{name="Shared cottage palette",pbrMetallicRoughness=new{baseColorTexture=new{index=0},metallicFactor=0,roughnessFactor=1}}},meshes=new[]{new{primitives=new[]{new{attributes=new{POSITION=0,NORMAL=1,TEXCOORD_0=2},material=0,mode=4}}}},nodes=new[]{new{mesh=0,name=Path.GetFileNameWithoutExtension(path)}},scenes=new[]{new{nodes=new[]{0}}},scene=0};
+        var gltf=new{asset=new{version="2.0",generator="AnimalTown original cottage kit"},buffers=new[]{new{byteLength=stream.Length}},bufferViews=new[]{new{buffer=0,byteOffset=0,byteLength=normal},new{buffer=0,byteOffset=normal,byteLength=uv-normal},new{buffer=0,byteOffset=uv,byteLength=image-uv},new{buffer=0,byteOffset=image,byteLength=appearanceBytes}},accessors=new object[]{new{bufferView=0,componentType=5126,count,type="VEC3",min,max},new{bufferView=1,componentType=5126,count,type="VEC3"},new{bufferView=2,componentType=5126,count,type="VEC2"}},images=new[]{new{bufferView=3,mimeType="image/png"}},samplers=new[]{new{magFilter=9729,minFilter=9987,wrapS=33071,wrapT=33071}},textures=new[]{new{sampler=0,source=0}},materials=new[]{new{name="Shared cottage palette",pbrMetallicRoughness=new{baseColorTexture=new{index=0},metallicFactor=0,roughnessFactor=1}}},meshes=new[]{new{primitives=new[]{new{attributes=new{POSITION=0,NORMAL=1,TEXCOORD_0=2},material=0,mode=4}}}},nodes=new[]{new{mesh=0,name=Path.GetFileNameWithoutExtension(path)}},scenes=new[]{new{nodes=new[]{0}}},scene=0};
         var document=System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(gltf))!;
         if(indices!=null){
             document["bufferViews"]!.AsArray().Add(System.Text.Json.JsonSerializer.SerializeToNode(new{buffer=0,byteOffset=indexOffset,byteLength=indices.Length*4}));
@@ -270,6 +278,25 @@ internal static class BuildingAssets
             document["meshes"]![0]!["primitives"]![0]!["indices"]=3;
         }
         if(template.HasValue)foreach(string key in new[]{"materials","textures","samplers"})document[key]=System.Text.Json.Nodes.JsonNode.Parse(template.Value.GetProperty(key).GetRawText());
+        if(textureFree){
+            foreach(string key in new[]{"images","textures","samplers"})document.AsObject().Remove(key);
+            document["materials"]![0]!["pbrMetallicRoughness"]!.AsObject().Remove("baseColorTexture");
+            var accessors=document["accessors"]!.AsArray();
+            document["meshes"]![0]!["primitives"]![0]!["attributes"]!["COLOR_0"]=accessors.Count;
+            accessors.Add(JsonSerializer.SerializeToNode(new{bufferView=3,componentType=5121,normalized=true,count,type="VEC4"}));
+        }
         byte[] json=Encoding.UTF8.GetBytes(document.ToJsonString());int padded=(json.Length+3)&~3;using var output=File.Create(path);using var dst=new BinaryWriter(output);dst.Write(0x46546c67);dst.Write(2);dst.Write(12+8+padded+8+(int)stream.Length);dst.Write(padded);dst.Write(0x4e4f534a);dst.Write(json);for(int i=json.Length;i<padded;i++)dst.Write((byte)32);dst.Write((int)stream.Length);dst.Write(0x004e4942);dst.Write(stream.ToArray());
+    }
+    private static void WriteVertexColors(BinaryWriter writer,MeshData mesh,byte[] png)
+    {
+        using var atlas=SKBitmap.Decode(png)??throw new InvalidDataException("Missing building palette");
+        for(int i=0;i<mesh.Positions.Count/3;i++){
+            int x=Math.Clamp((int)(mesh.Uvs[i*2]*atlas.Width),0,atlas.Width-1);
+            int y=Math.Clamp((int)(mesh.Uvs[i*2+1]*atlas.Height),0,atlas.Height-1);
+            var color=atlas.GetPixel(x,y);
+            float shade=1+.12f*LowPolyTree.BlossomNoise(mesh.Positions[i*3],mesh.Positions[i*3+1],mesh.Positions[i*3+2]);
+            writer.Write(Shade(color.Red,shade));writer.Write(Shade(color.Green,shade));writer.Write(Shade(color.Blue,shade));writer.Write(color.Alpha);
+        }
+        static byte Shade(byte channel,float shade)=>(byte)Math.Clamp((int)MathF.Round(channel*shade),0,255);
     }
 }

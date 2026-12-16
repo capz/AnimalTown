@@ -39,7 +39,7 @@ internal sealed partial class TitleScreen
         }
         if(noCards||twoTowns){
             if(cardScene==null){
-                cardScene=new StartupKoban();
+                cardScene=new StartupKoban(config.TextureFreeBuildings);
                 cardScene.PreparePortrait(ui,background);
             }
         }else{cardScene?.Dispose();cardScene=null;}

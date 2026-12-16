@@ -283,8 +283,10 @@ static class Program
         if(!seen.Contains("terrain.cfg"))throw new InvalidDataException("Missing terrain configuration");
         if(!seen.Contains("buildings.bin"))throw new InvalidDataException("Missing building catalog");
         for(int type=0;type<AnimalTown.BuildingCatalog.Count;type++){
-            var d=AnimalTown.BuildingCatalog.Get(type);foreach(string model in new[]{d.Exterior,d.Door,d.Floor,d.North,d.East,d.South,d.West})
-                if(!seen.Contains(model+"-tex128.dndmodel"))throw new InvalidDataException("Missing building model "+model);
+            var d=AnimalTown.BuildingCatalog.Get(type);foreach(string model in new[]{d.Exterior,d.Door,d.Floor,d.North,d.East,d.South,d.West}){
+                if(!seen.Contains(TexturePolicy.BuildingModelFile(model,textureFree:false))||!seen.Contains(TexturePolicy.BuildingModelFile(model,textureFree:true)))
+                    throw new InvalidDataException("Missing building model variant "+model);
+            }
         }
         if(!seen.Contains(PathAssets.DiscName))throw new InvalidDataException("Missing painted path texture");
         if(!seen.Contains("cliff-soil.dndtex"))throw new InvalidDataException("Missing shared cliff soil texture");
