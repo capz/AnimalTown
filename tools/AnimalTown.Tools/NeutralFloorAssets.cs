@@ -8,7 +8,7 @@ internal static class NeutralFloorAssets
 {
     internal const string FullTexture="floor-outdoor-neutral.dndtex";
     internal const string HalfTexture="floor-outdoor-neutral-128.dndtex";
-    internal const string PreviewTexture="floor-outdoor-neutral-64.dndtex";
+    internal const string PreviewTexture=FloorTexture.Outdoor64File;
 
     internal static void Build(string root,JsonNode config,string output)
     {
@@ -30,13 +30,14 @@ internal static class NeutralFloorAssets
             int at=(y*edge+x)*4;master[at]=master[at+1]=master[at+2]=v;master[at+3]=255;
         }
         byte[] authored=FloorTexture.Encode(master,edge,edge,fullMipChain:true);
-        // Extract both smaller packages before trimming the shipping chain.
+        // Extract the smaller packages before trimming the shipping chain.
         byte[] half=FloorTexture.Prepare(FloorTexture.ExtractMipTail(authored,firstLevel:1));
         File.WriteAllBytes(Path.Combine(output,HalfTexture),half);
         byte[] preview=FloorTexture.Prepare(FloorTexture.ExtractMipTail(authored,firstLevel:2));
         byte[] package=FloorTexture.Prepare(authored);
         File.WriteAllBytes(Path.Combine(output,FullTexture),package);
         File.WriteAllBytes(Path.Combine(output,PreviewTexture),preview);
+        File.WriteAllBytes(Path.Combine(output,FloorTexture.Outdoor32File),FloorTexture.Prepare(FloorTexture.ExtractMipTail(authored,firstLevel:3)));
         string digest=Convert.ToHexString(SHA256.HashData(package));
         string previewDigest=Convert.ToHexString(SHA256.HashData(preview));
         var provenance=new List<object>();

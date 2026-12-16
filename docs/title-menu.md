@@ -111,6 +111,11 @@ and their outdoor/interior culling frusta. The title centers and fits its fixed
 composition in display-correct logical coordinates, retaining readable proportions
 in either aspect. The dot backdrop and modal shade cover the full display.
 
+In the in-game **Settings** menu, press A on **Ground texture** to switch
+between 32x32 and 64x64 and save the choice to the memory card. The game uses
+32x32 by default and loads only the selected outdoor ground size. Villager
+textures start with a 64x64 limit, which **Debug / testing** can change.
+
 Select **Delete town data** under Data. If both cards have town data, use
 Up or Down to change slots. Cancel starts focused each time. Press B to go
 back or choose Delete and press A to confirm. The game checks the card serial

@@ -5,9 +5,10 @@ using Dolphin.Input;
 
 internal sealed partial class TownGame
 {
-    private static readonly string[] SettingsLabels = { "Save Now", "Save & Quit", "Daylight location", "Debug / testing menu" };
+    private static readonly string[] SettingsLabels = { "Save Now", "Save & Quit", "Daylight location" };
     private const int DaylightSettingsRow = 2;
-    private int SettingsCount => state.IsOnlineProjection ? DaylightSettingsRow : DaylightSettingsRow + (DebugMenuSettings.Visible ? 2 : 1);
+    private int GroundTextureSettingsRow => state.IsOnlineProjection ? DaylightSettingsRow : DaylightSettingsRow + 1;
+    private int SettingsCount => GroundTextureSettingsRow + 1 + (!state.IsOnlineProjection && DebugMenuSettings.Visible ? 1 : 0);
     private bool SettingsOpen => screen == "menu" && menuTab == SettingsTab;
 
     private void OpenSettings()
@@ -24,6 +25,15 @@ internal sealed partial class TownGame
         {
             screen = "save-quit";
             selected = 0;
+            return;
+        }
+        if (selected == GroundTextureSettingsRow)
+        {
+            var options = UserOptionsStorage.Current;
+            options.GroundTexture64 = !options.GroundTexture64;
+            saveIndicator.Run(() => UserOptionsStorage.Save(options), Draw);
+            terrain.GroundTexture64 = options.GroundTexture64;
+            saveStatus = UserOptionsStorage.Status;
             return;
         }
 #if ANIMALTOWN_ONLINE_PLAY
@@ -78,10 +88,10 @@ internal sealed partial class TownGame
         });
     }
 
-    private void SaveMenuButtons(float y, string cancel)
+    private void SaveMenuButtons(float y, string cancel, string action = "Select")
     {
         ButtonGlyph("A", 245, y + 2);
-        Text("Select", 267, y, TitleArt.Ink, 1.1f);
+        Text(action, 267, y, TitleArt.Ink, 1.1f);
         ButtonGlyph("B", 339, y + 2);
         Text(cancel, 361, y, TitleArt.Ink, 1.1f);
     }
@@ -95,17 +105,19 @@ internal sealed partial class TownGame
         float buttonsY = statusY + (status.IndexOf('\n') < 0 ? 39 : 56);
         Panel(152, 134, 336, buttonsY + 36 - 134);
         Heading(tabs[SettingsTab], 184, 146, TitleArt.Ink);
+        string groundLabel = UserOptionsStorage.Current.GroundTexture64 ? "Ground texture: 64x64" : "Ground texture: 32x32";
         for (int i = 0; i < rows; i++)
         {
             float y = 188 + i * 30;
+            string label = i < GroundTextureSettingsRow ? SettingsLabels[i] : i == GroundTextureSettingsRow ? groundLabel : "Debug / testing menu";
             if (i == selected)
             {
                 Rounded(170, y, 300, 28, 14, new Color32(221, 231, 188));
-                Strong(SettingsLabels[i], 191, y + 2, TitleArt.Ink, 1.3f);
+                Strong(label, 191, y + 2, TitleArt.Ink, 1.3f);
             }
-            else Text(SettingsLabels[i], 191, y + 2, TitleArt.Ink, 1.3f);
+            else Text(label, 191, y + 2, TitleArt.Ink, 1.3f);
         }
         Text(status, 320 - font.Measure(status, scale / 1.5f) * .5f, statusY, TitleArt.Ink, scale);
-        SaveMenuButtons(buttonsY, "Close");
+        SaveMenuButtons(buttonsY, "Close", selected == GroundTextureSettingsRow ? "Change" : "Select");
     }
 }
