@@ -84,13 +84,9 @@ Both textures use the same two-level layout and switch distance.
 
 ## Optimized defaults
 
-Normal startup already uses immutable ARAM terrain, fixed MEM1 mesh views,
-indexed/batched drawing and cached merged object/villager/cliff shadows. Keep
-these defaults enabled. Ground mesh recreation and the older ground-ring
-comparison remain off; enabling that comparison would select the older rolling
-builder. Independent frame-pacing/clear-reuse experiments keep their existing
-settings. The 8 MiB terrain ARAM reservation, 1 MiB working cache and native/managed
-budgets are unchanged.
+Normal outdoor play uses the classic rolling ground ring for eligible flat
+grass. There is no ring switch. The archive renderer is still available for
+unsupported floor metadata and the cliff gallery.
 
 ## Validation
 

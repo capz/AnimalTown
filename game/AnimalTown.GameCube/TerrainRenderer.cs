@@ -25,7 +25,7 @@ internal sealed partial class TerrainRenderer : IDisposable
         return true;
     }
     private TerrainArchive? archive;
-    private bool legacy=false; // Default: immutable ARAM archive and fixed MEM1 views.
+    private bool legacy=false; // The rolling stream supplies non-ring geometry on classic floors.
     internal bool SuspendForSave(){waterBump.Suspend();return !legacy&&archive!=null&&archive.SuspendForSave();}
     internal void ResumeAfterSave(){archive?.ResumeAfterSave();}
     internal TerrainSection CreateSection()=>new TerrainSection(soil,waterMaterial);
@@ -105,11 +105,9 @@ internal sealed partial class TerrainRenderer : IDisposable
     private Town? cachedTown;
     private GroundRingRenderer? groundRing;
     private bool disposed;
-    internal bool GroundRingRequested {get;private set;}=false; // Legacy comparison only.
     internal int SharedFlatMaterial {get;private set;}=-1;
     internal bool GroundRingActive=>SharedFlatMaterial>=0;
     internal bool GroundRingUploaded=>groundRing?.Uploaded??false;
-    internal void ToggleGroundRing(){GroundRingRequested=!GroundRingRequested;}
     internal int VisibleTriangles,RejectedQuads;
     internal int BuiltThisFrame {get;private set;}
     internal int MaterialRevision {get;private set;}
@@ -229,9 +227,9 @@ internal sealed partial class TerrainRenderer : IDisposable
                 texture.ConfigureSampler(wrap,wrap,TextureMinFilter.Linear,TextureMagFilter.Linear,0);
             }
         }
-        int flat=GroundRingRequested&&!cliffPreview&&FloorStrips.Read(data,4)==2?FloorStrips.Read(data,24):-1;
+        int flat=!cliffPreview&&FloorStrips.Read(data,4)==2?FloorStrips.Read(data,24):-1;
         if(flat>=0&&FloorStrips.TextureSlot(data,flat)!=0)flat=-1;
-        bool nextLegacy=RecreateMeshes||GroundRingRequested;
+        bool nextLegacy=RecreateMeshes||flat>=0;
         bool invalid=resetting||legacy!=nextLegacy||FloorGeometryChanged||cachedTown!=state.Town||cachedTerrainVersion!=state.Town.TerrainVersion||flat!=SharedFlatMaterial;
         SharedFlatMaterial=flat;
         if(flat<0){groundRing?.Dispose();groundRing=null;}

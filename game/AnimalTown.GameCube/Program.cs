@@ -29,11 +29,11 @@ internal static class Program
         StartupSplash.Run();
         while(true){
             bool start=TitleScreen.Run(config,options,out var selectedTown,out bool saveConfig);
-            if(TitleScreen.OnlineEraseRequested)TownDataStorage.DeleteOnline(config);
 #if ANIMALTOWN_ONLINE_PLAY
-            else if(TitleScreen.RestoreRequested)CloudRestore.Run();
+            if(TitleScreen.RestoreRequested)CloudRestore.Run();
+            else
 #endif
-            else if(start)RunTown(config,selectedTown,saveConfig);
+            if(start)RunTown(config,selectedTown,saveConfig);
             else return 0;
             // The entire prior town frame must unwind, including its session,
             // before title resources or a second full mailbox are loaded.
@@ -386,7 +386,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         renderDebug.GroundMipmaps=config.Values[22]!=0;for(int i=0;i<config.Values[23];i++)renderDebug.AdjustGroundMipDistance(1);
         renderDebug.ShowGroundMipBands=config.Values[DevConfig.GroundMipBandsIndex]!=0;
         ApplySnowSettings();
-        terrain.FreezeMotion=config.Values[24]!=0;terrain.RecreateMeshes=config.Values[25]!=0;if(config.Values[26]!=0)terrain.ToggleGroundRing();
+        terrain.FreezeMotion=config.Values[24]!=0;terrain.RecreateMeshes=config.Values[25]!=0;
     }
     private void FindStartingPlot()
     {
@@ -866,7 +866,6 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         // These scene shortcuts are used by the automated emulator captures.
         if(chord&&p.A.WasPressed&&p.CStick.Y<-.8f&&screen=="world"){InspectShop();return;}
         if(chord&&p.A.WasPressed&&screen=="world"){InspectBuilding();return;}
-        if(chord&&p.CStick.Y>.8f&&p.Z.WasPressed&&room==0){terrain.ToggleGroundRing();return;}
         if(chord&&p.B.WasPressed){RuntimeOptions.ToggleFramePacing();return;}
         if(chord&&p.DPadUp.WasPressed&&room==0){cliffPreview=!cliffPreview;return;}
         if(chord&&p.DPadLeft.WasPressed&&room==0&&screen=="world"){waterInspection=(waterInspection+1)%6;return;}

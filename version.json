@@ -1554,6 +1554,24 @@
         "Resident posts continue to use plain text.",
         "The updater keeps its short plain-text summary."
       ]
+    },
+    {
+      "id": "local-town-delete-cloud-retention",
+      "lines": [
+        "Delete a town from your memory card even when offline.",
+        "Choose the slot when both cards contain town data.",
+        "Cloud towns expire after more than four months without a sync.",
+        "The linking screen explains how long the cloud copy is kept."
+      ]
+    },
+    {
+      "id": "classic-ground-ring-default",
+      "lines": [
+        "The classic ground ring is back.",
+        "Flat grass uses the rolling ground mesh automatically.",
+        "The title debug switch and controller shortcut are gone.",
+        "Older debug settings still load."
+      ]
     }
   ]
 }

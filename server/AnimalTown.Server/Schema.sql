@@ -408,3 +408,17 @@ CREATE TABLE IF NOT EXISTS travel_postcards (
  PRIMARY KEY(trip,recipient)
 );
 CREATE INDEX IF NOT EXISTS travel_postcards_inbox ON travel_postcards(home,home_town,recipient,sent_at DESC,trip DESC);
+
+-- No historical sync clock exists. Give pre-migration towns a full grace period.
+ALTER TABLE initial_town_imports ADD COLUMN IF NOT EXISTS last_synced_at timestamptz NOT NULL DEFAULT now();
+CREATE INDEX IF NOT EXISTS town_sync_age ON initial_town_imports(last_synced_at);
+-- Only accepted card publications count. Reads can lazily create a head, and
+-- hosted simulation advances the player revision even with the console off.
+CREATE OR REPLACE FUNCTION record_card_sync() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ UPDATE initial_town_imports SET last_synced_at=clock_timestamp() WHERE player=NEW.player;
+ RETURN NEW;
+END;
+$$;
+CREATE OR REPLACE TRIGGER card_sync AFTER UPDATE OF revision ON online_card_heads
+ FOR EACH ROW WHEN (NEW.revision>OLD.revision) EXECUTE FUNCTION record_card_sync();

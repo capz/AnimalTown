@@ -19,7 +19,6 @@ internal sealed partial class OnlinePlay:IDisposable
     Action? serviceTick;
     bool toTitle;
     bool closingTown;
-    bool erasingTown;
     bool closureCompleted;
     bool reviewLeaseActive;
     CancellationTokenSource stopping=new CancellationTokenSource();
@@ -46,11 +45,11 @@ internal sealed partial class OnlinePlay:IDisposable
         }
         return Run(config,session,true);
     }
-    internal static bool CloseLastResident(DevConfig config,TownSession session,bool eraseTown=false)
+    internal static bool CloseLastResident(DevConfig config,TownSession session)
     {
-        using var flow=new OnlinePlay(config,session){closingTown=true,erasingTown=eraseTown};
+        using var flow=new OnlinePlay(config,session){closingTown=true};
         try{return flow.ConfirmClosure()&&flow.Show(false)&&flow.closureCompleted;}
-        catch(Exception error){flow.ReleaseUi();flow.Message(eraseTown?"Town closure":"Last resident",Describe(error),eraseTown?"Your town has been kept.":"The resident has been kept.");return false;}
+        catch(Exception error){flow.ReleaseUi();flow.Message("Last resident",Describe(error),"The resident has been kept.");return false;}
     }
     internal static bool Run(DevConfig config,TownSession session,bool recoveryOnly=false)
     {
@@ -223,32 +222,25 @@ internal sealed partial class OnlinePlay:IDisposable
     }
     bool ConfirmClosure()
     {
-        string title=erasingTown?"Town closure":"Last resident";
+        string title="Last resident";
         var bytes=new byte[OnlineTownProjection.MaximumBytes];int length=OnlineTownProjection.Write(home,bytes);
         var scene=OnlineTownProjection.Read(bytes,length);Array.Clear(bytes,0,bytes.Length);Ui.ReviewScene(scene,config);
-        Ui.Set(title,erasingTown?"Review before erasing this town":"Review before deleting this profile","Close the gate and settle activity.\nKeep confirmed guest earnings.\nReview placements and mail.\nDeletion waits for safe closure.",new[]{"Review and close online town",erasingTown?"Keep town for now":"Keep resident for now"},"D-pad / A: choose   B: keep");
+        Ui.Set(title,"Review before deleting this profile","Close the gate and settle activity.\nKeep confirmed guest earnings.\nReview placements and mail.\nDeletion waits for safe closure.",new[]{"Review and close online town","Keep resident for now"},"D-pad / A: choose   B: keep");
         Ui.ReviewFocus(0,home.HomeX(home.ActiveProfile)+3.5f,home.HomeZ(home.ActiveProfile)+4.5f,"Current town · closure review");
         try{return Ui.Choose()==0;}
         finally{Ui.EndReview();}
     }
     bool CloseTown()
     {
-        string title=erasingTown?"Town closure":"Last resident";
+        string title="Last resident";
         var state=Request("GET","/v1/online/card",title:title,detail:"Checking pending online activity…");
-        if(erasingTown&&state.Field("retired").Flag)return true;
-        if(state.Field("closed").Flag)return !erasingTown||RetireTown();
+        if(state.Field("closed").Flag)return true;
         Request("DELETE","/v1/online/gate",title:title,detail:"Closing admission and allowing guests to return home…");
         if(!Sync(allowHostedNpcVisits:false))return false;
         state=Request("GET","/v1/online/card",title:title,detail:"Checking the final verified card head…");
         string id=Await(OnlineApi.NewId(stopping.Token),title,"Preparing a durable closure…");
-        var closed=Request("POST","/v1/online/closure","{\"id\":"+OnlineApi.Quote(id)+",\"revision\":"+state.Field("revision").Number+",\"fingerprint\":"+OnlineApi.Quote(state.Field("sha256").Text)+",\"wholeTown\":"+(erasingTown?"true":"false")+"}",title,"Preserving confirmed guest progress before closure…",saving:true);
-        return closed.Field("closed").Flag&&closed.Field("sha256").Text==Fingerprint()&&(!erasingTown||RetireTown());
-    }
-    bool RetireTown()
-    {
-        string id=Await(OnlineApi.NewId(stopping.Token),"Town closure","Preparing recoverable town retirement…");
-        var result=Request("POST","/v1/online/retire","{\"id\":"+OnlineApi.Quote(id)+"}","Town closure","Keeping the old checkpoint and protecting guest earnings…",saving:true);
-        return result.Field("retired").Flag&&result.Field("town").Text==session.OnlineCredentials!.Town;
+        var closed=Request("POST","/v1/online/closure","{\"id\":"+OnlineApi.Quote(id)+",\"revision\":"+state.Field("revision").Number+",\"fingerprint\":"+OnlineApi.Quote(state.Field("sha256").Text)+",\"wholeTown\":false}",title,"Preserving confirmed guest progress before closure…",saving:true);
+        return closed.Field("closed").Flag&&closed.Field("sha256").Text==Fingerprint();
     }
     string? ChooseFriend()
     {

@@ -105,8 +105,10 @@ Unrelated files stay untouched. An unreadable/different old file is preserved.
 Never remove existing files to create migration workspace. Use a backed-up card
 with enough space; this change does not relocate records to another physical card.
 
-In-game town deletion removes the shared save records and all villager entries
-while retaining options and debug configuration. In-game villager deletion
+Confirmed town deletion removes stale copies before deleting the active
+archive and its villager and online entries. An older archive holding console
+settings keeps only those settings in both directories. No free card space,
+online closure or save migration is required. In-game villager deletion
 writes and verifies both empty banks before reclaiming that slot's entry.
 For a complete backup in the GameCube card manager, copy the shared archive and
 all villager entries together. The town manifest requires its referenced banks
