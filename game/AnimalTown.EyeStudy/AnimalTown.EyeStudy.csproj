@@ -1,0 +1,10 @@
+<Project Sdk="DolphinDotNet.Sdk">
+  <PropertyGroup>
+    <DndBuildNative>true</DndBuildNative>
+    <DndManagedHeapBytes>4194304</DndManagedHeapBytes>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="DolphinDotNet.GameCube" Version="[0.1.0-preview.419.1]" />
+    <Compile Include="../../out/eye-study/Spaniel.g.cs" />
+  </ItemGroup>
+</Project>

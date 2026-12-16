@@ -1572,6 +1572,15 @@
         "The title debug switch and controller shortcut are gone.",
         "Older debug settings still load."
       ]
+    },
+    {
+      "id": "standalone-spaniel-eye-study",
+      "lines": [
+        "A standalone Dolphin demo lets you move a spaniel's pupils and blink.",
+        "Watch the automatic glances or aim the eyes with the stick or D-pad.",
+        "Compare the polygon eyes with the original painted eyes in two camera views.",
+        "The demo builds separately and leaves town villagers and saves unchanged."
+      ]
     }
   ]
 }
