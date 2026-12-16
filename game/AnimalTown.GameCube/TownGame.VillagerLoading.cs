@@ -43,8 +43,7 @@ internal sealed partial class TownGame
         if(onlineActors!=null)foreach(var remote in onlineActors){
             if(remote.Instance==null||remote.Room!=room||!Visible(remote.X,remote.Z,1.8f))continue;
             if(room==0){
-                var center=CylinderWorld.Surface(remote.Z,state.Z,TerrainElevation.At(state.Town,remote.X,remote.Z)+.9f);
-                remote.TextureEdge=VillagerLod.TextureEdge(VillagerLod.PixelHeight(center.Y,center.Z,state.Z,cachedPlayerHeight),remote.TextureEdge);
+                remote.TextureEdge=VillagerLod.TextureAtOffset(remote.X-state.X,remote.Z-state.Z);
             }else remote.TextureEdge=128;
             speciesEdges[remote.Species]=Math.Max(speciesEdges[remote.Species],remote.TextureEdge);
         }
@@ -64,10 +63,11 @@ internal sealed partial class TownGame
         for(int type=0;type<BuildingCatalog.Count;type++)if(buildings.ExteriorReady(type))opaque|=1<<type;
         actorVisibility.Prepare(state,villagers.Doors,indoorCamera,waterInspection,cachedPlayerHeight,opaque,
             room==0&&terrain.Ready,fullDetail:session.Draft!=null);
-        // Establish visible opaque kits before admitting villagers behind them.
-        int needed=buildings.RequiredWorkPending?1:actorVisibility.NeededMask;
-        int imminent=buildings.RequiredWorkPending?1:actorVisibility.ImminentMask;
-        int lookahead=buildings.RequiredWorkPending?1:actorVisibility.LookaheadMask;
+        // A visible base model is required even while scenery streams.
+        // Suppress only speculative work until the opaque kits are ready.
+        int needed=actorVisibility.NeededMask;
+        int imminent=buildings.RequiredWorkPending?needed:actorVisibility.ImminentMask;
+        int lookahead=buildings.RequiredWorkPending?needed:actorVisibility.LookaheadMask;
         if(screen==VillagerVisualScreen)needed|=1<<visualActor;
         for(int actor=1;actor<actors.Length;actor++)if(visualOverrides[actor]){needed&=~(1<<actor);imminent&=~(1<<actor);lookahead&=~(1<<actor);}
         modelResidency.VisibleActors=needed;

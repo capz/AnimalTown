@@ -26,13 +26,12 @@ internal static class ModelTextureMipChecks
         var image=small[3];BinaryPrimitives.WriteInt32LittleEndian(image.AsSpan(8),6);BinaryPrimitives.WriteInt32LittleEndian(image.AsSpan(12),32);
         for(int y=0;y<32;y++)for(int x=0;x<32;x++)
             Check(TexturePixels.Pixel(image,x,y)==((uint)(8*x+2)<<24|(uint)(8*y+2)<<16|255),"Wrong 2x2 filter or GX tile order");
+        float band=VillagerLod.TextureBand;
+        Check(VillagerLod.TextureAtOffset(0,0)==128&&VillagerLod.TextureAtOffset(0,-band+.01f)==128,"Near band");
+        Check(VillagerLod.TextureAtOffset(band,0)==64&&VillagerLod.TextureAtOffset(-band,band)==64,"Middle band");
+        Check(VillagerLod.TextureAtOffset(0,-2*band)==32&&VillagerLod.TextureAtOffset(0,-30)==32,"Far band");
         var plan=ModelMemoryPlan.Estimate(low);
         Check(plan.OneInstancePeak<ModelMemoryPlan.Estimate(original).OneInstancePeak-220000,"Low mip should reduce admission");
-        Check(VillagerLod.TextureEdge(59.9f,32)==32&&VillagerLod.TextureEdge(60,32)==64,"64 px upgrade threshold");
-        Check(VillagerLod.TextureEdge(99.9f,64)==64&&VillagerLod.TextureEdge(100,64)==128,"128 px upgrade threshold");
-        Check(VillagerLod.TextureEdge(53.9f,64)==32&&VillagerLod.TextureEdge(54,64)==64,"64 px hysteresis");
-        Check(VillagerLod.TextureEdge(91.9f,128)==64&&VillagerLod.TextureEdge(92,128)==128,"128 px hysteresis");
-        Check(VillagerLod.TextureEdge(50,128)==32&&VillagerLod.TextureEdge(100,32)==128,"Projected LOD can cross both thresholds");
-        Console.WriteLine("Villager mip checks passed for 32/64/128, tiled sampling, geometry preservation, hysteresis and admission");
+        Console.WriteLine("Villager mip checks passed for 32/64/128, tiled sampling, geometry preservation, equal distance bands and admission");
     }
 }

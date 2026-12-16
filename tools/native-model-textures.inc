@@ -18,23 +18,6 @@ static bool town_model_textures_init(DndModel *m,const unsigned char *package) {
 static unsigned town_detail_charge(const DndTexture *t) {
     return t->data?(t->size+63u)&~31u:0;
 }
-/* The geometric LOD loader publishes a separate model. Carry the warm
- * middle cache lease across that overlap without copying any pixel data. */
-static void town_model_share_mid(DndModel *m) {
-    struct TownModelTextures *d=m->town_textures;
-    if(!d)return;
-    for(int i=0;i<DND_MODEL_SLOTS;i++){
-        DndModel *other=dnd_models[i];
-        if(!other||other==m||!other->ready||other->residency||!other->town_textures)continue;
-        struct TownModelTextures *old=other->town_textures;
-        if(!old->mid.data||old->mid_hash!=d->mid_hash||old->high_hash!=d->high_hash||
-           other->texture[0].data!=m->texture[0].data)continue;
-        unsigned charge=town_detail_charge(&old->mid);
-        if(charge>m->budget-m->bytes)return;
-        d->mid=old->mid;texture_cache[d->mid.cache].refs++;m->bytes+=charge;
-        return;
-    }
-}
 static void town_detail_release(DndModel *m,DndTexture *t) {
     if(!t->data)return;
     m->bytes-=town_detail_charge(t);
@@ -79,8 +62,9 @@ int animaltown_model_texture_state(int token,float target,DndArray *info) {
     if(target<=0){town_model_texture_drop(m);return -1;}
     d->wanted=target>=128?128:target>=64?64:32;
     if(d->wanted<128)town_detail_release(m,&d->high);
+    if(d->wanted<64)town_detail_release(m,&d->mid);
     out[1]=(int)(town_detail_charge(&d->mid)+town_detail_charge(&d->high));
-    if(!dnd_device_fence_completed(d->first_frame)||d->wanted==32||d->high.data||(d->wanted==64&&d->mid.data))return -1;
+    if(!d->first_frame||!dnd_device_fence_completed(d->first_frame)||d->wanted==32||d->high.data||(d->wanted==64&&d->mid.data))return -1;
     int edge=d->mid.data?128:64;
     int source=edge*edge*4;
     int charge=source+(int)(d->mid.data?d->mid.size:m->texture[0].size)+32;
@@ -127,5 +111,7 @@ int animaltown_model_texture_apply(int token,int edge,DndArray *source) {
     *detail=*base;detail->width=w;detail->height=w;detail->levels=base->levels+1;
     detail->size=bytes+base->size;detail->data=NULL;detail->cache=-1;
     if(!town_texture_acquire(m,detail,source->data,bytes,base,hash)){memset(detail,0,sizeof(*detail));return -2;}
+    /* The published chain now owns its own copy of both lower mips. */
+    if(edge==128)town_detail_release(m,&d->mid);
     return 1;
 }

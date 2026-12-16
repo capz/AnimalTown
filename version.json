@@ -1492,6 +1492,15 @@
       ]
     },
     {
+      "id": "distance-villager-ground-memory-20261215",
+      "lines": [
+        "Villagers appear at low detail first and sharpen as you approach.",
+        "Outdoor villagers use three evenly spaced texture ranges.",
+        "Unused texture detail is released as soon as you move away.",
+        "The ground switches to half resolution when memory is tight and recovers automatically."
+      ]
+    },
+    {
       "id": "pocket-save-footstep-checkpoints-20261215",
       "lines": [
         "Saving your pockets takes fewer memory card writes.",
