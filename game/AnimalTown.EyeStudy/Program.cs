@@ -21,6 +21,8 @@ internal static class Program
         using var model=Model.FromPackage(Spaniel.Package(),5*1024*1024);
         using var dog=model.CreateInstance(512*1024);
         using var eyes=new SpanielEyes();
+        var iris=new IrisColor();
+        int look=0;
 
         long start=Clock.Timestamp,previous=start;
         float open=1;
@@ -34,6 +36,9 @@ internal static class Program
             long now=Clock.Timestamp;
             float seconds=(now-previous)*.000001f;
             previous=now;
+            if(pad.R.WasPressed)look=(look+1)%SpanielEyes.LookCount;
+            if(pad.L.WasPressed)look=(look+SpanielEyes.LookCount-1)%SpanielEyes.LookCount;
+            iris.Update(pad.CStick.X,pad.CStick.Y,pad.Y.IsHeld,seconds);
             float x=pad.DPadLeft.IsHeld?-1:pad.DPadRight.IsHeld?1:pad.Stick.X;
             float y=pad.DPadDown.IsHeld?-1:pad.DPadUp.IsHeld?1:pad.Stick.Y;
             if(x*x+y*y<.04f){x=0;y=0;}
@@ -46,7 +51,7 @@ internal static class Program
                 if(ms>=3500&&ms<3690)target=0;
             }
             open=target<open?Math.Max(target,open-10*seconds):Math.Min(target,open+7*seconds);
-            eyes.Set(x,y,open);
+            eyes.Set(x,y,open,look,iris.Color);
             device.BeginFrame(new Color32(216,233,223));
             do{
                 renderer.Begin3D(camera,lighting);

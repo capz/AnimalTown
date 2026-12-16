@@ -1581,6 +1581,15 @@
         "Compare the polygon eyes with the original painted eyes in two camera views.",
         "The demo builds separately and leaves town villagers and saves unchanged."
       ]
+    },
+    {
+      "id": "spaniel-six-looks-and-iris-colors",
+      "lines": [
+        "Try six eye looks and customize iris colors in the spaniel demo.",
+        "Switch between three masculine and three feminine styles with L and R.",
+        "Use the C-stick for eight colors and brightness, or hold Y to fine-tune hue and saturation.",
+        "Your color stays in place when you change looks, blink or move the pupils."
+      ]
     }
   ]
 }
