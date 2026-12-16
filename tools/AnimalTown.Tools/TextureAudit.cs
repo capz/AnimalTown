@@ -9,7 +9,7 @@ internal static class TextureAudit
     {
         ModelTextureMips.Validate(Path.Combine(root,"out/disc"));
         ModelMemoryCooker.Validate(root);
-        var records=new List<object>();int models=0;
+        var records=new List<object>();int models=0,buildingVertexColorModels=0;
         foreach(string path in Directory.GetFiles(Path.Combine(root,"out/disc"),"*.dndmodel").Order())
         {
             byte[] bytes=File.ReadAllBytes(path);int Read(int at)=>checked((int)BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(at,4)));
@@ -23,9 +23,13 @@ internal static class TextureAudit
             TexturePolicy.ModelEdge(model,(TextureResolution)limit);
             if(TexturePolicy.IsVillagerModel(model))limit=Math.Min(limit,128);
             int start=Read(16+3*16+4),length=Read(16+3*16+8),count=Read(start),at=start+4;
-            if(stem.EndsWith(TexturePolicy.BuildingVertexColorSuffix,StringComparison.Ordinal)&&count!=0)
-                throw new InvalidDataException("Texture-free building contains a texture: "+path);
             string sourceSha=Convert.ToHexString(SHA256.HashData(bytes));
+            if(stem.EndsWith(TexturePolicy.BuildingVertexColorSuffix,StringComparison.Ordinal)){
+                if(count!=0||length!=4)throw new InvalidDataException("Texture-free building contains texture data: "+path);
+                buildingVertexColorModels++;
+                records.Add(new{source="dvd:/"+Path.GetFileName(path),sourceSha,residentBytes=0,policy="building-vertex-colors"});
+                continue;
+            }
             for(int i=0;i<count;i++)
             {
                 int width=Read(at),height=Read(at+4),levels=Read(at+8),size=Read(at+24);at+=28;
@@ -139,6 +143,7 @@ internal static class TextureAudit
         records.Add(new{source="generated:ui-bubble-noise-v2",sourceSha=Convert.ToHexString(SHA256.HashData(uiGrain)),width=TexturePixels.Width(uiGrain),height=TexturePixels.Height(uiGrain),format=TexturePixels.Int(uiGrain,8),levels=TexturePixels.Int(uiGrain,24),residentBytes=uiGrain.Length-32,policy="shared-ui-uniform-position-repeat-rgb-only-session-intensity"});
         int expected=VillagerAppearance.Count*2+ModelLodCooker.Species.Length+2*2+BuildingCatalog.Count*8*2;
         if(models!=expected)throw new InvalidDataException("Expected all appearance texture variants, the original species' geometric LODs and two resolutions for other models");
+        if(buildingVertexColorModels!=BuildingCatalog.Count*7)throw new InvalidDataException("Expected texture-free models for all building parts");
         string originals=Path.Combine(root,"out/floor-sources.json");if(File.Exists(originals))records.Add(new{floorSourceProvenance=JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(originals))});
         File.WriteAllText(Path.Combine(root,"out/texture-audit.json"),JsonSerializer.Serialize(records,new JsonSerializerOptions{WriteIndented=true}));
         Console.WriteLine($"Texture audit: {models} imported variants; villager maps capped at 128px in both package variants and geometry LODs, other models use 128/256px; generated trees share {LowPolyTree.DetailBytes} native texture bytes");
