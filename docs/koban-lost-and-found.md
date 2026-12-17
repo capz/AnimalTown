@@ -4,16 +4,23 @@ The town has an original enterable koban: a compact rounded police box, slate
 roof, red beacon, teal door, warm service counter and lost-property shelves.
 The approved direction combines the small GameCube-era building silhouette
 with softer contemporary materials. The kit reuses the existing building,
-door, room, camera and menu systems; it adds no resident actor.
+door, room, camera and menu systems. The officer has a separate role that
+leaves every saved resident and visitor slot available.
 
 Actual source-model renders, geometry budgets and reproduction commands are in
 [the asset preview](screenshots/koban/README.md).
 
 ## Playing
 
-The blue koban marker appears on both town maps. Enter through its front door,
-then press A near the counter or shelves to browse lost property. Town Hall's
-old lost-and-found entry now directs players to the koban.
+The blue Koban marker appears on both town maps. Press A to speak to the
+officer on duty and browse lost property. You can talk across the counter,
+inside the room or during a short patrol just outside the front door.
+The shelves and an unattended desk do not open Lost and Found.
+
+The pug and lioness alternate at the town's 6 AM rollover. The same officer
+welcomes new residents during onboarding. A shift starts behind the counter.
+The officer pauses while you browse and finishes any open transaction before
+changing shifts. Reloading starts the same day's officer at the desk.
 
 Any active human resident save slot in this town can collect an item with A.
 Visitors can inspect the list, but cannot claim it. NPC actors cannot claim it.

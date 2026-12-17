@@ -134,9 +134,61 @@ internal static class BuildingAssets
         File.WriteAllBytes(Path.Combine(root,"out/disc/buildings.bin"),bytes);File.WriteAllText(Path.Combine(root,"out/building-assets.json"),JsonSerializer.Serialize(imports,JsonOptions));Console.WriteLine($"Building catalog: {files.Length} definitions, {imports.Count} shared model parts, {bytes.Length} descriptor bytes");
         void Text(string value){ValidateName(value);byte[] data=Encoding.ASCII.GetBytes(value);writer.Write(data.Length);writer.Write(data);}
     }
+    private static void CheckKobanDuty()
+    {
+        static void Require(bool ok,string reason){if(!ok)throw new InvalidDataException("Koban duty: "+reason);}
+        var clock=new TownClock();
+        int date=27<<23|7<<16|15<<11;
+        clock.Update(date|5<<6|59);
+        int before=clock.TownDay;
+        clock.Update(date|6<<6);
+        Require(clock.TownDay==before+1,"shift must change at 06:00");
+        var s=new GameState(2204);
+        s.Rollover(before,clock.CalendarMonth);
+        var duty=new KobanDuty();
+        duty.Tick(s,false,false);
+        var officer=duty.Officer;
+        string first=duty.Model;
+        Require(first==KobanDuty.ModelForDay(before)&&first==KobanDuty.ModelForDay(before+2),"repeatable daily roster");
+        s.Space=KobanSite.Room;s.X=1.45f;s.Z=2.95f;
+        Require(duty.InReach(s)&&officer.PosZ<1.45f,"talk across the desk");
+        s.X=4.65f;s.Z=1.65f;
+        Require(!duty.InReach(s),"shelves alone cannot open lost property");
+        s.X=1.45f;s.Z=2.95f;
+        s.Rollover(before+1,clock.CalendarMonth);
+        duty.Tick(s,true,false);
+        Require(duty.Model==first&&duty.InReach(s),"keep the officer during an open transaction");
+        duty.Tick(s,false,false);
+        Require(duty.Model==(first==KobanDuty.Pug?KobanDuty.Lioness:KobanDuty.Pug),"change officer on closing");
+        BuildingWorld.Entrance(s,KobanSite.Building,out float doorX,out float doorZ);
+        bool outside=false,returned=false;
+        for(int i=0;i<3500;i++){
+            duty.Tick(s,false,false);
+            Require(BuildingWorld.CanStand(s,officer.Space,officer.PosX,officer.PosZ),"patrol must follow clear floor");
+            if(officer.Space==0){
+                float dx=officer.PosX-doorX,dz=officer.PosZ-doorZ;
+                Require(dx*dx+dz*dz<9&&!duty.InReach(s),"stay near the entrance and disable unattended desk");
+                if(!outside&&dx>1){
+                    outside=true;
+                    s.Space=0;s.X=officer.PosX;s.Z=officer.PosZ+1.6f;
+                    Require(duty.InReach(s),"outdoor collection");
+                    float x=officer.PosX;
+                    duty.Tick(s,true,false);
+                    Require(!duty.Walking&&officer.PosX==x,"hold patrol while browsing");
+                    Require(!duty.CanPass(s,s.X,s.Z,s.X,officer.PosZ),"player cannot walk through officer");
+                    s.Space=KobanSite.Room;s.X=1.45f;s.Z=2.95f;
+                }
+            }else if(outside&&officer.PosZ<1&&officer.PosX<2&&!duty.Walking){
+                returned=duty.InReach(s);break;
+            }
+        }
+        Require(outside&&returned,"complete the outdoor patrol and return to the desk");
+    }
     internal static void Check(string root)
     {
-        Cook(root);string temp=Path.Combine(Path.GetTempPath(),"animaltown-building-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(temp);
+        Cook(root);
+        CheckKobanDuty();
+        string temp=Path.Combine(Path.GetTempPath(),"animaltown-building-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(temp);
         try{
             foreach(string folder in new[]{"assets/definitions/buildings","assets/definitions/interiors","assets/models/buildings","assets/models/interiors"})
                 foreach(string source in Directory.GetFiles(Path.Combine(root,folder),"*",SearchOption.AllDirectories)){string target=Path.Combine(temp,Path.GetRelativePath(root,source));Directory.CreateDirectory(Path.GetDirectoryName(target)!);File.Copy(source,target);}

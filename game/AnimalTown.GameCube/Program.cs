@@ -364,13 +364,16 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         releaseNoticeMarkdown=BuildInfo.ReleaseNoticeMarkdown;
         releaseNoticeUnseen=ReleaseNoticeSlots!=0&&JobsLive&&!state.Visiting&&
             !state.Town.Jobs.HasSeenReleaseNote(releaseNoticeVersion);
-        if(session.Draft==null&&!state.IsOnlineProjection)state.Rollover(day,month);
+        if(session.Draft==null&&!state.IsOnlineProjection){
+            state.Rollover(day,month);
+            kobanDuty.Tick(state,false,false);
+        }
         if(room==0&&state.HousePlaced&&!state.CanWalk(state.X,state.Z,0))state.MoveToHouseEntrance();
         DebugOverlay.WriteLine("ANIMALTOWN WORLD RENDERERS BEGIN");
         buildings=new BuildingRenderer(worldRoot,actorVisibility.Occlusion){InteriorView=indoorCamera};
         buildings.SetTextureFree(config.TextureFreeBuildings);
         trees=new LowPolyTrees(worldRoot);terrain=new TerrainRenderer{GroundTexture64=UserOptionsStorage.Current.GroundTexture64};
-        villagerShadows=new VillagerShadows(state.IsOnlineProjection?2:0);
+        villagerShadows=new VillagerShadows(state.IsOnlineProjection?2:1);
         trees.SetTextureFree(config.TextureFreeTrees);
         buildings.Memory=visualMemory.Pressure;modelResidency.Memory=visualMemory.Pressure;
         trees.Memory=visualMemory.Pressure;droppedItems.Memory=visualMemory.Pressure;
@@ -467,6 +470,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         DisposeOnlineActors();NativeFrame.OnlineProbe(53);
 #endif
         for(int i=0;i<actors.Length;i++){actors[i]?.Dispose();actors[i]=null;}
+        ReleaseKobanOfficer();
         visualSwap?.Dispose();visualSwap=null;
         if(unadopted!=null&&Array.IndexOf(models,unadopted)<0)unadopted.Dispose();
         for(int i=0;i<models.Length;i++){models[i]?.Dispose();models[i]=null!;}
@@ -652,7 +656,10 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
 #if ANIMALTOWN_ONLINE_PLAY
         if(!afterDraw)PrepareOnlineActors(at,false);
 #endif
-        if(!afterDraw)RefreshResidencyDemand(at);
+        if(!afterDraw){
+            RefreshResidencyDemand(at);
+            PrepareKobanOfficer(at);
+        }
         // Draw publishes one final camera mask; both residency opportunities
         // consume it instead of repeating visibility collection.
         visualMemory.Sample(at);
@@ -929,8 +936,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(p.B.WasPressed&&screen!="world"){screen="world";return;}
         if(screen=="lost"&&p.X.WasPressed){
             int index=LostIndex(selected),id=state.Town.LostAndFound.RecoveryIdAt(index);
-            bool restored=KobanSite.InReach(state)&&TownItemActions.RestoreRecovery(state,state,TownItemActor.ForActivePlayer(state),id);
-            Say("Koban",state.Visiting?"Lost property stays with this town's residents.":restored?"The visitor's removal has been undone.":id==0?"This item has no visitor removal to undo.":"The original spot is occupied. The item is still safe here.");return;
+            bool restored=OfficerInReach&&TownItemActions.RestoreRecovery(state,state,TownItemActor.ForActivePlayer(state),id);
+            Say(kobanDuty.Officer.Name,state.Visiting?"Lost property stays with this town's residents.":restored?"The visitor's removal has been undone.":id==0?"This item has no visitor removal to undo.":"The original spot is occupied. The item is still safe here.");return;
         }
         if(p.X.WasPressed){screen=screen=="menu"?"world":"menu";selected=0;menuTab=0;return;}
         if(screen=="map")return;
@@ -979,7 +986,13 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(screen=="mail")
         { if(selected<state.MailCount&&state.Mail[selected]>0&&state.Receive(state.Mail[selected])){if(JobsLive)state.ResidentJobs.RemoveMailboxSlot(selected);else{for(int i=selected;i<state.MailCount-1;i++)state.Mail[i]=state.Mail[i+1];state.MailCount--;}Say("Mailbox","Delivery collected.");}return; }
         if(screen=="lost")
-        { int index=LostIndex(selected);Say("Koban",state.Visiting?"Only a villager who lives in this town may collect lost property.":KobanSite.InReach(state)&&state.ClaimLost(index,state.ActiveProfile)?"Recovered!":"Make room in your pockets and speak to the koban counter.");return; }
+        {
+            int index=LostIndex(selected);
+            Say(kobanDuty.Officer.Name,state.Visiting?"Only a villager who lives in this town may collect lost property.":
+                index<0?"There are no lost items today.":OfficerInReach&&state.ClaimLost(index,state.ActiveProfile)?
+                "Recovered!":"Make room in your pockets and speak to me again.");
+            return;
+        }
         if(screen=="menu")MenuAction();
     }
     private bool FoliageScene=>room==0&&session.Draft==null&&waterInspection==0&&!cliffPreview;
@@ -1026,7 +1039,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(selected==0){Say("Fern",state.Deposit(Math.Min(1000,state.Wallet))?"Deposit complete.":"No acorns to deposit.");return;}
         if(selected==1){Say("Fern",state.Withdraw((int)Math.Min(1000,state.Savings))?"Withdrawal complete.":"No room in wallet, or insufficient savings.");return;}
         if(selected==2){Say("Fern",RepayLoan()?"Loan repayment complete.":"No payment is possible.");return;}
-        if(selected==3){Say("Fern","Lost property is kept at the koban. Visit its counter or shelves to collect it.");return;}
+        if(selected==3){Say("Fern","Lost property is kept at the koban. Speak to the officer on duty to collect it.");return;}
         if(selected==4){OpenMailbox();return;}
         if(selected==5&&JobsLive){OpenLetterComposer();return;}
         if(selected==5){if(state.Tutorial==4){state.CreditTutorial(4);if(state.MailCount<128)state.Mail[state.MailCount++]=-19;}Say("Fern","Your letter has been sent. A reply will arrive tomorrow.");return;}
@@ -1177,7 +1190,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(door>=0){if(TryReadOvernightNotice(door))return;if(!buildings.Ready(state.BuildingTypes[door])){Say("Home","This home is unavailable right now.");return;}if(!villagers.Doors.Request(state,0,door))Say("Door","Please wait for the doorway to clear.");return;}
         if(room!=0){
             if(room==TownShop.Room&&OpenShopFixture())return;
-            if(KobanSite.InReach(state)){screen="lost";selected=0;return;}
+            if(TalkToOfficer())return;
             if(TalkNearby())return;
             if(room==25){screen="post";selected=0;return;}
             // No nearby villager or usable doorway: A does nothing.
@@ -1185,7 +1198,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         }
         if(HelipadSite.AtGate(x,z)&&JobsLive){OpenTravel();return;}
         if(HelipadSite.AtGate(x,z)){Say("Gate","Complete your town introduction to visit another town.");return;}
-        if(TalkNearby())return;
+        if(TalkToOfficer()||TalkNearby())return;
         if(JobsLive&&state.Tool==Catalog.Shovel)for(int i=0;i<AnimalTown.Jobs.OfflineJobLedger.WorldCapacity;i++){var o=state.Town.Jobs.WorldObject(i);float dx=o.X-state.X,dz=o.Z-state.Z;if(o.Kind==AnimalTown.Jobs.JobWorldKind.Snowman&&dx*dx+dz*dz<2.25f){state.ResidentJobs.DestroyWorldObject(i);Say("Snow","The snowman crumbles back into the snow.");return;}}
         if(state.Pickup(tx,tz)||state.Pickup(x,z)){Say(state.Visiting?"Koban":"Backpack",state.Visiting?"The item is safe in this town's lost and found.":"Picked up!");return;}
         int ground=state.Town.FindGround(tx,tz);
@@ -1307,6 +1320,11 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
 #if ANIMALTOWN_ONLINE_PLAY
         if(session.Online!=null)PrepareOnlineActorShadows(size,mat);
 #endif
+        if(OfficerPresent){
+            var v=kobanDuty.Officer;
+            if(Visible(v.PosX,v.PosZ,VillagerCollision.ModelScale))
+                villagerShadows.Set(BuildingWorld.Actors,room,v.PosX,v.PosZ,size,mat);
+        }
     }
     internal void Draw()
     {
@@ -1528,6 +1546,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(reviewUi!=null)DrawReviewOutlines();
 #endif
         FrameProfile.End(7,phase);phase=FrameProfile.Start();
+        DrawKobanOfficer();
         ModelAt(0);
         if(batchedDrawing)DrawActors();
 #if ANIMALTOWN_ONLINE_PLAY
@@ -1768,7 +1787,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
                 bool action=!villagers.Doors.Busy(0);
                 string label=action?room==0?state.ResidentOnOvernightTrip(door-1)?"Read notice":buildingPrompt.Enter(state,door):"Exit":villagers.Doors.Actors[0].Phase==DoorPhase.Waiting?"Waiting at door":"Through the doorway";
                 DoorPopover(label,action);
-            }else if(KobanSite.InReach(state))DoorPopover("Browse lost property",true);
+            }else if(OfficerInReach)DoorPopover("Browse lost property",true);
         }
         if(clockFade.Opacity>0)clockHud.Draw(ui,clockFade.Opacity);
 #if ANIMALTOWN_ONLINE_PLAY
