@@ -16,6 +16,14 @@ replace(model,'    ALLOC(clip, m->clips, DndClip);','    ALLOC(clip, m->clips, D
 residency=root/'source/model_residency.inc'
 replace(residency,'    DndTexture *t=&m->texture[w->texture++];','    DndTexture *t=&m->texture[w->texture++];\n    town_model_texture_drop(m);')
 graphics=root/'source/model_graphics.c'
+# Per-pass sequence and mesh indices are zero-based. The SDK checks the
+# total mesh count before insertion. Keep the full sort depth and tie-break.
+replace(graphics,'typedef struct {unsigned object,mesh,sequence;float depth;} ModelSubmission;',
+        'typedef struct {unsigned object:8,mesh:12,sequence:12;float depth;} ModelSubmission;')
+replace(graphics,'static ModelSubmission submissions[MODEL_SUBMISSION_LIMIT];',"""
+_Static_assert(DND_INSTANCE_SLOTS<=256 && MODEL_SUBMISSION_LIMIT<=4096,"Model submission index range");
+_Static_assert(sizeof(ModelSubmission)==8,"Model submission storage");
+static ModelSubmission submissions[MODEL_SUBMISSION_LIMIT];""")
 # Instances sharing a material can now use different textures in one batch.
 replace(graphics,'static const DndMaterial *batch_material;', 'static const DndMaterial *batch_material;\nstatic const DndTexture *town_batch_texture;')
 replace(graphics,'    bool reuse=!authored&&model_batch_active',"""    DndTexture *town_texture=mat->texture>=0?animaltown_model_texture(in,(unsigned)mat->texture):NULL;

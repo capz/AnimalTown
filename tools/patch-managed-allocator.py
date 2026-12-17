@@ -35,6 +35,15 @@ shutil.copyfile(here/'native-frame-counters.c',root/'source/animaltown_frame_cou
 graphics_source=root/'source/graphics_gx.c'
 if graphics_source.exists():
     graphics=graphics_source.read_text()
+    # The immediate path only stages triangles and overlay glyphs. Flush at
+    # a multiple of both primitive sizes, retaining the normal Draw2D batch.
+    limits=('immediate_vertices[1536]', 'immediate_count==1536',
+            'glyph_vertices+4>1536', 'glyph_vertices+6>1536')
+    for limit in limits:
+        assert graphics.count(limit)==1, 'Pinned immediate vertex bound changed: '+limit
+        graphics=graphics.replace(limit,limit.replace('1536','TOWN_IMMEDIATE_VERTICES'))
+    graphics=graphics.replace('static DndDrawVertex immediate_vertices[',
+        '#define TOWN_IMMEDIATE_VERTICES 384\nstatic DndDrawVertex immediate_vertices[')
     assert graphics.count('static unsigned overlay_serial;')==1 and graphics.count('    overlay_serial++;')==1, 'Pinned presentation boundary changed'
     graphics_source.write_text(graphics.replace('static unsigned overlay_serial;', 'static unsigned overlay_serial;\nuint32_t animaltown_graphics_presentations(void){return overlay_serial;}'))
 # Retain exact resident geometry/skin/animation while dropping source textures.
@@ -305,33 +314,6 @@ extern int animaltown_terrain_stat(int);
     if 'dnd_type_AnimalTown_TownPaths' in text:
         assert path_count+path_query_count>=12, 'Path AOT boundaries changed'
         print('Paths: '+str(path_count)+' cold AOT functions compiled for size; live queries/residency/drawing retain O3')
-    # One-time online setup, reviews, transfers and card transactions. Keep
-    # the live client, request pump, snapshot processing and QR drawing at O3.
-    transactions=(
-        r'(?m)^(intptr_t dnd_value_(?:AnimalTown_GameCube_(?:'
-        r'OnlinePlay_(?!(?:Play|Tick|PumpRequest|PostcardUnixTime|AnimatePostcardDeparture|get)_|_)|'
-        r'(?:OnlinePairing|OnlineApi|OnlineAuditCard|OnlineCredentialCard|OnlineTravelCard|'
-        r'OnlinePostcardCard|OnlineServiceOrigin|CloudRestore|NpcVisitOrphanCleanup|TownDataStorage)_)|'
-        r'AnimalTown_Domain_AnimalTown_(?:SaveReadCache_|OnlineCredentialStore_|'
-        r'Online_(?:OnlineTravelStore|OnlineReturnFailure|OnlineCheckpointDownload|TravelPostcards)_))[^;\n]*\) \{)')
-    text,transaction_count=re.subn(transactions,r'__attribute__((noinline,optimize("Os"))) \1',text)
-    if 'const DndType dnd_type_OnlinePlay =' in text:
-        assert transaction_count>=100, 'Online transaction AOT boundaries changed'
-        print('Online setup and card transactions: '+str(transaction_count)+' functions compiled for size')
-    # These are entry points for creating a town or an explicit player action.
-    # Do not include HandleInput, Step, DrawScene or the live online handlers.
-    actions=(
-        r'(?m)^(intptr_t dnd_value_(?:AnimalTown_GameCube_TownGame_(?:'
-        r'Interact|MenuAction|StoreAction|PostAction|TestingAction|SaveFailed|ActivateNpcJobRow|'
-        r'OpenLetterComposer|OpenMailLetter|OpenPocketLetter|OpenLetterGifts|ShowOnlineJob|'
-        r'ChooseModeration|OpenOnlineShop|SendModeration|SaveModerationPanel|OpenPeople|'
-        r'OpenOnlineRecipients|OpenReportMessages|OpenChatSettings|OpenOnlineSaleItems|'
-        r'OpenVillagerVisuals|FindStartingPlot|Dispose|_ctor)|'
-        r'AnimalTown_Domain_AnimalTown_(?:TownGenerator|CliffGeneration|GameState_(?:'
-        r'DeleteProfile|ValidSavedHomePlots|NormalizeBuildingLocations|RestoreProfile|Expand|'
-        r'Rollover|PlaceHouse|ClearConstructionTrees|Talk|Use|Pickup|Sell)))_[^;\n]*\) \{)')
-    text,action_count=re.subn(actions,r'__attribute__((noinline,optimize("Os"))) \1',text)
-    print('Town creation and menu actions: '+str(action_count)+' functions compiled for size')
     # The pinned backend suppresses unused-variable diagnostics with
     # (void)vN immediately after a volatile zero initialization. On PowerPC
     # that discarded expression emits a real stack load for every temporary.
