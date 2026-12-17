@@ -1,4 +1,48 @@
-# Villager eye study
+# Villager eyes
+
+## In town
+
+Villagers wear the eye shape and iris color for their current appearance.
+This includes the player, NPCs, visitors, online players and the debug
+appearance swaps. Each actor glances at the nearest other villager sharing
+the same space. The target must be within 80 degrees of straight ahead on
+either side. If the nearest villager is behind the viewer or outside the
+cone, the pupils return to center. There is no distance cutoff. A villager
+outside the camera view can still attract a glance.
+
+![Dolphin captures of the tiger looking left, centering its eyes, and looking right](concepts/villager-eyes/dolphin-attention.png)
+
+In this two-villager test scene the penguin stands 75 degrees from the
+tiger's forward direction. Narrowing the field to 30 degrees on each side
+returns the tiger's gaze to center without turning its head.
+
+Press Z three times, then open **Start → Settings → Debug / testing**.
+Press Up from the first row to reach **Villager attention FOV**. Left and
+Right adjust it by one degree per side between 30 and 90. A restores 80.
+Changes last for the current town session. See the
+[control mockup](concepts/villager-eyes/attention-mockup.png) and the
+[in-game setting](concepts/villager-eyes/dolphin-attention-setting.png).
+
+[VillagerGaze](../game/AnimalTown.Eyes/VillagerGaze.cs) compares squared
+distances in the town's XZ plane before applying camera or terrain curvature.
+Positions follow door crossings and interpolated guests. Coincident positions
+have no direction and are skipped. The lowest actor slot wins a tie. The
+forward projection tests the inclusive cone and the lateral projection
+moves both pupils. Gaze is cosmetic and leaves walking, conversation, saves
+and networking unchanged. Blinks are staggered. The capybara peeks when it
+has a target.
+
+[EyeSurface](../game/AnimalTown.Eyes/EyeSurface.cs) fits depth, slant and
+horizontal curvature to each cooked face. Its joint indices and weights
+come from the skin influences around the eyes. Each rig caches an inverse
+bind transform before the first animation. During drawing, one or two
+posed joint matrices attach the eyes to the moving face. The renderer
+reuses the actor's transform for terrain tilt, scale and yaw, and the same
+geometry buffer for every villager. The fit approximates the original
+painted eyes. At close range, fur patch edges, low-resolution texture
+seams and occasional clipping can be visible.
+
+## Standalone study
 
 ![Dolphin screenshots showing a single preset on different hosts and several presets on the same host](concepts/villager-eyes/dolphin-transfer.png)
 
@@ -51,7 +95,7 @@ fur-colored polygons before drawing the white, iris, pupil, glints and lid.
 The opening between the lids clips the moving details. At full closure the
 demo skips the interiors.
 
-[EyeCatalog.cs](../game/AnimalTown.EyeStudy/EyeCatalog.cs) contains two
+[EyeCatalog.cs](../game/AnimalTown.Eyes/EyeCatalog.cs) contains two
 tables in AnimalTown's appearance order. The host supplies the eye centers,
 scale, fur colors, cover dimensions and portrait framing. The preset supplies
 the relative shape, iris and pupil sizes, offset, tilt, lashes, highlights,
@@ -67,7 +111,7 @@ in portraits of the original fox and spaniel.
 
 ## Eye memory and trade-offs
 
-[PolygonEyes.cs](../game/AnimalTown.EyeStudy/PolygonEyes.cs) submits triangles
+[PolygonEyes.cs](../game/AnimalTown.Eyes/PolygonEyes.cs) submits triangles
 with `DrawPrimitives`. The renderer copies each submission synchronously,
 so each eye can reuse the same array. There are two submissions per face
 per frame part, with at most 61 triangles in either one. Changing the look
@@ -84,12 +128,11 @@ or color allocates no new eye mesh or texture.
 These counts exclude headers, other render state, SDK staging, the optional
 label and font, and character assets. The embedded packages alone total about
 5 MiB. The scene regenerates polygons each frame. It does not measure the cost
-of a crowd. The eye layers use a front-facing plane at the bind pose and
-separate depths because the primitive renderer writes depth. Town integration
-would need to follow the posed head, account for occlusion as it turns, and
-profile that draw work. The fur patches approximate the surrounding artwork
-and can be visible on patterned faces. Production villagers, saves and
-[texture streaming](model-texture-streaming.md) are unchanged.
+of a crowd. The study keeps a flat comparison plane at the bind pose. The
+town uses the animated attachment described above. Its additional fixed
+storage includes 22 surface fits, two 22-entry arrays of 48-byte joint
+transforms, a 16-float scratch matrix and a small actor position table.
+No eye textures are added to [texture streaming](model-texture-streaming.md).
 
 ## Validation
 
@@ -97,7 +140,10 @@ The build runs `dotnet run --project tools/AnimalTown.EyeStudyChecks -c Release`
 This exercises all 484 pairs with both eyes, nine gaze directions and eleven
 lid positions. It checks winding, closure, buffer capacity, data sizes, the
 roster order, color controls and managed allocation during geometry generation.
-Dolphin captures show the running demo. Physical hardware is untested.
+The same checks sweep 528,504 attention bearings over every allowed FOV,
+exercise target changes, ties, blinking, transforms and memory allocation,
+and generate the fitted polygons for each town appearance. Physical
+hardware is untested.
 
 The earlier [spaniel mockup](concepts/villager-eyes/spaniel-eyes.png),
 [six-look study](concepts/villager-eyes/dolphin-looks.png) and

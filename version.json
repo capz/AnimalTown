@@ -1626,6 +1626,15 @@
         "Press up for the villager's own look or down to hide the label.",
         "The polygon eyes share one drawing buffer while you aim, blink and compare the original artwork."
       ]
+    },
+    {
+      "id": "town-villager-polygon-eyes-and-attention",
+      "lines": [
+        "Villagers blink and glance at their closest neighbor.",
+        "Their eyes follow the nearest villager within 80 degrees to either side.",
+        "In Debug / testing, change Villager attention FOV from 30 to 90 degrees.",
+        "Press A to restore 80 degrees. The setting lasts for this town session."
+      ]
     }
   ]
 }

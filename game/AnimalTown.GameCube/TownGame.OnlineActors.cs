@@ -113,6 +113,7 @@ internal sealed partial class TownGame
             }
             if(allocate&&actor.Instance!=null&&Visible(actor.X,actor.Z,1.8f))
             {
+                VillagerEyes.Register(VillagerSpecies.Appearance(actor.Species),actor.Instance);
                 bool moving=(actor.ToX-actor.FromX)*(actor.ToX-actor.FromX)+(actor.ToZ-actor.FromZ)*(actor.ToZ-actor.FromZ)>.0001f&&now-actor.ChangedAt<200000;
                 int clip=moving?0:IdleClip;string name=moving?"Walking":"Idle";
                 if(actor.Clip!=clip){if(models[actor.Species].TryGetAnimation(name,out _))actor.Instance.Animator.Play(name,true);else actor.Instance.Animator.Stop();actor.Clip=clip;}
@@ -134,6 +135,7 @@ internal sealed partial class TownGame
                 if(!actor.Drawn){actor.Drawn=true;Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN ONLINE ACTOR DRAW slot "+slot+" species "+actor.Species);}
             }
             finally{NativeShadows.Objects(0);}
+            DrawEyes(BuildingWorld.Actors+slot,pose,actor.Instance,VillagerSpecies.Appearance(actor.Species));
         }
         // The recipient's outfit uses the same existing mesh as local play.
         if(!session.Flight.Active&&actorVisibility.Visible[0])jobScene.Outfit(renderer,state.Shirt,state.Species,SurfacePoint(state.X,state.Z),SurfaceRotation(state.Z,facingYaw));

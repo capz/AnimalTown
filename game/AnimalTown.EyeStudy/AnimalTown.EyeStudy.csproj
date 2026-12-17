@@ -6,5 +6,6 @@
   <ItemGroup>
     <PackageReference Include="DolphinDotNet.GameCube" Version="[0.1.0-preview.419.1]" />
     <Compile Include="../../out/eye-study/Roster.g.cs" />
+    <Compile Include="../../game/AnimalTown.Eyes/*.cs" Link="Eyes/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

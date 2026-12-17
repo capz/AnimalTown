@@ -138,10 +138,31 @@ internal sealed class PolygonEyes
         }
     }
 
-    // The camera is orthographic and the bind pose faces forward. Place each
-    // layer just ahead of the previous one because DrawPrimitives writes depth.
+    private EyeSurface surface;
+    private EyeJoint joint;
+    private int tint;
+
+    internal void Attach(EyeSurface fit,EyeJoint head,int light)
+    {
+        surface=fit;
+        joint=head;
+        tint=light;
+    }
+
     private VertexPositionColor Point(float x,float y,int layer,Color32 color)
-        =>new(new Vector3(side*(x-face.X)*.001f,(face.Y-y)*.001f,.42f+.001f*layer),color);
+    {
+        float px=side*(x-face.X)*.001f,py=(face.Y-y)*.001f;
+        // The standalone study uses a flat, orthographic comparison plane.
+        if(surface.Depth==0)return new VertexPositionColor(new Vector3(px,py,.42f+.001f*layer),color);
+        float u=x/face.PatchWidth,v=y/face.PatchHeight;
+        float z=surface.Depth+(surface.Inward+surface.Curve*u)*u+surface.Down*v;
+        // Give each depth-writing strip enough separation for the difference
+        // between its chords and those of the curved strip underneath it.
+        var position=joint.Transform(px,py,(z+layer*2.5f)*.001f);
+        if(tint!=0xffffff)color=new Color32((byte)(color.R*(tint>>16)/255),
+            (byte)(color.G*(tint>>8&255)/255),(byte)(color.B*(tint&255)/255),color.A);
+        return new VertexPositionColor(position,color);
+    }
 
     // Skip the zero-area triangles at both ends of a closed strip. The lid
     // has a finite thickness at both ends and passes zero for its end index.

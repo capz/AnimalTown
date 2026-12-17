@@ -4,7 +4,7 @@ using Dolphin.Graphics;
 // colors. Adjusting one never edits the other presets or allocates a texture.
 internal sealed class IrisColor
 {
-    private static readonly Color32[] Palette = {
+    internal static readonly Color32[] Palette = {
         new(52,217,212),  // Lagoon
         new(83,157,255),  // Sky
         new(244,172,36),  // Honey

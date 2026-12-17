@@ -44,6 +44,7 @@ internal sealed class StartupKoban : IDisposable
                 new VertexPositionColor(new Vector3(0,2.8f,4),Color32.White)
             },new ushort[]{0,1,2,0,2,3});
             var attendant=instances[4]!;
+            VillagerEyes.Register(EyeCatalog.PugOfficer,attendant);
             if(attendant.Model.TryGetAnimation("Idle",out _)){
                 attendant.Animator.Play("Idle",true);
                 attendant.Update(.35f);
@@ -133,6 +134,8 @@ internal sealed class StartupKoban : IDisposable
             renderer.DrawMesh(ceiling!,ceilingMaterial,room);
             for(int i=0;i<4;i++)renderer.DrawModel(instances[i]!,room);
             renderer.DrawModel(instances[4]!,officer);
+            float open=VillagerGaze.Opening(0,Dolphin.Timing.Clock.Timestamp/1000,EyeCatalog.Styles[EyeCatalog.PugOfficer].Rest,false);
+            VillagerEyes.Draw(renderer,officer,instances[4]!,EyeCatalog.PugOfficer,0,open,0xffffff);
         }finally{renderer.End3D();}
     }
 
