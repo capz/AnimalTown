@@ -98,7 +98,7 @@ internal static class DepotPackage
             bool shared=FloorStrips.Read(data,4)==2;
             for(int slot=0;slot<FloorStrips.Read(data,12);slot++){
                 int source=FloorStrips.TextureSlot(data,slot);
-                if(shared&&source==0){files.Add(NeutralFloorAssets.FullTexture);files.Add(NeutralFloorAssets.HalfTexture);files.Add(NeutralFloorAssets.PreviewTexture);}
+                if(shared&&source==0){files.Add(NeutralFloorAssets.FullTexture);files.Add(NeutralFloorAssets.HalfTexture);files.Add(FloorTexture.Outdoor64File);files.Add(FloorTexture.Outdoor32File);}
                 else files.Add(name+"-"+source+".dndtex");
             }
         }

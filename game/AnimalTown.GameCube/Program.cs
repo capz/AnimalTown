@@ -369,7 +369,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         DebugOverlay.WriteLine("ANIMALTOWN WORLD RENDERERS BEGIN");
         buildings=new BuildingRenderer(worldRoot,actorVisibility.Occlusion){InteriorView=indoorCamera};
         buildings.SetTextureFree(config.TextureFreeBuildings);
-        trees=new LowPolyTrees(worldRoot);terrain=new TerrainRenderer();villagerShadows=new VillagerShadows(state.IsOnlineProjection?2:0);
+        trees=new LowPolyTrees(worldRoot);terrain=new TerrainRenderer{GroundTexture64=UserOptionsStorage.Current.GroundTexture64};
+        villagerShadows=new VillagerShadows(state.IsOnlineProjection?2:0);
         trees.SetTextureFree(config.TextureFreeTrees);
         buildings.Memory=visualMemory.Pressure;modelResidency.Memory=visualMemory.Pressure;
         trees.Memory=visualMemory.Pressure;droppedItems.Memory=visualMemory.Pressure;

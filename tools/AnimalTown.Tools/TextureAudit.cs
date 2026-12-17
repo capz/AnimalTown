@@ -73,11 +73,12 @@ internal static class TextureAudit
                     NeutralFloorAssets.FullTexture=>"floor256-mip2-repeat-tinted-v7",
                     NeutralFloorAssets.HalfTexture=>"floor128-mip2-repeat-tinted-v1",
                     NeutralFloorAssets.PreviewTexture=>"floor64-mip2-repeat-tinted-preview-v2",
+                    FloorTexture.Outdoor32File=>"floor32-mip2-repeat-tinted",
                     "cliff-soil.dndtex"=>"cliff-soil-mip2-repeat-clamp-v1",
                     _=>"floor256-mip2-mirror-v7"
                 };
                 byte[] native=FloorTexture.Prepare(bytes);
-                if(filename is NeutralFloorAssets.FullTexture or NeutralFloorAssets.HalfTexture or NeutralFloorAssets.PreviewTexture or PathAssets.DiscName){
+                if(filename is NeutralFloorAssets.FullTexture or NeutralFloorAssets.HalfTexture or NeutralFloorAssets.PreviewTexture or FloorTexture.Outdoor32File or PathAssets.DiscName){
                     if(TexturePixels.Int(bytes,24)!=2||!ReferenceEquals(bytes,native))throw new InvalidDataException("Ground/path package must match its two-level runtime upload without trimming: "+filename);
                 }
                 records.Add(new{source="dvd:/"+Path.GetFileName(path),sourceSha=Convert.ToHexString(SHA256.HashData(bytes)),width,height,runtimeWidth=TexturePixels.Width(native),runtimeHeight=TexturePixels.Height(native),format=TexturePixels.Int(native,8),levels=TexturePixels.Int(native,24),residentBytes=native.Length-32,policy});continue;

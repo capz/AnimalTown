@@ -8,11 +8,13 @@ using Dolphin.Timing;
 
 internal sealed partial class TerrainRenderer
 {
-    // RGB565 base+half mip, plus native resource/alignment metadata. Byte reads
-    // use the existing managed heap; only adoption creates native resources.
     private const int FloorPeakBytes=192*1024;
+    // The largest selected ground package is 64px with one half-size mip.
+    private const int SharedGroundPeakBytes=32*1024;
     internal VisualMemoryPressure? Memory;
+    internal bool GroundTexture64;
     private bool floorTexturesSuspended,discardGroundRead,discardFloorRead,floorGeometryRetired;
+    private bool readingFloor64,readingGround64;
     private int floorGeometrySeason=-1;
     private bool FloorGeometryChanged=>floorGeometrySeason!=season;
     private Task<byte[]>? pendingFloor;
@@ -28,7 +30,7 @@ internal sealed partial class TerrainRenderer
         if(count>TownPaths.Material)throw new InvalidOperationException("Path material slot overlaps floor metadata");
         DiscardGroundRead();DiscardFloorRead();ReleaseFloorSources(true);
         data=metadata;slots=count;season=next;
-        floorTexturesSuspended=true;floorGeometryRetired=false;groundLoad=GroundLoad.Unloaded;floorRetryAt=groundRetryAt=0;
+        floorTexturesSuspended=true;floorGeometryRetired=false;floorRetryAt=groundRetryAt=0;
         // Updating metadata never creates texture resources. Startup, real
         // season rollovers and debug overrides share the admitted async path.
         for(int slot=0;slot<slots;slot++){
@@ -100,7 +102,7 @@ internal sealed partial class TerrainRenderer
         if(season<0||floorTexturesSuspended&&FloorOwnedBytes==0)return;
         int before=GraphicsDevice.Default.NativeBytes,ownedBefore=FloorOwnedBytes;
         ReleasePaths();int sourceBytes=ReleaseFloorSources(true);
-        groundLoad=GroundLoad.Unloaded;floorTexturesSuspended=true;
+        floorTexturesSuspended=true;
         MaterialRevision++;
         DebugOverlay.WriteLine("ANIMALTOWN FLOOR SUSPENDED owned bytes "+ownedBefore+" -> "+FloorOwnedBytes+
             " source bytes "+sourceBytes+" reclaimed bytes "+Math.Max(0,before-GraphicsDevice.Default.NativeBytes));
@@ -120,26 +122,28 @@ internal sealed partial class TerrainRenderer
         long now=Clock.Timestamp;
         if(now>=deadline||now<floorRetryAt||discardFloorRead)return false;
         if(pendingFloor!=null){
+            bool neutral=SharedGroundSource(pendingFloorSource);
+            if(neutral&&readingFloor64!=GroundTexture64){DiscardFloorRead();return false;}
             if(!pendingFloor.IsCompleted)return false;
             bool allocating=false;CachedTexture? loaded=null;
             try{
                 byte[] source=pendingFloor.GetAwaiter().GetResult();pendingFloor=null;
                 TexturePixels.Validate(source);
-                bool neutral=FloorStrips.Read(data,4)==2&&pendingFloorSource==0;
-                string path=FloorSourcePath(pendingFloorSource,true);
+                if(neutral)ValidateGroundSize(source,readingFloor64);
+                string path=FloorSourcePath(pendingFloorSource,readingFloor64);
                 allocating=true;
                 loaded=TextureCache.LoadFloor(path,repeat:neutral,source:source);
                 var wrap=neutral?TextureWrapMode.Repeat:TextureWrapMode.Mirror;
                 loaded.Pages[0].ConfigureSampler(wrap,wrap,TextureMinFilter.Linear,TextureMagFilter.Linear,0);
                 textures[pendingFloorSource]=loaded;loaded=null;
-                if(neutral)groundLoad=GroundLoad.Preview;
+                if(neutral)TraceGroundTexture(textures[pendingFloorSource]!);
                 Memory?.Complete(floorTicket);floorTicket=0;pendingFloorSource=-1;
                 BindFloorSources();MaterialRevision++;
             }catch(Exception error){
                 pendingFloor=null;pendingFloorSource=-1;
                 if(loaded!=null)TextureCache.Release(loaded,evict:true);
                 Memory?.Cancel(floorTicket);floorTicket=0;
-                if(allocating)Memory?.AllocationFailed(FloorPeakBytes,now);
+                if(allocating)Memory?.AllocationFailed(neutral?SharedGroundPeakBytes:FloorPeakBytes,now);
                 floorRetryAt=now+VisualMemoryPressure.FailureBackoffUs;
                 DebugOverlay.WriteLine("ANIMALTOWN FLOOR RESTORE RETRY "+error.Message);return false;
             }
@@ -152,8 +156,10 @@ internal sealed partial class TerrainRenderer
             int source=FloorStrips.TextureSlot(data,slot);if(textures[source]==null){missing=source;break;}
         }
         if(missing<0)return FinishFloorRestore();
-        if(Memory!=null&&!Memory.TryReserve(FloorPeakBytes,now,true,out floorTicket))return false;
-        try{pendingFloorSource=missing;pendingFloor=Dolphin.IO.File.ReadAllBytesAsync(FloorSourcePath(missing,true));}
+        int peak=SharedGroundSource(missing)?SharedGroundPeakBytes:FloorPeakBytes;
+        if(Memory!=null&&!Memory.TryReserve(peak,now,true,out floorTicket))return false;
+        readingFloor64=GroundTexture64;
+        try{pendingFloorSource=missing;pendingFloor=Dolphin.IO.File.ReadAllBytesAsync(FloorSourcePath(missing,readingFloor64));}
         catch(Exception error){
             pendingFloorSource=-1;Memory?.Cancel(floorTicket);floorTicket=0;
             floorRetryAt=now+VisualMemoryPressure.FailureBackoffUs;
@@ -161,13 +167,20 @@ internal sealed partial class TerrainRenderer
         }
         return false;
     }
-    private string FloorSourcePath(int source,bool preview)
+    private bool SharedGroundSource(int source)=>source==0&&FloorStrips.Read(data,4)==2;
+    private string FloorSourcePath(int source,bool ground64)
     {
-        bool neutral=FloorStrips.Read(data,4)==2&&source==0;
-        string name=neutral?(preview?"floor-outdoor-neutral-64":"floor-outdoor-neutral"):
-            "floor-"+TerrainTiles.SeasonName(season)+"-"+source;
-        return ContentPaths.Asset(name+".dndtex");
+        if(SharedGroundSource(source))return ContentPaths.Asset(ground64?FloorTexture.Outdoor64File:FloorTexture.Outdoor32File);
+        return ContentPaths.Asset("floor-"+TerrainTiles.SeasonName(season)+"-"+source+".dndtex");
     }
+    private static void ValidateGroundSize(byte[] source,bool ground64)
+    {
+        int edge=FloorTexture.OutdoorEdge(ground64);
+        if(TexturePixels.Width(source)!=edge||TexturePixels.Height(source)!=edge)
+            throw new InvalidDataException("Unexpected ground texture size");
+    }
+    private static void TraceGroundTexture(CachedTexture texture)
+        =>DebugOverlay.WriteLine("ANIMALTOWN GROUND TEXTURE "+texture.SourceWidth+" bytes "+texture.Bytes);
     private bool FinishFloorRestore()
     {
         for(int slot=0;slot<slots;slot++)if(textures[FloorStrips.TextureSlot(data,slot)]==null)return false;
@@ -178,64 +191,49 @@ internal sealed partial class TerrainRenderer
             " owned bytes "+FloorOwnedBytes+" source bytes "+sourceBytes);
         return true;
     }
-    private const int HalfGroundPeak=64*1024;
-    private bool groundHalf,readingHalf;
-    private string GroundPath=>ContentPaths.Asset(readingHalf?"floor-outdoor-neutral-128.dndtex":"floor-outdoor-neutral.dndtex");
     private bool AdvanceGroundTexture()
     {
         DrainDiscardedReads();
-        if(floorTexturesSuspended||discardGroundRead)return false;
+        if(floorTexturesSuspended||discardGroundRead||textures[0]==null||!SharedGroundSource(0))return false;
         long now=Clock.Timestamp;
-        var memory=Memory;
-        // A low watermark alone is common. Drop full detail for a blocked
-        // allocation or less than another safety margin of spare headroom.
-        bool critical=memory!=null&&memory.Available&&
-            (memory.BlockedBytes(now)>0||memory.FreeBytes<2*VisualMemoryPressure.SafetyBytes);
-        bool pressure=memory?.UnderPressure==true||critical;
         if(pendingGround==null){
-            if(groundLoad!=GroundLoad.Visible&&groundLoad!=GroundLoad.Complete)return false;
-            if(groundLoad==GroundLoad.Complete&&(groundHalf?pressure:!critical))return false;
-            if(now<groundRetryAt||pressure&&!critical)return false;
-            readingHalf=critical;
-            int peak=readingHalf?HalfGroundPeak:FloorPeakBytes;
-            if(memory!=null&&!memory.TryReserve(peak,now,readingHalf,out groundTicket))return false;
-            try{
-                pendingGround=Dolphin.IO.File.ReadAllBytesAsync(GroundPath);
-                DebugOverlay.WriteLine(readingHalf?"GROUND READ HALF":"GROUND PREVIEW PRESENTED read full");
-            }catch(Exception error){GroundTextureFailed(error,false);}
+            if(textures[0]!.SourceWidth==FloorTexture.OutdoorEdge(GroundTexture64)||now<groundRetryAt)return false;
+            if(Memory!=null&&(!Memory.CanAdmit(SharedGroundPeakBytes,now,true)||!Memory.TryReserve(SharedGroundPeakBytes,now,true,out groundTicket)))return false;
+            readingGround64=GroundTexture64;
+            try{pendingGround=Dolphin.IO.File.ReadAllBytesAsync(FloorSourcePath(0,readingGround64));}
+            catch(Exception error){GroundTextureFailed(error,false);}
             return false;
         }
-        if(readingHalf!=pressure){DiscardGroundRead();return false;}
+        if(readingGround64!=GroundTexture64||Memory?.Available==true&&
+            (now<Memory.RetryAt||Memory.FreeBytes-Memory.ReservedBytes<VisualMemoryPressure.SafetyBytes)){
+            DiscardGroundRead();return false;
+        }
         if(!pendingGround.IsCompleted)return false;
         CachedTexture next;bool allocating=false;
         try{
             byte[] source=pendingGround.GetAwaiter().GetResult();
             TexturePixels.Validate(source);
-            int edge=readingHalf?FloorTexture.Maximum/2:FloorTexture.Maximum;
-            if(TexturePixels.Width(source)!=edge||TexturePixels.Height(source)!=edge)
-                throw new InvalidDataException("Unexpected ground texture size");
+            ValidateGroundSize(source,readingGround64);
             allocating=true;
-            next=TextureCache.LoadFloor(GroundPath,repeat:true,source:source);
+            next=TextureCache.LoadFloor(FloorSourcePath(0,readingGround64),repeat:true,source:source);
         }catch(Exception error){GroundTextureFailed(error,allocating);return false;}
         pendingGround=null;
-        var previous=textures[0]!;int previousBytes=previous.Bytes;
+        var previous=textures[0]!;
         for(int i=0;i<materials.Length;i++){
             if(materials[i].Texture==previous.Pages[0])materials[i].Texture=next.Pages[0];
             if(materials[i].SecondaryTexture==previous.Pages[0])materials[i].SecondaryTexture=next.Pages[0];
         }
-        groundHalf=readingHalf;textures[0]=next;if(paths.Bytes==0)materials[TownPaths.Material].Texture=next.Pages[0];
-        groundLoad=GroundLoad.Complete;Memory?.Complete(groundTicket);groundTicket=0;
-        int before=GraphicsDevice.Default.NativeBytes;
+        textures[0]=next;if(paths.Bytes==0)materials[TownPaths.Material].Texture=next.Pages[0];
+        Memory?.Complete(groundTicket);groundTicket=0;
         for(int page=0;page<previous.Pages.Length;page++)mipBands.Forget(previous.Pages[page]);
         TextureCache.Release(previous,evict:true);
-        DebugOverlay.WriteLine((groundHalf?"GROUND HALF 128 bytes ":"GROUND FULL 256 bytes ")+next.Bytes);
-        DebugOverlay.WriteLine("GROUND PREVIOUS FREED "+previousBytes+" native "+before+" -> "+GraphicsDevice.Default.NativeBytes);
+        TraceGroundTexture(next);
         return true;
     }
     private void GroundTextureFailed(Exception error,bool allocating)
     {
         pendingGround=null;Memory?.Cancel(groundTicket);groundTicket=0;
-        if(allocating)Memory?.AllocationFailed(readingHalf?HalfGroundPeak:FloorPeakBytes,Clock.Timestamp);
+        if(allocating)Memory?.AllocationFailed(SharedGroundPeakBytes,Clock.Timestamp);
         groundRetryAt=Clock.Timestamp+VisualMemoryPressure.FailureBackoffUs;
         DebugOverlay.WriteLine("GROUND LOAD FAILED keep current texture: "+error.Message);
     }

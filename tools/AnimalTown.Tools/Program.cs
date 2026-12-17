@@ -283,6 +283,8 @@ static class Program
         if(!seen.Contains("tent.dndmodel"))throw new InvalidDataException("Missing supplied tent model");
         foreach(string season in new[]{"spring","summer","fall","winter"})foreach(string extension in new[]{"bin","dndtex"})if(!seen.Contains(extension=="bin"?"floor-"+season+".bin":"floor-"+season+(seen.Contains("floor-outdoor-neutral.dndtex")?"-1.dndtex":"-0.dndtex")))throw new InvalidDataException("Missing seasonal terrain asset");
         if(!seen.Contains("terrain.cfg"))throw new InvalidDataException("Missing terrain configuration");
+        if(seen.Contains(NeutralFloorAssets.FullTexture)&&(!seen.Contains(FloorTexture.Outdoor32File)||!seen.Contains(FloorTexture.Outdoor64File)))
+            throw new InvalidDataException("Missing selectable outdoor ground texture");
         if(!seen.Contains("buildings.bin"))throw new InvalidDataException("Missing building catalog");
         for(int type=0;type<AnimalTown.BuildingCatalog.Count;type++){
             var d=AnimalTown.BuildingCatalog.Get(type);foreach(string model in new[]{d.Exterior,d.Door,d.Floor,d.North,d.East,d.South,d.West}){

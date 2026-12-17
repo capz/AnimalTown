@@ -1583,6 +1583,24 @@
       ]
     },
     {
+      "id": "saved-ground-resolution-and-villager-mip-default-20261216",
+      "lines": [
+        "Outdoor ground defaults to 32x32, with a saved 64x64 option.",
+        "Open Settings and press A on Ground texture to change it.",
+        "Villager textures now default to a 64x64 maximum, including your character.",
+        "Debug / testing still lets you adjust the villager mip limit."
+      ]
+    },
+    {
+      "id": "lower-snow-height-20261216",
+      "lines": [
+        "Snow now sits 10 centimetres above the ground.",
+        "Snow edges meet the lower surface at paths and exposed ground.",
+        "Objects that protrude above the thinner snow layer stay visible.",
+        "Snow cover still follows the shape of the terrain."
+      ]
+    },
+    {
       "id": "standalone-spaniel-eye-study",
       "lines": [
         "A standalone Dolphin demo lets you move a spaniel's pupils and blink.",
