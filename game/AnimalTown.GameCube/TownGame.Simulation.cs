@@ -11,6 +11,9 @@ internal sealed partial class TownGame
     private readonly TownDaylight daylight=new TownDaylight();
     private readonly DebugWeather weather=new DebugWeather();
     private bool weatherClockStarted;
+    private readonly KobanDuty kobanDuty=new KobanDuty();
+    private bool officerLoaded=false;
+    partial void AnimateKobanOfficer();
     partial void RetireSnowResources();
     partial void RecordFallFootstep(float beforeX,float beforeZ);
 
@@ -27,7 +30,9 @@ internal sealed partial class TownGame
         tick++;
         long updateAt=FrameProfile.Start();
         if(tick%30==0||simulateWorld&&!weatherClockStarted)ReadWeatherClock();
-        if(tick%900==0&&simulateWorld){ReadCalendarDate();state.Rollover(day,month);}
+        if(simulateWorld&&tick%30==0&&(tick%900==0||townClock.TownDay>state.Town.Day)){
+            ReadCalendarDate();state.Rollover(day,month);
+        }
         FrameProfile.SlowUpdate("calendar",updateAt,tick);
         updateAt=FrameProfile.Start();
         if(simulateWorld){
@@ -55,7 +60,7 @@ internal sealed partial class TownGame
             if(room!=0&&inputX*inputX+inputY*inputY<PlayerMovement.DeadZone*PlayerMovement.DeadZone){int held=(int)pad.HeldButtons;inputX=((held&2)!=0?1:0)-((held&1)!=0?1:0);inputY=((held&8)!=0?1:0)-((held&4)!=0?1:0);}
             if(room!=0){indoorCamera.Configure(BuildingWorld.Definition(state,BuildingWorld.Building(room)));indoorCamera.Tick(pad.L.IsHeld&&pad.R.IsHeld?0:pad.CStick.X,pad.L.WasPressed&&!pad.R.IsHeld);indoorCamera.Movement(inputX,inputY,out inputX,out inputY);}
             bool run=pad.B.IsHeld||walkingTicks>=AutomaticRunTicks;
-            if(!villagers.Doors.Busy(0)&&!(pad.L.IsHeld&&pad.R.IsHeld)&&PlayerMovement.Move(state,room,inputX,inputY,room==0?(int)pad.HeldButtons:0,run,out float dx,out float dz,simulateWorld))
+            if(!villagers.Doors.Busy(0)&&!(pad.L.IsHeld&&pad.R.IsHeld)&&PlayerMovement.Move(state,room,inputX,inputY,room==0?(int)pad.HeldButtons:0,run,out float dx,out float dz,simulateWorld,officerLoaded?kobanDuty:null))
             {
                 facingYaw=PlayerMovement.Yaw(dx,dz);PlayerMovement.Target(dx,dz,out faceX,out faceZ);
                 movedByInput=state.X!=beforeX||state.Z!=beforeZ;
@@ -75,6 +80,8 @@ internal sealed partial class TownGame
             if(villagers.Doors.Busy(0)&&!villagers.Doors.ResourcesReady[0])modelResidency.WaitForPortal();
             updateAt=FrameProfile.Start();
             int oldRoom=room;villagers.Tick(state);
+            kobanDuty.Tick(state,screen=="lost",villagers.Doors.Owner(KobanSite.Building)>=0);
+            AnimateKobanOfficer();
             FrameProfile.SlowUpdate("villagers",updateAt,tick);
             if(room!=oldRoom){walkingTicks=0;facingYaw=state.Facing;faceX=0;faceZ=room==0?1:-1;indoorCamera.Reset();}
         }
@@ -143,7 +150,7 @@ internal sealed partial class TownGame
     private void ReadCalendarDate()
     {
         // Town rollover is still 06:00, independent of sunrise and of UTC.
-        day=weatherDay-(townClock.MinuteOfDay<TownClock.DayRolloverMinute?1:0);
+        day=townClock.TownDay;
         month=townClock.CalendarMonth;
     }
     private void ReadCalendar(){ReadWeatherClock();ReadCalendarDate();}
