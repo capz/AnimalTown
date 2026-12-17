@@ -24,6 +24,7 @@ internal sealed class StartupKoban : IDisposable
 
 
     private readonly string officerModel;
+    private readonly int officerAppearance;
     internal StartupKoban(bool textureFree,int savedDay=-1)
     {
         var eye=new Vector3(2.31f,1.86f,5.75f);
@@ -32,6 +33,7 @@ internal sealed class StartupKoban : IDisposable
         var koban=BuildingCatalog.Koban;
         var clock=new TownClock();clock.Update(NativeCalendar.ReadClock());
         officerModel=KobanDuty.ModelForDay(Math.Max(savedDay,clock.TownDay));
+        officerAppearance=Array.IndexOf(VillagerAppearance.Models,officerModel);
         try{
             Load(0,koban.Floor,true,textureFree);
             Load(1,koban.North,true,textureFree);
@@ -47,6 +49,7 @@ internal sealed class StartupKoban : IDisposable
                 new VertexPositionColor(new Vector3(0,2.8f,4),Color32.White)
             },new ushort[]{0,1,2,0,2,3});
             var attendant=instances[4]!;
+            VillagerEyes.Register(officerAppearance,attendant);
             if(attendant.Model.TryGetAnimation("Idle",out _)){
                 attendant.Animator.Play("Idle",true);
                 attendant.Update(.35f);
@@ -136,6 +139,8 @@ internal sealed class StartupKoban : IDisposable
             renderer.DrawMesh(ceiling!,ceilingMaterial,room);
             for(int i=0;i<4;i++)renderer.DrawModel(instances[i]!,room);
             renderer.DrawModel(instances[4]!,officer);
+            float open=VillagerGaze.Opening(0,Dolphin.Timing.Clock.Timestamp/1000,EyeCatalog.Styles[VillagerEyes.Style(officerAppearance)].Rest,false);
+            VillagerEyes.Draw(renderer,officer,instances[4]!,officerAppearance,0,open,0xffffff);
         }finally{renderer.End3D();}
     }
 

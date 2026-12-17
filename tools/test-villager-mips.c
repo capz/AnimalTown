@@ -33,6 +33,12 @@ int main(int argc,char **argv) {
         DndArray *package=read_asset(path);
         int token=dnd_model_begin_bytes(package,3*1024*1024);assert(token);
         DndModel *m=dnd_model_find(token,false);assert(m&&m->town_textures&&m->textures==1);
+        DndArray *eyes=calloc(1,sizeof(*eyes)+96);assert(eyes);eyes->element_size=1;eyes->length=96;
+        unsigned end=(dnd_model_u32(m->package+100)+dnd_model_u32(m->package+104)+31u)&~31u;
+        int present=animaltown_model_eyes(token,eyes);
+        assert(present==(m->length==end+96));
+        if(present)assert(!memcmp(eyes->data,m->package+end,96));
+        free(eyes);
         DndInstance first={.model=m},second={.model=m};
         unsigned baseline=m->bytes,coarse=texture_cache_bytes;
         assert(animaltown_model_texture_state(token,128,info)==-1);

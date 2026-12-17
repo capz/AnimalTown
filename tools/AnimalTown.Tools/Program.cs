@@ -26,6 +26,8 @@ static class Program
             else if(args[0]=="model-lod")ModelLodCooker.CookAll(Root,args.Length>2?float.Parse(args[2],System.Globalization.CultureInfo.InvariantCulture):ModelLodCooker.MaximumBindError);
             else if(args[0]=="model-lod-probe")ModelLodCooker.CookAll(Root,args.Length>2?float.Parse(args[2],System.Globalization.CultureInfo.InvariantCulture):ModelLodCooker.MaximumBindError,enforceEligibility:false);
             else if(args[0]=="model-lod-check")ModelLodChecks.Run();
+            else if(args[0]=="model-eyes")ModelEyes.Extract(Root,args[2]);
+            else if(args[0]=="model-eyes-apply")ModelEyes.Apply(Root);
             else if(args[0]=="model-mips")ModelTextureMips.Run(Root,false);
             else if(args[0]=="model-mips-restore")ModelTextureMips.Run(Root,true);
             else if(args[0]=="model-mips-check")ModelTextureMipChecks.Run();
@@ -42,6 +44,8 @@ static class Program
             else if(args[0]=="prepare")Prepare(args[2],args[3],args.Length>4&&args[4]=="--villager-runtime");
             else if(args[0]=="prune-model-variants")ModelVariants.Prune(Root);
             else if(args[0]=="art")Art();
+            else if(args[0]=="eye-study")EyeStudyAssets.Prepare(Root);
+            else if(args[0]=="eye-study-pack")EyeStudyAssets.Pack(Root);
             else if(args[0]=="brand-check"){BrandTextureAssets.Check(Root);DiscBannerFile.Check();}
             else if(args[0]=="dropped-item-import")DroppedItemAssets.Import(Root);
             else if(args[0]=="dropped-item-check")DroppedItemAssets.Check(Root);
