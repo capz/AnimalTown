@@ -560,6 +560,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         try{
             model=loadingModel!.GetAwaiter().GetResult();loadingModel=null;
             startupAdmission.Validate(model);
+            if(species==state.Species)VillagerEyes.Prepare(VillagerSpecies.Appearance(species),model);
             ModelStartup.RetainSelected(state.Species,species,model);
             for(int npc=0;npc<Town.NpcActorCount;npc++)if((loadingActors&modelResidency.ImminentInstanceActors&(1<<(npc+1)))!=0&&state.NpcPresent(npc)&&state.NpcSpecies(npc)==species)
                 staged[npc]=model.CreateInstance(ModelMemoryPlan.MaximumInstanceBytes);

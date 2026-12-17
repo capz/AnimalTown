@@ -38,7 +38,6 @@ int main(int argc,char **argv) {
         int present=animaltown_model_eyes(token,eyes);
         assert(present==(m->length==end+96));
         if(present)assert(!memcmp(eyes->data,m->package+end,96));
-        free(eyes);
         DndInstance first={.model=m},second={.model=m};
         unsigned baseline=m->bytes,coarse=texture_cache_bytes;
         assert(animaltown_model_texture_state(token,128,info)==-1);
@@ -75,6 +74,9 @@ int main(int argc,char **argv) {
         assert(animaltown_model_texture_apply(token,64,mid)==1);free(mid);
         assert(animaltown_model_texture(&first,0)->width==64);
         int shared=dnd_model_begin_bytes(package,3*1024*1024);assert(shared&&animaltown_model_retain(shared)==1);
+        // The player has a geometry-only allocation here. Its eye record must
+        // already be cached. Never treat vertex bytes as a DNMD directory.
+        assert(!animaltown_model_eyes(shared,eyes));
         DndModel *other=dnd_model_find(shared,false);
         DndInstance replacement={.model=other};
         assert(!other->town_textures->mid.data);
@@ -91,6 +93,9 @@ int main(int argc,char **argv) {
         assert(!dnd_model_residency_begin(token,aram,1));drain(token,1);assert(!m->ready&&!texture_cache_bytes);
         assert(!dnd_model_residency_begin(token,aram,1));drain(token,0);
         assert(m->ready&&texture_cache_bytes==coarse&&animaltown_model_texture_state(token,128,info)==-1);
+        assert(animaltown_model_eyes(token,eyes)==present);
+        if(present)assert(!memcmp(eyes->data,m->package+end,96));
+        free(eyes);
         assert(animaltown_model_texture(&first,0)->width==32);
         assert(animaltown_model_texture_state(token,128,info)==-1);
         presented++;

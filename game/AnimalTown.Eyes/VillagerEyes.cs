@@ -8,7 +8,7 @@ internal static partial class VillagerEyes
     private static readonly float[] matrix=new float[16];
     private static readonly EyeJoint[] bind=new EyeJoint[EyeSurface.All.Length];
     private static readonly EyeJoint[] second=new EyeJoint[EyeSurface.All.Length];
-    private static int bound;
+    private static int prepared,bound;
     private static readonly byte[] scratch=new byte[EyeRecord.Length];
     private static readonly byte[]?[] profiles=new byte[EyeRecord.Count][];
     private static readonly EyeSurface[] surfaces=new EyeSurface[EyeRecord.Count];
@@ -24,13 +24,15 @@ internal static partial class VillagerEyes
         EyeRecord.U16(b,56),EyeRecord.U16(b,58),EyeRecord.U16(b,at+6),0,
         EyeRecord.Word(b,59)&0xffffff,EyeRecord.Word(b,62)&0xffffff,b[35]);
 
-    internal static void Register(int appearance,ModelInstance actor)
+    // The pinned player sheds its DNMD header, textures and optional trailer
+    // before its first instance exists. Capture the fit separately from bind.
+    internal static void Prepare(int appearance,Model model)
     {
-        if((bound&(1<<appearance))!=0)return;
+        if((prepared&(1<<appearance))!=0)return;
         scratch[0]=0;
         surfaces[appearance]=EyeSurface.All[appearance];
-        ReadProfile(actor.Model,scratch);
-        if(EyeRecord.Valid(scratch,actor.Model.NodeCount)&&scratch[5]==appearance){
+        ReadProfile(model,scratch);
+        if(EyeRecord.Valid(scratch,model.NodeCount)&&scratch[5]==appearance){
             var b=new byte[EyeRecord.Length];
             Array.Copy(scratch,b,b.Length);
             profiles[appearance]=b;
@@ -38,6 +40,13 @@ internal static partial class VillagerEyes
                 (sbyte)EyeRecord.I8(b[53]),(sbyte)EyeRecord.I8(b[54]),
                 EyeRecord.U16(b,30),EyeRecord.U16(b,32),b[34]);
         }
+        prepared|=1<<appearance;
+    }
+
+    internal static void Register(int appearance,ModelInstance actor)
+    {
+        if((bound&(1<<appearance))!=0)return;
+        Prepare(appearance,actor.Model);
         var surface=surfaces[appearance];
         if(surface.Node>=actor.Model.NodeCount||(surface.OtherPercent>0&&surface.Other>=actor.Model.NodeCount))return;
         actor.GetNodeTransform(surface.Node,matrix);

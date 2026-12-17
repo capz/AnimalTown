@@ -40,10 +40,13 @@ int animaltown_villager_tint;
  * the last aligned section. Never interpret animation data as metadata. */
 int animaltown_model_eyes(int token,DndArray *data) {
     DndModel *m=dnd_model_find(token,false);
-    if(!m||!m->ready||!m->package||!data||data->element_size!=1||
+    if(!m||!m->ready||!m->package||town_building_retained(m)||!data||data->element_size!=1||
        data->length!=96||data->elements_are_references)return 0;
     const unsigned char *p=m->package;
-    unsigned end=dnd_model_u32(p+100)+dnd_model_u32(p+104);
+    if(m->length<160+96)return 0;
+    unsigned last=dnd_model_u32(p+100),size=dnd_model_u32(p+104);
+    if(last>m->length-96||size>m->length-96-last)return 0;
+    unsigned end=last+size;
     unsigned offset=(end+31u)&~31u;
     if(m->length!=offset+96||dnd_model_u32(p+offset)!=0x41544559u)return 0;
     memcpy(data->data,p+offset,96);
