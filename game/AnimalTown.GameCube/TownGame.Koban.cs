@@ -7,7 +7,6 @@ using Dolphin.Timing;
 
 internal sealed partial class TownGame
 {
-    private readonly KobanDuty kobanDuty=new KobanDuty();
     private readonly Transform kobanPose=new Transform();
     private Model? kobanModel;
     private ModelInstance? kobanActor;
@@ -58,6 +57,7 @@ internal sealed partial class TownGame
             kobanPose.Parent=worldRoot;
             const float scale=VillagerCollision.ModelScale;
             kobanPose.LocalScale=new Vector3(scale,scale,scale);
+            officerLoaded=true;
             kobanWalking=!kobanDuty.Walking;
             AnimateKobanOfficer();
             DebugOverlay.WriteLine("ANIMALTOWN KOBAN OFFICER "+kobanAppearance);
@@ -68,7 +68,7 @@ internal sealed partial class TownGame
         }
     }
 
-    private void AnimateKobanOfficer()
+    partial void AnimateKobanOfficer()
     {
         if(!OfficerPresent)return;
         if(kobanWalking!=kobanDuty.Walking){
@@ -98,6 +98,7 @@ internal sealed partial class TownGame
         }
         visualMemory.Pressure.Cancel(kobanTicket);kobanTicket=0;
         modelTextures.Forget(ModelTextureResidency.KobanSlot);
+        officerLoaded=false;
         kobanActor?.Dispose();kobanActor=null;
         kobanModel?.Dispose();kobanModel=null;
         kobanAppearance="";

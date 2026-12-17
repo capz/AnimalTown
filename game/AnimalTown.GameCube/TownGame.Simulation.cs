@@ -11,6 +11,9 @@ internal sealed partial class TownGame
     private readonly TownDaylight daylight=new TownDaylight();
     private readonly DebugWeather weather=new DebugWeather();
     private bool weatherClockStarted;
+    private readonly KobanDuty kobanDuty=new KobanDuty();
+    private bool officerLoaded=false;
+    partial void AnimateKobanOfficer();
     partial void RetireSnowResources();
     partial void RecordFallFootstep(float beforeX,float beforeZ);
 
@@ -57,7 +60,7 @@ internal sealed partial class TownGame
             if(room!=0&&inputX*inputX+inputY*inputY<PlayerMovement.DeadZone*PlayerMovement.DeadZone){int held=(int)pad.HeldButtons;inputX=((held&2)!=0?1:0)-((held&1)!=0?1:0);inputY=((held&8)!=0?1:0)-((held&4)!=0?1:0);}
             if(room!=0){indoorCamera.Configure(BuildingWorld.Definition(state,BuildingWorld.Building(room)));indoorCamera.Tick(pad.L.IsHeld&&pad.R.IsHeld?0:pad.CStick.X,pad.L.WasPressed&&!pad.R.IsHeld);indoorCamera.Movement(inputX,inputY,out inputX,out inputY);}
             bool run=pad.B.IsHeld||walkingTicks>=AutomaticRunTicks;
-            if(!villagers.Doors.Busy(0)&&!(pad.L.IsHeld&&pad.R.IsHeld)&&PlayerMovement.Move(state,room,inputX,inputY,room==0?(int)pad.HeldButtons:0,run,out float dx,out float dz,simulateWorld,OfficerPresent?kobanDuty:null))
+            if(!villagers.Doors.Busy(0)&&!(pad.L.IsHeld&&pad.R.IsHeld)&&PlayerMovement.Move(state,room,inputX,inputY,room==0?(int)pad.HeldButtons:0,run,out float dx,out float dz,simulateWorld,officerLoaded?kobanDuty:null))
             {
                 facingYaw=PlayerMovement.Yaw(dx,dz);PlayerMovement.Target(dx,dz,out faceX,out faceZ);
                 movedByInput=state.X!=beforeX||state.Z!=beforeZ;
