@@ -73,6 +73,13 @@ internal sealed partial class TownGame
         int needed=actorVisibility.NeededMask;
         int imminent=buildings.RequiredWorkPending?needed:actorVisibility.ImminentMask;
         int lookahead=buildings.RequiredWorkPending?needed:actorVisibility.LookaheadMask;
+        // Keep enough room to open the current backpack. Only narrow
+        // speculative outdoor demand, retaining the normal warm grace and
+        // every visible actor. Ignore transient in-flight reservations.
+        var memory=visualMemory.Pressure;
+        if(OutdoorPlay&&screen=="world"&&memory.UnderPressure&&memory.Available&&
+           memory.FreeBytes<VisualMemoryPressure.SafetyBytes+(headingFont==null?HeadingBytes:0)+itemIcons.MissingBytes(PocketMask()))
+            imminent=lookahead=needed;
         if(screen==VillagerVisualScreen)needed|=1<<visualActor;
         for(int actor=1;actor<actors.Length;actor++)if(visualOverrides[actor]){needed&=~(1<<actor);imminent&=~(1<<actor);lookahead&=~(1<<actor);}
         modelResidency.VisibleActors=needed;

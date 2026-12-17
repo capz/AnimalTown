@@ -22,9 +22,10 @@ internal static class TextureAudit
         var rgba=new byte[512*256*4];
         TexturePixels.Resample(bytes,0,0,512,256,rgba,512,256);
         byte[] expected=TexturePixels.Encode(rgba,512,256,ItemIconSheet.Format);
-        foreach(uint mask in new[]{0u,sparse,all}){
+        foreach(uint mask in new[]{0u,sparse,all,uint.MaxValue}){
             using var stream=new MemoryStream(bytes);
             var sheet=new ItemIconSheet(stream,mask);
+            if(sheet.SourceHash!=TexturePixels.Hash(bytes))throw new InvalidDataException("Pocket sheet identity changed");
             uint seen=0;
             while(sheet.Next(out int icon) is byte[] pixels){
                 if((seen&(1u<<icon))!=0||pixels.Length!=8192)throw new InvalidDataException("Duplicate or oversized pocket tile");

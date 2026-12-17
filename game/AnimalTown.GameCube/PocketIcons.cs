@@ -12,7 +12,15 @@ internal sealed class PocketIcons : IDisposable
     private readonly CachedTexture?[] tiles=new CachedTexture?[Count];
     private AramBuffer? backing;
     private uint resident,stored,sourceHash;
+    private bool opened;
     private long releaseAt;
+
+    internal int MissingBytes(uint wanted)
+    {
+        int bytes=0;
+        for(uint missing=wanted&~resident;missing!=0;missing&=missing-1)bytes+=TileBytes;
+        return bytes;
+    }
 
     // Called between frames, before reserving room for any new pages.
     internal int Retain(uint wanted,long now,bool pressure)
@@ -20,21 +28,20 @@ internal sealed class PocketIcons : IDisposable
         if(wanted!=0)releaseAt=now+2000000;
         else if(!pressure&&now<releaseAt)return 0;
         if(resident==wanted)return 0;
-        int bytes=0;
         for(int i=0;i<Count;i++){
-            if((wanted&(1u<<i))!=0){
-                if(tiles[i]==null)bytes+=TileBytes;
-            }else if(tiles[i]!=null){
+            if((wanted&(1u<<i))==0&&tiles[i]!=null){
                 TextureCache.Release(tiles[i]!,evict:true);
                 tiles[i]=null;
             }
         }
         resident&=wanted;
-        return bytes;
+        return MissingBytes(wanted);
     }
 
     internal void Load(uint wanted)
     {
+        if(opened&&(wanted&~resident)==0)return;
+        opened=true;
         uint restore=wanted&~resident&stored;
         if(restore!=0){
             var pixels=new byte[TileBytes];
@@ -44,7 +51,9 @@ internal sealed class PocketIcons : IDisposable
                 Upload(i,pixels);
             }
         }
-        if((wanted&~resident)!=0){
+        if(wanted==0||(wanted&~resident)!=0){
+            backing??=UiAtlasBacking.Allocate(Count*TileBytes);
+            if(wanted==0&&backing==null)return;
             LoadMissing(wanted&~resident);
             AnimalTown.GameCube.NativeTexturePages.Collect();
         }
@@ -52,10 +61,12 @@ internal sealed class PocketIcons : IDisposable
 
     private void LoadMissing(uint missing)
     {
+        // Fill the optional ARAM cache on the first grid visit, even with
+        // empty pockets. A later purchase must not cause another disc seek.
+        // Only the visible tiles need MEM1 textures.
         using var stream=File.OpenRead(ContentPaths.Asset("item-icons.dndtex"));
-        var source=new ItemIconSheet(stream,missing);
+        var source=new ItemIconSheet(stream,backing==null?missing:uint.MaxValue);
         sourceHash=source.SourceHash;
-        backing??=UiAtlasBacking.Allocate(Count*TileBytes);
         while(true){
             var pixels=source.Next(out int icon);
             if(pixels==null)return;
@@ -65,7 +76,7 @@ internal sealed class PocketIcons : IDisposable
                     stored|=1u<<icon;
                 }catch(Exception){DropBacking();}
             }
-            Upload(icon,pixels);
+            if((missing&(1u<<icon))!=0)Upload(icon,pixels);
         }
     }
 

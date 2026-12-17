@@ -1430,6 +1430,14 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         phase=FrameProfile.Start();Hypercube.GameCube.FrameRenderer.Draw(device,room==0?TownLights.Tint(weather.Raining(room)?new Color32(112,143,151):new Color32(149,198,186),environmentTint):new Color32(32,40,39),this);FrameProfile.End(9,phase+preparedSubmitMicroseconds);
         if(Saving)saveFrames++;
     }
+    private const int HeadingBytes=128*1024;
+    private uint PocketMask()
+    {
+        uint wanted=0;
+        for(int i=0;i<state.Capacity;i++)wanted|=ItemIconSheet.Mask(state.Pockets[i]);
+        return wanted;
+    }
+
     // Resolve demand before either AA pass. Dropping the entire heading font
     // also retires its cached glyph and batch references to the old pages.
     private void PrepareMenuTextures(long now)
@@ -1437,24 +1445,26 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         bool pressure=visualMemory.Pressure.UnderPressure;
         bool needHeading=screen!="world"&&screen!="dialogue";
         uint wanted=0;
-        if(screen=="item"||screen=="sell"||screen=="menu"&&(menuTab==0||state.IsOnlineProjection)){
-            for(int i=0;i<state.Capacity;i++)wanted|=ItemIconSheet.Mask(state.Pockets[i]);
+        bool pockets=screen=="item"||screen=="sell"||screen=="menu"&&(menuTab==0||state.IsOnlineProjection);
+        if(pockets){
+            wanted=PocketMask();
         }else if(screen=="job-select"){
             for(int i=FirstJobPocket;i<LastJobPocket;i++)wanted|=ItemIconSheet.Mask(state.Pockets[jobPocketRows[i]]);
         }
-        int iconBytes=itemIcons.Retain(wanted,now,pressure);
+        bool grid=pockets||screen=="job-select";
+        int iconBytes=itemIcons.Retain(wanted,now,pressure||grid);
         if(headings.ShouldRelease(needHeading,now,pressure)&&headingFont!=null){
             headingFont.Release(evict:true);
             headingFont=null!;
         }
-        int bytes=iconBytes+(needHeading&&headingFont==null?128*1024:0);
+        int bytes=iconBytes+(needHeading&&headingFont==null?HeadingBytes:0);
         if(bytes!=0){
             visualMemory.Sample(now,true);
             modelTextures.MakeRoomForAtlas(bytes,now);
         }
         if(needHeading&&headingFont==null)headingFont=UiFont.Load("gorditas-bold",headings);
         if(screen=="notice-board"&&ReadingFormattedNotice)PrepareReleaseNoticeLayout();
-        if(iconBytes!=0)itemIcons.Load(wanted);
+        if(grid)itemIcons.Load(wanted);
     }
     private bool SceneVillagersReady=>AuditSceneryOnly||ForegroundVillagersReady&&modelLod.FullForSpace(state,villagers.Doors,room);
     private bool RoomVillagersReady=>AuditSceneryOnly||NeededVillagersReady&&modelLod.FullForSpace(state,villagers.Doors,room);
