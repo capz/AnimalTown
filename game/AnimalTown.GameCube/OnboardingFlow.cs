@@ -88,7 +88,7 @@ internal static class OnboardingFlow
         var name=new NameKeyboard(draft.IsNewProfile&&!lookFirst?"":state.Name);
         var destination=new NameKeyboard(draft.Destination);
         int stage=lookFirst?OnboardingUi.Look:OnboardingUi.Name;
-        using var view=new OnboardingUi(stage,state.Species,textureFreeBuildings);
+        using var view=new OnboardingUi(stage,state.Species,textureFreeBuildings,state.Town.Day);
         var navigation=new MenuNavigation();
         bool exit=false,discard=false;
         string message="";

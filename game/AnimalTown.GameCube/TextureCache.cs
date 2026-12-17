@@ -39,6 +39,15 @@ internal static class TextureCache
 
     internal static int Hits,Misses,Evictions;
     internal static int ResidentBytes {get{int n=0;for(int i=0;i<entries.Length;i++)if(entries[i]!=null)n+=entries[i]!.Bytes;return n;}}
+    // Only zero-reference entries can be reclaimed by TrimUnused.
+    internal static int IdleBytes
+    {
+        get{
+            int bytes=0;
+            foreach(var entry in entries)if(entry!=null&&entry.References==0)bytes+=entry.Bytes;
+            return bytes;
+        }
+    }
     // Counts resident pages, including released entries waiting for TrimUnused.
     // Shared gameplay font leases may stay resident; picker portraits and the
     // title wordmark must reach zero before the first gameplay frame.

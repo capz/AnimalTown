@@ -1606,7 +1606,23 @@
         "Fixed a terrain cache crash while walking in widescreen.",
         "Visible ground always gets priority when the cache fills.",
         "The game skips the least urgent offscreen sections.",
-        "The terrain cache keeps its original memory budget."
+        "The terrain cache keeps its original memory budget." ]
+    }, {
+      "id": "sdk-memory-overlay-free-blocks",
+      "lines": [
+        "The performance overlay now shows reusable memory.",
+        "Track managed heap use separately from total main memory.",
+        "See idle texture and terrain cache space.",
+        "Check the largest free blocks for game objects, saves and ARAM."
+      ]
+    },
+    {
+      "id": "koban-officers-20261217",
+      "lines": [
+        "The pug and lioness take turns at the Koban each day.",
+        "The officer on duty welcomes new villagers and issues residence cards.",
+        "Speak to the officer at the counter or on a short patrol to collect lost property.",
+        "The officers change shifts at 6 AM."
       ]
     }
   ]

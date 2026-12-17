@@ -14,6 +14,7 @@ public sealed class TownClock
     public int CivilDay {get;private set;} // Days since 2000-01-01, at local midnight.
     public int CalendarMonth {get;private set;} // Year * 12 + zero-based month, for saves.
     public const int DayRolloverMinute=6*60;
+    public int TownDay=>10957+CivilDay-(MinuteOfDay<DayRolloverMinute?1:0);
     public bool CherryBlossomsBloom
     {
         get

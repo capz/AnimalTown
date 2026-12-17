@@ -1,7 +1,9 @@
 # New-villager onboarding
 
 Choose **Start** and an empty slot on the [villager picker](villager-picker.md)
-to meet the officer at the Koban. Only a new town asks for a destination.
+to meet the officer at the Koban. The pug and lioness alternate at 6 AM,
+following the same [duty roster](koban-lost-and-found.md) as Lost and Found.
+Only a new town asks for a destination.
 Residents joining an existing town go straight from their name to the photo
 picker, even when all previous residents were [deleted](villager-deletion.md).
 Residents with homes continue directly to gameplay.

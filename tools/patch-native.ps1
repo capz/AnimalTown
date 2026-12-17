@@ -493,6 +493,11 @@ if($IsLinux -and !$SkipTests){
     if($LASTEXITCODE){throw 'Native network resource binding fixture failed'}
 }
 if($IsLinux){
+    $overlayCheck=Join-Path $Root 'out/native-memory-overlay-check'
+    & cc -std=c11 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections "-I$(Join-Path $nativeRoot 'include')" (Join-Path $Root 'tools/test-memory-overlay.c') (Join-Path $nativeRoot 'source/performance.c') (Join-Path $nativeRoot 'source/managed_runtime.c') '-Wl,--gc-sections' -lm -o $overlayCheck
+    if($LASTEXITCODE){throw 'Memory overlay fixture compilation failed'}
+    & $overlayCheck
+    if($LASTEXITCODE){throw 'Memory overlay fixture failed'}
     $memoryCheck=Join-Path $Root 'out/native-memory-pressure-check'
     & cc -std=c11 -O2 -Wall -Wextra -Werror "-I$(Join-Path $Root 'tests/memory-pressure-sdk')" "-I$(Join-Path $Root 'tools')" "-I$(Join-Path $nativeRoot 'include')" (Join-Path $Root 'tests/native-memory-pressure.c') -o $memoryCheck
     if($LASTEXITCODE){throw 'Native MEM1 fixture compilation failed'}

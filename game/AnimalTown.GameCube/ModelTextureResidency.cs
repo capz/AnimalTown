@@ -16,7 +16,8 @@ internal interface IModelTextureBudget
 // Only drawn materials may request a finer level.
 internal sealed class ModelTextureResidency : IDisposable
 {
-    private const int Capacity=VillagerSpecies.Count+BuildingWorld.Actors;
+    internal const int KobanSlot=VillagerSpecies.Count+BuildingWorld.Actors;
+    private const int Capacity=KobanSlot+1;
     // The global low watermark can stay asserted throughout a town session.
     // Only spend observed spare bytes after protecting the next scenery grant.
     private const int SceneGuard=64*1024;

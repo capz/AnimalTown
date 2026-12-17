@@ -23,18 +23,21 @@ internal sealed class StartupKoban : IDisposable
     private Quaternion facing;
 
 
-    internal StartupKoban(bool textureFree)
+    private readonly string officerModel;
+    internal StartupKoban(bool textureFree,int savedDay=-1)
     {
         var eye=new Vector3(2.31f,1.86f,5.75f);
         camera.LookAt(eye,new Vector3(eye.X,.90f,0),new Vector3(0,1,0));
         lighting.Lights[0]=new SceneLight(LightKind.Directional,new Color32(122,119,114),Vector3.Zero,new Vector3(-.45f,-.42f,-.80f));
         var koban=BuildingCatalog.Koban;
+        var clock=new TownClock();clock.Update(NativeCalendar.ReadClock());
+        officerModel=KobanDuty.ModelForDay(Math.Max(savedDay,clock.TownDay));
         try{
             Load(0,koban.Floor,true,textureFree);
             Load(1,koban.North,true,textureFree);
             Load(2,koban.West,true,textureFree);
             Load(3,koban.East,true,textureFree);
-            Load(4,"pugofficer",false);
+            Load(4,officerModel,false);
             // The game normally views interiors from above with no ceiling.
             // Close the top of the existing shell for the wider counter view.
             ceiling=Mesh.Create(new[]{
@@ -106,7 +109,7 @@ internal sealed class StartupKoban : IDisposable
             int edge=NativeModelTextures.State(model,128,info);
             if(edge<0)break;
             try{
-                var bytes=ModelMipRead.ReadAsync(ContentPaths.Root+"pugofficer-tex"+edge+"-mip0.bin",info[3],default).GetAwaiter().GetResult();
+                var bytes=ModelMipRead.ReadAsync(ContentPaths.Root+officerModel+"-tex"+edge+"-mip0.bin",info[3],default).GetAwaiter().GetResult();
                 if(NativeModelTextures.Apply(model,edge,bytes)<=0)break;
                 DebugOverlay.WriteLine("ANIMALTOWN KOBAN DETAIL "+edge);
             }catch(Exception error){

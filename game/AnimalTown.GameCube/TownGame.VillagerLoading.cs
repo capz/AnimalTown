@@ -50,6 +50,11 @@ internal sealed partial class TownGame
 #endif
         for(int i=0;i<models.Length;i++)
             modelTextures.Demand(i,models[i],modelNames[i],villagerMipLimit==32?0:Math.Min(speciesEdges[i],villagerMipLimit));
+        if(OfficerPresent){
+            var v=kobanDuty.Officer;
+            int edge=room==0?VillagerLod.TextureAtOffset(v.PosX-state.X,v.PosZ-state.Z):128;
+            modelTextures.Demand(ModelTextureResidency.KobanSlot,kobanModel,kobanAppearance,villagerMipLimit==32?0:Math.Min(edge,villagerMipLimit));
+        }
         modelTextures.Pump(Clock.Timestamp,deadline,allowRead&&villagerMipLimit>32);
     }
 

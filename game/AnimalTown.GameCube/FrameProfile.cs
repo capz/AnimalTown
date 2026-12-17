@@ -222,8 +222,19 @@ internal static class FrameProfile
     {
         BeginFrame(1);
     }
+    private static long nextOverlayMemory;
     private static void BeginFrame(int phase)
     {
+        // The SDK overlay is independent of frame capture. Sample on the
+        // application thread before drawing, never from a GX callback.
+        if(!DebugOverlay.PerformanceVisible)nextOverlayMemory=0;
+        else{
+            long now=Clock.Timestamp;
+            if(now>=nextOverlayMemory){
+                NativeMemory.Overlay(TextureCache.IdleBytes);
+                nextOverlayMemory=now+250000;
+            }
+        }
         if(phase!=1)liveReady=false;
         frameOpen=true;framePhase=phase;Counters.Reset();AnimationUpdates=RecycledSections=0;NativeFrame.Reset(Enabled?1:0);if(!Enabled)return;
         if(Recording)

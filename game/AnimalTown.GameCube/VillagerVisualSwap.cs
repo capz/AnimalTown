@@ -37,16 +37,20 @@ internal sealed class VillagerVisualSwap : IDisposable
     }
     internal static VillagerVisualSwap Open(ModelInstance?[] actors,VisualMemoryPressure memory)
     {
+        ReadCatalog(out var lengths,out var peaks);
+        return new VillagerVisualSwap(actors,memory,lengths,peaks);
+    }
+    internal static void ReadCatalog(out int[] lengths,out int[] peaks)
+    {
         byte[] bytes=File.ReadAllBytes(ContentPaths.Asset("villager-appearance-memory.bin"));
         if(bytes.Length!=8+VillagerAppearance.Count*8||Read(bytes,0)!=0x41564d31||Read(bytes,4)!=VillagerAppearance.Count)
             throw new InvalidDataException("Invalid appearance memory catalog");
-        var lengths=new int[VillagerAppearance.Count];var peaks=new int[lengths.Length];
+        lengths=new int[VillagerAppearance.Count];peaks=new int[lengths.Length];
         for(int i=0;i<lengths.Length;i++){
             lengths[i]=Read(bytes,8+i*8);peaks[i]=Read(bytes,12+i*8);
             if(lengths[i]<160||lengths[i]>ModelMemoryPlan.MaximumSharedBytes||peaks[i]<lengths[i]||peaks[i]>8*1024*1024)
                 throw new InvalidDataException("Invalid appearance memory bound");
         }
-        return new VillagerVisualSwap(actors,memory,lengths,peaks);
     }
     private static int Read(byte[] bytes,int at)=>bytes[at]|bytes[at+1]<<8|bytes[at+2]<<16|bytes[at+3]<<24;
     internal bool Request(GameState state,int actor,int next,long now)
