@@ -1617,6 +1617,15 @@
         "Speak to the officer at the counter or on a short patrol to collect lost property.",
         "The officers change shifts at 6 AM."
       ]
+    },
+    {
+      "id": "pocket-memory-20261217",
+      "lines": [
+        "Opening the backpack in crowded towns uses less memory.",
+        "The backpack, selling grid and errand picker share repeated item icons.",
+        "Reopening a menu can reuse icons from auxiliary memory.",
+        "Cliff previews keep the current terrain loaded."
+      ]
     }
   ]
 }

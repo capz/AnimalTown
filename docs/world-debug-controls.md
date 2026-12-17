@@ -104,7 +104,8 @@ Both textures use the same two-level layout and switch distance.
 
 Normal outdoor play uses the classic rolling ground ring for eligible flat
 grass. There is no ring switch. The archive renderer is still available for
-unsupported floor metadata and the cliff gallery.
+unsupported floor metadata. Toggling the cliff gallery retains the current
+terrain renderer and adds the preview meshes to it.
 
 ## Validation
 

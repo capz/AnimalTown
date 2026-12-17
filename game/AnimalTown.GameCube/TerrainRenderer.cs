@@ -225,7 +225,9 @@ internal sealed partial class TerrainRenderer : IDisposable
                 texture.ConfigureSampler(wrap,wrap,TextureMinFilter.Linear,TextureMagFilter.Linear,0);
             }
         }
-        int flat=!cliffPreview&&FloorStrips.Read(data,4)==2?FloorStrips.Read(data,24):-1;
+        // The cliff gallery draws its own meshes over either terrain path.
+        // Toggling it must not replace the ground ring with a 1 MiB archive.
+        int flat=FloorStrips.Read(data,4)==2?FloorStrips.Read(data,24):-1;
         if(flat>=0&&FloorStrips.TextureSlot(data,flat)!=0)flat=-1;
         bool nextLegacy=RecreateMeshes||flat>=0;
         bool invalid=resetting||legacy!=nextLegacy||FloorGeometryChanged||cachedTown!=state.Town||cachedTerrainVersion!=state.Town.TerrainVersion||flat!=SharedFlatMaterial;

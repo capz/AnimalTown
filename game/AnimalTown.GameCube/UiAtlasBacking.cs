@@ -20,15 +20,21 @@ internal sealed class UiAtlasBacking : IDisposable
         return !wanted&&(pressure||now>=releaseAt);
     }
 
+    internal static AramBuffer? Allocate(int length)
+    {
+        if(!Aram.IsAvailable)return null;
+        var stats=Aram.Statistics;
+        if(stats.FreeBytes<length+ModelResidency.AramReserve||stats.LargestFreeBlockBytes<length||stats.AllocationCount>=248)return null;
+        if(!Aram.TryAllocate(length,out var allocation))return null;
+        return allocation;
+    }
+
     internal void Begin(AnimalTown.TextureAtlasStream source,int nativeFormat,int bytes)
     {
         Dispose();
         int length=source.Columns*source.Rows*bytes;
-        if(!Aram.IsAvailable)return;
-        var stats=Aram.Statistics;
-        if(stats.FreeBytes<length+ModelResidency.AramReserve||stats.LargestFreeBlockBytes<length||stats.AllocationCount>=248)return;
-        if(!Aram.TryAllocate(length,out var allocation))return;
-        buffer=allocation;
+        buffer=Allocate(length);
+        if(buffer==null)return;
         pageBytes=bytes;
         format=nativeFormat;
         width=source.Width;

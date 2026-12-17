@@ -225,9 +225,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private uint observedNpcDraw,observedPendingNpcDraw,observedRemoteDraw;
     private readonly Draw2D ui;
     private readonly UiFont font,strongFont;
-    private readonly UiAtlasBacking headings=new UiAtlasBacking(),icons=new UiAtlasBacking();
+    private readonly UiAtlasBacking headings=new UiAtlasBacking();
     private UiFont headingFont=null!;
-    private CachedTexture itemIcons=null!;
+    private readonly PocketIcons itemIcons=new PocketIcons();
     private readonly Transform worldRoot=new Transform(),transform=new Transform(),identity=new Transform();
     private readonly TerrainRenderer terrain;
     private readonly VillagerShadows villagerShadows;
@@ -479,9 +479,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         saveIndicator.Dispose();clockHud.Dispose();uiShapes.Dispose();mapBackground.Dispose();cube.Dispose();ui.Dispose();
         font.Release();
         headingFont?.Release();
-        if(itemIcons!=null)TextureCache.Release(itemIcons);
+        itemIcons.Dispose();
         headings.Dispose();
-        icons.Dispose();
         NativeRenderProbe.Uv(0);
         NativeWorldDiagnostics.PrepareEdges(0);
         if(NativeShadows.Shutdown()!=1)throw new InvalidOperationException("Shadow shutdown failed");
@@ -1437,23 +1436,25 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     {
         bool pressure=visualMemory.Pressure.UnderPressure;
         bool needHeading=screen!="world"&&screen!="dialogue";
-        bool needIcons=screen=="item"||screen=="sell"||screen=="job-select"||
-            screen=="menu"&&menuTab==0;
-        if(icons.ShouldRelease(needIcons,now,pressure)&&itemIcons!=null){
-            TextureCache.Release(itemIcons,evict:true);
-            itemIcons=null!;
+        uint wanted=0;
+        if(screen=="item"||screen=="sell"||screen=="menu"&&(menuTab==0||state.IsOnlineProjection)){
+            for(int i=0;i<state.Capacity;i++)wanted|=ItemIconSheet.Mask(state.Pockets[i]);
+        }else if(screen=="job-select"){
+            for(int i=FirstJobPocket;i<LastJobPocket;i++)wanted|=ItemIconSheet.Mask(state.Pockets[jobPocketRows[i]]);
         }
+        int iconBytes=itemIcons.Retain(wanted,now,pressure);
         if(headings.ShouldRelease(needHeading,now,pressure)&&headingFont!=null){
             headingFont.Release(evict:true);
             headingFont=null!;
         }
-        if(needIcons&&itemIcons==null){
+        int bytes=iconBytes+(needHeading&&headingFont==null?128*1024:0);
+        if(bytes!=0){
             visualMemory.Sample(now,true);
-            modelTextures.MakeRoomForAtlas(256*1024+(headingFont==null?128*1024:0),now);
+            modelTextures.MakeRoomForAtlas(bytes,now);
         }
         if(needHeading&&headingFont==null)headingFont=UiFont.Load("gorditas-bold",headings);
         if(screen=="notice-board"&&ReadingFormattedNotice)PrepareReleaseNoticeLayout();
-        if(needIcons&&itemIcons==null)itemIcons=TextureCache.Load(ContentPaths.Asset("item-icons.dndtex"),true,backing:icons);
+        if(iconBytes!=0)itemIcons.Load(wanted);
     }
     private bool SceneVillagersReady=>AuditSceneryOnly||ForegroundVillagersReady&&modelLod.FullForSpace(state,villagers.Doors,room);
     private bool RoomVillagersReady=>AuditSceneryOnly||NeededVillagersReady&&modelLod.FullForSpace(state,villagers.Doors,room);
@@ -1882,7 +1883,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             if(i==focus)Rounded(x-3,y-3,54,46,16,new Color32(232,183,86));
             Rounded(x,y,48,40,13,i==focus?new Color32(255,251,238):new Color32(231,228,202));
             int id=state.Pockets[i];
-            if(id!=0){int visual=Catalog.IconId(id);itemIcons.Draw(ui,new RectF(visual%8*64,visual/8*64,64,64),new RectF(x+5,y+1,38,38),Color32.White);}
+            if(id!=0)itemIcons.Draw(ui,id,new RectF(x+5,y+1,38,38));
             else Rounded(x+21,y+17,6,6,3,new Color32(188,195,166));
         }
         if(state.BackpackTier<2){Text("Next pack: "+(state.Capacity+10)+" slots",436,325,ink,1);Text("Hearth's store",436,349,ink,1);}
