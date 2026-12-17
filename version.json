@@ -1599,6 +1599,15 @@
         "Objects that protrude above the thinner snow layer stay visible.",
         "Snow cover still follows the shape of the terrain."
       ]
+    },
+    {
+      "id": "widescreen-terrain-prefetch-capacity",
+      "lines": [
+        "Fixed a terrain cache crash while walking in widescreen.",
+        "Visible ground always gets priority when the cache fills.",
+        "The game skips the least urgent offscreen sections.",
+        "The terrain cache keeps its original memory budget."
+      ]
     }
   ]
 }
