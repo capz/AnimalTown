@@ -48,9 +48,27 @@ session. Then open **START → Settings → Debug / testing**.
   The 100% spread default preserves the original response, including when
   loading older console preferences.
 - **SDK performance overlay** shows the SDK panel with FPS, frame time,
-  triangles, and main and ARAM memory. It starts off each time the game boots
+  triangles and memory. It starts off each time the game boots
   and can be toggled from the title or town debug menu. **Performance display**
   controls the separate frame-capture telemetry.
+
+  The panel samples memory every quarter second while visible. The following
+  readings overlap, so adding them together would count some memory twice.
+
+  | Reading | Meaning |
+  | --- | --- |
+  | MAIN | Physical main memory in use, including the whole managed heap reservation. |
+  | HEAP | Occupied object spans, including headers and alignment, out of the managed reservation. Garbage collection can lower this while MAIN stays steady. |
+  | FREE BLOCK | Largest current managed allocation for ordinary objects and for large save buffers, in KiB. Each includes the object header. The allocator protects space for saves. |
+  | IDLE TEX | Resident texture bytes with no active application references. These pages can be evicted. |
+  | IDLE ARCHIVE | Unused capacity in the native terrain archive cache, excluding pending transfers. The classic rolling terrain renderer can run with no archive cache. |
+  | ARAM | Auxiliary RAM usage, including reserved space. |
+  | ARAM FREE BLOCK | Largest contiguous free span in ARAM. |
+
+  A dash means the reading is unavailable. The platform exposes total native
+  MAIN memory headroom but no exact largest free block for its native allocator.
+  A large total alone cannot guarantee a contiguous allocation.
+
 - **Ground mipmaps** uses full and half resolution. Turn it off to sample full
   resolution at every distance.
 - **Ground mip switch** starts at four tiles from the player. Left and Right

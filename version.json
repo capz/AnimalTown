@@ -1599,6 +1599,15 @@
         "Objects that protrude above the thinner snow layer stay visible.",
         "Snow cover still follows the shape of the terrain."
       ]
+    },
+    {
+      "id": "sdk-memory-overlay-free-blocks",
+      "lines": [
+        "The performance overlay now shows reusable memory.",
+        "Track managed heap use separately from total main memory.",
+        "See idle texture and terrain cache space.",
+        "Check the largest free blocks for game objects, saves and ARAM."
+      ]
     }
   ]
 }
