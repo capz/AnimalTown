@@ -31,9 +31,11 @@ internal static class VillagerTints
     {
         if(slot==0)return "Original";
         int pos=Offset(VillagerSpecies.Appearance(species),slot)+4;
-        string name="";
-        for(int i=0;i<12&&records[pos+i]!=0;i++)name+=(char)records[pos+i];
-        return name;
+        int length=0;
+        while(length<12&&records[pos+length]!=0)length++;
+        var chars=new char[length];
+        for(int i=0;i<length;i++)chars[i]=(char)records[pos+i];
+        return new string(chars);
     }
     internal static Color32 Swatch(int species,int slot)
     {
