@@ -1700,6 +1700,15 @@
       ]
     },
     {
+      "id": "menu-and-travel-memory-20261218",
+      "lines": [
+        "The backpack loads icons in smaller pieces when memory is tight.",
+        "Travel postcards reuse their pictures and paper icon when you retry a trip.",
+        "The backpack and map reuse labels and load just the heading letters they need.",
+        "Saving frees menu graphics while the card is busy."
+      ]
+    },
+    {
       "id": "approved-villager-tints-20261218",
       "lines": [
         "Choose a tint after your photo when a villager has approved colors.",

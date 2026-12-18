@@ -380,6 +380,32 @@ foreach($function in @('card_arguments','dnd_card_mount','dnd_card_entries','dnd
     $storageSource=[regex]::Replace($storageSource,$start,[Text.RegularExpressions.MatchEvaluator]{param($match) $match.Value+"`n  "+$wait})
 }
 $storageSource=$storageSource.Replace('fail(-rc, "Memory card write failed.");','{ animaltown_card_debug=animaltown_card_debug*1000-rc; fail(-rc, "Memory card write failed."); }')
+# Only the APIs that issue tokens need to own the large static tables. The
+# linker can then discard both arrays when those APIs are unused. If linked,
+# capacity and lifetime are unchanged, with no allocation during storage I/O.
+# Writers are always accessed through a live token. Directory scans also run
+# before the first open, including on removal of a mounted device.
+$mountPath=Join-Path $nativeRoot 'source/storage_mounts.inc'
+$mountSource=[IO.File]::ReadAllText($mountPath)
+$tableEdits=[ordered]@{
+    'static DirectoryHandle directories[HANDLE_CAP];'='static DirectoryHandle *directories;'
+    'static DndContiguousWriter contiguous_writers[7];'='static DndContiguousWriter *contiguous_writers;'
+    'int device=resolve(path, canonical, native);'="static DirectoryHandle handles[HANDLE_CAP];`n  directories=handles;`n  int device=resolve(path, canonical, native);"
+    'int rc=dnd_contiguous_begin(&contiguous_writers[d],root,native,'="static DndContiguousWriter writers[7];`n  contiguous_writers=writers;`n  int rc=dnd_contiguous_begin(&contiguous_writers[d],root,native,"
+    'n += directories[i].token'='n += directories && directories[i].token'
+    '(directories[i].token && directories[i].dir &&'='(directories && directories[i].token && directories[i].dir &&'
+    'if (directories[i].token) dnd_fs_dir_close'='if (directories && directories[i].token) dnd_fs_dir_close'
+    'if (token && directories[i].token == token)'='if (directories && token && directories[i].token == token)'
+    'if(token&&directories[i].token==token'='if(directories&&token&&directories[i].token==token'
+}
+foreach($edit in $tableEdits.GetEnumerator()){
+    if([regex]::Matches($storageSource,[regex]::Escape($edit.Key)).Count -ne 1){throw "Pinned storage table use changed: $($edit.Key)"}
+    $storageSource=$storageSource.Replace($edit.Key,$edit.Value)
+}
+$removedDirectory='if(directories[i].token&&directories[i].device==d&&directories[i].dir)'
+if([regex]::Matches($mountSource,[regex]::Escape($removedDirectory)).Count -ne 1){throw 'Pinned directory removal hook changed'}
+$mountSource=$mountSource.Replace($removedDirectory,'if(directories&&directories[i].token&&directories[i].device==d&&directories[i].dir)')
+[IO.File]::WriteAllText($mountPath,$mountSource)
 [IO.File]::WriteAllText($storagePath,$storageSource)
 if($IsLinux -and !$SkipTests){
     $cardBackgroundCheck=Join-Path $Root 'out/native-card-background-check'

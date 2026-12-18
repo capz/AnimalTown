@@ -11,8 +11,10 @@ internal sealed class UiAtlasBacking : IDisposable
     private int width,height;
     private uint hash;
     private bool ready;
+    internal bool Storing=>buffer!=null&&!ready;
     private long releaseAt;
     internal byte[]? Metrics; // Avoid a separate disc seek when reopening headings.
+    internal int MenuPages; // Zero reserves the full atlas until the metrics are available.
 
     internal bool ShouldRelease(bool wanted,long now,bool pressure)
     {
@@ -52,23 +54,26 @@ internal sealed class UiAtlasBacking : IDisposable
         }catch(Exception){Dispose();}
     }
 
-    internal CachedTexture? Restore(string key)
+    internal CachedTexture? Restore(string key,int pageMask=0)
     {
         if(!ready||buffer==null)return null;
         var pixels=new byte[pageBytes];
+        int count=buffer.Length/pageBytes;
         var entry=new CachedTexture{Source=key,SourceHash=hash,SourceWidth=width,SourceHeight=height,
-            Atlas=true,Pages=new Dolphin.Graphics.Texture2D[buffer.Length/pageBytes]};
+            Atlas=true,Pages=new Dolphin.Graphics.Texture2D[pageMask==0?count:AnimalTown.TextureAtlasStream.PageCount(pageMask)]};
         try{
-            for(int i=0;i<entry.Pages.Length;i++){
+            int slot=0;
+            for(int i=0;i<count;i++){
+                if(pageMask!=0&&(pageMask&(1<<i))==0)continue;
                 buffer.ReadAsync(i*pageBytes,pixels,0,pageBytes).GetAwaiter().GetResult();
-                entry.Pages[i]=TextureCache.UploadPixels(AnimalTown.TextureAtlasStream.Edge,AnimalTown.TextureAtlasStream.Edge,format,pixels);
+                entry.Pages[slot++]=TextureCache.UploadPixels(AnimalTown.TextureAtlasStream.Edge,AnimalTown.TextureAtlasStream.Edge,format,pixels);
             }
         }catch(Exception){
             foreach(var page in entry.Pages)page?.Dispose();
             Dispose();
             return null;
         }
-        DebugOverlay.WriteLine("ANIMALTOWN UI ARAM RESTORE bytes "+buffer.Length);
+        DebugOverlay.WriteLine("ANIMALTOWN UI ARAM RESTORE bytes "+entry.Pages.Length*pageBytes);
         return TextureCache.Store(entry);
     }
 

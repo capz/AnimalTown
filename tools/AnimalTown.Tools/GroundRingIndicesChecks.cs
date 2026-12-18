@@ -8,7 +8,7 @@ internal static class GroundRingIndicesChecks
         Check(indices.Rebuild()&&indices.FullCount==0&&indices.BaseCount==0,"initial empty compact ring");
         Check(!indices.Rebuild(),"stationary empty ring");
         int a=GroundRingPlan.Vertex(-1,-1),b=GroundRingPlan.Vertex(0,0),c=GroundRingPlan.Vertex(1,1);
-        Check(a==GroundRingPlan.VertexCount-4&&GroundRingPlan.Vertex(63,47)==a,"negative wrap");
+        Check(a==GroundRingPlan.VertexCount-4&&GroundRingPlan.Vertex(GroundRingPlan.Columns-1,GroundRingPlan.Rows-1)==a,"negative wrap");
         indices.SetActive(a,true);indices.SetActive(b,true);indices.SetActive(c,true);
         Check(indices.Rebuild()&&indices.FullCount==18&&indices.BaseCount==18,"active only");
         Check(indices.Indices[0]==b&&indices.Indices[6]==c&&indices.Indices[12]==a,"ordered slots");
