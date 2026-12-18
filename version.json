@@ -1601,6 +1601,13 @@
       ]
     },
     {
+      "id": "widescreen-terrain-prefetch-capacity",
+      "lines": [
+        "Fixed a terrain cache crash while walking in widescreen.",
+        "Visible ground always gets priority when the cache fills.",
+        "The game skips the least urgent offscreen sections.",
+        "The terrain cache keeps its original memory budget." ]
+    }, {
       "id": "sdk-memory-overlay-free-blocks",
       "lines": [
         "The performance overlay now shows reusable memory.",
