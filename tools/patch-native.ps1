@@ -402,6 +402,11 @@ if($IsLinux -and !$SkipTests){
     if($LASTEXITCODE){throw 'DNMD I/O concurrency fixture failed'}
     & python3 (Join-Path $Root 'tests/managed-compile-policy.py')
     if($LASTEXITCODE){throw 'Managed live-query compile policy fixture failed'}
+    $ringCheck=Join-Path $Root 'out/native-ground-ring-check'
+    & cc -std=c11 -O2 -Wall -Wextra -Werror "-I$(Join-Path $nativeRoot 'include')" (Join-Path $Root 'tools/test-native-ground-ring.c') -o $ringCheck
+    if($LASTEXITCODE){throw 'Native ground ring fixture compilation failed'}
+    & $ringCheck
+    if($LASTEXITCODE){throw 'Native ground ring fixture failed'}
     foreach($fixture in @('managed-allocator','mesh-allocation','terrain-recycle','terrain-archive','terrain-reset','profile')){
         $check=Join-Path $Root "out/native-$fixture-check"
         [string[]]$extra=@()
@@ -514,3 +519,4 @@ if($IsLinux){
 
 & python3 (Join-Path $Root 'tools/patch-model-textures.py') $nativeRoot
 if($LASTEXITCODE){throw 'Villager mip streaming patch failed'}
+

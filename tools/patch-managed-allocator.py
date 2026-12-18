@@ -27,7 +27,7 @@ assert legacy or worklist, 'Pinned collector/allocator boundary changed'
 source.write_text(text[:start]+'#include "native-managed-allocator.inc"\n\n'+text[end:])
 
 here=Path(__file__).resolve().parent
-for name in ('native-managed-allocator.inc','native-qualification-memory.inc','native-frame-counters.h','native-terrain-mesh.inc','native-terrain-archive.inc','native-terrain-regions.inc','native-mesh-diagnostics.inc'):
+for name in ('native-managed-allocator.inc','native-qualification-memory.inc','native-frame-counters.h','native-terrain-mesh.inc','native-ground-ring.inc','native-terrain-archive.inc','native-terrain-regions.inc','native-mesh-diagnostics.inc'):
     shutil.copyfile(here/name,root/'include'/name)
 shutil.copyfile(here/'native-frame-counters.c',root/'source/animaltown_frame_counters.c')
 # Read the SDK's existing presentation serial; do not add another per-frame
@@ -98,7 +98,7 @@ assert text.count('dnd_draw_backend_flush(r->data,count,0);return 0;')==2
 text=text.replace('dnd_draw_backend_flush(r->data,count,0);return 0;','dnd_draw_backend_flush(r->data,count,0);TOWN_COUNT(TOWN_TEXTURE_UPDATES);return 0;')
 replace('dnd_draw_backend_flush(r->data,r->bytes,2);return 0;', 'dnd_draw_backend_flush(r->data,r->bytes,2);TOWN_COUNT(TOWN_TEXTURE_UPDATES);return 0;')
 replace('mesh_color(r);dnd_draw_backend_flush(r->data,r->bytes,0);dnd_draw_backend_mesh_changed();return 0;', 'mesh_color(r);dnd_draw_backend_flush(r->data,r->bytes,0);dnd_draw_backend_mesh_changed();TOWN_COUNT(TOWN_MESH_UPDATES);return 0;')
-replace('#include "dnd_mesh_streams.inc"','#include "native-terrain-mesh.inc"\n#include "native-terrain-archive.inc"\n#include "dnd_mesh_streams.inc"')
+replace('#include "dnd_mesh_streams.inc"','#include "native-terrain-mesh.inc"\n#include "native-terrain-archive.inc"\n#include "native-ground-ring.inc"\n#include "dnd_mesh_streams.inc"')
 # A failed Mesh token otherwise collapses invalid data, frame misuse and MEM1
 # exhaustion into one managed message. Keep each pinned guard and its result;
 # only the failing branches emit evidence (including the allocator's reason).
@@ -139,7 +139,27 @@ replace('if(m){memcpy(index,indices->data,(size_t)m*2);for(int i=0;i<m;i++)if(in
 '''if(m){memcpy(index,indices->data,(size_t)m*2);for(int i=0;i<m;i++)if(index[i]>=n){
         release(r);return town_mesh_failure("index-out-of-range",n,m,format,n*(int)sizeof(DndDrawVertex)+m*2);
     }}''')
+# Route only explicitly initialized ground rings through the compact index path.
+replace('DndDrawMaterial material={color,flags,cutoff,effect,secondary?&extra:NULL};',
+        'DndDrawMaterial material={color,flags,cutoff,effect,secondary?&extra:NULL};\n    if(r->dynamic==2)return ground_ring_submit(r,tex,tx,&material,transform);')
 resource.write_text(text)
+
+# Native indexed/direct shadow hooks originally sampled the first triangle
+# within each draw. Ring compaction must not change that legacy page anchor.
+for target,old,replacement in (
+    ('source/graphics_gx.c','town_shadow_ground(v,NULL,count,texture,material,world,&state.bindings);',
+     'const DndDrawVertex *ring_anchor=animaltown_ground_ring_anchor();town_shadow_ground(ring_anchor?ring_anchor:v,NULL,ring_anchor?3:count,texture,material,world,&state.bindings);'),
+    ('include/dnd_indexed_mesh.inc','town_shadow_ground(vertices,indices,count,texture,material,world,&state.bindings);',
+     'const DndDrawVertex *ring_anchor=animaltown_ground_ring_anchor();town_shadow_ground(ring_anchor?ring_anchor:vertices,ring_anchor?NULL:indices,ring_anchor?3:count,texture,material,world,&state.bindings);')):
+    file=root/target;body=file.read_text()
+    assert body.count(old)==1, 'Pinned ground ring shadow hook changed: '+target
+    body=body.replace(old,replacement)
+    # The GX source declares the type after its headers, before both hooks.
+    if target=='source/graphics_gx.c':
+        marker='void dnd_draw_backend_vertices(const DndDrawVertex *v,int count,int primitive,const DndDrawTexture *texture,const DndDrawMaterial *material,const float *world) {'
+        assert body.count(marker)==1, 'Pinned ground ring anchor declaration changed'
+        body=body.replace(marker,'extern const DndDrawVertex *animaltown_ground_ring_anchor(void);\n'+marker)
+    file.write_text(body)
 
 generated=root/'source/generated_program.c'
 if generated.exists():
@@ -219,6 +239,15 @@ extern int animaltown_mesh_recycle(int,DndArray*,int,DndArray*,int);
     # layout before exposing only the token to the game's archive bridge.
     getter=re.search(r'intptr_t dnd_value_DolphinDotNet_GameCube_Dolphin_Graphics_Mesh_get_NativeBytes_[a-z0-9]+\(intptr_t a0\) \{.*?\n\}',text,re.S)
     assert getter and '+sizeof(DndObject)+0+0)' in getter[0], 'Pinned Mesh.Token layout changed'
+    for method,count,native in (('Update',4,'animaltown_ground_ring_update'),('Select',2,'animaltown_ground_ring_select')):
+        pattern=r'intptr_t (dnd_value_AnimalTown_GameCube_NativeGroundRing_'+method+r'_[a-z0-9]+)\(([^)]*)\) \{.*?\n\}'
+        matches=list(re.finditer(pattern,text,re.S));assert len(matches)==1, 'NativeGroundRing bridge changed: '+method
+        m=matches[0];args=re.findall(r'intptr_t (\w+)',m[2]);assert len(args)==count
+        token='int32_t token=0;if(!'+args[0]+')return -1;memcpy(&token,(uint8_t*)'+args[0]+'+sizeof(DndObject),4);'
+        rest=['(DndArray*)'+args[1],'(int)'+args[2],'(int)'+args[3]] if count==4 else ['(int)'+args[1]]
+        body=token+'return '+native+'(token,'+','.join(rest)+');'
+        text=text[:m.start()]+'intptr_t '+m[1]+'('+m[2]+') { '+body+' }'+text[m.end():]
+    text='extern int animaltown_ground_ring_update(int,DndArray*,int,int);\nextern int animaltown_ground_ring_select(int,int);\n'+text
     # Ordinary travel, cold restores and post-save recovery all use BindStep
     # and explicit Suspend/Resume. Retire the unreachable managed Bind/Cache
     # facades instead of weakening signature checks for active native bridges.
@@ -326,3 +355,4 @@ extern int animaltown_terrain_stat(int);
     print('Persistence: '+str(compact_count)+' cold AOT functions compiled for size; gameplay optimization retained')
     print('Resident jobs: '+str(job_count)+' event/transaction functions compiled for size; physical world and availability retain O3')
     print('Console transactions: '+str(console_count)+' card/loading/UI functions compiled for size; free-play simulation and rendering retain O3')
+

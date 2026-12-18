@@ -42,6 +42,10 @@ public sealed class SnowEdges
         }
         Revision++;return true;
     }
+    // Coverage belongs to the town and the revision tuple it was prepared from.
+    // Never use a previous town's or unrefreshed field as an opacity proof.
+    public bool IsCurrent(Town next)=>next.Traffic.Winter&&town==next&&floor!=null&&
+        terrain==next.TerrainVersion&&paths==next.Paths.Revision&&coverage==next.Traffic.CoverageRevision;
     public bool Covered(int x,int z)=>(uint)x<Town.Width&&(uint)z<Town.Height&&(Levels[z*Town.Width+x]&~1)==64;
     // Clockwise quads; adjacent ramps share their miter and support height.
     public static void Quad(int x,int z,int edges,int side,out float ax,out float az,out float bx,out float bz,out float cx,out float cz,out float dx,out float dz)

@@ -3,11 +3,12 @@ using AnimalTown;
 using Dolphin.Graphics;
 using Hypercube.GameCube;
 
-// Pooled soil and shared ground-material batches. No per-section textures,
+// Pooled soil, terrain caps and independently culled material lip batches. No per-section textures,
 // model loads, hidden bottoms or internal walls.
 internal sealed class TerrainWalls
 {
     private const int Capacity=6144;
+    private static readonly VertexPositionColorTexture[] Empty=new VertexPositionColorTexture[0];
     private VertexPositionColorTexture[] soil=new VertexPositionColorTexture[0];
     private DynamicMeshBuffer? soilMesh;
     private long revision;
@@ -18,20 +19,54 @@ internal sealed class TerrainWalls
     private readonly bool archiveOnly;
     internal TerrainWalls(TerrainSoil shared,bool archiveOnly=false){this.shared=shared;this.archiveOnly=archiveOnly;}
     private int soilUsed,total;
+    private bool splitLips;
+    private CliffBatchBounds soilBounds;
+    // Allocate only for lip-bearing sections/materials; no duplicate meshes.
+    private sealed class LipBatch
+    {
+        internal DynamicMeshBuffer? Buffer;
+        internal VertexPositionColorTexture[] Data=Empty;
+        internal int Used;
+        internal CliffBatchBounds Bounds;
+        internal void Dispose(){Buffer?.Dispose();Buffer=null;Data=Empty;Used=0;Bounds=default;}
+    }
+    private LipBatch?[]? lips;
     private Town? town;private float x,z;private int version=-1,materials=-1;private bool gallery;
     private readonly CylinderPose[] rows=new CylinderPose[TerrainStream.Height+1];
     private int rowBase=int.MinValue;
     internal int Triangles=>total/3;
     internal ulong GroundMask {get;private set;}
+    internal ulong LipMask {get;private set;}
+    internal int SoilTriangles=>soilUsed/3;
+    internal int LipTriangles(int slot)=>(lips?[slot]?.Used??0)/3;
+    internal Mesh? LipMesh(int slot){var lip=lips?[slot];return lip==null||lip.Used==0?null:lip.Buffer?.Mesh;}
+    internal CliffCullResult SoilCull(CliffVisibility view)=>soilBounds.Cull(view);
+    internal CliffCullResult LipCull(int slot,CliffVisibility view)
+    {var lip=lips?[slot];return lip==null?CliffCullResult.Visible:lip.Bounds.Cull(view);}
+    private void ResetVisibility()
+    {
+        splitLips=false;soilBounds=default;LipMask=0;
+        if(lips==null)return;
+        for(int i=0;i<lips.Length;i++){
+            var lip=lips[i];if(lip==null)continue;
+            lip.Used=0;lip.Bounds=default;
+            // A pure lip slot reused its original whole mesh last time.
+            // Reclaim that backing store for the next chronological build.
+            if(groundMesh[i]==null&&lip.Buffer!=null){
+                groundMesh[i]=lip.Buffer;ground[i]=lip.Data;lip.Buffer=null;lip.Data=Empty;
+            }
+        }
+    }
     internal Mesh? SoilMesh=>soilUsed==0?null:soilMesh?.Mesh;
     internal Mesh? GroundMesh(int slot)=>used[slot]==0?null:groundMesh[slot]?.Mesh;
     internal void Begin(GameState state,int top,CylinderRows cache)
     {
-        town=state.Town;z=0;soilUsed=total=0;for(int i=0;i<used.Length;i++)used[i]=0;
+        ResetVisibility();town=state.Town;z=0;soilUsed=total=0;for(int i=0;i<used.Length;i++)used[i]=0;
         rowBase=top;for(int i=0;i<rows.Length;i++)rows[i]=cache.At(top+i);
     }
     internal void AppendRow(GameState state,TerrainRenderer floor,int left,int cz)
     {
+        splitLips=!archiveOnly&&floor.CliffBatchSplitEnabled;
         for(int cx=left;cx<left+TerrainStream.Width;cx++){
             var town=state.Town;
             int mode=WaterTerrain.IsCoast(town.At(cx,cz))?1:TerrainElevation.Mode(town,cx,cz);
@@ -44,6 +79,7 @@ internal sealed class TerrainWalls
     }
     internal void Archive(int section)
     {
+        // Archive builds always use the pre-existing combined part schema.
         TerrainSection.ArchivePart(section,106,SoilMesh,soilUsed);
         for(int i=0;i<used.Length;i++)TerrainSection.ArchivePart(section,52+i,GroundMesh(i),used[i]);
     }
@@ -53,27 +89,111 @@ internal sealed class TerrainWalls
         if(count==0)return 0;
         return NativeTerrain.AppendColor(section,kind,kind==106?soil:ground[slot]!,count);
     }
-    internal void Dispose(){soilMesh?.Dispose();soilMesh=null;for(int i=0;i<groundMesh.Length;i++){groundMesh[i]?.Dispose();groundMesh[i]=null;}}
+    internal void Dispose(){soilMesh?.Dispose();soilMesh=null;for(int i=0;i<groundMesh.Length;i++){groundMesh[i]?.Dispose();groundMesh[i]=null;lips?[i]?.Dispose();}lips=null;}
     internal void Finish(){if(!archiveOnly)Commit();}
     internal void PrepareGallery(GameState state,TerrainRenderer floor,bool preview)
     {
         int px=(int)CylinderWorld.ScrollAnchor(state.X),pz=(int)CylinderWorld.ScrollAnchor(state.Z);
         if(town==state.Town&&x==px&&version==pz&&materials==floor.MaterialRevision&&gallery==preview)return;
         town=state.Town;x=px;version=pz;materials=floor.MaterialRevision;gallery=preview;z=0;rowBase=int.MinValue;
-        soilUsed=total=0;for(int i=0;i<used.Length;i++)used[i]=0;
+        ResetVisibility();soilUsed=total=0;for(int i=0;i<used.Length;i++)used[i]=0;
         if(preview)for(int i=0;i<8;i++){TerrainCliffBinding.PreviewOrigin(px,pz,i,out int ox,out int oz);Section(state,floor,i,ox,oz);}
         Commit();
     }
     private void Commit()
     {
-        revision++;GroundMask=0;
+        revision++;GroundMask=LipMask=0;
+        if(splitLips)for(int n=0;n<soilUsed;n+=3)Include(ref soilBounds,soil,n);
         if(soilUsed>0)shared.Prepare();
         if(soilUsed>0)soilMesh!.Commit(soilUsed,revision,FrameProfile.Counters);
         else if(soilMesh!=null){soilMesh.Dispose();soilMesh=null;soil=new VertexPositionColorTexture[0];}
         for(int i=0;i<used.Length;i++){
+            if(splitLips&&used[i]>0)SeparateLips(i);
+            var lip=lips?[i];
+            if(lip!=null){
+                if(lip.Used>0){LipMask|=1UL<<i;lip.Buffer!.Commit(lip.Used,revision,FrameProfile.Counters);}
+                else{lip.Dispose();lips![i]=null;}
+            }
             if(used[i]>0){GroundMask|=1UL<<i;groundMesh[i]!.Commit(used[i],revision,FrameProfile.Counters);}
             else if(groundMesh[i]!=null){groundMesh[i]!.Dispose();groundMesh[i]=null;ground[i]=null;}
         }
+    }
+    private static void Include(ref CliffBatchBounds bounds,VertexPositionColorTexture[] data,int at)
+    {
+        var a=data[at].Position;var b=data[at+1].Position;var c=data[at+2].Position;
+        bounds.Add(a.X,a.Y,a.Z,b.X,b.Y,b.Z,c.X,c.Y,c.Z);
+    }
+    private static bool SameShadowPage(VertexPositionColorTexture[] data,int first,int last)
+    {
+        const float factor=2f/3;
+        var a=data[first].TextureCoordinate;var b=data[first+1].TextureCoordinate;var c=data[first+2].TextureCoordinate;
+        var d=data[last].TextureCoordinate;var e=data[last+1].TextureCoordinate;var f=data[last+2].TextureCoordinate;
+        return CliffLipSplit.SameShadowPage((a.X+b.X+c.X)*factor,(a.Y+b.Y+c.Y)*factor,
+            (d.X+e.X+f.X)*factor,(d.Y+e.Y+f.Y)*factor);
+    }
+    private void SeparateLips(int slot)
+    {
+        // Cap vertices receive projected shadows (alpha=255); wall lips do not
+        // (alpha=0). Preview templates and archive staging never use this split.
+        var data=ground[slot]!;int count=used[slot],capCount=0,firstCap=-1,lastLip=-1;
+        for(int n=0;n<count;n+=3){
+            if(data[n].Color.A!=data[n+1].Color.A||data[n].Color.A!=data[n+2].Color.A)return;
+            if(data[n].Color.A==255){
+                // Don't reorder any coplanar fragments, including shared edges.
+                // A combined draw is only split if already caps followed by lips.
+                if(lastLip>=0)return;
+                if(firstCap<0)firstCap=n;capCount+=3;
+            }
+            else if(data[n].Color.A==0)lastLip=n;
+            else return;
+        }
+        if(lastLip<0)return;
+        // Splitting the original material draw changes its shadow anchor from
+        // the first receiver triangle to the last lip triangle. At page seams
+        // retain the original chronological combined draw unless page identity
+        // is proven. All-lip batches retain the original anchor and mesh.
+        if(firstCap>=0&&!SameShadowPage(data,firstCap,lastLip))return;
+        LipBatch lip;
+        try{
+            if(lips==null)lips=new LipBatch?[used.Length];
+            lip=lips[slot]??(lips[slot]=new LipBatch());
+        }catch(OutOfMemoryException){return;}
+        if(capCount==0){
+            lip.Buffer?.Dispose();lip.Buffer=groundMesh[slot];lip.Data=data;lip.Used=count;
+            groundMesh[slot]=null;ground[slot]=null;used[slot]=0;
+            for(int n=0;n<count;n+=3)Include(ref lip.Bounds,data,n);
+            return;
+        }
+        int lipCount=count-capCount;
+        DynamicMeshBuffer? caps=null;
+        try{
+            // The pinned DynamicMeshBuffer uploads its full capacity and
+            // pads with alpha-255 degenerate triangles. An extra lip draw
+            // must have exact capacity or native shadow selection would
+            // pick a padding triangle at (0,0), not the last real lip.
+            if(lip.Buffer==null||lip.Buffer.MaximumVertices!=lipCount){
+                lip.Dispose();lip.Buffer=new DynamicMeshBuffer(lipCount);
+            }
+            lip.Data=GeometryStaging.Reserve(lip.Buffer,lip.Data,0,lipCount,FrameProfile.Counters);
+            if(lip.Data.Length!=lipCount){lip.Dispose();return;}
+            // The original combined allocation cannot remain as a padded
+            // cap draw: culling the lip would save no submitted vertices.
+            // Keep this experiment only if the final capacities do not exceed
+            // the old combined submission, even when both parts are visible.
+            caps=new DynamicMeshBuffer(Capacity);
+            var capData=caps.Reserve(capCount,FrameProfile.Counters);
+            if(capData.Length+lipCount>data.Length){caps.Dispose();lip.Dispose();return;}
+            Array.Copy(data,0,capData,0,capCount);
+            Array.Copy(data,capCount,lip.Data,0,lipCount);
+            for(int n=0;n<lipCount;n+=3)Include(ref lip.Bounds,lip.Data,n);
+            // Upload both optional parts before touching the original batch.
+            // If allocation fails, the original chronological draw is intact.
+            lip.Buffer.Commit(lipCount,revision,FrameProfile.Counters);
+            caps.Commit(capCount,revision,FrameProfile.Counters);
+            groundMesh[slot]!.Dispose();groundMesh[slot]=caps;ground[slot]=capData;caps=null;
+            lip.Used=lipCount;used[slot]=capCount;
+        }catch(OutOfMemoryException){caps?.Dispose();lip.Dispose();}
+        catch(InvalidOperationException){caps?.Dispose();lip.Dispose();}
     }
     private void PlacedSection(GameState state,TerrainRenderer floor,int orientation,int ox,int oz,float bottom)
     {
@@ -188,7 +308,7 @@ internal sealed class TerrainWalls
     private VertexPositionColorTexture TemplateVertex(TerrainCliffGeometry g,int i,int ox,int oz,bool wall)
     {float px=ox+g.Positions[i*3],pz=oz+g.Positions[i*3+2],h=g.Positions[i*3+1];return Vertex(px,pz,h==0&&!wall?.003f:h,wall?g.Uvs[i*2]:TerrainCliffGeometry.SpillUv(px,Math.Max(0,2-h),g.Normals[i*3]),wall?g.Uvs[i*2+1]:TerrainCliffGeometry.SpillUv(pz,Math.Max(0,2-h),g.Normals[i*3+2]));}
     internal void Draw(Renderer renderer,Transform parent,TerrainRenderer floor)
-    {if(soilUsed>0&&soilMesh?.Mesh!=null)renderer.DrawMesh(soilMesh.Mesh!,shared.Material,parent);for(int i=0;i<used.Length;i++)if(used[i]>0)renderer.DrawMesh(groundMesh[i]!.Mesh!,floor.GroundMaterial(i),parent);}
+    {if(soilUsed>0&&soilMesh?.Mesh!=null)renderer.DrawMesh(soilMesh.Mesh!,shared.Material,parent);for(int i=0;i<used.Length;i++){if(used[i]>0)renderer.DrawMesh(groundMesh[i]!.Mesh!,floor.GroundMaterial(i),parent);var lip=LipMesh(i);if(lip!=null)renderer.DrawMesh(lip,floor.GroundMaterial(i),parent);}}
 }
 
 internal sealed class TerrainSoil : IDisposable
