@@ -16,8 +16,9 @@ internal sealed partial class TerrainRenderer : IDisposable
     private SnowGroundVisibility? snowVisibility;
     private SnowEdgeRenderer? snowEdgeRenderer;
     private Action<int>? snowCompleted;
-    private bool snowEdgeReady=true;
-    partial void RetireSnowGeometry(){snowEdgeRenderer?.Dispose();snowEdgeRenderer=null;snowEdgeReady=true;}
+    private bool snowEdgeReady=true,snowBaseCullReady;
+    private int snowRingX,snowRingZ;
+    partial void RetireSnowGeometry(){snowBaseCullReady=false;snowEdgeRenderer?.Dispose();snowEdgeRenderer=null;snowEdgeReady=true;}
     internal bool RetireWinterResources(Town town)
     {
         if(!ReleaseSnowMask(town))return false;
@@ -156,6 +157,9 @@ internal sealed partial class TerrainRenderer : IDisposable
     }
     internal void Prepare(GameState state,int room,int month,VillagerShadows movingShadows,long deadline,bool cliffPreview=false)
     {
+        // A previous coverage proof cannot authorize skipping this frame's
+        // base while new masks, resources or diagnostic modes are pending.
+        snowBaseCullReady=false;
         archiveState=state;
         if(archive!=null)archive.Memory=Memory;
         BuiltThisFrame=UrgentStages=0;
@@ -207,7 +211,6 @@ internal sealed partial class TerrainRenderer : IDisposable
                 snowPoses=new Transform[poses.Length];for(int i=0;i<snowPoses.Length;i++)snowPoses[i]=snowTransform;
                 snowVisibility=new SnowGroundVisibility();snowCompleted=CompleteSnowTicket;
             }
-            snowVisibility!.Prepare(state.Town);
         }
         bool drawSnow=room==0&&traffic.Winter&&!mipBands.Enabled;
         if(!drawSnow&&(snowMaskPrepared||snowEdges!=null||snowEdgeRenderer!=null))snowMaskReady=ReleaseSnowMask(state.Town);
@@ -260,6 +263,7 @@ internal sealed partial class TerrainRenderer : IDisposable
                 snowEdgeReady=true;
                 archive.GroundBounds(snowGroundMask,out int minZ,out int maxZ);
                 snowMaskReady=PrepareSnowMask(state.Town,state.X,state.Z,minZ,maxZ);
+                ArmSnowBaseCulling(state,cliffPreview);
             }
             shadows.Prepare(state);
             int work=0;while(work<8&&Clock.Timestamp<deadline){if(!movingShadows.Advance())break;work++;}
@@ -288,7 +292,7 @@ internal sealed partial class TerrainRenderer : IDisposable
         while(steps<8&&Clock.Timestamp<deadline){if(!cliffs.Advance())break;steps++;}
         while(steps<8&&Clock.Timestamp<deadline){if(!shadows.Advance())break;steps++;}
         gallery.PrepareGallery(state,this,cliffPreview);
-        VisibleTriangles=gallery.Triangles+oceanWaves.Triangles+(GroundRingActive?GroundRingPlan.IndexCount/3:0);RejectedQuads=0;visibleGroundMask=0;
+        VisibleTriangles=gallery.Triangles+oceanWaves.Triangles;RejectedQuads=0;visibleGroundMask=0;
         int snowMinZ=Town.Height,snowMaxZ=0;
         for(int i=0;i<stream.Count;i++)if(stream.Visible[i]){
             var section=sections[i]!;VisibleTriangles+=section.Triangles;
@@ -307,8 +311,38 @@ internal sealed partial class TerrainRenderer : IDisposable
                 snowMaxZ=Math.Max(snowMaxZ,ringMinZ+GroundRingPlan.Rows);
             }
             snowMaskReady=PrepareSnowMask(state.Town,state.X,state.Z,snowMinZ,snowMaxZ);
+            ArmSnowBaseCulling(state,cliffPreview);
+        }
+        if(GroundRingActive){
+            // Null proof restores all base indices immediately on a mask
+            // change/failure or when the diagnostic/season disables culling.
+            groundRing!.PrepareCoverage(snowBaseCullReady?snowVisibility:null,
+                drawSnow&&snowEdgeReady&&snowMaskReady&&SnowMaterial(SharedFlatMaterial));
+            // VisibleTriangles counts one geometry pass, not both snow and
+            // base submissions. The GPU profile counts the actual draws.
+            VisibleTriangles+=groundRing.SnowTriangles;
         }
         PreparePaths(state);
+    }
+    private void ArmSnowBaseCulling(GameState state,bool cliffPreview)
+    {
+        if(cliffPreview||RecreateMeshes||mipBands.Enabled||!snowMaskReady||!snowEdgeReady||
+            snowTransform==null||snowPoses==null||snowEdges==null||snowVisibility==null)return;
+        snowVisibility.Prepare(state.Town,snowEdges);
+        snowRingX=(int)Math.Floor(state.X)-GroundRingPlan.Columns/2;
+        snowRingZ=(int)Math.Floor(state.Z)-GroundRingPlan.Ahead;
+        snowBaseCullReady=true;
+    }
+    private bool HideStreamBase(int x,int z)
+    {
+        if(!snowBaseCullReady||!snowMaskReady||!snowEdgeReady||mipBands.Enabled||snowVisibility==null)return false;
+        // If a non-ring material borders the rolling ring, the snow used as
+        // its occluder must also exist in the actual drawn ring window.
+        const int halo=SnowGroundVisibility.Halo;
+        if(GroundRingActive&&(x<snowRingX+halo||z<snowRingZ+halo||
+            x+TerrainStream.Width+halo>snowRingX+GroundRingPlan.Columns||
+            z+TerrainStream.Height+halo>snowRingZ+GroundRingPlan.Rows))return false;
+        return snowVisibility.CoveredStreamCell(x,z);
     }
     private bool pathWasReady;
     private static readonly byte[] noPaths=new byte[0];
@@ -433,7 +467,8 @@ internal sealed partial class TerrainRenderer : IDisposable
             if(snow&&!strip)continue;
             // Only level, uninterrupted snow pages may omit their hidden base.
             // Caps, walls, mixed terrain, paths and diagnostic passes remain.
-            if(!snow&&strip&&!mipBands.Enabled&&snowVisibility!=null&&SnowMaterial(kind)&&snowVisibility.Covered(archive.Section(i)))continue;
+            if(!snow&&strip&&snowBaseCullReady&&snowMaskReady&&snowEdgeReady&&!mipBands.Enabled&&
+                snowVisibility!=null&&SnowMaterial(kind)&&snowVisibility.Covered(archive.Section(i)))continue;
             Add(renderer,material,archive.Mesh(i),snow);
         }
         Flush(renderer,material,snow);
@@ -501,7 +536,8 @@ internal sealed partial class TerrainRenderer : IDisposable
             if(!legacy){AddArchive(renderer,GroundMaterial(slot),slot,snow);continue;}
             for(int i=0;i<stream.Count;i++)if(stream.Visible[i]){
                 var section=sections[i]!;
-                if((section.GroundMask&mask)!=0)Add(renderer,GroundMaterial(slot),section.GroundMesh(slot),snow);
+                if((section.GroundMask&mask)!=0&&(snow||!SnowMaterial(slot)||!HideStreamBase(stream.X[i],stream.Z[i])))
+                    Add(renderer,GroundMaterial(slot),section.GroundMesh(slot),snow);
                 if(!snow&&(section.Walls.GroundMask&mask)!=0)Add(renderer,GroundMaterial(slot),section.Walls.GroundMesh(slot));
             }
             Flush(renderer,GroundMaterial(slot),snow);
@@ -521,7 +557,8 @@ internal sealed partial class TerrainRenderer : IDisposable
         }
         NativeShadows.Scope(mipBands.Enabled?6:1);
         try{
-            if(GroundRingActive)groundRing!.Draw(renderer,GroundMaterial(SharedFlatMaterial),ScrollTransform);
+            if(GroundRingActive)groundRing!.Draw(renderer,GroundMaterial(SharedFlatMaterial),ScrollTransform,
+                !snowBaseCullReady||!snowMaskReady||!snowEdgeReady||mipBands.Enabled);
             DrawGround(renderer,false);
             if(snowTransform!=null&&!mipBands.Enabled&&(visibleGroundMask&snowGroundMask)!=0){
                 NativeShadows.Scope(4);
@@ -529,7 +566,7 @@ internal sealed partial class TerrainRenderer : IDisposable
             }
             if(snowTransform!=null&&!mipBands.Enabled&&GroundRingActive&&SnowMaterial(SharedFlatMaterial)){
                 NativeShadows.Scope(5); // The ring spans multiple detailed shadow pages.
-                groundRing!.Draw(renderer,GroundMaterial(SharedFlatMaterial),snowTransform!);
+                groundRing!.Draw(renderer,GroundMaterial(SharedFlatMaterial),snowTransform!,true);
             }
             if(snowTransform!=null&&!mipBands.Enabled&&snowEdgeReady&&snowEdgeRenderer!=null){NativeShadows.Scope(7);snowEdgeRenderer.Draw(renderer,ScrollTransform);}
         }finally{NativeShadows.Scope(0);}
