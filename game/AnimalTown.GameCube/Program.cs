@@ -809,7 +809,12 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             if(save.AfterTravelSave!=null&&!save.Quit)travelStatus=saveStatus;
             return;
         }
-        save.QueueMaintenance(banner,icon);
+        // ARAM transfers and card maintenance share one background worker.
+        // Restore Settings first so the first frame back never waits behind
+        // card maintenance. Quit, travel and disposal skip this menu.
+        try{
+            if(resume&&!save.Quit&&save.AfterTravelSave==null)PrepareMenuTextures(Clock.Timestamp);
+        }finally{save.QueueMaintenance(banner,icon);}
         if(!resume)return;
         ExitToTitle=save.Quit;
         if(save.AfterTravelSave!=null)save.AfterTravelSave();

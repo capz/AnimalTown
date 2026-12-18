@@ -68,9 +68,11 @@ The backpack and map use the font pages selected by their fixed titles.
 Variable headings use all eight pages. Page selection is part of the texture
 cache key. An ARAM snapshot, when available, covers the whole font so
 changing tabs can restore any subset. While saving, the indicator uses the
-system font and drops the menu heading. Reopening menus resolves the new
-heading before drawing. The game caches grid labels by town dimensions and
-refreshes backpack amounts when their values change.
+system font and drops the menu heading. A normal save restores the Settings
+heading before queuing card maintenance. Both jobs use the same background
+worker, so reversing that order stalls the first frame after saving. The game
+caches grid labels by town dimensions and refreshes backpack amounts when
+their values change.
 
 ## Visibility and snow
 
