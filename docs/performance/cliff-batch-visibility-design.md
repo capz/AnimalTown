@@ -1,7 +1,7 @@
 # Cliff-batch visibility: technical design for review
 
-Status: revised after owner design interview; awaiting explicit final approval.
-Do not implement the additional cliff optimization until approved.
+Status: approved by the owner on 2026-12-18; Phase 1 implementation in PR #268.
+Implementation and validation scope: see [cliff-batch-visibility-evidence.md](cliff-batch-visibility-evidence.md).
 Target: physical GameCube. Interim evidence: Dolphin image comparisons, geometry
 oracles and CI; ship only low-risk changes in this cycle. Physical hardware
 measurement is a follow-up requirement for default-enabling complex splits.

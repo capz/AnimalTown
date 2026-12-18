@@ -41,7 +41,9 @@ public static class RenderView
         return frustum.Sphere(x,y,z,radius+.025f);
     }
     public static bool Box(float x0,float y0,float z0,float x1,float y1,float z1,float focusX,float focusZ)
-    {Prepare(focusX,focusZ,1);return frustum.Box(x0,y0,z0,x1,y1,z1);}
+    =>Box(x0,y0,z0,x1,y1,z1,focusX,focusZ,1);
+    public static bool Box(float x0,float y0,float z0,float x1,float y1,float z1,float focusX,float focusZ,float focusHeight)
+    {Prepare(focusX,focusZ,focusHeight);return frustum.Box(x0,y0,z0,x1,y1,z1);}
     // Terrain columns share Y/Z bounds and the outdoor camera has no X tilt.
     // Test the vertical slice once, then retain an interval for every column.
     // Return the maximum horizontal distance from focusX, or -1 for a culled row.

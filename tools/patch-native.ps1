@@ -282,7 +282,9 @@ if(([regex]::Matches($makeSource,[regex]::Escape($linkFlags))).Count -ne 1){thro
 $linkTarget='$(OUTPUT).elf: $(OFILES) .dnd-native-flags'
 if(([regex]::Matches($makeSource,[regex]::Escape($linkTarget))).Count -ne 1){throw 'Pinned SDK link target changed'}
 $unwindScript='$(VPATH)/animaltown-unwind.ld'
-$makeSource=$makeSource.Replace($linkFlags,$linkFlags+' -T "'+$unwindScript+'" -T "$(DEVKITPPC)/powerpc-eabi/lib/ogc.ld" -Wl,--no-eh-frame-hdr')
+# Give GCC's LTO output independent sections so unused SDK code and data
+# (including unreferenced numeric tables) do not occupy permanent MEM1.
+$makeSource=$makeSource.Replace($linkFlags,$linkFlags+' -ffunction-sections -fdata-sections -Wl,--gc-sections -T "'+$unwindScript+'" -T "$(DEVKITPPC)/powerpc-eabi/lib/ogc.ld" -Wl,--no-eh-frame-hdr')
 $makeSource=$makeSource.Replace($linkTarget,$linkTarget+' '+$unwindScript)
 Copy-Item -LiteralPath (Join-Path $Root 'tools/native-unwind.ld') -Destination (Join-Path $nativeRoot 'source/animaltown-unwind.ld') -Force
 $loaderCheck='python3 boot/gamecube/pack.py apploader.elf apploader.img --dol "$(OUTPUT).dol"'

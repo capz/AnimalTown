@@ -106,6 +106,31 @@ internal sealed partial class TerrainRenderer : IDisposable
     private bool disposed;
     internal int SharedFlatMaterial {get;private set;}=-1;
     internal bool GroundRingActive=>SharedFlatMaterial>=0;
+    // Candidate stays opt-in until the agreed Dolphin image regression gate.
+    // Build the same source with EnableCliffVisibility=true to compare.
+#if ANIMALTOWN_ENABLE_CLIFF_VISIBILITY
+    internal bool CliffBatchSplitEnabled=>legacy&&!RecreateMeshes;
+#else
+    internal bool CliffBatchSplitEnabled=>false;
+#endif
+    // Last submitted view, not accumulated over split-AA parts or Prepare.
+    // These are potential/passed legacy wall and independently managed lip
+    // batches only; combined cap/lip fallback and archives are excluded.
+    internal CliffDrawCounts SoilDraws,LipDraws;
+    internal int SplitLipExtraDraws;
+    internal int CliffCulledTriangles=>SoilDraws.BoundsTriangles+SoilDraws.FacingTriangles+
+        LipDraws.BoundsTriangles+LipDraws.FacingTriangles;
+    internal struct CliffDrawCounts
+    {
+        internal int Batches,Triangles,BoundsBatches,BoundsTriangles,FacingBatches,FacingTriangles;
+        internal void Count(int triangles,CliffCullResult result)
+        {
+            Batches++;Triangles+=triangles;
+            if(result==CliffCullResult.Bounds){BoundsBatches++;BoundsTriangles+=triangles;}
+            else if(result==CliffCullResult.Facing){FacingBatches++;FacingTriangles+=triangles;}
+        }
+        internal string ProfileText()=>Batches+" "+Triangles+" "+BoundsBatches+" "+BoundsTriangles+" "+FacingBatches+" "+FacingTriangles;
+    }
     internal bool GroundRingUploaded=>groundRing?.Uploaded??false;
     internal int VisibleTriangles,RejectedQuads;
     internal int BuiltThisFrame {get;private set;}
@@ -228,7 +253,9 @@ internal sealed partial class TerrainRenderer : IDisposable
                 texture.ConfigureSampler(wrap,wrap,TextureMinFilter.Linear,TextureMagFilter.Linear,0);
             }
         }
-        int flat=!cliffPreview&&FloorStrips.Read(data,4)==2?FloorStrips.Read(data,24):-1;
+        // The cliff gallery draws its own meshes over either terrain path.
+        // Toggling it must not replace the ground ring with a 1 MiB archive.
+        int flat=FloorStrips.Read(data,4)==2?FloorStrips.Read(data,24):-1;
         if(flat>=0&&FloorStrips.TextureSlot(data,flat)!=0)flat=-1;
         bool nextLegacy=RecreateMeshes||flat>=0;
         bool invalid=resetting||legacy!=nextLegacy||FloorGeometryChanged||cachedTown!=state.Town||cachedTerrainVersion!=state.Town.TerrainVersion||flat!=SharedFlatMaterial;
@@ -296,7 +323,7 @@ internal sealed partial class TerrainRenderer : IDisposable
         int snowMinZ=Town.Height,snowMaxZ=0;
         for(int i=0;i<stream.Count;i++)if(stream.Visible[i]){
             var section=sections[i]!;VisibleTriangles+=section.Triangles;
-            visibleGroundMask|=section.GroundMask|section.Walls.GroundMask;
+            visibleGroundMask|=section.GroundMask|section.Walls.GroundMask|section.Walls.LipMask;
             if(drawSnow&&(section.GroundMask&snowGroundMask)!=0&&stream.X[i]<Town.Width&&stream.X[i]+TerrainStream.Width>0){
                 snowMinZ=Math.Min(snowMinZ,stream.Z[i]);
                 snowMaxZ=Math.Max(snowMaxZ,stream.Z[i]+TerrainStream.Height);
@@ -527,7 +554,7 @@ internal sealed partial class TerrainRenderer : IDisposable
         }
     }
 
-    private void DrawGround(Renderer renderer,bool snow)
+    private void DrawGround(Renderer renderer,bool snow,CliffVisibility view=default)
     {
         for(int drawSlot=0;drawSlot<=slots;drawSlot++){
             int slot=drawSlot==slots?TownPaths.Material:drawSlot;
@@ -539,17 +566,39 @@ internal sealed partial class TerrainRenderer : IDisposable
                 if((section.GroundMask&mask)!=0&&(snow||!SnowMaterial(slot)||!HideStreamBase(stream.X[i],stream.Z[i])))
                     Add(renderer,GroundMaterial(slot),section.GroundMesh(slot),snow);
                 if(!snow&&(section.Walls.GroundMask&mask)!=0)Add(renderer,GroundMaterial(slot),section.Walls.GroundMesh(slot));
+                // Keep cap and lip submissions adjacent under the existing
+                // material/shadow scope. Never cull the caps with the lips.
+                if(!snow&&(section.Walls.LipMask&mask)!=0){
+                    var lip=section.Walls.LipMesh(slot);
+                    if(lip!=null){
+                        CliffCullResult result=section.Walls.LipCull(slot,view);
+                        LipDraws.Count(section.Walls.LipTriangles(slot),result);
+                        if(result==CliffCullResult.Visible){
+                            if((section.Walls.GroundMask&mask)!=0)SplitLipExtraDraws++;
+                            Add(renderer,GroundMaterial(slot),lip);
+                        }
+                    }
+                }
             }
             Flush(renderer,GroundMaterial(slot),snow);
         }
     }
 
-    internal void Draw(Renderer renderer,Transform parent,int room)
+    internal void Draw(Renderer renderer,Transform parent,int room,CliffVisibility view=default)
     {
+        SoilDraws=LipDraws=default;SplitLipExtraDraws=0;
+        if(room!=0||!CliffBatchSplitEnabled||mipBands.Enabled||!Ready)view=default;
         waterBump.Begin();
         if(legacy){
             DrawLegacyWaterOpaque(renderer);
-            for(int i=0;i<stream.Count;i++)if(stream.Visible[i])Add(renderer,soil.Material,sections[i]!.Walls.SoilMesh);
+            for(int i=0;i<stream.Count;i++)if(stream.Visible[i]){
+                var walls=sections[i]!.Walls;
+                var mesh=walls.SoilMesh;
+                if(mesh==null)continue;
+                CliffCullResult result=walls.SoilCull(view);
+                SoilDraws.Count(walls.SoilTriangles,result);
+                if(result==CliffCullResult.Visible)Add(renderer,soil.Material,mesh);
+            }
             Flush(renderer,soil.Material);
         }else{
             DrawArchiveWaterOpaque(renderer);
@@ -559,7 +608,7 @@ internal sealed partial class TerrainRenderer : IDisposable
         try{
             if(GroundRingActive)groundRing!.Draw(renderer,GroundMaterial(SharedFlatMaterial),ScrollTransform,
                 !snowBaseCullReady||!snowMaskReady||!snowEdgeReady||mipBands.Enabled);
-            DrawGround(renderer,false);
+            DrawGround(renderer,false,view);
             if(snowTransform!=null&&!mipBands.Enabled&&(visibleGroundMask&snowGroundMask)!=0){
                 NativeShadows.Scope(4);
                 DrawGround(renderer,true);

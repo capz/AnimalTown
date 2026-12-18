@@ -18,8 +18,9 @@ the existing shared row chords; no vertex-wave simulation is introduced.
 The prototype handles the grass material's zero-height cells. Other material
 assignments, beaches, water, raised terrain, ramps, cliff corners and coastal
 halves retain their original streamed geometry. Ineligible ring cells are
-zero-area triangles, with no duplicate visible surface. The cliff gallery uses
-the complete streamed renderer. Unsupported legacy floor metadata also falls back.
+zero-area triangles, with no duplicate visible surface. The cliff gallery draws
+its own meshes over the same ground ring. Unsupported legacy floor metadata
+falls back to the archive renderer.
 Collision, terrain IDs, save data and authored interior cameras are unchanged.
 
 The ring borrows the original grass material, neutral repeat texture, seasonal

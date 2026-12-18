@@ -10,6 +10,7 @@ internal static class TerrainChecks
         NativeModelWindingChecks.Run();
         NeutralFloorChecks.Run(project);
         TerrainCliffChecks.Run(project);
+        CliffBatchVisibilityChecks.Run();
         WaterTextureArtChecks.Run(project);
         string root=Path.Combine(project,"out/terrain-import-check");Directory.CreateDirectory(Path.Combine(root,"assets/terrain"));
         string imagePath=Path.Combine(root,"assets/tiles.png"),manifest=Path.Combine(root,"assets/terrain/terrain.json");

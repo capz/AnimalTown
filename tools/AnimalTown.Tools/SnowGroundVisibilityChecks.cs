@@ -33,6 +33,12 @@ internal static class SnowGroundVisibilityChecks
         Prepare();
         Check(visibility.CoveredStreamCell(x,z)&&visibility.CoveredStreamCell(x+7,z+3),"entire fresh stream page");
         Check(visibility.Covered(archive),"entire fresh archive page");
+        int retired=visibility.Revision;visibility.Prepare(town,null);
+        Check(visibility.Revision!=retired&&!visibility.CoveredStreamCell(x,z)&&!visibility.Covered(archive),
+            "lost receiver publication invalidates consumers' cached compact base indices");
+        int invalid=visibility.Revision;visibility.Prepare(town,null);
+        Check(visibility.Revision==invalid,"repeated missing receiver proof does not churn index publication");
+        Prepare();
         int fresh=visibility.Revision;Prepare();
         Check(visibility.Revision==fresh,"unchanged proof revision");
         Check(!visibility.CoveredStreamCell(0,z)&&!visibility.CoveredStreamCell(-1,z),"world edge retains base");

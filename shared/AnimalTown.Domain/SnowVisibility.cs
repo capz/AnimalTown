@@ -51,13 +51,22 @@ public sealed class SnowGroundVisibility
     public void Prepare(Town next,SnowEdges? coverage=null)
     {
         var snow=next.Traffic.Snow;
-        if(!next.Traffic.Winter||snow==null||coverage==null){town=null;wear=null;edges=null;return;}
+        if(snow==null||coverage==null||!coverage.IsCurrent(next)){
+            // Consumers cache the compact index prefix by this serial. A lost
+            // receiver proof must retire that prefix even without movement.
+            if(town!=null)AdvanceRevision();
+            town=null;wear=null;edges=null;return;
+        }
         if(town==next&&wear==snow&&edges==coverage&&snowRevision==snow.Revision&&
             pathRevision==next.Paths.Revision&&terrainRevision==next.TerrainVersion&&
             edgeRevision==coverage.Revision)return;
         town=next;wear=snow;edges=coverage;
         snowRevision=snow.Revision;pathRevision=next.Paths.Revision;
         terrainRevision=next.TerrainVersion;edgeRevision=coverage.Revision;
+        AdvanceRevision();
+    }
+    private void AdvanceRevision()
+    {
         if(++serial==int.MaxValue){
             Array.Clear(archiveProof,0,archiveProof.Length);
             Array.Clear(streamProof,0,streamProof.Length);serial=1;
