@@ -35,6 +35,15 @@ shutil.copyfile(here/'native-frame-counters.c',root/'source/animaltown_frame_cou
 graphics_source=root/'source/graphics_gx.c'
 if graphics_source.exists():
     graphics=graphics_source.read_text()
+    # The immediate path only stages triangles and overlay glyphs. Flush at
+    # a multiple of both primitive sizes, retaining the normal Draw2D batch.
+    limits=('immediate_vertices[1536]', 'immediate_count==1536',
+            'glyph_vertices+4>1536', 'glyph_vertices+6>1536')
+    for limit in limits:
+        assert graphics.count(limit)==1, 'Pinned immediate vertex bound changed: '+limit
+        graphics=graphics.replace(limit,limit.replace('1536','TOWN_IMMEDIATE_VERTICES'))
+    graphics=graphics.replace('static DndDrawVertex immediate_vertices[',
+        '#define TOWN_IMMEDIATE_VERTICES 384\nstatic DndDrawVertex immediate_vertices[')
     assert graphics.count('static unsigned overlay_serial;')==1 and graphics.count('    overlay_serial++;')==1, 'Pinned presentation boundary changed'
     graphics_source.write_text(graphics.replace('static unsigned overlay_serial;', 'static unsigned overlay_serial;\nuint32_t animaltown_graphics_presentations(void){return overlay_serial;}'))
 # Retain exact resident geometry/skin/animation while dropping source textures.

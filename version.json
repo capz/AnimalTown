@@ -1662,6 +1662,15 @@
         "When a choice is missing or unavailable, the first approved look is used.",
         "The same placement stays in use as texture and model detail changes."
       ]
+    },
+    {
+      "id": "pocket-memory-20261217",
+      "lines": [
+        "Opening the backpack in crowded towns uses less memory.",
+        "The backpack, selling grid and errand picker share repeated item icons.",
+        "Reopening a menu can reuse icons from auxiliary memory.",
+        "Cliff previews keep the current terrain loaded."
+      ]
     }
   ]
 }

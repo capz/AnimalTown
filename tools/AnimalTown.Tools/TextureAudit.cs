@@ -5,6 +5,42 @@ using AnimalTown;
 
 internal static class TextureAudit
 {
+    // Verify that splitting the atlas preserves the bytes sampled by GX,
+    // including transparent edges, and that sparse requests skip unused cells.
+    private static void CheckPocketIcons(byte[] bytes)
+    {
+        if(TexturePixels.Int(bytes,8)!=ItemIconSheet.Format||ItemIconSheet.Mask(0)!=0)
+            throw new InvalidDataException("Invalid pocket icon format or empty slot");
+        uint all=0;
+        for(int id=1;id<Catalog.Items.Length;id++){
+            int icon=Catalog.IconId(id);
+            if(icon<=0||icon>=ItemIconSheet.Count)throw new InvalidDataException("Item outside the icon sheet");
+            all|=ItemIconSheet.Mask(id);
+        }
+        uint sparse=ItemIconSheet.Mask(Catalog.Pear)|ItemIconSheet.Mask(1)|ItemIconSheet.Mask(Catalog.WritingPaper);
+        if(System.Numerics.BitOperations.PopCount(sparse)!=2)throw new InvalidDataException("Repeated art must share one tile");
+        var rgba=new byte[512*256*4];
+        TexturePixels.Resample(bytes,0,0,512,256,rgba,512,256);
+        byte[] expected=TexturePixels.Encode(rgba,512,256,ItemIconSheet.Format);
+        foreach(uint mask in new[]{0u,sparse,all,uint.MaxValue}){
+            using var stream=new MemoryStream(bytes);
+            var sheet=new ItemIconSheet(stream,mask);
+            if(sheet.SourceHash!=TexturePixels.Hash(bytes))throw new InvalidDataException("Pocket sheet identity changed");
+            uint seen=0;
+            while(sheet.Next(out int icon) is byte[] pixels){
+                if((seen&(1u<<icon))!=0||pixels.Length!=8192)throw new InvalidDataException("Duplicate or oversized pocket tile");
+                seen|=1u<<icon;
+                // RGB5A3 is tiled in 4x4 blocks of 32 bytes.
+                for(int row=0;row<16;row++){
+                    int offset=((icon/8*16+row)*8+icon%8)*512;
+                    if(!pixels.AsSpan(row*512,512).SequenceEqual(expected.AsSpan(offset,512)))
+                        throw new InvalidDataException("Pocket tile changed GX pixels: "+icon);
+                }
+            }
+            if(seen!=mask)throw new InvalidDataException("Pocket tiles do not match visible item demand");
+        }
+    }
+
     internal static void Run(string root)
     {
         ModelTextureMips.Validate(Path.Combine(root,"out/disc"));
@@ -132,6 +168,7 @@ internal static class TextureAudit
                 continue;
             }
             bool atlas=filename=="item-icons.dndtex";
+            if(atlas)CheckPocketIcons(bytes);
             records.Add(new{source="dvd:/"+Path.GetFileName(path),sourceSha=Convert.ToHexString(SHA256.HashData(bytes)),width,height,
                 pageWidth=atlas?Math.Min(128,width):TexturePixels.FitWidth(width,height),pageHeight=atlas?Math.Min(128,height):TexturePixels.FitHeight(width,height),
                 pages=atlas?((width+127)/128)*((height+127)/128):1});

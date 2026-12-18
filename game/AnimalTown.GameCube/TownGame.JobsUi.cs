@@ -12,6 +12,8 @@ internal sealed partial class TownGame
     private JobIdentity jobSubject;
     private int jobExpectedRevision,jobUiRevision;
     private readonly MenuNavigation jobNavigation=new MenuNavigation();
+    private int FirstJobPocket=>jobSelected/20*20;
+    private int LastJobPocket=>Math.Min(jobRowsCount,FirstJobPocket+20);
     private readonly int[] jobRows=new int[216],jobPocketRows=new int[30];
     private readonly string[] jobRowLabels=new string[216];
     private readonly WrappedText jobDetailText=new WrappedText(43);
@@ -231,8 +233,8 @@ internal sealed partial class TownGame
         }
         Panel(45,65,550,360);Heading(screen=="job-select"?"Choose an item":"Errands",68,85,ink);
         if(screen=="job-select"){
-            int first=jobSelected/20*20;
-            for(int i=first;i<Math.Min(jobRowsCount,first+20);i++){float x=85+(i-first)%5*90,y=140+(i-first)/5*44;if(i==jobSelected)Rounded(x-3,y-3,70,44,14,new Color32(232,183,86));Rounded(x,y,64,38,12,new Color32(231,228,202));int icon=Catalog.IconId(state.Pockets[jobPocketRows[i]]);itemIcons.Draw(ui,new RectF(icon%8*64,icon/8*64,64,64),new RectF(x+13,y,38,38),Color32.White);}
+            int first=FirstJobPocket;
+            for(int i=first;i<LastJobPocket;i++){float x=85+(i-first)%5*90,y=140+(i-first)/5*44;if(i==jobSelected)Rounded(x-3,y-3,70,44,14,new Color32(232,183,86));Rounded(x,y,64,38,12,new Color32(231,228,202));itemIcons.Draw(ui,state.Pockets[jobPocketRows[i]],new RectF(x+13,y,38,38));}
             if(jobRowsCount==0)Text("You have no matching items in your pockets.",72,145,ink,1.1f);
             Text(jobDetailText.Get(jobDetail),72,332,ink,1.08f);return true;
         }
