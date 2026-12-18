@@ -306,11 +306,11 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     // Stable IDs keep hidden/retired controls out of both debug menus.
     private const int SeasonPreviewOption=18,TimePreviewOption=39;
     private const int ProfilingModeOption=41,ExportProfileOption=42,VillagerVisualOption=44,CloudsOption=45,VillagerMipOption=49,VillagerTintOption=51;
-    private const int TextureFreeTreesOption=52,TextureFreeBuildingsOption=53;
+    private const int TextureFreeTreesOption=52,TextureFreeBuildingsOption=53,CliffVisibilityOption=55;
     private bool villagerLodTint;
     private const int SnowDarknessOption=46,SnowRimStrengthOption=47,SnowRimSpreadOption=48,SnowEnabledOption=50;
-    private bool debugConfigDirty,textureFreeTreesSaved=true,textureFreeBuildingsSaved=true;
-    private static readonly int[] testingOptions={0,2,3,11,16,17,SnowEnabledOption,35,SeasonPreviewOption,TimePreviewOption,19,SnowDarknessOption,SnowRimStrengthOption,SnowRimSpreadOption,21,22,23,34,36,37,38,31,32,ProfilingModeOption,ExportProfileOption,VillagerVisualOption,CloudsOption,VillagerMipOption,VillagerTintOption,TextureFreeTreesOption,TextureFreeBuildingsOption,AttentionFovOption};
+    private bool debugConfigDirty,textureFreeTreesSaved=true,textureFreeBuildingsSaved=true,cliffVisibilitySaved=true;
+    private static readonly int[] testingOptions={0,2,3,11,16,17,SnowEnabledOption,35,SeasonPreviewOption,TimePreviewOption,19,SnowDarknessOption,SnowRimStrengthOption,SnowRimSpreadOption,21,22,23,34,CliffVisibilityOption,36,37,38,31,32,ProfilingModeOption,ExportProfileOption,VillagerVisualOption,CloudsOption,VillagerMipOption,VillagerTintOption,TextureFreeTreesOption,TextureFreeBuildingsOption,AttentionFovOption};
     private readonly int[] cloudMemory=new int[NativeMemory.SnapshotLength];
     private void SetClouds(bool enabled)
     {
@@ -372,7 +372,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         DebugOverlay.WriteLine("ANIMALTOWN WORLD RENDERERS BEGIN");
         buildings=new BuildingRenderer(worldRoot,actorVisibility.Occlusion){InteriorView=indoorCamera};
         buildings.SetTextureFree(config.TextureFreeBuildings);
-        trees=new LowPolyTrees(worldRoot);terrain=new TerrainRenderer{GroundTexture64=UserOptionsStorage.Current.GroundTexture64};
+        trees=new LowPolyTrees(worldRoot);terrain=new TerrainRenderer{GroundTexture64=UserOptionsStorage.Current.GroundTexture64,CliffVisibilityRequested=config.EnableCliffVisibility};
         villagerShadows=new VillagerShadows(state.IsOnlineProjection?2:1);
         trees.SetTextureFree(config.TextureFreeTrees);
         buildings.Memory=visualMemory.Pressure;modelResidency.Memory=visualMemory.Pressure;
@@ -1110,6 +1110,13 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
                 SaveMenuSettings();
                 buildings.SetTextureFree(debugConfig.TextureFreeBuildings);
                 break;
+            case CliffVisibilityOption:
+                debugConfig.EnableCliffVisibility=!debugConfig.EnableCliffVisibility;
+                cliffVisibilitySaved=false;debugConfigDirty=true;
+                SaveMenuSettings();
+                // Do not begin terrain resource rebuilds while the card write is drawing its save indicator.
+                terrain.CliffVisibilityRequested=debugConfig.EnableCliffVisibility;
+                break;
             case CloudsOption:SetClouds(!terrain.CloudsEnabled);break;
             case 2:case 3:
                 int next=uvDebug^(TestingOption(selected)==2?1:2);
@@ -1150,7 +1157,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(!debugConfigDirty)return;
         bool saved=false;
         saveIndicator.Run(()=>saved=DevConfigStorage.Save(debugConfig),Draw);
-        if(saved){debugConfigDirty=false;textureFreeTreesSaved=true;textureFreeBuildingsSaved=true;}
+        if(saved){debugConfigDirty=false;textureFreeTreesSaved=true;textureFreeBuildingsSaved=true;cliffVisibilitySaved=true;}
     }
     private static string PreviewSeasonName(int season)=>season<0?"Auto":TerrainTiles.SeasonName(season);
     private static string PreviewTimeName(int minute)=>minute<0?"Live":TownClock.FormatTime(minute);
@@ -1190,6 +1197,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             case 22:return "Ground mipmaps: "+OnOff(renderDebug.GroundMipmaps);
             case 23:return "Ground mip switch: "+RenderDebugOptions.GroundMipDistanceLabel(renderDebug.GroundMipDistance);
             case 34:return "Ground mip bands: "+OnOff(renderDebug.ShowGroundMipBands);
+            case CliffVisibilityOption:return "Cliff culling: "+OnOff(debugConfig.EnableCliffVisibility)+(cliffVisibilitySaved?" (saved)":" (session)");
             case 36:return "World rim: "+OnOff(renderDebug.ShowWorldRim)+" (session)";
             case 37:return "Obstructed object edges: "+OnOff(renderDebug.ShowObstructedEdges);
             case 38:return "Tile visit edges: "+OnOff(renderDebug.ShowVisitEdges);
@@ -1511,6 +1519,27 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private bool SceneVillagersReady=>AuditSceneryOnly||ForegroundVillagersReady&&modelLod.FullForSpace(state,villagers.Doors,room);
     private bool RoomVillagersReady=>AuditSceneryOnly||NeededVillagersReady&&modelLod.FullForSpace(state,villagers.Doors,room);
     private int preparedEnvironmentTint,preparedLampStrength,preparedShadowStrength,tracedLightingMinute=-1;private long preparedSubmitMicroseconds;
+    private CliffVisibility NormalCliffView(float focusX,float focusZ,float focusHeight)
+    {
+        // This matches the actual outdoor LookAt below and the full standard
+        // projection. Unknown cameras, debug/inspection passes and split-AA
+        // views retain all geometry admitted by the legacy selector.
+        if(!terrain.CliffBatchSplitEnabled||room!=0||screen!="world"||Saving||session.Draft!=null||session.Flight.Active||
+            cliffPreview||waterInspection!=0||uvDebug!=0||requestedUv>=0||AaStudy.Active||
+            device.FramePartCount!=1||device.Display.Antialiasing||
+            terrain.RecreateMeshes||terrain.FreezeMotion||AuditSceneryOnly||
+            renderDebug.ShowGroundMipBands||renderDebug.ShowWorldRim||
+            renderDebug.ShowObstructedEdges||renderDebug.ShowVisitEdges||
+            renderDebug.SeasonOverride>=0||renderDebug.TimeOverride>=0)return default;
+#if ANIMALTOWN_ONLINE_PLAY
+        if(reviewUi!=null)return default;
+#endif
+        // RenderView normally tracks VideoOptions.SetAspect. If a different
+        // display setup bypassed it, do not use an inferred lens.
+        if(RenderView.AspectRatio!=device.Display.AspectRatio)return default;
+        return new CliffVisibility(focusX,focusZ,focusHeight);
+    }
+    private int cliffProfileFrames;
     public void SubmitFramePart()
     {
         int environmentTint=preparedEnvironmentTint,lampStrength=preparedLampStrength;
@@ -1538,7 +1567,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
 #endif
         observedRoom=room;observedEyeX=eyeX;observedEyeY=eyeY;observedEyeZ=eyeZ;observedTargetX=targetX;observedTargetY=targetY;observedTargetZ=targetZ;observedCamera=true;
         buildings.Begin(villagers.Doors);FrameProfile.End(4,phase);
-        phase=FrameProfile.Start();int submissionAt=FrameProfile.SubmissionStart();if(room==0){terrain.Draw(renderer,terrain.ScrollTransform,room);}else buildings.Interior(renderer,state,worldRoot,indoorCamera,villagers.Doors);
+        phase=FrameProfile.Start();int submissionAt=FrameProfile.SubmissionStart();if(room==0){terrain.Draw(renderer,terrain.ScrollTransform,room,NormalCliffView(state.X,state.Z,eyeHeight));}else buildings.Interior(renderer,state,worldRoot,indoorCamera,villagers.Doors);
         FrameProfile.SubmissionEnd(0,submissionAt);FrameProfile.End(4,phase);phase=FrameProfile.Start();
         if(renderDebug.ShowObstructedEdges)NativeWorldDiagnostics.EdgePass(1);
         if(room==0)
@@ -1676,7 +1705,13 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
 #else
         FrameProfile.OfflineSceneConnection();
 #endif
-        FrameProfile.Complete(GpuProfiler.Snapshot().Triangles,room==0?terrain.VisibleTriangles:0,room==0?terrain.RejectedQuads:0,drawingScene+RuntimeOptions.Mode*64,room==0?terrain.BuiltThisFrame:0,moved?(moveClip==1?2:1):0,room==0&&terrain.GroundRingActive,room==0&&terrain.GroundRingUploaded,NativeShadows.Stats(8)>0);
+        // Preserve the existing capture schema; sparse supplemental counts
+        // give a per-material-category breakdown in Counters mode only;
+        // USB/debug logging must not introduce outliers in a timed Capture.
+        if(FrameProfile.Mode==1&&observedCamera&&observedRoom==0&&++cliffProfileFrames%120==0){
+            DebugOverlay.WriteLine("ANIMALTOWN CLIFF CULL soil "+terrain.SoilDraws.ProfileText()+" lip "+terrain.LipDraws.ProfileText()+" split_extra "+terrain.SplitLipExtraDraws);
+        }
+        FrameProfile.Complete(GpuProfiler.Snapshot().Triangles,room==0?Math.Max(0,terrain.VisibleTriangles-(observedCamera?terrain.CliffCulledTriangles:0)):0,room==0?terrain.RejectedQuads:0,drawingScene+RuntimeOptions.Mode*64,room==0?terrain.BuiltThisFrame:0,moved?(moveClip==1?2:1):0,room==0&&terrain.GroundRingActive,room==0&&terrain.GroundRingUploaded,NativeShadows.Stats(8)>0);
     }
     private void DrawStreetLights(int tint,int strength)
     {
@@ -1883,7 +1918,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             return;
         }
         Text(screen=="lost"?(state.Visiting?"Town residents may collect these items. B close":"A collect   X undo visitor removal   B close"):
-            TestingFocused(TextureFreeTreesOption)||TestingFocused(TextureFreeBuildingsOption)?"A toggle and save    B close":
+            TestingFocused(TextureFreeTreesOption)||TestingFocused(TextureFreeBuildingsOption)||TestingFocused(CliffVisibilityOption)?"A toggle and save    B close":
             TestingFocused(VillagerTintOption)?"A toggle    B close":
             TestingFocused(AttentionFovOption)?"Left/Right: 30-90 deg   A: reset to 80   B: close":
             TestingFocused(VillagerMipOption)?"Left/Right or A change    B close":

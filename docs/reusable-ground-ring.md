@@ -10,7 +10,8 @@ Each logical cell retains its vertex slot while it remains in that window.
 
 Fractional movement changes only the shared transform. Crossing a logical tile
 boundary reassigns the entering row or column: positions and world-aligned UVs
-are written into the existing vertex allocation, and fixed indices are reused.
+are written into the existing vertex allocation. The renderer compacts the
+index list when membership or proven snow coverage changes.
 A stationary warm window uploads nothing. A teleport, edited terrain, loaded town
 or seasonal/material change refills the window. The per-cell geometry retains
 the existing shared row chords; no vertex-wave simulation is introduced.
@@ -18,7 +19,7 @@ the existing shared row chords; no vertex-wave simulation is introduced.
 The prototype handles the grass material's zero-height cells. Other material
 assignments, beaches, water, raised terrain, ramps, cliff corners and coastal
 halves retain their original streamed geometry. Ineligible ring cells are
-zero-area triangles, with no duplicate visible surface. The cliff gallery draws
+excluded from the draw list, with no duplicate visible surface. The cliff gallery draws
 its own meshes over the same ground ring. Unsupported legacy floor metadata
 falls back to the archive renderer.
 Collision, terrain IDs, save data and authored interior cameras are unchanged.
@@ -44,11 +45,11 @@ boundary-crossing costs essential; fewer draw calls alone do not prove a gain.
 
 ## Bounds and comparison
 
-The allocation holds 11,264 vertices and 16,896 fixed indices (5,632 submitted
-triangles including empty cells). The 36-byte native vertices and 2-byte indices
-use 439,296 bytes, saving 39 KiB over the 48-row window. The managed staging
-array also shrinks by 24 KiB within the managed heap. No per-frame vertex or
-index allocations are made after creation.
+The allocation holds 11,264 vertices and up to 16,896 indices (5,632 triangles).
+The 36-byte native vertices and 2-byte indices use 439,296 bytes, saving 39 KiB
+over the 48-row window. The managed vertex array shrinks by 24 KiB, the index
+array by 3 KiB and the cell membership table by 256 bytes. No per-frame vertex
+or index allocations are made after creation.
 
 The window retains rows −36 through +7 relative to the floor of the focus Z.
 The four removed rows were behind the player. A host sweep of the standard
