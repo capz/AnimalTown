@@ -146,7 +146,8 @@ internal static class ModelLodCooker
             sourceVertices+=stats.SourceVertices;vertices+=stats.Vertices;sourceTriangles+=stats.SourceTriangles;triangles+=stats.Triangles;collapses+=stats.Collapses;error=Math.Max(error,stats.MaximumNormalizedBindError);weightError=Math.Max(weightError,stats.MaximumSkinWeightDelta);
             at=indexAt+ni*4;
         }
-        if(at!=source.Length)throw new InvalidDataException("LOD mesh trailing bytes");sections[1]=output.ToArray();byte[] reduced=Package(sections,Int(original,4));
+        if(at!=source.Length)throw new InvalidDataException("LOD mesh trailing bytes");sections[1]=output.ToArray();
+        byte[] reduced=ModelEyes.Preserve(original,Package(sections,Int(original,4)));
         result=new(sourceVertices,vertices,sourceTriangles,triangles,error,weightError,collapses);return reduced;
     }
     private static Result Reduce(Mesh mesh,out byte[] cooked,out int[] correspondence,float maximumBindError)

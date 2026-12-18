@@ -1619,6 +1619,51 @@
       ]
     },
     {
+      "id": "standalone-spaniel-eye-study",
+      "lines": [
+        "A standalone Dolphin demo lets you move a spaniel's pupils and blink.",
+        "Watch the automatic glances or aim the eyes with the stick or D-pad.",
+        "Compare the polygon eyes with the original painted eyes in two camera views.",
+        "The demo builds separately and leaves town villagers and saves unchanged."
+      ]
+    },
+    {
+      "id": "spaniel-six-looks-and-iris-colors",
+      "lines": [
+        "Try six eye looks and customize iris colors in the spaniel demo.",
+        "Switch between three masculine and three feminine styles with L and R.",
+        "Use the C-stick for eight colors and brightness, or hold Y to fine-tune hue and saturation.",
+        "Your color stays in place when you change looks, blink or move the pupils."
+      ]
+    },
+    {
+      "id": "eye-study-villager-preset-transfer",
+      "lines": [
+        "Try 22 eye presets on all 22 villagers in the standalone Dolphin demo.",
+        "Change villagers with the D-pad and carry your eye shape and custom color across faces.",
+        "Press up for the villager's own look or down to hide the label.",
+        "The polygon eyes share one drawing buffer while you aim, blink and compare the original artwork."
+      ]
+    },
+    {
+      "id": "town-villager-polygon-eyes-and-attention",
+      "lines": [
+        "Villagers blink and glance at their closest neighbor.",
+        "Their eyes follow the nearest villager within 80 degrees to either side.",
+        "In Debug / testing, change Villager attention FOV from 30 to 90 degrees.",
+        "Press A to restore 80 degrees. The setting lasts for this town session."
+      ]
+    },
+    {
+      "id": "villager-approved-eye-fits",
+      "lines": [
+        "Villagers use eye shapes and placements approved for their model.",
+        "Eyes follow the face while walking, looking around and blinking.",
+        "When a choice is missing or unavailable, the first approved look is used.",
+        "The same placement stays in use as texture and model detail changes."
+      ]
+    },
+    {
       "id": "pocket-memory-20261217",
       "lines": [
         "Opening the backpack in crowded towns uses less memory.",
