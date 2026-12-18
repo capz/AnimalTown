@@ -538,6 +538,13 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
                 // the constructor would leave an empty cache and hide the actors.
                 if(uvDebug!=0&&NativeRenderProbe.Uv(uvDebug)!=uvDebug){uvDebug=0;saveStatus="UV preview unavailable: not enough memory.";}
             }
+            // Home selection needs its heading on the first frame. Finish
+            // that synchronous disc read before background models can seek
+            // on the same drive, then account for the font in their budget.
+            if(screen=="plot"){
+                PrepareMenuTextures(Clock.Timestamp);
+                visualMemory.Sample(Clock.Timestamp,true);
+            }
             resourcesReady=true;
             DebugOverlay.WriteLine("BUILDINGS READY native bytes "+buildings.ResidentBytes);
             int populationMask=1<<state.Species,populationActors=1;
