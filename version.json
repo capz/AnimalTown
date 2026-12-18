@@ -1673,12 +1673,30 @@
       ]
     },
     {
+      "id": "extended-memory-survey-20261218",
+      "lines": [
+        "A new performance report covers busy towns, full mailboxes and travel postcards.",
+        "The report tracks memory while opening menus, shopping and visiting homes.",
+        "It documents a backpack crash after water previews and a postcard retry issue.",
+        "It ranks possible fixes and lists checks for each. Gameplay is unchanged."
+      ]
+    },
+    {
       "id": "terrain-cliff-snow-culling-20261218",
       "lines": [
         "Reduce unnecessary terrain submissions on supported outdoor terrain.",
         "Compact the shared ground ring and preserve exposed ground under snow openings.",
         "Prepare opt-in cliff visibility using baked bounds and triangle facing.",
         "Keep unproven coverage, unsupported cameras and archived cliff geometry on the existing path."
+      ]
+    },
+    {
+      "id": "cliff-visibility-debug-toggle-20261218",
+      "lines": [
+        "Try additional cliff culling in Debug / testing.",
+        "The experimental setting is off by default and remembers your choice on the memory card.",
+        "Switch it off to restore the previous cliff batching; the nearby landscape may briefly reload.",
+        "Snow cutouts and unsupported camera views keep their conservative rendering behavior."
       ]
     }
   ]

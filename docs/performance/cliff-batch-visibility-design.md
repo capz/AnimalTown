@@ -142,7 +142,9 @@ of this proposal.
    dense diagonal cliff corners, offscreen and back-facing walls. Capture idle
    and continuous travel using current Capture mode/decoder and report emulator
    and physical GameCube separately. CI and screenshot/oracle checks precede
-   enabling low-risk defaults. Physical benchmarks can follow for the no-extra-
+   enabling low-risk defaults. Until then, the candidate is only available as a
+   default-Off, memory-card-persisted Debug / testing switch. Use the same executable
+   for matched On/Off captures; wait for any streamed terrain rebuild to settle. Physical benchmarks can follow for the no-extra-
    draw-call path; the more complex directional split remains conditional on
    measured GameCube results. Never treat a lower submitted triangle count as
    proof of faster hardware execution. Keep or discard complex options based on

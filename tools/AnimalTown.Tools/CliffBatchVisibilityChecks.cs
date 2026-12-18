@@ -42,6 +42,73 @@ internal static class CliffBatchVisibilityChecks
     }
     private static void Check(bool condition,string message)
     {if(!condition)throw new InvalidOperationException("Cliff batch visibility: "+message);}
+
+    private static void WriteSettingsChecksum(byte[] data)
+    {
+        // Independent fixture writer for the historical and malformed records.
+        uint hash=2166136261;
+        for(int i=0;i<data.Length-4;i++)hash=unchecked((hash^data[i])*16777619);
+        for(int i=0;i<4;i++)data[data.Length-4+i]=(byte)(hash>>(i*8));
+    }
+    private static void CheckInvalidSettings(byte[] data,string label)
+    {
+        try{DevConfig.Decode(data);}
+        catch(System.IO.IOException){return;}
+        Check(false,label+": invalid dev configuration accepted");
+    }
+    private static void SettingsChecks()
+    {
+        var defaults=new DevConfig();var original=defaults.Encode();
+        Check(!defaults.EnableCliffVisibility&&DevConfig.Count==38&&original.Length==48&&original[3]==10,
+            "new cards must default to off without changing the historical setting count or encoding");
+        int[] legacyCounts={27,29,30,31,32,34,34,36,37,38,38,38};
+        // Build every supported historical ATD version, not merely the three
+        // modern variants, with valid original counts, padding and checksum.
+        for(int version=1;version<=12;version++){
+            int checksum=version==1?32:version<6?36:version<9?40:44;
+            var old=new byte[checksum+4];Array.Copy(original,old,4+legacyCounts[version-1]);old[3]=(byte)version;
+            if(version>=11)old[42]=1;if(version>=12)old[43]=1;
+            WriteSettingsChecksum(old);var loaded=DevConfig.Decode(old);
+            Check(!loaded.EnableCliffVisibility,"legacy version "+version+" opted in");
+            Check(loaded.TextureFreeTrees==(version>=11)&&loaded.TextureFreeBuildings==(version>=12),
+                "legacy version "+version+" lost material preferences");
+        }
+        // Saving enabled and disabled must preserve other persisted choices;
+        // turning off must restore the exact original compatible payload.
+        foreach(bool trees in new[]{false,true})
+        foreach(bool buildings in new[]{false,true}){
+            var settings=new DevConfig{TextureFreeTrees=trees,TextureFreeBuildings=buildings};
+            settings.Values[DevConfig.SnowEnabledIndex]=0;
+            var off=settings.Encode();
+            Check(off.Length==48&&off[3]==(buildings?12:trees?11:10),"off format changed");
+            var loadedOff=DevConfig.Decode(off);
+            Check(!loadedOff.EnableCliffVisibility&&loadedOff.TextureFreeTrees==trees&&loadedOff.TextureFreeBuildings==buildings,
+                "off preference failed to load");
+            loadedOff.EnableCliffVisibility=true;var on=loadedOff.Encode();
+            Check(on.Length==52&&on[3]==13&&on[44]==1&&on[45]==0&&on[46]==0&&on[47]==0,"enabled preference encoding");
+            var loadedOn=DevConfig.Decode(on);
+            Check(loadedOn.EnableCliffVisibility&&loadedOn.TextureFreeTrees==trees&&loadedOn.TextureFreeBuildings==buildings&&!loadedOn.SnowEnabled,
+                "opt-in round trip lost a persisted preference");
+            Check(loadedOn.Encode().SequenceEqual(on),"v13 round trip changed bytes");
+            loadedOn.EnableCliffVisibility=false;
+            Check(loadedOn.Encode().SequenceEqual(off)&&!DevConfig.Decode(loadedOn.Encode()).EnableCliffVisibility,
+                "turning off failed to restore compatible format and saved disabled preference");
+        }
+        var enabled=new DevConfig{EnableCliffVisibility=true}.Encode();
+        for(int i=42;i<=47;i++){
+            var invalid=(byte[])enabled.Clone();invalid[i]=(byte)(i<45?2:1);WriteSettingsChecksum(invalid);
+            CheckInvalidSettings(invalid,"v13 invalid flag or padding byte "+i);
+        }
+        var disabled=(byte[])enabled.Clone();disabled[44]=0;WriteSettingsChecksum(disabled);
+        Check(!DevConfig.Decode(disabled).EnableCliffVisibility&&DevConfig.Decode(disabled).Encode().SequenceEqual(original),
+            "valid v13 disabled preference not canonicalized to old format");
+        var damaged=(byte[])enabled.Clone();damaged[^1]^=1;
+        CheckInvalidSettings(damaged,"v13 damaged checksum");
+        CheckInvalidSettings(enabled[..48],"v13 truncated record");
+        var extended=new byte[56];Array.Copy(enabled,extended,enabled.Length);WriteSettingsChecksum(extended);
+        CheckInvalidSettings(extended,"v13 extended record");
+        Console.WriteLine("cliff culling settings: default-off, legacy v1–12, v13 persistence, off migration and corruption checks passed");
+    }
     private static V Bend(float x,float z,float h)
     {
         // TerrainWalls.Point: interpolate between bent rows, including lips
@@ -303,7 +370,7 @@ internal static class CliffBatchVisibilityChecks
     public static void Run()
     {
         bool wasWide=RenderView.AspectRatio>1.5f;
-        try{DirectedChecks();Sweeps();Evidence(false);Evidence(true);}
+        try{SettingsChecks();DirectedChecks();Sweeps();Evidence(false);Evidence(true);}
         finally{RenderView.SetWidescreen(wasWide);}
     }
 }

@@ -4,9 +4,6 @@
   <PropertyGroup>
     <DefineConstants>$(DefineConstants);ANIMALTOWN_ONLINE_PAIRING;ANIMALTOWN_ONLINE_PLAY</DefineConstants>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(EnableCliffVisibility)' == 'true'">
-    <DefineConstants>$(DefineConstants);ANIMALTOWN_ENABLE_CLIFF_VISIBILITY</DefineConstants>
-  </PropertyGroup>
   <ItemGroup>
     <Compile Remove="BuildInfo.cs" Condition="Exists('../../out/BuildInfo.cs')" />
     <Compile Include="../../out/BuildInfo.cs" Condition="Exists('../../out/BuildInfo.cs')" />

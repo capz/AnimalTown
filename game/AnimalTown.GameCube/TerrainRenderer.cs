@@ -79,7 +79,7 @@ internal sealed partial class TerrainRenderer : IDisposable
     }
     private long geometryRevision;
     internal long GeometryRevision=>geometryRevision;
-    internal bool Ready=>!resetting&&!floorTexturesSuspended&&snowMaskReady&&snowEdgeReady&&(legacy?stream.Presentable:archive?.InitialReady??false);
+    internal bool Ready=>!resetting&&cliffVisibilityBuilt==UseCliffVisibility(legacy)&&!floorTexturesSuspended&&snowMaskReady&&snowEdgeReady&&(legacy?stream.Presentable:archive?.InitialReady??false);
     internal bool ArchiveReady=>archive?.Ready??false;
     internal bool CacheSuspended=>archive?.CacheSuspended??false;
     internal int CacheResidencyError=>archive?.ResidencyError??0;
@@ -107,12 +107,12 @@ internal sealed partial class TerrainRenderer : IDisposable
     internal int SharedFlatMaterial {get;private set;}=-1;
     internal bool GroundRingActive=>SharedFlatMaterial>=0;
     // Candidate stays opt-in until the agreed Dolphin image regression gate.
-    // Build the same source with EnableCliffVisibility=true to compare.
-#if ANIMALTOWN_ENABLE_CLIFF_VISIBILITY
-    internal bool CliffBatchSplitEnabled=>legacy&&!RecreateMeshes;
-#else
-    internal bool CliffBatchSplitEnabled=>false;
-#endif
+    // Keep the requested debug setting separate from the resident mesh mode:
+    // a section may be partway through baking when the player toggles it.
+    internal bool CliffVisibilityRequested {get;set;}
+    private bool cliffVisibilityBuilt;
+    private bool UseCliffVisibility(bool streamed)=>CliffVisibilityRequested&&streamed&&!RecreateMeshes;
+    internal bool CliffBatchSplitEnabled=>cliffVisibilityBuilt;
     // Last submitted view, not accumulated over split-AA parts or Prepare.
     // These are potential/passed legacy wall and independently managed lip
     // batches only; combined cap/lip fallback and archives are excluded.
@@ -258,7 +258,8 @@ internal sealed partial class TerrainRenderer : IDisposable
         int flat=FloorStrips.Read(data,4)==2?FloorStrips.Read(data,24):-1;
         if(flat>=0&&FloorStrips.TextureSlot(data,flat)!=0)flat=-1;
         bool nextLegacy=RecreateMeshes||flat>=0;
-        bool invalid=resetting||legacy!=nextLegacy||FloorGeometryChanged||cachedTown!=state.Town||cachedTerrainVersion!=state.Town.TerrainVersion||flat!=SharedFlatMaterial;
+        bool nextCliffVisibility=UseCliffVisibility(nextLegacy);
+        bool invalid=resetting||legacy!=nextLegacy||FloorGeometryChanged||cachedTown!=state.Town||cachedTerrainVersion!=state.Town.TerrainVersion||flat!=SharedFlatMaterial||cliffVisibilityBuilt!=nextCliffVisibility;
         SharedFlatMaterial=flat;
         if(flat<0){groundRing?.Dispose();groundRing=null;}
         if(invalid){
@@ -269,7 +270,10 @@ internal sealed partial class TerrainRenderer : IDisposable
                 else{if(!archive.TryDispose())return;archive=null;}
             }
             for(int i=0;i<sections.Length;i++){sections[i]?.Dispose();sections[i]=null;}
-            stream.Reset();legacy=nextLegacy;
+            // Invalidate both complete sections and in-flight builders before
+            // changing the bake policy. Ready remains false until the new
+            // stream is presentable; switching off restores combined batches.
+            stream.Reset();legacy=nextLegacy;cliffVisibilityBuilt=nextCliffVisibility;
             if(!legacy&&archive==null){archive=new TerrainArchive{Memory=Memory,Regional=true};archive.Reset();}
             if(cachedTown!=state.Town)ReleasePaths();
             cachedTown=state.Town;cachedTerrainVersion=state.Town.TerrainVersion;
