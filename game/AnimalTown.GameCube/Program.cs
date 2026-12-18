@@ -310,7 +310,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private bool villagerLodTint;
     private const int SnowDarknessOption=46,SnowRimStrengthOption=47,SnowRimSpreadOption=48,SnowEnabledOption=50;
     private bool debugConfigDirty,textureFreeTreesSaved=true,textureFreeBuildingsSaved=true;
-    private static readonly int[] testingOptions={0,2,3,11,16,17,SnowEnabledOption,35,SeasonPreviewOption,TimePreviewOption,19,SnowDarknessOption,SnowRimStrengthOption,SnowRimSpreadOption,21,22,23,34,36,37,38,31,32,ProfilingModeOption,ExportProfileOption,VillagerVisualOption,CloudsOption,VillagerMipOption,VillagerTintOption,TextureFreeTreesOption,TextureFreeBuildingsOption};
+    private static readonly int[] testingOptions={0,2,3,11,16,17,SnowEnabledOption,35,SeasonPreviewOption,TimePreviewOption,19,SnowDarknessOption,SnowRimStrengthOption,SnowRimSpreadOption,21,22,23,34,36,37,38,31,32,ProfilingModeOption,ExportProfileOption,VillagerVisualOption,CloudsOption,VillagerMipOption,VillagerTintOption,TextureFreeTreesOption,TextureFreeBuildingsOption,AttentionFovOption};
     private readonly int[] cloudMemory=new int[NativeMemory.SnapshotLength];
     private void SetClouds(bool enabled)
     {
@@ -560,6 +560,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         try{
             model=loadingModel!.GetAwaiter().GetResult();loadingModel=null;
             startupAdmission.Validate(model);
+            if(species==state.Species)VillagerEyes.Prepare(VillagerSpecies.Appearance(species),model);
             ModelStartup.RetainSelected(state.Species,species,model);
             for(int npc=0;npc<Town.NpcActorCount;npc++)if((loadingActors&modelResidency.ImminentInstanceActors&(1<<(npc+1)))!=0&&state.NpcPresent(npc)&&state.NpcSpecies(npc)==species)
                 staged[npc]=model.CreateInstance(ModelMemoryPlan.MaximumInstanceBytes);
@@ -887,6 +888,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(!seasonFocused)renderDebug.CancelSeasonSelection();
         if(!timeFocused)renderDebug.CancelTimeSelection();
         if(!chord){
+            if(TestingFocused(AttentionFovOption)&&(left||right)){gaze.SetDegrees(gaze.Degrees+(right?1:-1));return;}
             if(TestingFocused(VillagerMipOption)&&(left||right)){AdjustVillagerMip(right?1:-1);return;}
             if(TestingFocused(CloudsOption)&&(left||right)){SetClouds(right);return;}
             if(seasonFocused&&(left||right)){renderDebug.AdjustSeason(right?1:-1);return;}
@@ -1080,6 +1082,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             case ProfilingModeOption:FrameProfile.SetMode((FrameProfile.Mode+1)%4);debugConfig.SelectProfilingMode(FrameProfile.Mode);if(FrameProfile.Status.StartsWith("Capture refused"))Say("Profiling",FrameProfile.Status);break;
             case ExportProfileOption:FrameProfile.DumpCapture();debugConfig.SelectProfilingMode(FrameProfile.Mode);break;
             case VillagerVisualOption:OpenVillagerVisuals();break;
+            case AttentionFovOption:gaze.SetDegrees(VillagerGaze.DefaultDegrees);break;
             case VillagerMipOption:AdjustVillagerMip(1);break;
             case VillagerTintOption:
                 villagerLodTint=NativeModelTextures.Tint(villagerLodTint?0:1)!=0;
@@ -1152,6 +1155,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             case VillagerTintOption:return "Villager LOD tint: "+OnOff(villagerLodTint)+" (session)";
             case TextureFreeTreesOption:return "Texture-free trees: "+OnOff(debugConfig.TextureFreeTrees)+(textureFreeTreesSaved?" (saved)":" (session)");
             case TextureFreeBuildingsOption:return "Texture-free buildings: "+OnOff(debugConfig.TextureFreeBuildings)+(textureFreeBuildingsSaved?" (saved)":" (session)");
+            case AttentionFovOption:return "Villager attention FOV   < "+gaze.Degrees+" deg each side >";
             case VillagerMipOption:return "Villager mip limit   < "+villagerMipLimit+" px >";
             case CloudsOption:return "Clouds: "+OnOff(terrain.CloudsEnabled)+" (session)";
             case 2:return "UV island colors: "+OnOff((uvDebug&1)!=0);
@@ -1240,6 +1244,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             // including Stop/Play/speed changes, until this actor can be drawn.
             if(!visible)continue;
             var instance=actors[i]!;
+            VillagerEyes.Register(state.ActorAppearance(i),instance);
             int clip=animationClock.Clip(i);
             if(restartClips[i]||appliedClips[i]!=clip){
                 restartClips[i]=false;
@@ -1295,11 +1300,30 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         var location=actorVisibility.Locations[actor];float x=location.X,z=location.Z,scale=VillagerCollision.ModelScale,facing=actor==0?facingYaw:location.Yaw,height=0;
         if(actor==0&&session.Flight.PlayerWalking)session.Flight.PlayerPose(state.X,state.Z,out x,out z,out height,out facing);
         var pose=batchedDrawing?modelPoses[modelUsed++]:transform;pose.LocalPosition=SurfacePoint(x,z,height);pose.LocalScale=new Vector3(scale,scale,scale);pose.LocalRotation=SurfaceRotation(z,facing);
-        if(batchedDrawing){actorQueue.Submit(actors[actor]!,pose);if(actor>0)observedPendingNpcDraw|=1u<<(actor-1);}
-        else{NativeShadows.Objects(room==0?1:0);try{renderer.DrawModel(actors[actor]!,pose);if(actor>0)observedNpcDraw|=1u<<(actor-1);}finally{NativeShadows.Objects(0);}}
+        if(batchedDrawing){
+            queuedEyeActors[modelUsed-1]=actor;
+            actorQueue.Submit(actors[actor]!,pose);
+            if(actor>0)observedPendingNpcDraw|=1u<<(actor-1);
+        }else{
+            NativeShadows.Objects(room==0?1:0);
+            try{renderer.DrawModel(actors[actor]!,pose);if(actor>0)observedNpcDraw|=1u<<(actor-1);}
+            finally{NativeShadows.Objects(0);}
+            DrawEyes(actor,pose,actors[actor]!,state.ActorAppearance(actor));
+        }
     }
     private void DrawActors()
-    {NativeShadows.Objects(room==0?1:0);try{actorQueue.Execute(renderer);observedNpcDraw|=observedPendingNpcDraw;}finally{observedPendingNpcDraw=0;NativeShadows.Objects(0);}}
+    {
+        NativeShadows.Objects(room==0?1:0);
+        try{actorQueue.Execute(renderer);observedNpcDraw|=observedPendingNpcDraw;}
+        finally{observedPendingNpcDraw=0;NativeShadows.Objects(0);}
+        // Outdoor NPCs and the player use separate batches. Replay only the
+        // poses just submitted, while their transforms are still valid.
+        for(int i=0;i<modelUsed;i++){
+            int actor=queuedEyeActors[i];
+            DrawEyes(actor,modelPoses[i],actors[actor]!,state.ActorAppearance(actor));
+        }
+        modelUsed=0;
+    }
     private void PrepareVillagerShadows()
     {
         villagerShadows.BeginFrame(state.Town);
@@ -1410,6 +1434,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         else for(int actor=1;actor<actors.Length;actor++)if(actorVisibility.Visible[actor]&&!ActorAssetsReady(actor))actorVisibility.Visible[actor]=false;
         modelLod.Require(state,actorVisibility,uvDebug!=0||requestedUv>=0,villagers.Doors);
         UpdateAnimationFrame();
+        PrepareGaze();
         if((renderDebug.ForceAttention||attendingVillager>=0)&&villagers.Doors.PlayerFade<1)attention.Prepare();
         phase=FrameProfile.Start();
         if(clockFade.Opacity>0){
@@ -1833,6 +1858,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         Text(screen=="lost"?(state.Visiting?"Town residents may collect these items. B close":"A collect   X undo visitor removal   B close"):
             TestingFocused(TextureFreeTreesOption)||TestingFocused(TextureFreeBuildingsOption)?"A toggle and save    B close":
             TestingFocused(VillagerTintOption)?"A toggle    B close":
+            TestingFocused(AttentionFovOption)?"Left/Right: 30-90 deg   A: reset to 80   B: close":
             TestingFocused(VillagerMipOption)?"Left/Right or A change    B close":
             TestingFocused(SeasonPreviewOption)?"Left/Right: choose   A: apply   B: close":
             TestingFocused(TimePreviewOption)?"Left/Right: 15 min   A: apply   X: select Live   B: close":

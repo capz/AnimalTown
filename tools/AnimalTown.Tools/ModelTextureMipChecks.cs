@@ -19,6 +19,18 @@ internal static class ModelTextureMipChecks
     {
         void Check(bool ok,string message){if(!ok)throw new InvalidDataException(message);}
         byte[] original=Fixture(),low=ModelTextureMips.Split(original,out var mid,out var high);
+        byte[] record=new byte[EyeRecord.Length];
+        "ATEY"u8.CopyTo(record);record[4]=1;record[6]=2;record[8]=6;record[9]=20;
+        record[43]=record[51]=record[57]=record[59]=50;
+        BinaryPrimitives.WriteUInt32BigEndian(record.AsSpan(68),2166136261);
+        BinaryPrimitives.WriteUInt32BigEndian(record.AsSpan(92),EyeRecord.Hash(record));
+        byte[] withEyes=ModelEyes.Import(original,record,0);
+        byte[] reduced=ModelLodCooker.Simplify(withEyes,out _,out _);
+        byte[] split=ModelTextureMips.Split(reduced,out _,out _);
+        Check(ModelEyes.Read(split)!.SequenceEqual(record),"Eye profile lost during LOD or mip cooking");
+        Check(EyeRecord.Resolve(record,20)==20&&EyeRecord.Resolve(record,-1)==6&&EyeRecord.Resolve(record,3)==6,"Eye policy");
+        split[^1]^=1;
+        try{ModelEyes.Read(split);throw new Exception("Damaged eye profile accepted");}catch(InvalidDataException){}
         var full=ModelLodCooker.Sections(original);var small=ModelLodCooker.Sections(low);
         for(int i=0;i<6;i++)if(i!=3)Check(full[i].SequenceEqual(small[i]),"Unexpected change outside the atlas");
         Check(high.Length==65536&&mid.Length==16384&&full[3].AsSpan(32).SequenceEqual(high.Concat(mid).ToArray()),"Authored mip pixels changed");

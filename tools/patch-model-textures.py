@@ -36,12 +36,13 @@ pattern=r'intptr_t (dnd_value_AnimalTown_GameCube_NativeModelTextures_Tint_[a-z0
 s,count=re.subn(pattern,r'intptr_t \1(intptr_t a0) { return animaltown_villager_tint=(a0!=0); }',s,flags=re.S)
 assert count==1,'Villager tint bridge changed'
 for method,args,call in (
+    ('Eyes','intptr_t a0, intptr_t a1','animaltown_model_eyes(token,(DndArray*)a1)'),
     ('State','intptr_t a0, double a1, intptr_t a2','animaltown_model_texture_state(token,a1,(DndArray*)a2)'),
     ('Apply','intptr_t a0, intptr_t a1, intptr_t a2','animaltown_model_texture_apply(token,(int)a1,(DndArray*)a2)')):
     pattern=r'intptr_t (dnd_value_AnimalTown_GameCube_NativeModelTextures_'+method+r'_[a-z0-9]+)\('+re.escape(args)+r'\) \{.*?\n\}'
     assert len(re.findall(pattern,s,re.S))==1,'Texture bridge changed: '+method
     body='intptr_t \\1('+args+') { int32_t token=0;if(!a0)return -1;memcpy(&token,(uint8_t*)a0+sizeof(DndObject),4);return '+call+'; }'
     s=re.sub(pattern,body,s,flags=re.S)
-s='#include "dnd_model.h"\nextern int animaltown_villager_tint;\nextern int animaltown_model_texture_state(int,float,DndArray*);\nextern int animaltown_model_texture_apply(int,int,DndArray*);\n'+s
+s='#include "dnd_model.h"\nextern int animaltown_model_eyes(int,DndArray*);\nextern int animaltown_villager_tint;\nextern int animaltown_model_texture_state(int,float,DndArray*);\nextern int animaltown_model_texture_apply(int,int,DndArray*);\n'+s
 generated.write_text(s)
 print('Model textures: coarse reloads, optional cache leases, GX publication and ARAM-safe retirement patched')

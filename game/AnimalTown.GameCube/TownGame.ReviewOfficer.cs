@@ -26,6 +26,7 @@ internal sealed partial class TownGame
             {
                 auditOfficerModel=ModelResources.LoadAsync("pugofficer").GetAwaiter().GetResult();
                 auditOfficer=auditOfficerModel.CreateInstance(ModelMemoryPlan.MaximumInstanceBytes);
+                VillagerEyes.Register(EyeCatalog.PugOfficer,auditOfficer);
                 if(auditOfficerModel.TryGetAnimation("Idle",out _))
                 {
                     auditOfficer.Animator.Play("Idle",true);
@@ -129,6 +130,8 @@ internal sealed partial class TownGame
         float yaw=(float)Math.Atan2(auditCameraEye.X-position.X,auditCameraEye.Z-position.Z);
         pose.LocalRotation=SurfaceRotation(auditOfficerZ,yaw);
         renderer.DrawModel(auditOfficer!,pose);
+        float open=VillagerGaze.Opening(0,eyeTimeMs,EyeCatalog.Styles[VillagerEyes.Style(EyeCatalog.PugOfficer)].Rest,false);
+        VillagerEyes.Draw(renderer,pose,auditOfficer!,EyeCatalog.PugOfficer,0,open,preparedEnvironmentTint);
 
         var viewport=new Viewport(0,0,640,480);
         AuditOfficerScreen=ProjectAudit(SurfacePoint(auditOfficerX,auditOfficerZ,1.52f),viewport,AuditOfficerScreen);
