@@ -7,6 +7,12 @@ namespace AnimalTown;
 public sealed class TextureAtlasStream
 {
     public const int Edge=128;
+    public static int PageCount(int mask)
+    {
+        int count=0;
+        while(mask!=0){mask&=mask-1;count++;}
+        return count;
+    }
     private readonly Stream stream;
     private readonly byte[] page;
     private readonly int blockWidth,blockHeight,blockBytes,sourceColumns,pageColumns,pageRows;

@@ -5,6 +5,23 @@ using AnimalTown;
 
 internal static class TextureAudit
 {
+    private sealed class IconStream(byte[] bytes) : MemoryStream(bytes)
+    {
+        public int BytesRead, Seeks;
+        public override int Read(byte[] buffer,int offset,int count)
+        {
+            if(buffer.Length>ItemIconSheet.TileBytes)throw new InvalidDataException("Oversized pocket icon staging buffer");
+            int n=base.Read(buffer,offset,Math.Min(count,997)); // Force short reads across block boundaries.
+            BytesRead+=n;
+            return n;
+        }
+        public override long Seek(long offset,SeekOrigin origin)
+        {
+            Seeks++;
+            return base.Seek(offset,origin);
+        }
+    }
+
     // Verify that splitting the atlas preserves the bytes sampled by GX,
     // including transparent edges, and that sparse requests skip unused cells.
     private static void CheckPocketIcons(byte[] bytes)
@@ -17,18 +34,23 @@ internal static class TextureAudit
             if(icon<=0||icon>=ItemIconSheet.Count)throw new InvalidDataException("Item outside the icon sheet");
             all|=ItemIconSheet.Mask(id);
         }
-        uint sparse=ItemIconSheet.Mask(Catalog.Pear)|ItemIconSheet.Mask(1)|ItemIconSheet.Mask(Catalog.WritingPaper);
+        uint postcard=ItemIconSheet.Mask(Catalog.WritingPaper);
+        uint sparse=ItemIconSheet.Mask(Catalog.Pear)|ItemIconSheet.Mask(1)|postcard;
         if(System.Numerics.BitOperations.PopCount(sparse)!=2)throw new InvalidDataException("Repeated art must share one tile");
         var rgba=new byte[512*256*4];
         TexturePixels.Resample(bytes,0,0,512,256,rgba,512,256);
         byte[] expected=TexturePixels.Encode(rgba,512,256,ItemIconSheet.Format);
-        foreach(uint mask in new[]{0u,sparse,all,uint.MaxValue}){
-            using var stream=new MemoryStream(bytes);
+        const uint last=1u<<31,skipThirdBand=1u|(1u<<8)|(1u<<24)|last;
+        foreach(uint mask in new[]{0u,postcard,last,sparse,skipThirdBand,all,uint.MaxValue}){
+            using var stream=new IconStream(bytes);
             var sheet=new ItemIconSheet(stream,mask);
             if(sheet.SourceHash!=TexturePixels.Hash(bytes))throw new InvalidDataException("Pocket sheet identity changed");
             uint seen=0;
+            byte[]? first=null;
             while(sheet.Next(out int icon) is byte[] pixels){
-                if((seen&(1u<<icon))!=0||pixels.Length!=8192)throw new InvalidDataException("Duplicate or oversized pocket tile");
+                first??=pixels;
+                if(first!=pixels||(seen&(1u<<icon))!=0||pixels.Length!=ItemIconSheet.TileBytes)
+                    throw new InvalidDataException("Pocket tile must reuse one buffer and visit each icon once");
                 seen|=1u<<icon;
                 // RGB5A3 is tiled in 4x4 blocks of 32 bytes.
                 for(int row=0;row<16;row++){
@@ -38,6 +60,13 @@ internal static class TextureAudit
                 }
             }
             if(seen!=mask)throw new InvalidDataException("Pocket tiles do not match visible item demand");
+            const int bandBytes=ItemIconSheet.Columns*ItemIconSheet.TileBytes;
+            if((mask==postcard||mask==last)&&(stream.Seeks!=0||stream.BytesRead!=bytes.Length))
+                throw new InvalidDataException("A single pocket icon should load during the hash pass");
+            if(mask==uint.MaxValue&&(stream.Seeks!=1||stream.BytesRead!=bytes.Length+3*bandBytes))
+                throw new InvalidDataException("The full pocket sheet should reread only three consecutive bands");
+            if(mask==skipThirdBand&&(stream.Seeks!=2||stream.BytesRead!=bytes.Length+2*bandBytes))
+                throw new InvalidDataException("Sparse pocket icons should skip the unused band");
         }
     }
 
@@ -161,6 +190,21 @@ internal static class TextureAudit
                            ((row==y||row==y+h-1||col==x||col==x+w-1)&&texel!=15))
                             throw new InvalidDataException("Overlapping glyphs or invalid IA4 filtering border");
                         occupied[pixel]=true;
+                    }
+                }
+                if(HeadingAtlas.Select(metrics,"Save & Quit?")!=0||HeadingAtlas.Slot(0,7)!=7)
+                    throw new InvalidDataException("Variable headings must retain the full atlas");
+                foreach(var (title,limit) in new[]{("Backpack",3),("Town map",4)}){
+                    int mask=HeadingAtlas.Select(metrics,title);
+                    var pages=Enumerable.Range(0,8).Where(i=>(mask&(1<<i))!=0).ToArray();
+                    if(pages.Length==0||pages.Length>limit||pages.Length!=TextureAtlasStream.PageCount(mask))
+                        throw new InvalidDataException("Heading exceeds resident page budget for "+title);
+                    foreach(char c in title){
+                        int at=16+(c-32)*8;
+                        if(metrics[at+3]==0||metrics[at+4]==0)continue;
+                        int page=metrics[at],slot=HeadingAtlas.Slot(mask,page);
+                        if((uint)slot>=pages.Length||pages[slot]!=page)
+                            throw new InvalidDataException("Heading page mismatch for "+title);
                     }
                 }
                 records.Add(new{source="dvd:/"+filename,width,height,format=2,levels=1,pageWidth=128,pageHeight=128,

@@ -111,31 +111,41 @@ internal static class TextureCache
         for(int i=e.OwnedPages;i<e.Pages.Length;i++)e.Pages[i]?.Dispose();
         e.OwnedPages=e.LeasedPages=0;
     }
-    internal static CachedTexture Load(string path,bool atlas=false,TextureResolution resolution=TexturePolicy.Default,UiAtlasBacking? backing=null)
+    internal static CachedTexture Load(string path,bool atlas=false,TextureResolution resolution=TexturePolicy.Default,UiAtlasBacking? backing=null,int pageMask=0)
     {
         // Disc URI + build commit identifies immutable original bytes before I/O.
         // Hash records the exact source package; policy/layout are separate keys.
         string key=BuildInfo.Commit+":"+path+":texture-v3:"+TexturePolicy.Width(resolution)+"x"+TexturePolicy.Height(resolution);
+        if(pageMask!=0)key+=":pages="+pageMask;
         var cached=Find(key,atlas);if(cached!=null)return cached;
-        var restored=backing?.Restore(key);
+        var restored=backing?.Restore(key,pageMask);
         if(restored!=null)return restored;
-        var loaded=LoadAndDecode(key,path,atlas,resolution,backing);AnimalTown.GameCube.NativeTexturePages.Collect();return loaded;
+        var loaded=LoadAndDecode(key,path,atlas,resolution,backing,pageMask);AnimalTown.GameCube.NativeTexturePages.Collect();return loaded;
     }
-    private static CachedTexture LoadAndDecode(string key,string path,bool atlas,TextureResolution resolution,UiAtlasBacking? backing)
+    private static CachedTexture LoadAndDecode(string key,string path,bool atlas,TextureResolution resolution,UiAtlasBacking? backing,int pageMask)
     {
         if(!atlas)return Decode(key,File.ReadAllBytes(path),false,resolution);
         using var stream=File.OpenRead(path);var source=new TextureAtlasStream(stream);
-        var entry=new CachedTexture{Source=key,SourceHash=source.SourceHash,SourceWidth=source.Width,SourceHeight=source.Height,Atlas=true,Pages=new Texture2D[source.Columns*source.Rows]};
+        int count=source.Columns*source.Rows;
+        if(pageMask!=0&&(count>30||pageMask<0||pageMask>>count!=0))throw new IOException("Invalid atlas page mask");
+        var entry=new CachedTexture{Source=key,SourceHash=source.SourceHash,SourceWidth=source.Width,SourceHeight=source.Height,Atlas=true,
+            Pages=new Texture2D[pageMask==0?count:TextureAtlasStream.PageCount(pageMask)]};
         try{
+            int slot=0;
             for(int y=0;y<source.Rows;y++)for(int x=0;x<source.Columns;x++){
                 int index=y*source.Columns+x;
-                entry.Pages[index]=UploadAtlasPage(source.ReadPage(x,y),source,index,backing);
+                bool upload=pageMask==0||(pageMask&(1<<index))!=0;
+                // Keep a complete ARAM snapshot for changing headings, but only
+                // selected pages acquire GPU leases. Page zero begins the snapshot.
+                if(!upload&&(backing==null||index!=0&&!backing.Storing))continue;
+                var texture=UploadAtlasPage(source.ReadPage(x,y),source,index,backing,upload);
+                if(texture!=null)entry.Pages[slot++]=texture;
                 AnimalTown.GameCube.NativeTexturePages.Collect();
             }
         }catch{backing?.Dispose();Dispose(entry);throw;}
         return Store(entry);
     }
-    private static Texture2D UploadAtlasPage(byte[] page,TextureAtlasStream source,int index,UiAtlasBacking? backing)
+    private static Texture2D? UploadAtlasPage(byte[] page,TextureAtlasStream source,int index,UiAtlasBacking? backing,bool upload)
     {
         int format=TexturePixels.Int(page,8);
         int width=TexturePixels.Width(page),height=TexturePixels.Height(page);
@@ -156,7 +166,7 @@ internal static class TextureCache
             if(index==0)backing.Begin(source,format,pixels.Length);
             backing.StorePage(index,pixels);
         }
-        return UploadPixels(width,height,format,pixels);
+        return upload?UploadPixels(width,height,format,pixels):null;
     }
     internal static Texture2D UploadPixels(int width,int height,int format,byte[] pixels)
     {

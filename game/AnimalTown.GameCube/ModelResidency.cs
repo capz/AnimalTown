@@ -293,16 +293,22 @@ internal sealed class ModelResidency
     }
     private int Candidate(long now,bool startup)
     {
-        int candidate=-1;
+        int candidate=-1,nearby=-1;
         bool pressure=Memory?.UnderPressure==true,urgent=Memory?.WaitingPeakBytes>0;
         long idleDelay=pressure?PressureIdleDelayUs:outdoors?0:IdleDelayUs;
+        int guard=pressure&&outdoors&&!startup?demand.LookaheadSpecies:0;
         // A low watermark alone must not churn models as the camera reverses
         // at its smaller guard. Only an actual waiting essential reservation
         // may reclaim a freshly restored or recently required optional model.
         for(int i=0;i<models.Length;i++)if(models[i]!=null&&!replacementLocked[i]&&!demand.Required[i]&&models[i]!.SupportsAramResidency&&Ready(i)&&now>=retryAt[i]&&
-            (startup?!startupAttempted[i]:urgent||now-lastRequired[i]>=idleDelay&&now>=warmUntil[i])&&
-            (candidate<0||lastRequired[i]<lastRequired[candidate]))candidate=i;
-        return candidate;
+            (startup?!startupAttempted[i]:urgent||now-lastRequired[i]>=idleDelay&&now>=warmUntil[i])){
+            // Spend the single transfer on a distant species first. A player
+            // reversing direction can still use the nearer package meanwhile.
+            if((guard&(1<<i))!=0){
+                if(nearby<0||lastRequired[i]<lastRequired[nearby])nearby=i;
+            }else if(candidate<0||lastRequired[i]<lastRequired[candidate])candidate=i;
+        }
+        return candidate>=0?candidate:nearby;
     }
     private bool TryDemote(int candidate,long now)
     {

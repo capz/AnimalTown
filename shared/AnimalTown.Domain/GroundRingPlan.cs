@@ -4,7 +4,9 @@ namespace AnimalTown;
 // keep their slot while inside the window; only entering rows/columns change.
 public sealed class GroundRingPlan
 {
-    public const int Columns=64,Rows=48,Ahead=36;
+    // Keep the forward origin. The near clip guard reaches six rows behind
+    // the camera focus, leaving spare coverage even at a tile boundary.
+    public const int Columns=64,Rows=44,Ahead=36;
     public const int VertexCount=Columns*Rows*4,IndexCount=Columns*Rows*6;
     public readonly int[] EnteringRows=new int[Rows],EnteringColumns=new int[Columns];
     public int MinX {get;private set;}

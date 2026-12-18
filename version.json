@@ -1680,6 +1680,15 @@
         "It documents a backpack crash after water previews and a postcard retry issue.",
         "It ranks possible fixes and lists checks for each. Gameplay is unchanged."
       ]
+    },
+    {
+      "id": "menu-and-travel-memory-20261218",
+      "lines": [
+        "The backpack loads icons in smaller pieces when memory is tight.",
+        "Travel postcards reuse their pictures and paper icon when you retry a trip.",
+        "The backpack and map reuse labels and load just the heading letters they need.",
+        "Saving frees menu graphics while the card is busy."
+      ]
     }
   ]
 }
