@@ -13,6 +13,7 @@ internal sealed partial class OnboardingUi
         counter!.SetSurprised(stage==Arrival);
         townName=state.Town.Name;
         if(stage==Look)PrepareLook(state.Species);
+        else if(stage==Tint)PrepareTints(state.Species);
         else if(stage==Name){
             greeting=founding?"Excuse me! Just a couple":"Excuse me! I just need";
             followup=founding?"of routine questions.":"one detail for your card.";
@@ -65,7 +66,7 @@ internal sealed partial class OnboardingUi
                     Say("Let's pick a photo for",178,.8f);Say("your residence card.",204,.8f);
                 }else{
                     Bubble(82,138);Say(greeting,115);Say(welcome,157);Say("Have a great day!",185);
-                    DrawCard(state.Name,state.Species,290,245,.72f);
+                    DrawCard(state.Name,state.Species,290,245,.72f,state.Palette);
                 }
                 TitleArt.Rounded(ui,500,426,118,34,17,TitleArt.Ink);
                 TitleArt.ButtonGlyph(ui,font!,"A",518,443);

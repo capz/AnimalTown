@@ -60,7 +60,12 @@ public sealed class OnboardingDraft : IDisposable
         return true;
     }
     public void SetSpecies(int species)
-    {EnsureEditable();if(!VillagerSpecies.Valid(species))throw new ArgumentOutOfRangeException(nameof(species));State.Species=species;}
+    {EnsureEditable();if(!VillagerSpecies.Valid(species))throw new ArgumentOutOfRangeException(nameof(species));if(species!=State.Species)State.Palette=0;State.Species=species;}
+    public void SetTint(int slot,int mask)
+    {
+        EnsureEditable();
+        State.Palette=TintPalette.Resolve(mask,slot);
+    }
 
     public bool CanPlaceHome(int x,int z,out string reason)
         =>State.CanPlaceHouse(x,z,out reason);

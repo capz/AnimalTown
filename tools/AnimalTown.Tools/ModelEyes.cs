@@ -6,15 +6,16 @@ using System.Buffers.Binary;
 internal static class ModelEyes
 {
     private static int Int(byte[] b,int at)=>BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(at));
-    private static int End(byte[] b)=>checked((Int(b,100)+Int(b,104)+31)&~31);
+    internal static int End(byte[] b)=>checked((Int(b,100)+Int(b,104)+31)&~31);
 
     internal static byte[]? Read(byte[] model)
     {
         if(model.Length<160)throw new InvalidDataException("Truncated model header.");
         int end=End(model);
-        if(end==model.Length)return null;
-        if(end<160||model.Length-end!=EyeRecord.Length)throw new InvalidDataException("Unexpected model trailer.");
-        var record=model[end..];
+        int length=model.Length-(ModelTints.Read(model)?.Length??0);
+        if(end==length)return null;
+        if(end<160||length-end!=EyeRecord.Length)throw new InvalidDataException("Unexpected model trailer.");
+        var record=model[end..length];
         if(!EyeRecord.Valid(record,Int(model,Int(model,20))))throw new InvalidDataException("Invalid villager eye profile.");
         return record;
     }
@@ -29,7 +30,10 @@ internal static class ModelEyes
     }
 
     internal static byte[] Preserve(byte[] original,byte[] rebuilt)
-        =>Read(original) is { } record?Append(rebuilt,record):rebuilt;
+    {
+        if(Read(original) is { } eyes)rebuilt=Append(rebuilt,eyes);
+        return ModelTints.Read(original) is { } palette?ModelTints.Attach(rebuilt,palette):rebuilt;
+    }
 
     // GLTFLoader removes punctuation such as the colon in mixamorig:Head.
     // Key by canonical name since export and normalization can reorder nodes.
@@ -61,7 +65,8 @@ internal static class ModelEyes
         Bind(30,68);
         if(record[34]>0)Bind(32,72);
         BinaryPrimitives.WriteUInt32BigEndian(record.AsSpan(92),EyeRecord.Hash(record));
-        return Append(original,record);
+        var result=Append(original,record);
+        return ModelTints.Read(original) is { } palette?ModelTints.Attach(result,palette):result;
     }
 
     // Optional source override. Keep the 96-byte authoring copy under source
@@ -81,20 +86,26 @@ internal static class ModelEyes
     internal static void Apply(string root)
     {
         string directory=Path.Combine(root,"assets/models/villagers/eyes");
+        var catalog=new byte[VillagerAppearance.Count*TintPalette.Length];
         for(int id=0;id<VillagerAppearance.Count;id++){
             string key=VillagerAppearance.Models[id];
             string path=Path.Combine(root,"out/disc",key+".dndmodel");
             byte[] original=File.ReadAllBytes(path);
             ModelLodCooker.Sections(original);
+            Read(original);
             string file=Path.Combine(directory,key+".eyes");
-            byte[] result=original;
-            if(File.Exists(file))result=Import(original,File.ReadAllBytes(file),id);
-            else if(Read(original)!=null){
-                // A deleted authoring override must also clear incremental builds.
-                result=original[..End(original)];
-                BinaryPrimitives.WriteInt32BigEndian(result.AsSpan(8),result.Length);
+            // Reconstruct from the normalized model on every incremental build.
+            byte[] result=original[..End(original)];
+            BinaryPrimitives.WriteInt32BigEndian(result.AsSpan(8),result.Length);
+            if(File.Exists(file))result=Import(result,File.ReadAllBytes(file),id);
+            string palettePath=Path.Combine(root,"assets/models/villagers/tints",key+".tints");
+            if(File.Exists(palettePath)){
+                var palette=File.ReadAllBytes(palettePath);
+                result=ModelTints.Attach(result,palette);
+                palette.CopyTo(catalog,id*TintPalette.Length);
             }
             if(!original.SequenceEqual(result))File.WriteAllBytes(path,result);
         }
+        File.WriteAllBytes(Path.Combine(root,"out/disc",TintPalette.FileName),catalog);
     }
 }
