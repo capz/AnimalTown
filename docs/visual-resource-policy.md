@@ -8,6 +8,10 @@ crowding and stale-location checks still cancel invalid crossings.
 
 ## System memory admission
 
+The [extended play measurements](performance/2026-12-18-memory-pressure/README.md)
+show how free MEM1 and the largest managed allocation change independently
+during menu transitions, doorway crossings and saves.
+
 `NativeMemory` samples free libc storage plus the unclaimed MEM1 arena without
 adding overlapping model/texture owner charges. It also records failed native
 allocation requests. It does not claim to measure the largest contiguous block.
