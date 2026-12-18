@@ -192,13 +192,13 @@ internal static class TextureAudit
                         occupied[pixel]=true;
                     }
                 }
-                if(HeadingAtlas.Select(metrics,"Save & Quit?")!=0||HeadingAtlas.Slot(0,7)!=7)
+                if(HeadingAtlas.Slot(0,7)!=7)
                     throw new InvalidDataException("Variable headings must retain the full atlas");
-                foreach(var (title,limit) in new[]{("Backpack",3),("Town map",4)}){
-                    int mask=HeadingAtlas.Select(metrics,title);
-                    var pages=Enumerable.Range(0,8).Where(i=>(mask&(1<<i))!=0).ToArray();
-                    if(pages.Length==0||pages.Length>limit||pages.Length!=TextureAtlasStream.PageCount(mask))
-                        throw new InvalidDataException("Heading exceeds resident page budget for "+title);
+                int mask=HeadingAtlas.MenuPages(metrics);
+                var pages=Enumerable.Range(0,8).Where(i=>(mask&(1<<i))!=0).ToArray();
+                if(pages.Length==0||pages.Length>3||pages.Length!=TextureAtlasStream.PageCount(mask))
+                    throw new InvalidDataException("Fixed menu headings exceed the shared 48 KiB page budget");
+                foreach(string title in HeadingAtlas.Tabs.Append(HeadingAtlas.Map).Append(HeadingAtlas.SaveQuit)){
                     foreach(char c in title){
                         int at=16+(c-32)*8;
                         if(metrics[at+3]==0||metrics[at+4]==0)continue;

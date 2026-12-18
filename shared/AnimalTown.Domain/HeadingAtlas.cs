@@ -5,10 +5,20 @@ namespace AnimalTown;
 public static class HeadingAtlas
 {
     public const int Pages=8,PageBytes=TextureAtlasStream.Edge*TextureAtlasStream.Edge;
+    public const string Map="Town map",SaveQuit="Save & Quit?";
+    public static readonly string[] Tabs={"Backpack","Jobs","Catalog","Home","Post office","Settings","Debug / testing"};
 
-    public static int Select(byte[] metrics,string title)
+    // Keep the entire tab strip in one lease. Switching away from Backpack
+    // must not synchronously reload the full font on the input frame.
+    public static int MenuPages(byte[] metrics)
     {
-        if(title!="Backpack"&&title!="Town map")return 0;
+        int pages=Select(metrics,Map)|Select(metrics,SaveQuit);
+        for(int i=0;i<Tabs.Length;i++)pages|=Select(metrics,Tabs[i]);
+        return pages;
+    }
+
+    private static int Select(byte[] metrics,string title)
+    {
         int pages=0;
         for(int i=0;i<title.Length;i++){
             int at=16+(title[i]-32)*8;

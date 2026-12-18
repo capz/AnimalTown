@@ -14,6 +14,7 @@ internal sealed class UiAtlasBacking : IDisposable
     internal bool Storing=>buffer!=null&&!ready;
     private long releaseAt;
     internal byte[]? Metrics; // Avoid a separate disc seek when reopening headings.
+    internal int MenuPages; // Zero reserves the full atlas until the metrics are available.
 
     internal bool ShouldRelease(bool wanted,long now,bool pressure)
     {

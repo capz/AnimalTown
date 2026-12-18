@@ -77,14 +77,16 @@ internal sealed class UiFont
         if(backing?.Metrics!=null)return backing.Metrics;
         var metrics=File.ReadAllBytes(ContentPaths.Asset(name+".metrics"));
         if(metrics.Length!=784||metrics[0]!=65||metrics[1]!=84||metrics[2]!=70||metrics[3]!=51||metrics[4]==0||metrics[8]==0||metrics[12]!=64)throw new IOException("Invalid font metrics");
-        if(backing!=null)backing.Metrics=metrics;
+        if(backing!=null){
+            backing.MenuPages=HeadingAtlas.MenuPages(metrics);
+            backing.Metrics=metrics;
+        }
         return metrics;
     }
-    // World lookahead must never seek the drive to estimate a menu.
-    internal static int HeadingPages(UiAtlasBacking backing,string? title,bool prepare=false)
+    internal static int MenuPages(UiAtlasBacking backing)
     {
-        if(title==null||!prepare&&backing.Metrics==null)return 0;
-        return HeadingAtlas.Select(Metrics("gorditas-bold",backing),title);
+        if(backing.Metrics==null)Metrics("gorditas-bold",backing);
+        return backing.MenuPages;
     }
     internal static int HeadingBytes(int pages)
         =>(pages==0?HeadingAtlas.Pages:TextureAtlasStream.PageCount(pages))*HeadingAtlas.PageBytes;

@@ -79,7 +79,7 @@ internal sealed partial class TownGame
         var memory=visualMemory.Pressure;
         if(OutdoorPlay&&screen=="world"&&memory.UnderPressure&&memory.Available&&
            memory.FreeBytes<VisualMemoryPressure.SafetyBytes+
-               (headingFont==null?UiFont.HeadingBytes(UiFont.HeadingPages(headings,BackpackTitle)):0)+itemIcons.MissingBytes(PocketMask()))
+               (headingFont==null?UiFont.HeadingBytes(headings.MenuPages):0)+itemIcons.MissingBytes(PocketMask()))
             imminent=lookahead=needed;
         if(screen==VillagerVisualScreen)needed|=1<<visualActor;
         for(int actor=1;actor<actors.Length;actor++)if(visualOverrides[actor]){needed&=~(1<<actor);imminent&=~(1<<actor);lookahead&=~(1<<actor);}

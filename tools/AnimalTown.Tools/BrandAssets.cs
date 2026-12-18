@@ -61,10 +61,12 @@ internal static class BrandAssets
             if(left==0||top==0||right==edge||bottom==edge)throw new Exception("Heading exceeds the isolated glyph cell");
             if(right>left)bounds[i]=new SKRectI(left-1,top-1,right+1,bottom+1);
         }
-        // Pack tall glyphs first into the lowest available space in a page.
+        // Pack the fixed menu titles together, tallest glyphs first within
+        // each group. Only the page coordinates change, never the glyphs.
         // Each glyph draws with one quad even when the atlas is paged into ARAM.
+        string menu=string.Concat(HeadingAtlas.Tabs)+HeadingAtlas.Map+HeadingAtlas.SaveQuit;
         var skyline=new int[8*128];
-        foreach(int i in Enumerable.Range(0,96).OrderByDescending(i=>bounds[i].Height)){
+        foreach(int i in Enumerable.Range(0,96).OrderByDescending(i=>menu.Contains((char)(i+32))).ThenByDescending(i=>bounds[i].Height)){
             var r=bounds[i];
             if(r.IsEmpty)continue;
             int page=0,px=0,py=128;

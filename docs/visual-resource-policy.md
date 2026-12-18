@@ -64,7 +64,8 @@ The backpack can cache all 32 tiles in ARAM while keeping only visible icons
 in MEM1. Postcards request one writing paper tile and reuse that tile and the
 24 KiB screenshot across failed departures until the menu releases both.
 
-The backpack and map use the font pages selected by their fixed titles.
+The asset cooker packs all tab, map and Save & Quit headings onto the same
+three pages (48 KiB). They share a single texture lease across tab switches.
 Variable headings use all eight pages. Page selection is part of the texture
 cache key. An ARAM snapshot, when available, covers the whole font so
 changing tabs can restore any subset. While saving, the indicator uses the
