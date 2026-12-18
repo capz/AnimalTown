@@ -1671,6 +1671,15 @@
         "Reopening a menu can reuse icons from auxiliary memory.",
         "Cliff previews keep the current terrain loaded."
       ]
+    },
+    {
+      "id": "extended-memory-survey-20261218",
+      "lines": [
+        "A new performance report covers busy towns, full mailboxes and travel postcards.",
+        "The report tracks memory while opening menus, shopping and visiting homes.",
+        "It documents a backpack crash after water previews and a postcard retry issue.",
+        "It ranks possible fixes and lists checks for each. Gameplay is unchanged."
+      ]
     }
   ]
 }
