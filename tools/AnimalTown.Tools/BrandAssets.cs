@@ -14,14 +14,20 @@ internal static class BrandAssets
     public static void Build(string root)
     {
         Directory.CreateDirectory(Path.Combine(root,"out/brand"));Directory.CreateDirectory(Path.Combine(root,"out/disc"));
-        using var title=Title(root);
         ItemIcons.Build(root);
         PickerPortraits(root);
         SplashAssets.Check(root);
-        Font(root,"gorditas-bold",title,24);
+        BuildHeading(root,root);
         foreach(string obsolete in new[]{"fredoka-medium.dndtex","fredoka-medium.metrics","fredoka-semibold.dndtex","fredoka-semibold.metrics","Fredoka-OFL.txt"})File.Delete(Path.Combine(root,"out/disc",obsolete));
         BrandTextureAssets.Check(root);
         File.Copy(Path.Combine(root,"assets/fonts/gorditas/OFL.txt"),Path.Combine(root,"out/disc/Gorditas-OFL.txt"),true);
+    }
+    internal static void BuildHeading(string source,string destination)
+    {
+        Directory.CreateDirectory(Path.Combine(destination,"out/brand"));
+        Directory.CreateDirectory(Path.Combine(destination,"out/disc"));
+        using var title=Title(source);
+        Font(destination,"gorditas-bold",title,24);
     }
     private static void Font(string root,string name,SKTypeface face,float size)
     {

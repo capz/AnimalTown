@@ -10,5 +10,6 @@
     <ProjectReference Include="../../shared/AnimalTown.Domain/AnimalTown.Domain.csproj" />
     <PackageReference Include="Capz.Hypercube.GameCube" Version="[0.1.0-preview.55.1]" />
     <PackageReference Include="DolphinDotNet.GameCube" Version="[0.1.0-preview.419.1]" />
+    <Compile Include="../../game/AnimalTown.Eyes/*.cs" Link="Eyes/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

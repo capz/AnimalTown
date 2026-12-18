@@ -12,6 +12,7 @@ internal sealed partial class TownGame
     private ModelInstance? kobanActor;
     private Task<Model>? kobanLoad;
     private string kobanAppearance="";
+    private int kobanEyeFit;
     private int kobanTicket;
     private int[]? kobanPeaks;
     private long kobanRetry;
@@ -53,6 +54,8 @@ internal sealed partial class TownGame
             var completed=kobanLoad;kobanLoad=null;
             kobanModel=completed.GetAwaiter().GetResult();
             kobanActor=kobanModel.CreateInstance(ModelMemoryPlan.MaximumInstanceBytes);
+            kobanEyeFit=Array.IndexOf(VillagerAppearance.Models,kobanAppearance);
+            VillagerEyes.Register(kobanEyeFit,kobanActor);
             memory.Complete(kobanTicket);kobanTicket=0;
             kobanPose.Parent=worldRoot;
             const float scale=VillagerCollision.ModelScale;
@@ -88,6 +91,7 @@ internal sealed partial class TownGame
         NativeShadows.Objects(room==0?1:0);
         try{renderer.DrawModel(kobanActor!,kobanPose);}
         finally{NativeShadows.Objects(0);}
+        DrawEyes(OfficerEyeSlot,kobanPose,kobanActor!,kobanEyeFit);
     }
 
     private void ReleaseKobanOfficer()

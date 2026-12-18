@@ -31,3 +31,43 @@ public sealed class GroundRingPlan
         return sharedMaterial>=0&&material==sharedMaterial&&TerrainElevation.Mode(town,x,z)==0&&kind!=(int)Terrain.Beach&&!WaterTerrain.IsCoast(kind)&&!WaterSurface.IsWater(town,x,z);
     }
 }
+
+    
+// Compact index prefixes over the same toroidal vertex slots. The base draw
+// keeps only required cells; the full prefix also includes proven snow-covered
+// cells. Each partition remains in original physical-slot order.
+public sealed class GroundRingIndices
+{
+    private readonly byte[] membership=new byte[GroundRingPlan.VertexCount/4];
+    public readonly ushort[] Indices=new ushort[GroundRingPlan.IndexCount];
+    private bool dirty=true;
+    public int BaseCount {get;private set;}
+    public int FullCount {get;private set;}
+    public int ResidentBytes=>membership.Length+Indices.Length*2;
+    public bool Active(int vertex)=>membership[vertex/4]!=0;
+    public void SetActive(int vertex,bool active)
+    {
+        int cell=vertex/4;byte old=membership[cell],next=active?(old==0?(byte)1:old):(byte)0;
+        if(next!=old){membership[cell]=next;dirty=true;}
+    }
+    public void SetCovered(int vertex,bool covered)
+    {
+        int cell=vertex/4;byte old=membership[cell];if(old==0)return;
+        byte next=covered?(byte)2:(byte)1;if(next!=old){membership[cell]=next;dirty=true;}
+    }
+    public bool Rebuild()
+    {
+        if(!dirty)return false;
+        int n=0;
+        for(int pass=1;pass<=2;pass++){
+            for(int cell=0;cell<membership.Length;cell++)if(membership[cell]==pass){
+                int v=cell*4;
+                Indices[n++]=(ushort)v;Indices[n++]=(ushort)(v+1);Indices[n++]=(ushort)(v+2);
+                Indices[n++]=(ushort)v;Indices[n++]=(ushort)(v+2);Indices[n++]=(ushort)(v+3);
+            }
+            if(pass==1)BaseCount=n;
+        }
+        FullCount=n;dirty=false;return true;
+    }
+}
+

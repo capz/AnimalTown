@@ -8,6 +8,18 @@ import tempfile
 def main(native):
     root = Path(__file__).resolve().parents[1]
     source = (native / 'source/graphics_gx.c').read_text()
+    mesh = (native / 'include/dnd_indexed_mesh.inc').read_text()
+    # Verify both generated production paths retain the ground-ring shadow
+    # anchor and apply water optics afterwards, before diagnostic capture.
+    for label, body, anchor_args in (
+            ('direct', source, 'ring_anchor?ring_anchor:v,NULL,ring_anchor?3:count'),
+            ('indexed', mesh, 'ring_anchor?ring_anchor:vertices,ring_anchor?NULL:indices,ring_anchor?3:count')):
+        footer = ('    const DndDrawVertex *ring_anchor=animaltown_ground_ring_anchor();'
+                  f'town_shadow_ground({anchor_args},texture,material,world,&state.bindings);\n'
+                  '    town_water_optics_apply(material,world,&state.bindings);\n'
+                  '    if(town_debug_collecting&&')
+        if body.count(footer) != 1 or body.count('town_water_optics_apply(material,world,&state.bindings);') != 1:
+            raise SystemExit(f'Ground-ring/water optics footer order changed: {label}')
     signature = 'void dnd_draw_backend_copy(const DndDrawTexture *texture,int x,int y,int w,int h) {'
     if source.count(signature) != 1:
         raise SystemExit('Pinned water copy fixture boundary changed')

@@ -202,8 +202,7 @@ internal sealed partial class TownGame
             Rounded(x,y,43,30,11,i==selected?new Color32(255,251,238):new Color32(231,228,202));
             int id=state.Pockets[i];
             if(id!=0){
-                int icon=Catalog.IconId(id);
-                itemIcons.Draw(ui,new RectF(icon%8*64,icon/8*64,64,64),new RectF(x+8,y+1,28,28),Color32.White);
+                itemIcons.Draw(ui,id,new RectF(x+8,y+1,28,28));
             }else Rounded(x+20,y+13,4,4,2,new Color32(188,195,166));
         }
         int item=state.Pockets[selected];

@@ -6,9 +6,11 @@ internal static class TerrainChecks
 {
     public static void Run(string project)
     {
+        GroundRingIndicesChecks.Run();
         NativeModelWindingChecks.Run();
         NeutralFloorChecks.Run(project);
         TerrainCliffChecks.Run(project);
+        CliffBatchVisibilityChecks.Run();
         WaterTextureArtChecks.Run(project);
         string root=Path.Combine(project,"out/terrain-import-check");Directory.CreateDirectory(Path.Combine(root,"assets/terrain"));
         string imagePath=Path.Combine(root,"assets/tiles.png"),manifest=Path.Combine(root,"assets/terrain/terrain.json");
@@ -22,6 +24,7 @@ internal static class TerrainChecks
         Check(BinaryPrimitives.ReadInt32LittleEndian(texture.AsSpan(8))==4&&texture.Length==32+256*256*2,"bounded RGB565 texture");
         Check(Pixel(0,0)==0xF800&&Pixel(35,35)==0xF800&&Pixel(36,0)==0x001F&&Pixel(71,35)==0x001F,"source crop, native swizzle and duplicated gutters");
         RepeatFloorAssets.Build(root);var repeat=File.ReadAllBytes(Path.Combine(root,"out/disc/floor-spring.bin"));AnimalTown.FloorStrips.Validate(repeat);Check(AnimalTown.FloorStrips.Read(repeat,20)==2,"repeating floor preserves authored variants");
+        SnowGroundVisibilityChecks.Run(repeat);
         var floor=AnimalTown.FloorTexture.Prepare(File.ReadAllBytes(Path.Combine(root,"out/disc/floor-spring-0.dndtex")),fullMipChain:true);Check(AnimalTown.TexturePixels.Width(floor)<=256&&AnimalTown.TexturePixels.Int(floor,24)==4,"32px floor source builds 32/16/8/4 native levels at load");
         foreach(var size in new[]{(512,256,512,256),(1024,512,1024,512),(1024,1024,1024,1024),(2048,1024,1024,1024),(64,32,64,32)}){
             using var image=new SKBitmap(size.Item1,size.Item2);image.Erase(SKColors.Red);
@@ -59,3 +62,4 @@ internal static class TerrainChecks
         ushort Pixel(int x,int y){int at=32+((y/4)*64+x/4)*32+((y%4)*4+x%4)*2;return (ushort)(texture[at]<<8|texture[at+1]);}
     }
 }
+

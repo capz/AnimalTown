@@ -29,6 +29,11 @@ session. Then open **START → Settings → Debug / testing**.
   dialogue or journeys. A shared depth-tested 3D billboard lets scenery hide it.
   Anchors are derived once from each rig's node heights; indoor camera rotation,
   doorway positions, viewport/horizon culling and opaque fades are respected.
+- **Villager attention FOV** adjusts how far villagers glance to each side
+  of straight ahead. The default is 80 degrees per side. Press Left or Right
+  for one-degree steps between 30 and 90. A resets to 80 and B closes the
+  menu. Changes take effect immediately for the town session. This setting
+  is independent of the attention bubbles.
 - **Snow** (default On) in title debug and town Testing controls winter ground
   cover, tracks, snow edges and falling flakes. Off shows the default green grass
   and pauses existing tracks until re-enabled or winter ends. It preserves the
@@ -104,7 +109,8 @@ Both textures use the same two-level layout and switch distance.
 
 Normal outdoor play uses the classic rolling ground ring for eligible flat
 grass. There is no ring switch. The archive renderer is still available for
-unsupported floor metadata and the cliff gallery.
+unsupported floor metadata. Toggling the cliff gallery retains the current
+terrain renderer and adds the preview meshes to it.
 
 ## Validation
 

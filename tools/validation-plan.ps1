@@ -56,6 +56,10 @@ function Get-ValidationPlan {
         }
         if($p -match '^(docs/|.*\.md$|LICENSE$|\.gitignore$)'){continue}
         if($p -eq 'version.json'){$policy=$true;continue}
+        if($p -match '^(shared/AnimalTown.Domain/(CliffBatchBounds|RenderView|TerrainCliffGeometry|CylinderWorld)|game/AnimalTown.GameCube/(TerrainWalls|TerrainRenderer)|tools/AnimalTown.Tools/CliffBatchVisibilityChecks)\.cs$'){
+            [void]$tooling.Add('terrain')
+            # Keep the existing routing below; these changes also exercise the geometry oracle.
+        }
         if($p -notmatch '^tests/|^tools/(test-changes|select-validation|validation-plan)\.ps1$'){
             $release=$true
         }
@@ -233,7 +237,7 @@ function Get-ValidationPlan {
         }
         if($p -match '^shared/AnimalTown.Domain/(TownClock|VillagerNavigation|VillagerNames)\.cs$'){Add-Managed 'life';Add-Managed 'generation';continue}
         if($p -match '^(shared/AnimalTown.Domain/RunningMinimap|tests/AnimalTown.Checks/RunningMinimapChecks)\.cs$'){Add-Managed 'ui';continue}
-        if($p -match '^shared/AnimalTown.Domain/(TerrainArchivePlan|TerrainArchiveView|TerrainCliffBinding|TerrainCliffGeometry|TerrainSectionBounds|TerrainSectionPlan|GroundSurface|WaterInspection)\.cs$'){Add-Managed 'terrain';Add-Managed 'core';continue}
+        if($p -match '^shared/AnimalTown.Domain/(TerrainArchivePlan|TerrainArchiveView|TerrainCliffBinding|TerrainCliffGeometry|TerrainSectionBounds|TerrainSectionPlan|GroundSurface|WaterInspection|CliffBatchBounds)\.cs$'){Add-Managed 'terrain';Add-Managed 'core';continue}
         if($p -match '^shared/AnimalTown.Domain/(WaterTerrain|CylinderRows)\.cs$'){foreach($s in @('terrain','movement','generation','life','core')){Add-Managed $s};continue}
         if($p -match '^shared/AnimalTown.Domain/TownGenerator\.cs$'){foreach($s in @('generation','life','trim','core')){Add-Managed $s};continue}
         if($p -match '^shared/AnimalTown.Domain/LowPolyTree\.cs$'){Add-Managed 'core';Add-Managed 'terrain';continue}
@@ -267,7 +271,7 @@ function Get-ValidationPlan {
         if($p -match '^tests/native-dialogue') {[void]$native.Add('voices');Add-Managed 'dialogue';continue}
         if($p -match '^tools/native-calendar'){Add-Managed 'life';continue}
         if($p -match '^tools/AnimalTown.Tools/(TextureRepacker|Uv)'){[void]$tooling.Add('repack');continue}
-        if($p -match '^tools/AnimalTown.Tools/(Terrain|NeutralFloor|RepeatFloor)'){[void]$tooling.Add('terrain');Add-Managed 'core';Add-Managed 'terrain';continue}
+        if($p -match '^tools/AnimalTown.Tools/(Terrain|NeutralFloor|RepeatFloor|CliffBatchVisibilityChecks)'){[void]$tooling.Add('terrain');Add-Managed 'core';Add-Managed 'terrain';continue}
         if($p -match '^assets/models/'){
             if($p -match '^assets/models/villagers/'){[void]$resources.Add('memory');[void]$resources.Add('visual')}
             continue
