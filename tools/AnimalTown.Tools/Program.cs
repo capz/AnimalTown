@@ -26,6 +26,7 @@ static class Program
             else if(args[0]=="model-lod")ModelLodCooker.CookAll(Root,args.Length>2?float.Parse(args[2],System.Globalization.CultureInfo.InvariantCulture):ModelLodCooker.MaximumBindError);
             else if(args[0]=="model-lod-probe")ModelLodCooker.CookAll(Root,args.Length>2?float.Parse(args[2],System.Globalization.CultureInfo.InvariantCulture):ModelLodCooker.MaximumBindError,enforceEligibility:false);
             else if(args[0]=="model-lod-check")ModelLodChecks.Run();
+            else if(args[0]=="model-tints"&&args.Length==4)ModelTints.Extract(Root,args[2],args[3]);
             else if(args[0]=="model-eyes")ModelEyes.Extract(Root,args[2]);
             else if(args[0]=="model-eyes-apply")ModelEyes.Apply(Root);
             else if(args[0]=="model-mips")ModelTextureMips.Run(Root,false);
@@ -275,6 +276,7 @@ static class Program
             }
         }
         foreach(string n in new[]{"opening.bnr","BUILD.txt","version.md","runtime.cfg","savebanner.rgb5a3","saveicon.rgb5a3","saving-card.dndtex","gorditas-bold.dndtex","gorditas-bold.metrics","wordmark.dndtex","item-icons.dndtex","dropped-item.dndtex","dropped-money.dndtex","dropped-tool.dndtex","dropped-clothing.dndtex","dropped-quest.dndtex","dropped-present.dndtex","cat.dndmodel","fox.dndmodel","bunny.dndmodel","giraffe.dndmodel","hamster.dndmodel","spaniel.dndmodel","building.dndmodel"})if(!seen.Contains(n))throw new InvalidDataException("Missing "+n);
+        if(!seen.Contains(TintPalette.FileName))throw new InvalidDataException("Missing tint catalog");
         if(!seen.Contains("villager-appearance-memory.bin"))throw new InvalidDataException("Missing appearance memory plan");
         foreach(string model in VillagerAppearance.Models){
             foreach(int edge in new[]{64,128})if(!seen.Contains(ModelTextureMips.PageName(model,edge)))throw new InvalidDataException("Missing villager mip "+model+" "+edge);

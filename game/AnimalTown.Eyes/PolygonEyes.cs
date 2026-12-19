@@ -141,6 +141,8 @@ internal sealed class PolygonEyes
 
     private EyeSurface surface;
     private EyeJoint joint;
+    internal uint BodyTint;
+    private static byte Mix(byte source,byte target,int amount)=>(byte)((source*(255-amount)+target*amount+127)/255);
     private int tint;
     private bool customFit;
     private Face left,right;
@@ -171,6 +173,13 @@ internal sealed class PolygonEyes
         var position=joint.Transform(px,py,(z+layer*2.5f)*.001f);
         if(tint!=0xffffff)color=new Color32((byte)(color.R*(tint>>16)/255),
             (byte)(color.G*(tint>>8&255)/255),(byte)(color.B*(tint&255)/255),color.A);
+        // Layer zero covers baked-in eyes with fur. The actual eye geometry
+        // above that layer receives environmental lighting only.
+        if(layer==0&&BodyTint!=0){
+            int a=(byte)BodyTint;
+            color=new Color32(Mix(color.R,(byte)(BodyTint>>24),a),Mix(color.G,(byte)(BodyTint>>16),a),
+                Mix(color.B,(byte)(BodyTint>>8),a),color.A);
+        }
         return new VertexPositionColor(position,color);
     }
 

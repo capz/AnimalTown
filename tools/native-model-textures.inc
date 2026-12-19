@@ -4,13 +4,26 @@ struct TownModelTextures {
     DndTexture mid,high;
     unsigned mid_hash,high_hash,wanted;
     int first_frame;
+    /* RetainSelected discards the original package before CreateInstance.
+     * Keep only the approved RGBA values alongside the shared atlas leases. */
+    unsigned palette[7];
 };
 _Static_assert(sizeof(struct TownModelTextures)<=160,"Update ModelMemoryPlan descriptor allowance");
+static void town_read_palette(DndModel *m,const unsigned char *p) {
+    unsigned off=dnd_model_u32(p+100),len=dnd_model_u32(p+104);
+    if(off>m->length||len>m->length-off)return;
+    unsigned end=(off+len+31u)&~31u;
+    if(end>m->length||(m->length-end!=128&&m->length-end!=224))return;
+    p+=m->length-128;
+    if(dnd_model_u32(p)!=0x544e5431u||dnd_model_hash(p,124)!=dnd_model_u32(p+124))return;
+    for(int i=0;i<7;i++)m->town_textures->palette[i]=dnd_model_u32(p+4+16*i);
+}
 static bool town_model_textures_init(DndModel *m,const unsigned char *package) {
     if(dnd_model_u32(package+112)!=0x41544d33u)return true;
     if(m->textures!=1)return false;
     m->town_textures=dnd_model_alloc(sizeof(*m->town_textures),&m->bytes,m->budget);
     if(!m->town_textures)return false;
+    town_read_palette(m,package);
     m->town_textures->mid_hash=dnd_model_u32(package+116);
     m->town_textures->high_hash=dnd_model_u32(package+120);
     return true;
@@ -48,10 +61,25 @@ int animaltown_model_eyes(int token,DndArray *data) {
     if(last>m->length-96||size>m->length-96-last)return 0;
     unsigned end=last+size;
     unsigned offset=(end+31u)&~31u;
-    if(m->length!=offset+96||dnd_model_u32(p+offset)!=0x41544559u)return 0;
+    if((m->length!=offset+96&&m->length!=offset+224)||dnd_model_u32(p+offset)!=0x41544559u)return 0;
     memcpy(data->data,p+offset,96);
     return 1;
 }
+/* Backport the approved-instance tint to AnimalTown's pinned runtime. The
+ * offline manifest is only a lookup aid. Match the actual resident model
+ * and its signed-off slot before publishing an instance color. */
+int animaltown_model_tint(int token,int slot,unsigned rgba) {
+    DndInstance *in=dnd_instance_find(token);
+    if(!in||dnd_device_active()||dnd_model_frame_active)return 0;
+    DndModel *m=in->model;
+    if(!slot){in->town_tint=0;return 1;}
+    in->town_tint=0;
+    if(slot<1||slot>7||!m->ready||!(rgba&255)||!m->town_textures||
+       m->town_textures->palette[slot-1]!=rgba)return 0;
+    in->town_tint=rgba;
+    return 1;
+}
+
 DndTexture *animaltown_model_texture(DndInstance *in,unsigned i) {
     DndModel *m=in->model;
     struct TownModelTextures *d=m->town_textures;

@@ -56,6 +56,8 @@ internal static class DepotPackageChecks
                 File.WriteAllBytes(Path.Combine(disc,species+"-tex128.dndmodel"),fixture);
                 File.WriteAllBytes(Path.Combine(disc,species+".dndmodel"),fixture);
             }
+            ModelEyes.Apply(root);
+            Check(File.ReadAllBytes(Path.Combine(disc,TintPalette.FileName)).All(b=>b==0),"No implicit villager palettes");
             ModelLodCooker.CookAll(root);ModelTextureMips.Run(root,false);ModelMemoryCooker.Cook(root);ModelMemoryCooker.Validate(root);
             using(var image=WaterTextureArtChecks.Fixture(1))File.WriteAllBytes(Path.Combine(disc,WaterTextureCatalog.DiscName(1)),WaterTextureArt.Encode(image,1));
             Check(DepotPackage.Payload(disc).Contains(WaterTextureCatalog.DiscName(1)),"valid optional water artwork enters the closed payload");

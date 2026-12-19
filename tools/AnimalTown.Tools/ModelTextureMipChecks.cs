@@ -29,6 +29,30 @@ internal static class ModelTextureMipChecks
         byte[] split=ModelTextureMips.Split(reduced,out _,out _);
         Check(ModelEyes.Read(split)!.SequenceEqual(record),"Eye profile lost during LOD or mip cooking");
         Check(EyeRecord.Resolve(record,20)==20&&EyeRecord.Resolve(record,-1)==6&&EyeRecord.Resolve(record,3)==6,"Eye policy");
+        var palette=new byte[TintPalette.Length];
+        "TNT1"u8.CopyTo(palette);palette[100]=123;palette[103]=65;palette[104]=65;
+        BinaryPrimitives.WriteUInt32BigEndian(palette.AsSpan(124),TintPalette.Hash(palette,0));
+        Check(TintPalette.Mask(palette,0)==129,"Stable slots");
+        const int mask=129;
+        Check(TintPalette.Next(mask,7,1)==0&&TintPalette.Next(mask,0,-1)==7&&TintPalette.Resolve(mask,4)==0,"Sparse tint navigation and fallback");
+        Check(TintPalette.Neighbor(mask,1,1,0)==7&&TintPalette.Neighbor(mask,1,mask,7)==0,"Resident tint diversity");
+        var state=new GameState(7319);
+        using(var draft=new OnboardingDraft(state,2,true)){
+            draft.SetSpecies(8);
+            draft.SetTint(7,mask);
+            Check(draft.State.Palette==7&&state.Palette==0,"Tint belongs to the onboarding draft");
+            draft.SetSpecies(9);
+            Check(draft.State.Palette==0,"Changing species resets the tint");
+        }
+        foreach(var source in new[]{original,withEyes}){
+            byte[] painted=ModelTints.Attach(source,palette);
+            var lod=ModelLodCooker.Simplify(painted,out _,out _);
+            var mip=ModelTextureMips.Split(lod,out _,out _);
+            Check(ModelTints.Read(mip)!.SequenceEqual(palette),"Tint table lost during LOD or mip cooking");
+            Check((ModelEyes.Read(mip)??[]).SequenceEqual(ModelEyes.Read(source)??[]),"Tints changed the eye profile");
+            mip[^1]^=1;
+            try{ModelTints.Read(mip);throw new Exception("Damaged tints accepted");}catch(InvalidDataException){}
+        }
         split[^1]^=1;
         try{ModelEyes.Read(split);throw new Exception("Damaged eye profile accepted");}catch(InvalidDataException){}
         var full=ModelLodCooker.Sections(original);var small=ModelLodCooker.Sections(low);
