@@ -43,6 +43,7 @@ internal static class ModelTextureMips
             foreach(string path in Directory.GetFiles(directory))if(Companion(Path.GetFileName(path)))File.Delete(path);
         }
         foreach(string model in VillagerAppearance.Models){
+            if(VillagerAuthoredModels.Contains(model))continue;
             string path=Path.Combine(directory,model+"-tex128.dndmodel");
             byte[] full=File.ReadAllBytes(Path.Combine(directory,model+".dndmodel"));
             if(restore){
@@ -61,12 +62,14 @@ internal static class ModelTextureMips
             if(!mid.SequenceEqual(lodMid)||!high.SequenceEqual(lodHigh))throw new InvalidDataException("LOD atlas differs for "+model);
             File.WriteAllBytes(lod,coarse);
         }
-        if(!restore)Console.WriteLine($"Split {VillagerAppearance.Count} villager atlases into resident 32px and optional 64/128px levels");
+        if(!restore)Console.WriteLine($"Split {VillagerAppearance.Count-VillagerAuthoredModels.Count} generated villager atlases into resident 32px and optional 64/128px levels");
     }
     internal static void Validate(string directory)
     {
+        AuthoredVillagerModels.Validate(directory);
         var expected=new HashSet<string>(StringComparer.Ordinal);
         foreach(string model in VillagerAppearance.Models){
+            if(VillagerAuthoredModels.Contains(model))continue;
             byte[] Read(string name)=>File.ReadAllBytes(Path.Combine(directory,name));
             byte[] low=Split(Read(model+".dndmodel"),out var mid,out var high);
             foreach(int edge in new[]{64,128}){

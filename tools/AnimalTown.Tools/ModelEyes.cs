@@ -1,39 +1,73 @@
 using AnimalTown;
 using System.Buffers.Binary;
 
-// Take just the eye record from a TexelDolphin export. The game's own
-// normalized model, winding, idle clips and progressive GX atlas stay intact.
+// Eye overrides and immutable authored packages share the ATEY trailer.
+// An optional TNT1 palette follows it and must survive every package rebuild.
 internal static class ModelEyes
 {
+    internal const int TintLength=128;
     private static int Int(byte[] b,int at)=>BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(at));
-    internal static int End(byte[] b)=>checked((Int(b,100)+Int(b,104)+31)&~31);
+    internal static int End(byte[] b)
+    {
+        if(b.Length<160)throw new InvalidDataException("Truncated model header.");
+        long end=((long)Int(b,100)+Int(b,104)+31)&~31L;
+        if(Int(b,100)<160||Int(b,104)<4||end<160||end>b.Length)throw new InvalidDataException("Invalid model trailer offset.");
+        return (int)end;
+    }
+
+    internal static byte[] Trailer(byte[] model)
+    {
+        int end=End(model),remaining=model.Length-end,at=end;
+        if(remaining==0)return [];
+        if(remaining>=EyeRecord.Length&&Int(model,at)==0x41544559){
+            int nodes=Int(model,20);
+            if(nodes<160||nodes>model.Length-4||!EyeRecord.Valid(model.AsSpan(at,EyeRecord.Length).ToArray(),Int(model,nodes)))
+                throw new InvalidDataException("Invalid villager eye profile.");
+            at+=EyeRecord.Length;remaining-=EyeRecord.Length;
+        }
+        if(remaining!=0){
+            if(remaining!=TintLength||Int(model,at)!=0x544e5431||
+               ModelMemoryPlan.Hash(model,at,124)!=unchecked((uint)Int(model,at+124)))
+                throw new InvalidDataException("Invalid villager tint palette.");
+            for(int slot=0;slot<7;slot++){
+                int entry=at+4+slot*16;
+                bool used=Int(model,entry)!=0;
+                if(used&&(model[entry+3]==0||model[entry+4]==0))throw new InvalidDataException("Invalid villager tint slot.");
+                bool ended=!used;
+                for(int i=4;i<16;i++){
+                    byte value=model[entry+i];
+                    if(value==0){ended=true;continue;}
+                    if(ended||value<32||value>126)throw new InvalidDataException("Invalid villager tint label.");
+                }
+            }
+            for(int i=116;i<124;i++)if(model[at+i]!=0)throw new InvalidDataException("Invalid villager tint reserved bytes.");
+        }
+        return model[end..];
+    }
 
     internal static byte[]? Read(byte[] model)
     {
-        if(model.Length<160)throw new InvalidDataException("Truncated model header.");
-        int end=End(model);
-        int length=model.Length-(ModelTints.Read(model)?.Length??0);
-        if(end==length)return null;
-        if(end<160||length-end!=EyeRecord.Length)throw new InvalidDataException("Unexpected model trailer.");
-        var record=model[end..length];
-        if(!EyeRecord.Valid(record,Int(model,Int(model,20))))throw new InvalidDataException("Invalid villager eye profile.");
-        return record;
+        byte[] trailer=Trailer(model);
+        return trailer.Length>=EyeRecord.Length&&Int(trailer,0)==0x41544559?trailer[..EyeRecord.Length]:null;
     }
 
-    private static byte[] Append(byte[] model,byte[] record)
+    internal static byte[]? Tint(byte[] model)
     {
-        var result=new byte[End(model)+EyeRecord.Length];
+        byte[] trailer=Trailer(model);
+        return trailer.Length>=TintLength?trailer[^TintLength..]:null;
+    }
+
+    private static byte[] Append(byte[] model,byte[] trailer)
+    {
+        var result=new byte[End(model)+trailer.Length];
         model.AsSpan(0,End(model)).CopyTo(result);
-        record.CopyTo(result,result.Length-record.Length);
+        trailer.CopyTo(result,result.Length-trailer.Length);
         BinaryPrimitives.WriteInt32BigEndian(result.AsSpan(8),result.Length);
         return result;
     }
 
     internal static byte[] Preserve(byte[] original,byte[] rebuilt)
-    {
-        if(Read(original) is { } eyes)rebuilt=Append(rebuilt,eyes);
-        return ModelTints.Read(original) is { } palette?ModelTints.Attach(rebuilt,palette):rebuilt;
-    }
+        =>Append(rebuilt,Trailer(original));
 
     // GLTFLoader removes punctuation such as the colon in mixamorig:Head.
     // Key by canonical name since export and normalization can reorder nodes.
@@ -65,8 +99,8 @@ internal static class ModelEyes
         Bind(30,68);
         if(record[34]>0)Bind(32,72);
         BinaryPrimitives.WriteUInt32BigEndian(record.AsSpan(92),EyeRecord.Hash(record));
-        var result=Append(original,record);
-        return ModelTints.Read(original) is { } palette?ModelTints.Attach(result,palette):result;
+        byte[]? tint=Tint(original);
+        return Append(original,tint is null?record:record.Concat(tint).ToArray());
     }
 
     // Optional source override. Keep the 96-byte authoring copy under source
@@ -89,6 +123,9 @@ internal static class ModelEyes
         var catalog=new byte[VillagerAppearance.Count*TintPalette.Length];
         for(int id=0;id<VillagerAppearance.Count;id++){
             string key=VillagerAppearance.Models[id];
+            // Embedded authoring records are part of these supplied packages.
+            // A legacy .eyes file must not replace them or erase their palette.
+            if(VillagerAuthoredModels.Contains(key))continue;
             string path=Path.Combine(root,"out/disc",key+".dndmodel");
             byte[] original=File.ReadAllBytes(path);
             ModelLodCooker.Sections(original);

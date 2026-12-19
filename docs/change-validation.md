@@ -7,7 +7,7 @@ when that ref is an ancestor to select the committed changes on your branch.
 Native checks use the Linux builder image through Docker, or `-NativeInProcess`
 when already inside it. Use `-Full` when a broad run is deliberately required.
 
-The runner and release workflow use the same dependency map in
+The local runner uses the dependency map in
 `tools/validation-plan.ps1`. The plan picks host suites and resource fixtures.
 
 | Change | Selected checks |
@@ -60,33 +60,28 @@ union of every file's dependencies, regardless of file order.
 The older inline gameplay/render/texture checks remain together
 as `core`; they can be split later if their measured cost warrants it.
 
-PR CI compares the head commit to its merge base with the PR base SHA, covering
-all commits in the PR without including unrelated unreleased changes on main.
-Main-branch CI and the default local runner compare all commits since the
-preceding first-parent ancestor release tag
-(`vmajor.minor.patch` or branch `vmajor.minor.patch+<hash>`, with legacy
-four-part and `build-<hash>` compatibility),
-not merely the last pushed commit. Thus an unreleased/failed commit's changes
-remain in the next plan. Renames include both old and new paths. Missing history,
-an invalid base or manual workflow dispatch selects full validation. Reruns exclude
-the current commit's own tag when finding the preceding release.
+## Pull requests and local builds
 
-The release workflow runs **Tests → Build → Release** for main, manual release
-runs, and PRs that affect release contents. Tests runs the selected host suites
-and verifies the bootable console packages. PRs that change the online client
-can build an experimental online candidate for manual qualification.
-Build uses that same ISO and Depot app, compiles the backend and tools, and
-prepares release files from the same clean commit. Release verifies recorded
-identity and hashes before uploading. PRs with host-only tests skip the
-console build and publishing. Docs-only PRs skip component checks and the
-builder image. PostgreSQL starts when the plan selects backend integration.
+The required read-only `pipeline` has a 20-minute timeout. Run
+`pwsh -File tools/test-ci.ps1` to reproduce its version tests, managed builds
+of the disc and Depot profiles, server build and UI, menu, text, dialogue and
+keyboard checks. Changes to water rendering also run terrain and water checks
+in parallel. Pull requests do not start a database or build native packages.
+
+For full regression coverage, run the [Linux build](linux-build.md) with
+`-Target tests`, `all` or `release`. These targets refresh the full plan even
+after a narrower development run. They include PostgreSQL integration, policy,
+rendering, resources, native checks and both console packages. Use `checks`
+to run the selected host plan.
+
+Main pushes and manual release runs build the console pair after the required
+job passes. The release job verifies the cooked assets, ISO and Depot app,
+builds the backend and tools, and checks identity and hashes before uploading.
 
 Local menu/backend/docs-only checks do not restore the game SDK or copy native
 sources. Native archive/recycling checks regenerate the AOT C source bundle and
 run `patch-native.ps1` host fixtures; they do not compile a console executable.
-Selected native patch fixtures run against the disc candidate during a release
-build. Full validation also runs them against the independently built Depot
-candidate. Cooked model admission and package verification run for every
+Full local builds run patch fixtures against the disc and Depot candidates. Cooked model admission and package verification run for every
 release candidate.
 
 Every release includes schema 4 `validation-plan.json` with its source commit,
@@ -97,20 +92,3 @@ full coverage is requested.
 
 Automated validation runs without the Dolphin emulator. Record manual gameplay
 and physical hardware results against the exact release artifacts tested.
-
-### Backend-only pull request pilot
-
-The required `pipeline` reports its selected lane and why. PRs that modify existing
-allowlisted hosted simulation, calendar, NPC commerce or NPC visit server source
-files get the existing PostgreSQL integration suite without building or
-publishing a console candidate. Only ordinary in-place file modifications
-qualify; mixed client, wire, startup, asset, schema, package or CI changes, and
-new/deleted/renamed files, keep the existing release selection. Explicit
-`workflow_dispatch` and main pushes still build and qualify both profiles before
-publishing. Title/online UI stays on the existing candidate path until there is
-a verified narrower boot and persistence check.
-
-To compare classification with today's coverage, set the repository variable
-`ANIMALTOWN_PR_VALIDATION_SHADOW=true`: both console builds still run for
-eligible PRs, and the summary records that the backend-only route would have
-applied. This is also the rollback switch.

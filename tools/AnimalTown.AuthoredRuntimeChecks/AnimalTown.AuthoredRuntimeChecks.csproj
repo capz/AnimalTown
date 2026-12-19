@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../shared/AnimalTown.Domain/AnimalTown.Domain.csproj" />
+    <Compile Include="../../game/AnimalTown.GameCube/VillagerVisualSwap.cs" Link="VillagerVisualSwap.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/ModelResources.cs" Link="ModelResources.cs" />
+  </ItemGroup>
+</Project>

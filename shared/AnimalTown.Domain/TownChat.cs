@@ -22,7 +22,7 @@ public static class TownChat
     private static TownChatLine Error(string text)=>new TownChatLine(TownChatKind.Error,"",text);
     public static TownChatLine Submit(GameState state,string input,bool debugEnabled)
     {
-        if(input==null||input.Length>MaximumLength)return Error("Messages can use up to 120 characters.");
+        if(input==null||input.Length>MaximumLength)return Error("Messages can use up to "+MaximumLength+" characters.");
         if(!Supported(input))return Error("Use letters, numbers and punctuation.");
         string text=input.Trim();if(text.Length==0)return Error("Type a message first.");
         // Without debug menus, slash text is ordinary player speech. It never

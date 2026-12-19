@@ -67,7 +67,7 @@ internal static class DepotPackage
     internal static string[] Payload(string directory)
     {
         var files=new SortedSet<string>(StringComparer.Ordinal){
-            "default.dol","opening.bnr","BUILD.txt","version.md","version.json","content.id","runtime.cfg","terrain.cfg","buildings.bin",ModelMemoryCooker.DiscName,"villager-appearance-memory.bin",AnimalTown.TintPalette.FileName,
+            "default.dol","opening.bnr","BUILD.txt","version.md","version.json","content.id","runtime.cfg","terrain.cfg","buildings.bin",ModelMemoryCooker.DiscName,"villager-appearance-memory.bin",ModelMemoryCooker.AuthoredDiscName,AnimalTown.TintPalette.FileName,
             "savebanner.rgb5a3","saveicon.rgb5a3","saving-card.dndtex","gorditas-bold.dndtex","gorditas-bold.metrics","Gorditas-OFL.txt","wordmark.dndtex","item-icons.dndtex",
             "splash-dolphindotnet.dndtex","splash-hypercube-engine.dndtex","cliff-soil.dndtex",PathAssets.DiscName,
             "THIRD-PARTY-NOTICES.txt","DolphinDotNet-LICENSE.txt","Hypercube-LICENSE.txt","Ryu-LICENSE.txt","ufbx-LICENSE.txt","Unicode-LICENSE.txt","DEPOT-README.txt"
@@ -77,9 +77,10 @@ internal static class DepotPackage
         WaterTextureArt.AddPayload(directory,files);
         var models=new SortedSet<string>(new[]{"fox","bunny","giraffe","cat","hamster","spaniel","building","tent"},StringComparer.Ordinal);
         models.UnionWith(VillagerAppearance.Models);
-        foreach(string model in VillagerAppearance.Models)foreach(int edge in new[]{64,128})files.Add(ModelTextureMips.PageName(model,edge));
+        foreach(string model in VillagerAppearance.Models.Where(model=>!VillagerAuthoredModels.Contains(model)))foreach(int edge in new[]{64,128})files.Add(ModelTextureMips.PageName(model,edge));
         foreach(string name in VillagerSpecies.Models)files.Add("picker-"+name+".dndtex");
         foreach(string name in ModelLodCooker.Species)files.Add(name+"-lod1-tex128.dndmodel");
+        files.UnionWith(AuthoredVillagerModels.Files());
         BuildingCatalog.Configure(File.ReadAllBytes(At(directory,"buildings.bin")));
         for(int i=0;i<BuildingCatalog.Count;i++){
             var d=BuildingCatalog.Get(i);
@@ -186,6 +187,7 @@ internal static class DepotPackage
             var manifest=JsonSerializer.Deserialize<PackageManifest>(ReadSmall(At(app,Manifest),1024*1024))??throw new InvalidDataException("Missing package manifest");
             if(manifest.Schema!=1||manifest.Profile!="sd-app"||manifest.Commit!=id.Commit||manifest.Version!=id.Version||manifest.SourceDigest!=id.SourceDigest||manifest.RuntimeProfile!=id.RuntimeProfile||manifest.Files==null)throw new InvalidDataException("Depot manifest identity mismatch");
             ModelTextureMips.Validate(app);
+            AuthoredVillagerModels.VerifyMatchingPayload(At(root,"out/disc"),app);
             string[] expected=Payload(app);
             if(!expected.SequenceEqual(manifest.Files.Keys.Order(StringComparer.Ordinal))||!expected.Append(Manifest).Order(StringComparer.Ordinal).SequenceEqual(Directory.GetFiles(app).Select(Path.GetFileName).Order(StringComparer.Ordinal)))throw new InvalidDataException("Depot archive differs from the runtime whitelist");
             foreach(string name in expected)if(Hash(At(app,name))!=manifest.Files[name])throw new InvalidDataException("Depot payload checksum mismatch: "+name);
@@ -226,5 +228,5 @@ internal static class DepotPackage
         }
         if(seen.Count+1!=reports.Length)throw new InvalidDataException("Unexpected release report file");
     }
-    internal static void Check()=>DepotPackageChecks.Run();
+    internal static void Check(string root)=>DepotPackageChecks.Run(root);
 }
