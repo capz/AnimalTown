@@ -78,7 +78,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         serviceReachable=reachable;
         if(connected)RefreshTowns();
         showOnlineAction=reachable&&eligibleOnlineAction;
-        showUpdate=reachable&&update;
+        showUpdate=update;
         selected=options?OptionsIndex:debug?DebugIndex:updating&&showUpdate?UpdateIndex:
             showOnlineAction&&((hasTown&&linking)||(!hasTown&&restoring))?1:0;
     }

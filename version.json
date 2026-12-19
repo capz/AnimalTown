@@ -1752,6 +1752,33 @@
       ]
     },
     {
+      "id": "compact-running-minimap",
+      "lines": [
+        "A smaller rounded minimap follows you as you run.",
+        "The view shows half the town and stops at its edges.",
+        "Nearby landmarks stay visible and the full map keeps its detail.",
+        "The map releases its temporary pixel buffer after each upload."
+      ]
+    },
+    {
+      "id": "disc-title-independent-update-check",
+      "lines": [
+        "The title screen can find disc updates even when multiplayer is offline.",
+        "The game checks GitHub if the selected server cannot report a newer release.",
+        "Changing servers keeps a confirmed update available.",
+        "Standalone installations still update through Dolphin Depot."
+      ]
+    },
+    {
+      "id": "updated-raccoon-axolotl-authored-models",
+      "lines": [
+        "Raccoon and axolotl villagers use their updated character models.",
+        "Their authored eyes, colors and tint palettes stay with each model.",
+        "All three supplied detail levels keep their matching UVs and textures.",
+        "The villagers keep their existing size and appearance identities."
+      ]
+    },
+    {
       "id": "standalone-tmem-benchmark-20261219",
       "lines": [
         "Added an optional standalone texture memory benchmark.",

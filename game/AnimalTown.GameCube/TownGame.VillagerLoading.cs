@@ -25,14 +25,17 @@ internal sealed partial class TownGame
         for(int actor=0;actor<actors.Length;actor++){
             int slot=VillagerSpecies.Count+actor;
             if(actors[actor]==null||!actorVisibility.Visible[actor]||!ActorAssetsReady(actor)){
-                if(visualOverrides[actor])modelTextures.Demand(slot,actors[actor]?.Model,null,0);
+                if(visualOverrides[actor]&&!VillagerAuthoredModels.Contains(state.ActorAppearance(actor)))modelTextures.Demand(slot,actors[actor]?.Model,null,0);
                 else modelTextures.Forget(slot);
                 continue;
             }
             int edge=actorVisibility.TextureEdges[actor];
             if(visualOverrides[actor]){
                 int appearance=visualSwap!.Selection.Current(state,actor);
-                modelTextures.Demand(slot,actors[actor]!.Model,VillagerAppearance.Models[appearance],villagerMipLimit==32?0:Math.Min(edge,villagerMipLimit));
+                // Authored levels own complete texture chains matched to their
+                // UVs; legacy external atlas pages cannot be applied to them.
+                if(VillagerAuthoredModels.Contains(appearance))modelTextures.Forget(slot);
+                else modelTextures.Demand(slot,actors[actor]!.Model,VillagerAppearance.Models[appearance],villagerMipLimit==32?0:Math.Min(edge,villagerMipLimit));
             }else{
                 int species=actor==0?state.Species:state.NpcSpecies(actor-1);
                 speciesEdges[species]=Math.Max(speciesEdges[species],edge);
@@ -69,6 +72,7 @@ internal sealed partial class TownGame
         for(int type=0;type<BuildingCatalog.Count;type++)if(buildings.ExteriorReady(type))opaque|=1<<type;
         actorVisibility.Prepare(state,villagers.Doors,indoorCamera,waterInspection,cachedPlayerHeight,opaque,
             room==0&&terrain.Ready,fullDetail:session.Draft!=null);
+        RequireVillagerVisuals();
         // A visible base model is required even while scenery streams.
         // Suppress only speculative work until the opaque kits are ready.
         int needed=actorVisibility.NeededMask;

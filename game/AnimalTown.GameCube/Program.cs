@@ -718,7 +718,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             catch(Exception error){loadingFailed=true;resourcesReady=false;loadingLabel="Could not load town assets. Restart with a valid disc.";DebugOverlay.WriteLine("ANIMALTOWN ASSET LOAD FAILED "+error.Message);return;}
             modelResidency.Pump(at,allowDemotion,deadline);
             modelLod.Pump(Clock.Timestamp,deadline);
-            PumpVillagerVisuals();
+            PumpVillagerVisuals(deadline);
         }
         int changedActors=modelLod.ConsumeChangedActors();
 #if ANIMALTOWN_ONLINE_PLAY
@@ -726,11 +726,11 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
 #endif
         for(int actor=1;actor<actors.Length;actor++)if((changedActors&(1<<actor))!=0){restartClips[actor]=true;appliedClips[actor]=-2;if(actors[actor]!=null)attention.Register(actor-1,actors[actor]!);}
         if(!AuditSceneryOnly)PumpVillagerTextures(deadline,NeededVillagersReady&&loadingModel==null&&
-            modelResidency.PendingSpecies<0&&modelLod.PendingSpecies<0&&!buildings.RequiredWorkPending&&
+            modelResidency.PendingSpecies<0&&modelLod.PendingSpecies<0&&!(visualSwap?.Loading??false)&&!buildings.RequiredWorkPending&&
             (room!=0||terrainExitReady)&&!villagers.Doors.Busy(0)&&uvDebug==0&&requestedUv<0);
         residencyBudget.End();
         if(modelResidency.Failures!=residencyFailures){residencyFailures=modelResidency.Failures;TextureCache.TrimUnused();}
-        if(requestedUv>=0&&modelResidency.AllReady&&modelLod.FullReady){int next=requestedUv;requestedUv=-1;ApplyUv(next);}
+        if(requestedUv>=0&&modelResidency.AllReady&&modelLod.FullReady&&(visualSwap?.FullReady??true)){int next=requestedUv;requestedUv=-1;ApplyUv(next);}
         modelSceneReady=room==0||buildings.ReadyForSpace(state,room)&&RoomVillagersReady;
         UpdatePortalReadiness();
         FrameProfile.Add(2,Clock.Timestamp-at);
@@ -746,6 +746,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         modelResidency.RequireForView(state,villagers.Doors,now,waterInspection,uvDebug!=0||requestedUv>=0,outdoorModelLookahead?0:-1);
         modelLod.Paused=uvDebug!=0||loadingModel!=null&&modelResidency.Priority(loadingSpecies)==0||!modelResidency.ReadyForScene;
         modelLod.Require(state,actorVisibility,uvDebug!=0||requestedUv>=0,villagers.Doors);
+        RequireVillagerVisuals();
         modelSceneReady=room==0||buildings.ReadyForSpace(state,room)&&RoomVillagersReady;
         UpdatePortalReadiness();
     }
@@ -762,7 +763,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             var crossing=doors.Actors[actor];
             if(actor==0)doors.ResourcesReady[actor]=NeededVillagersReady&&buildings.ReadyForSpace(state,crossing.Destination.Space.Value)&&
                 buildings.ReadyForSpace(state,room)&&modelLod.FullForSpace(state,doors,crossing.Destination.Space.Value)&&
-                modelLod.FullForSpace(state,doors,room)&&(!crossing.Destination.Space.IsTown||terrainExitReady&&(room==0||!state.Town.Traffic.Winter||renderDebug.ShowGroundMipBands||snowExitReady));
+                modelLod.FullForSpace(state,doors,room)&&VillagerVisualsFullForSpace(crossing.Destination.Space.Value)&&
+                VillagerVisualsFullForSpace(room)&&(!crossing.Destination.Space.IsTown||terrainExitReady&&(room==0||!state.Town.Traffic.Winter||renderDebug.ShowGroundMipBands||snowExitReady));
             else doors.ResourcesReady[actor]=(modelResidency.RequiredActors&(1<<actor))==0||ActorAssetsReady(actor);
         }
     }
@@ -1124,7 +1126,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             case CloudsOption:SetClouds(!terrain.CloudsEnabled);break;
             case 2:case 3:
                 int next=uvDebug^(TestingOption(selected)==2?1:2);
-                if(modelResidency.AllReady&&modelLod.FullReady)ApplyUv(next);else requestedUv=next;
+                if(modelResidency.AllReady&&modelLod.FullReady&&(visualSwap?.FullReady??true))ApplyUv(next);else requestedUv=next;
                 break;
             case 11:RuntimeOptions.ToggleFramePacing();break;
             case 16:weather.RainEnabled=!weather.RainEnabled;break;
@@ -1456,6 +1458,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(AuditSceneryOnly)Array.Clear(actorVisibility.Visible,0,actorVisibility.Visible.Length);
         else for(int actor=1;actor<actors.Length;actor++)if(actorVisibility.Visible[actor]&&!ActorAssetsReady(actor))actorVisibility.Visible[actor]=false;
         modelLod.Require(state,actorVisibility,uvDebug!=0||requestedUv>=0,villagers.Doors);
+        RequireVillagerVisuals();
         UpdateAnimationFrame();
         PrepareGaze();
         if((renderDebug.ForceAttention||attendingVillager>=0)&&villagers.Doors.PlayerFade<1)attention.Prepare();
@@ -1521,8 +1524,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(screen=="notice-board"&&ReadingFormattedNotice)PrepareReleaseNoticeLayout();
         if(grid)itemIcons.Load(wanted);
     }
-    private bool SceneVillagersReady=>AuditSceneryOnly||ForegroundVillagersReady&&modelLod.FullForSpace(state,villagers.Doors,room);
-    private bool RoomVillagersReady=>AuditSceneryOnly||NeededVillagersReady&&modelLod.FullForSpace(state,villagers.Doors,room);
+    private bool SceneVillagersReady=>AuditSceneryOnly||ForegroundVillagersReady&&modelLod.FullForSpace(state,villagers.Doors,room)&&VillagerVisualsFullForSpace(room);
+    private bool RoomVillagersReady=>AuditSceneryOnly||NeededVillagersReady&&modelLod.FullForSpace(state,villagers.Doors,room)&&VillagerVisualsFullForSpace(room);
     private int preparedEnvironmentTint,preparedLampStrength,preparedShadowStrength,tracedLightingMinute=-1;private long preparedSubmitMicroseconds;
     private CliffVisibility NormalCliffView(float focusX,float focusZ,float focusHeight)
     {
@@ -2040,18 +2043,18 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private void DrawMinimap()
     {
         byte opacity=runningMinimap.Opacity;
-        Bulged(MapBackground.MinimapLeft+4,MapBackground.MinimapTop+5,MapBackground.MinimapSize,MapBackground.MinimapSize,MapBackground.MinimapRadius,new Color32(49,72,62,(byte)(130*opacity/255)));
-        mapBackground.DrawMinimap(ui,opacity);
+        Rounded(MapBackground.MinimapLeft+4,MapBackground.MinimapTop+5,MapBackground.MinimapSize,MapBackground.MinimapSize,MapBackground.MinimapRadius,new Color32(49,72,62,(byte)(130*opacity/255)));
+        mapBackground.DrawMinimap(ui,opacity,state.X,state.Z);
         MinimapMarker(32,26,new Color32(187,107,71),3);
         MinimapMarker(50,26,new Color32(132,96,155),3);
         if(state.Town.Koban.Enabled)MinimapMarker(state.Town.Koban.X+1.5f,state.Town.Koban.Z+1.5f,new Color32(73,119,144),3);
         for(int p=0;p<GameState.ProfileCount;p++)if(state.HomePlaced(p))MinimapMarker(state.HomeX(p)+3,state.HomeZ(p)+3,new Color32(220,182,124),4);
-        MinimapMarker(state.X,state.Z,new Color32(35,49,44),6);
-        MinimapMarker(state.X,state.Z,Color32.White,4);
+        MinimapMarker(state.X,state.Z,new Color32(35,49,44),6,true);
+        MinimapMarker(state.X,state.Z,Color32.White,4,true);
     }
-    private void MinimapMarker(float x,float z,Color32 color,float size)
+    private void MinimapMarker(float x,float z,Color32 color,float size,bool player=false)
     {
-        var p=MapBackground.MinimapPosition(x,z);
+        if(!mapBackground.MinimapPosition(x,z,player,out var p))return;
         color.A=runningMinimap.Opacity;
         ui.FillRectangle(new RectF(p.X-size*.5f,p.Y-size*.5f,size,size),color);
     }

@@ -1,4 +1,5 @@
-// ATEY v1. The final 96 bytes follow the six aligned model sections.
+// ATEY v1. This 96-byte record follows the six aligned model sections;
+// an optional TNT1 tint record may follow it.
 // Keep this reader usable by both the desktop cooker and the GameCube AOT.
 internal static class EyeRecord
 {

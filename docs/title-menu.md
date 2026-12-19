@@ -13,10 +13,18 @@ connection in town, and an unplugged cord indicates interrupted online play.
 A small keyboard appears alongside when detected on ports 2–4.
 
 After a successful health check, the title checks both cards again. It offers
-**Restore save** without a town or **Link town** for an unlinked town, and
-**Update** when a newer version is available to the updater. Connection changes
-preserve focus on a surviving action. If an action disappears, focus returns
-to the first row.
+**Restore save** without a town or **Link town** for an unlinked town.
+Connection changes preserve focus on a surviving action. If an action
+disappears, focus returns to the first row.
+
+On disc, **Update** appears when a newer stable ISO is available. If the
+selected server cannot report a newer version, the title checks GitHub's
+compact `update.json` over HTTPS. This also works when the multiplayer service
+is offline. A successful check for a current disc is cached for five minutes.
+Failed checks retry after 30 seconds. Once confirmed, an update stays available
+for the rest of the title session, even when switching channels. The updater
+verifies the release again before downloading. Standalone apps update through
+Dolphin Depot.
 
 > The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
 
