@@ -37,11 +37,11 @@ internal static class OnboardingFlow
     {LoadingScreen.Finish();TextureCache.TrimUnused();AnimalTown.GameCube.NativeTexturePages.Collect();}
     private static bool Review(TownSession session)
     {
-        var state=session.State;int species=state.Species;string name=state.Name,town=state.Town.Name;
+        var state=session.State;int species=state.Species,slot=state.Palette;string name=state.Name,town=state.Town.Name;
         using var view=new OnboardingUi(OnboardingUi.Review,species);string error="";
         bool daylightShortcut=!session.Loaded&&!session.Damaged;
         while(true){
-            view.DrawReview(species,name,town,error,false,daylightShortcut);RuntimeOptions.Wait();Controller.Update();var p=Controller.GetState(0);
+            view.DrawReview(species,slot,name,town,error,false,daylightShortcut);RuntimeOptions.Wait();Controller.Update();var p=Controller.GetState(0);
             if(daylightShortcut&&p.X.WasPressed){EditDaylight(view,state.Town);continue;}
             if(p.B.WasPressed){
                 int x=state.Town.HouseX,z=state.Town.HouseZ;session.Draft!.ClearHome();
@@ -54,7 +54,7 @@ internal static class OnboardingFlow
                 var save=Task.Run(()=>session.SaveOnboarding());
                 try{
                     do{
-                        view.DrawReview(species,name,town,warning,true,daylightShortcut);
+                        view.DrawReview(species,slot,name,town,warning,true,daylightShortcut);
                         RuntimeOptions.Wait();
                     }while(!save.IsCompleted);
                 }finally{
@@ -101,6 +101,7 @@ internal static class OnboardingFlow
             }
             var input=stage==OnboardingUi.Destination?destination:name;
             if(stage==OnboardingUi.Look)view.DrawLook(state.Name,state.Species);
+            else if(stage==OnboardingUi.Tint)view.DrawTint(state.Name,state.Species,state.Palette);
             else view.DrawCounter(stage,input,state,exit,discard,message);
             RuntimeOptions.Wait();Controller.Update();var p=Controller.GetState(0);
             int direction=navigation.Read(exit?"onboard-exit":"onboard",stage,p.Stick.X,p.Stick.Y,(int)p.PressedButtons,Clock.Timestamp,true);
@@ -114,7 +115,8 @@ internal static class OnboardingFlow
             }
             if(p.B.WasPressed){
                 if(stage==OnboardingUi.Name){exit=true;discard=false;}
-                else if(stage==OnboardingUi.Farewell)stage=OnboardingUi.Look;
+                else if(stage==OnboardingUi.Tint)stage=OnboardingUi.Look;
+                else if(stage==OnboardingUi.Farewell)stage=VillagerTints.Mask(state.Species)>1?OnboardingUi.Tint:OnboardingUi.Look;
                 else if(stage==OnboardingUi.Destination||!founding)stage=OnboardingUi.Name;
                 else stage=OnboardingUi.Destination;
                 continue;
@@ -141,6 +143,14 @@ internal static class OnboardingFlow
                     draft.SetSpecies((state.Species+(previous?-1:1)+VillagerSpecies.Count)%VillagerSpecies.Count);
                     view.PrepareLook(state.Species);
                 }
+                if(confirm){
+                    int mask=VillagerTints.Mask(state.Species);
+                    draft.SetTint(state.Palette,mask);
+                    stage=mask>1?OnboardingUi.Tint:OnboardingUi.Farewell;
+                }
+            }else if(stage==OnboardingUi.Tint){
+                int mask=VillagerTints.Mask(state.Species);
+                if(direction!=0)draft.SetTint(TintPalette.Next(mask,state.Palette,previous?-1:1),mask);
                 if(confirm)stage=OnboardingUi.Farewell;
             }else if(confirm)return true;
         }

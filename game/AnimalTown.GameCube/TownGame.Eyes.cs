@@ -50,6 +50,6 @@ internal sealed partial class TownGame
     {
         bool attending=gaze.Target(slot,out float x)>=0;
         float open=VillagerGaze.Opening(slot,eyeTimeMs,EyeCatalog.Styles[VillagerEyes.Style(appearance)].Rest,attending);
-        VillagerEyes.Draw(renderer,pose,actor,appearance,x,open,preparedEnvironmentTint);
+        VillagerEyes.Draw(renderer,pose,actor,appearance,x,open,preparedEnvironmentTint,bodyColors[slot]);
     }
 }

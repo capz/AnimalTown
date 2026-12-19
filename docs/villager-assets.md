@@ -181,3 +181,38 @@ clip duration is preserved.
 Cooked models keep the textures sampled by GX materials. The source GLBs
 retain the full animation and texture data. The picker portrait bake uses the
 same framing and lighting recipe.
+
+## Approved tints
+
+Each model starts with Original only. In TexelDolphin open **Tints**, add a
+name, color and strength, and use **Apply tint** for each approved slot.
+Export a .dndmodel. Run the following in the AnimalTown checkout, replacing
+`wolf` with the matching key from `VillagerAppearance.Models`.
+
+```sh
+dotnet run --project tools/AnimalTown.Tools -c Release -- model-tints . wolf path/to/Wolf_edited.dndmodel
+```
+
+Commit the resulting `assets/models/villagers/tints/wolf.tints` and rebuild.
+Eye approval and placement use the separate `model-eyes` command. The importer
+checks any embedded eye profile against the requested model. Without an eye
+profile the supplied model key determines the destination. Remove the .tints
+file and rebuild to withdraw all colors for that model.
+
+The model cooker keeps the 128-byte TNT1 record after optional ATEY on every
+LOD. The small villager-tints.bin catalog lets the photo screen show named
+swatches without loading character geometry. Use left or right after choosing a
+photo, A to confirm and B to go back. This step is skipped without approvals.
+The residence card modulates a flat illustration, so it only approximates
+the in-world color. In 3D the final GX stage mixes RGB and preserves alpha.
+The cover patches follow the fur, while eye geometry remains independent.
+The game bridges the same operation on its pinned SDK alongside the existing
+texture residency patch. No additional character textures are allocated.
+
+Slot zero is Original. The existing per-profile Palette field stores slots
+0 through 7 for memory cards and online visits. Missing or invalid slots
+resolve to Original. Leave retired numbers empty if old saves should fall
+back. Reusing an old number updates every player who had selected that slot.
+Neighbors keep their names and use their persistent identities to choose
+among available slots, avoiding the local player's choice and earlier
+same-model neighbors when possible.

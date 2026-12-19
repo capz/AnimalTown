@@ -1716,6 +1716,13 @@
       ]
     },
     {
+      "id": "approved-villager-tints-20261218",
+      "lines": [
+        "Choose a tint after your photo when a villager has approved colors.",
+        "The choice stays with your player on the memory card and during online visits.",
+        "Neighbors sharing a model keep their names and use different approved colors when available.",
+        "Mesh eyes keep their own colors. Villagers without approved tints keep their original look."]
+    },{
       "id": "phase-four-widescreen-walking-20261219",
       "lines": [
         "Walking through snowy towns in widescreen uses less memory.",

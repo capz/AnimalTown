@@ -22,6 +22,7 @@ internal static class Program
         if(NativeRenderProbe.Indexed(1)!=1||NativeRenderProbe.Batch(1)!=1)
             throw new InvalidOperationException("GX indexed and batched rendering required");
         RuntimeOptions.Load();
+        VillagerTints.Load();
         SaveCards.Initialize();
         var config=DevConfigStorage.Load();
         DevConfigStorage.ApplyGlobal(config);
@@ -1458,6 +1459,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         modelLod.Require(state,actorVisibility,uvDebug!=0||requestedUv>=0,villagers.Doors);
         RequireVillagerVisuals();
         UpdateAnimationFrame();
+        PrepareTints();
         PrepareGaze();
         if((renderDebug.ForceAttention||attendingVillager>=0)&&villagers.Doors.PlayerFade<1)attention.Prepare();
         phase=FrameProfile.Start();

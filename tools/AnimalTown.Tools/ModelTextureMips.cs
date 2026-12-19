@@ -81,6 +81,7 @@ internal static class ModelTextureMips
             byte[] lod=Read(model+"-lod1-tex128.dndmodel");
             if(!ModelLodCooker.Sections(lod)[3].SequenceEqual(ModelLodCooker.Sections(low)[3])||
                 !lod.AsSpan(112,12).SequenceEqual(low.AsSpan(112,12)))throw new InvalidDataException("Invalid LOD texture "+model);
+            if(!(ModelTints.Read(lod)??[]).SequenceEqual(ModelTints.Read(low)??[]))throw new InvalidDataException("Inconsistent tints for "+model);
             if(!(ModelEyes.Read(lod)??[]).SequenceEqual(ModelEyes.Read(low)??[]))throw new InvalidDataException("Inconsistent eyes for "+model);
         }
         foreach(string path in Directory.GetFiles(directory)){

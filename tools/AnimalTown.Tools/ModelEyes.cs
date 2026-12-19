@@ -7,7 +7,7 @@ internal static class ModelEyes
 {
     internal const int TintLength=128;
     private static int Int(byte[] b,int at)=>BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(at));
-    private static int End(byte[] b)
+    internal static int End(byte[] b)
     {
         if(b.Length<160)throw new InvalidDataException("Truncated model header.");
         long end=((long)Int(b,100)+Int(b,104)+31)&~31L;
@@ -120,6 +120,7 @@ internal static class ModelEyes
     internal static void Apply(string root)
     {
         string directory=Path.Combine(root,"assets/models/villagers/eyes");
+        var catalog=new byte[VillagerAppearance.Count*TintPalette.Length];
         for(int id=0;id<VillagerAppearance.Count;id++){
             string key=VillagerAppearance.Models[id];
             // Embedded authoring records are part of these supplied packages.
@@ -128,14 +129,20 @@ internal static class ModelEyes
             string path=Path.Combine(root,"out/disc",key+".dndmodel");
             byte[] original=File.ReadAllBytes(path);
             ModelLodCooker.Sections(original);
+            Read(original);
             string file=Path.Combine(directory,key+".eyes");
-            byte[] result=original;
-            if(File.Exists(file))result=Import(original,File.ReadAllBytes(file),id);
-            else if(Read(original)!=null){
-                // A deleted authoring override must also clear incremental builds.
-                result=Append(original,Tint(original)??[]);
+            // Reconstruct from the normalized model on every incremental build.
+            byte[] result=original[..End(original)];
+            BinaryPrimitives.WriteInt32BigEndian(result.AsSpan(8),result.Length);
+            if(File.Exists(file))result=Import(result,File.ReadAllBytes(file),id);
+            string palettePath=Path.Combine(root,"assets/models/villagers/tints",key+".tints");
+            if(File.Exists(palettePath)){
+                var palette=File.ReadAllBytes(palettePath);
+                result=ModelTints.Attach(result,palette);
+                palette.CopyTo(catalog,id*TintPalette.Length);
             }
             if(!original.SequenceEqual(result))File.WriteAllBytes(path,result);
         }
+        File.WriteAllBytes(Path.Combine(root,"out/disc",TintPalette.FileName),catalog);
     }
 }
