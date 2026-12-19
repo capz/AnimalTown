@@ -23,6 +23,7 @@ internal static class Program
             throw new InvalidOperationException("GX indexed and batched rendering required");
         RuntimeOptions.Load();
         VillagerTints.Load();
+        if(TmemBenchmark.TryRun())return 0;
         SaveCards.Initialize();
         var config=DevConfigStorage.Load();
         DevConfigStorage.ApplyGlobal(config);
@@ -359,7 +360,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
 #if ANIMALTOWN_ONLINE_PLAY
         if(session.Online!=null)PlayerMovement.Target((float)Math.Sin(facingYaw),(float)Math.Cos(facingYaw),out faceX,out faceZ);
 #endif
-        InitializeJobs();
+        if(TmemBenchmark.Active)villagerMipLimit=32;
+        else InitializeJobs();
         releaseNoticeVersion=BuildInfo.Version;
         releaseNoticeText=BuildInfo.ReleaseSummary;
         releaseNoticeMarkdown=BuildInfo.ReleaseNoticeMarkdown;
@@ -1014,7 +1016,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(screen=="menu")MenuAction();
     }
     private bool FoliageScene=>room==0&&session.Draft==null&&waterInspection==0&&!cliffPreview;
-    private float FoliageSeconds()=>(Clock.Timestamp-sessionStart)*.000001f;
+    private float FoliageSeconds()=>(float)RenderSeconds;
     partial void RecordFallFootstep(float beforeX,float beforeZ)
     {
         if(screen=="world"&&FoliageScene&&terrain.SeasonAt(month,renderDebug.SeasonOverride)==2)
@@ -1416,7 +1418,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         var lighting=daylight.Lighting;
         if(screen==DaylightLocationMenu.Screen)daylightMenu.Prepare(townClock);
         int sunlight=room==0?lighting.Sunlight:255;
-        if(room==0)terrain.AnimateShadows((Clock.Timestamp-sessionStart)/1000000.0,month,sunlight);
+        if(room==0)terrain.AnimateShadows(RenderSeconds,month,sunlight);
         int environmentTint=room==0?lighting.Tint:0xffffff;
         int lampStrength=room==0?lighting.Lamps:0;
         townLights.Prepare(state,lampStrength);
@@ -1424,7 +1426,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         long masksAt=FrameProfile.Start();villagerShadows.PrepareMasks(preparationDeadline);FrameProfile.DetailEnd(4,masksAt);
         if(room==0){
             terrain.Prepare(state,room,month,villagerShadows,preparationDeadline,cliffPreview);
-            terrain.Animate((Clock.Timestamp-sessionStart)/1000000.0);
+            terrain.Animate(RenderSeconds);
         }
         else{terrain.ReleasePaths();int steps=0;while(steps<8&&Clock.Timestamp<preparationDeadline){if(!villagerShadows.Advance())break;steps++;}}
         FrameProfile.End(2,phase);
@@ -1451,7 +1453,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             clockFade=default;
         }
         terrain.PrepareWaterOptics(state.Z,sunlight,environmentTint,room==0,cachedPlayerHeight,renderDebug.SnowDarkness,renderDebug.SnowRimStrength*25,renderDebug.SnowRimSpread*25);
-        if((weather.Raining(room)||weather.Snowing(room))&&villagers.Doors.PlayerFade<1)rain.Prepare(state,(Clock.Timestamp-sessionStart)/1000000.0,cachedPlayerHeight,weather.Snowing(room));
+        if((weather.Raining(room)||weather.Snowing(room))&&villagers.Doors.PlayerFade<1)rain.Prepare(state,RenderSeconds,cachedPlayerHeight,weather.Snowing(room));
         else rain.Dispose();
         PrepareFoliage(environmentTint);
         if(AuditSceneryOnly)Array.Clear(actorVisibility.Visible,0,actorVisibility.Visible.Length);

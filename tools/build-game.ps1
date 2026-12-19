@@ -1,5 +1,5 @@
 # OnlinePairing and OnlinePlay are accepted for older build commands. All console builds include both.
-param([switch]$SkipAssets,[switch]$NativeInProcess,[switch]$RunNativeTests,[string]$ValidationPlan='',[ValidateRange(0,7)][int]$RuntimeProfile=4,[switch]$OnlinePairing,[switch]$OnlinePlay)
+param([switch]$SkipAssets,[switch]$NativeInProcess,[switch]$RunNativeTests,[string]$ValidationPlan='',[ValidateRange(0,7)][int]$RuntimeProfile=4,[switch]$OnlinePairing,[switch]$OnlinePlay,[switch]$TmemBenchmark)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 function Run([string]$File, [string[]]$Arguments) {
@@ -241,6 +241,15 @@ VerifyNativeNetworking 'out/native-depot'
 & (Join-Path $PSScriptRoot 'patch-native.ps1') -Root $projectRoot -NativeDirectory 'out/native-depot' -SkipTests:(!$testPatches -or !$validation.full)
 CompileNative 'out/native-depot' 'all'
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','depot-receipt',$projectRoot)
+if($TmemBenchmark){
+    # Separately compiled SD-only benchmark. It cannot fall into the title or
+    # save-card initialization when the marker is missing.
+    Run dotnet @('build','game/AnimalTown.GameCube','-c','Release','--no-restore','-v','quiet','-p:DepotProfile=true','-p:TmemBenchmarkProfile=true')
+    Run dotnet @("$sdkRoot/tools/compiler/DolphinDotNet.Compiler.dll",'--bundle','game/AnimalTown.GameCube/bin/Release/net8.0/AnimalTown.GameCube.dll','out/native-tmem')
+    VerifyNativeNetworking 'out/native-tmem'
+    & (Join-Path $PSScriptRoot 'patch-native.ps1') -Root $projectRoot -NativeDirectory 'out/native-tmem' -TmemBenchmark -SkipTests:(!$testPatches -or !$validation.full)
+    CompileNative 'out/native-tmem' 'all'
+}
 $nativeOutput=Join-Path $projectRoot 'out/native'
 # The same SDK package emits the validated IPL image and ships its MIT license.
 # No independently versioned boot download or game-owned C build is needed.
@@ -283,6 +292,9 @@ $thirdParty+="Jitterentropy 3.7.0: see Jitterentropy-LICENSE.txt and source/jitt
 Copy-Item -LiteralPath (Join-Path $notices 'THIRD-PARTY-NOTICES.txt') -Destination (Join-Path $projectRoot 'out/disc') -Force
 $depot=Join-Path $projectRoot "out/AnimalTown-$gameVersion-depot.zip"
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','depot',$projectRoot,$depot)
+if($TmemBenchmark){
+    Run python3 @('tools/package-tmem-benchmark.py',$depot,'out/native-tmem/Game.dol',"out/AnimalTown-$gameVersion-tmem-benchmark.zip")
+}
 try{
     $sourceIso=Join-Path $discStage 'source.iso'
     Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','iso',$projectRoot,'out/native/Game.dol',$gameVersion,$sourceIso)

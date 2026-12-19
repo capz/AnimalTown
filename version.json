@@ -1784,6 +1784,15 @@
         "All three supplied detail levels keep their matching UVs and textures.",
         "The villagers keep their existing size and appearance identities."
       ]
+    },
+    {
+      "id": "standalone-tmem-benchmark-20261219",
+      "lines": [
+        "Added an optional standalone texture memory benchmark.",
+        "Compare no preloading with 128, 256 and 512 KiB of dedicated texture memory.",
+        "Measure the ordinary town renderer and a separate real-asset texture fixture.",
+        "The regular game does not enable experimental GX texture preloading."
+      ]
     }
   ]
 }
