@@ -1750,6 +1750,15 @@
         "Local builds run the full regression suite.",
         "Console packages build after merge or on manual request."
       ]
+    },
+    {
+      "id": "compact-running-minimap",
+      "lines": [
+        "A smaller rounded minimap follows you as you run.",
+        "The view shows half the town and stops at its edges.",
+        "Nearby landmarks stay visible and the full map keeps its detail.",
+        "The map releases its temporary pixel buffer after each upload."
+      ]
     }
   ]
 }
