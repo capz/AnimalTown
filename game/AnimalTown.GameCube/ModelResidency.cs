@@ -63,6 +63,7 @@ internal sealed class ModelResidency
     internal bool Enabled=true;
     internal bool BackgroundNpcRestores;
     internal bool SceneryReady;
+    internal int TravelHeadroom;
     internal int OnlineSpeciesMask=0;
     internal int VisibleActors=-1,ImminentActors=-1,LookaheadActors=-1;
     internal int Demotions,Restores,Cancellations,Failures,BackingReleases;
@@ -98,11 +99,12 @@ internal sealed class ModelResidency
     internal bool CanAdmitBackgroundPackage(int species,int peak,int rank,long now)
     {
         if(!BackgroundNpcRestores||species==playerSpecies||(OnlineSpeciesMask&(1<<species))!=0||Memory==null)return true;
-        // Once required scenery is in place, a visible actor can use the
-        // normal peak ticket. Requiring two peaks here can deny it forever.
-        // Leave the overlap bound intact for speculative and competing work.
-        if(rank==0&&SceneryReady)return true;
-        int headroom=BackgroundPackageHeadroom(peak);
+        // After the scene loads, protect just the next terrain update. Without
+        // that allowance a new NPC can consume the whole prefetch saving and
+        // leave snow edges permanently waiting for a few KiB during a walk.
+        bool ready=rank==0&&SceneryReady;
+        if(ready&&TravelHeadroom==0)return true;
+        int headroom=ready?AddBytes(peak,TravelHeadroom):BackgroundPackageHeadroom(peak);
         if(!Memory.Available)return false;
         if(rank>0)return CanAdmitLookahead(Memory,rank,headroom,now);
         if(Memory.CanAdmit(headroom,now,true))return true;

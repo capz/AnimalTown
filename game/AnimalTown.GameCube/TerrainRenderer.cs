@@ -33,7 +33,9 @@ internal sealed partial class TerrainRenderer : IDisposable
     internal TerrainSection CreateArchiveSection()=>new TerrainSection(soil,waterMaterial,true);
     private GameState? archiveState;
     internal void RecordRegionStage(){BuiltThisFrame++;}
-    private readonly TerrainStream stream=new TerrainStream();
+    private readonly TerrainStream stream=new TerrainStream(compactPrefetch:RenderView.AspectRatio>1.5f);
+    // A ready winter frame can still need a full snow mask on the next step.
+    internal int TravelHeadroom=>legacy&&stream.CompactPrefetch&&snowTransform!=null?SnowMaskPeakBytes:0;
     private readonly TerrainSection?[] sections=new TerrainSection?[TerrainStream.Capacity];
     private readonly FloorStrips staging=new FloorStrips(TerrainStream.Width*TerrainStream.Height);
     private readonly TerrainSoil soil=new TerrainSoil();

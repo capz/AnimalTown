@@ -8,6 +8,10 @@ public sealed class TerrainStream
     public const int Width=8,Height=4,Capacity=256;
     public const float Prefetch=12;
     public const float HorizonRadius=4;
+    // Keep a full section row of guard space around the wider view. The
+    // search rectangle and movement priority still cover the full lookahead.
+    public bool CompactPrefetch {get;}
+    public TerrainStream(bool compactPrefetch=false){CompactPrefetch=compactPrefetch;}
     private const int MinX=-(CylinderWorld.ViewHalfWidth+(int)Prefetch)/Width-1,MinZ=-(TerrainTiles.GroundRowsAhead+(int)Prefetch)/Height-1;
     private const int Columns=(Town.Width+2*CylinderWorld.ViewHalfWidth+(int)Prefetch*2)/Width+5;
     private const int Rows=(Town.Height+TerrainTiles.GroundRowsAhead+TerrainTiles.GroundRowsBehind+(int)Prefetch*2)/Height+5;
@@ -55,11 +59,12 @@ public sealed class TerrainStream
         cachedX=fx;cachedZ=fz;WantedCount=0;
         int left=(int)Math.Floor((fx-CylinderWorld.ViewHalfWidth-Prefetch)/Width)*Width,right=(int)Math.Floor((fx+CylinderWorld.ViewHalfWidth+Prefetch)/Width)*Width;
         int top=(int)Math.Floor((fz-TerrainTiles.GroundRowsAhead-Prefetch)/Height)*Height,bottom=(int)Math.Floor((fz+TerrainTiles.GroundRowsBehind+Prefetch)/Height)*Height;
+        float guard=CompactPrefetch?Height:Prefetch;
         for(int cz=top;cz<=bottom;cz+=Height){
             var center=CylinderRows.At(cz+Height/2,1);motion.Point(center.Y,center.Z,out float py,out float pz);ahead.Point(center.Y,center.Z,out float ay,out float az);az-=leadZ;
             var box=new TerrainSectionBounds(CylinderRows,motion,cz,fz);var future=new TerrainSectionBounds(CylinderRows,ahead,cz,fz+leadZ);
-            float requestedWidth=RenderView.SphereRowWidth(py,pz,6.75f+Prefetch,fx,fz);
-            if(requestedWidth<0||!RenderView.TerrainHorizon(py,pz,HorizonRadius+Prefetch,fz))continue;
+            float requestedWidth=RenderView.SphereRowWidth(py,pz,6.75f+guard,fx,fz);
+            if(requestedWidth<0||!RenderView.TerrainHorizon(py,pz,HorizonRadius+guard,fz))continue;
             float halfWidth=Width*.5f+TerrainSectionBounds.SideGuard;
             float visibleWidth=RenderView.TerrainHorizon(py,pz,HorizonRadius,fz)?RenderView.BoxRowWidth(box.MinY,box.MinZ,box.MaxY,box.MaxZ,halfWidth,fx,fz):-1;
             float upcomingWidth=RenderView.TerrainHorizon(ay,az,HorizonRadius,fz)?RenderView.BoxRowWidth(future.MinY,future.MinZ-leadZ,future.MaxY,future.MaxZ-leadZ,halfWidth,fx,fz):-1;
@@ -70,9 +75,22 @@ public sealed class TerrainStream
                 if(Math.Abs(column)>requestedWidth)continue;
                 bool visible=Math.Abs(column)<=visibleWidth;
                 bool upcoming=Math.Abs(column-leadX)<=upcomingWidth;
-                if(WantedCount>=Capacity)throw new InvalidOperationException("Terrain prefetch exceeds cache capacity");
-                candidateX[WantedCount]=cx;candidateZ[WantedCount]=cz;candidateVisible[WantedCount]=visible;
-                float dx=cx+Width*.5f-fx-leadX,dz=cz+Height*.5f-fz-leadZ;priority[WantedCount++]=dx*dx+dz*dz+(visible?0:upcoming?50000:100000);
+                float dx=column-leadX,dz=cz+Height*.5f-fz-leadZ;
+                float score=dx*dx+dz*dz+(visible?0:upcoming?50000:100000);
+                int target=WantedCount;
+                if(target==Capacity){
+                    // Widescreen can request 258 sections for 256 slots. Only
+                    // trim speculative work, even if a visible row arrives last.
+                    target=-1;
+                    for(int i=0;i<Capacity;i++)
+                        if(!candidateVisible[i]&&(target<0||priority[i]>priority[target]))target=i;
+                    if(target<0){
+                        if(visible)throw new InvalidOperationException("Visible terrain exceeds cache capacity");
+                        continue;
+                    }
+                    if(!visible&&score>=priority[target])continue;
+                }else WantedCount++;
+                candidateX[target]=cx;candidateZ[target]=cz;candidateVisible[target]=visible;priority[target]=score;
             }
         }
         }
@@ -94,9 +112,15 @@ public sealed class TerrainStream
         if(MissingWanted==0)return;
         int selected=lookup[Index(nextX,nextZ)]-1;
         if(selected<0){
-            if(Count<Capacity)selected=Count++;
+            // Recycle at the compact window's high-water mark. Otherwise a
+            // long walk eventually retains 256 meshes even with a small guard.
+            if(Count<Capacity&&(!CompactPrefetch||Count<WantedCount))selected=Count++;
             else{
-                for(int n=0;n<Capacity;n++){int candidate=(cursor+n)%Capacity;if(wanted[candidate])continue;selected=candidate;cursor=(candidate+1)%Capacity;break;}
+                for(int n=0;n<Count;n++){
+                    int candidate=(cursor+n)%Count;
+                    if(wanted[candidate])continue;
+                    selected=candidate;cursor=(candidate+1)%Count;break;
+                }
                 if(selected<0)throw new InvalidOperationException("No recyclable terrain cache slot");
                 lookup[Index(X[selected],Z[selected])]=0;
             }
