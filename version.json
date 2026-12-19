@@ -1802,6 +1802,15 @@
         "The globe returns automatically when the server reconnects.",
         "Online visits continue to show their live connection status."
       ]
+    },
+    {
+      "id": "hotplug-keyboard-enter-chat",
+      "lines": [
+        "Press Enter during free play to start typing a message.",
+        "Enter sends your message once it contains text.",
+        "Menus and conversations keep focus while open.",
+        "Connecting or removing a keyboard updates the clock icon."
+      ]
     }
   ]
 }

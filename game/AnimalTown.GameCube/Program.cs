@@ -842,6 +842,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     internal void Input(ControllerState p)
     {
         keyboard.Poll();
+        if(!keyboard.Connected)physicalDraft=null;
         bool editing=EditingSettings;
         HandleInput(p);
         if(editing&&!EditingSettings&&!Saving)SaveMenuSettings();
@@ -949,7 +950,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             if(p.B.WasPressed&&state.HousePlaced){relocate=false;screen="world";}return;
         }
         if(screen=="world"&&villagers.Doors.Busy(0))return;
-        if(screen=="world"&&PhysicalChatInput())return;
+        if(screen=="world"&&!p.Start.WasPressed&&PhysicalChatInput())return;
         if(screen=="world"&&!chord&&p.R.WasPressed){OpenChat();return;}
         if(p.Start.WasPressed){OpenSettings();return;}
         if(p.Y.WasPressed){screen=screen=="map"?"world":"map";return;}
