@@ -19,6 +19,7 @@ function Run([string]$file,[string[]]$arguments){& $file @arguments;if($LASTEXIT
 if($plan.rendering.Count){Run dotnet @('run','--project','tests/AnimalTown.RenderingChecks','-c','Release','--','--suites',($plan.rendering -join ','))}
 if($plan.managed.Count){Run dotnet @('run','--project','tests/AnimalTown.Checks','-c','Release','--','--suites',($plan.managed -join ','))}
 if('text' -in $plan.managed){Run dotnet @('run','--project','tools/AnimalTown.KeyboardChecks','-c','Release')}
+if('ui' -in $plan.managed -or $plan.onlineCandidate){Run dotnet @('run','--project','tools/AnimalTown.UpdateChecks','-c','Release')}
 if('release-bundle' -in $plan.native){& ./tests/release-publish.ps1}
 $resourceProjects=@{
     memory='AnimalTown.MemoryChecks'

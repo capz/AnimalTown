@@ -1750,6 +1750,15 @@
         "Local builds run the full regression suite.",
         "Console packages build after merge or on manual request."
       ]
+    },
+    {
+      "id": "disc-title-independent-update-check",
+      "lines": [
+        "The title screen can find disc updates even when multiplayer is offline.",
+        "The game checks GitHub if the selected server cannot report a newer release.",
+        "Changing servers keeps a confirmed update available.",
+        "Standalone installations still update through Dolphin Depot."
+      ]
     }
   ]
 }

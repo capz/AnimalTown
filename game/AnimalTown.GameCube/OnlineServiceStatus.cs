@@ -9,25 +9,26 @@ using Dolphin.Security;
 using Dolphin.Serialization.Json;
 using ConsoleHttp = Dolphin.Network.Http;
 
-// One bounded, anonymous health request at a time. The title keeps rendering
+// One bounded, anonymous request at a time. The title keeps rendering
 // while the SDK services adapter setup, entropy, DNS and HTTPS asynchronously.
 internal sealed class OnlineServiceStatus : IDisposable
 {
-    private const long RetryDelay=30000000,CheckTimeout=60000000;
+    private const long RetryDelay=30000000,CheckTimeout=60000000,FeedInterval=300000000;
     private string selected="",checking="";
-    private long nextCheck,deadline;
-    private bool disposed,networkUsed,tlsReady,checkHealthy;
+    private long nextHealth,nextFeed,deadline;
+    private bool disposed,networkUsed,tlsReady,checkingFeed;
     private CancellationTokenSource? cancel;
     private ConsoleHttp.HttpClient? client;
-    private Task? request;
-    private bool newer;
+    private Task<string?>? request;
     internal bool UpdateAvailable {get;private set;}
     internal bool Reachable {get;private set;}
 
     internal void Select(string origin)
     {
         if(selected==origin)return;
-        selected=origin;Reachable=UpdateAvailable=false;nextCheck=0;
+        selected=origin;Reachable=false;nextHealth=0;
+        // Check the new channel promptly. A confirmed release still applies
+        // to the same disc, regardless of which channel the player selects.
         cancel?.Cancel();client?.Dispose();
     }
 
@@ -36,27 +37,46 @@ internal sealed class OnlineServiceStatus : IDisposable
         if(disposed)return;
         Select(origin);
         if(request!=null){
-            if(now>=deadline){Reachable=UpdateAvailable=false;cancel!.Cancel();client!.Dispose();}
+            bool expired=now>=deadline;
+            if(expired){cancel!.Cancel();client!.Dispose();}
             if(!request.IsCompleted)return;
             bool cancelled=cancel!.IsCancellationRequested;
-            request.GetAwaiter().GetResult();
-            bool healthy=checkHealthy&&!cancelled;
+            string? latest=request.GetAwaiter().GetResult();
             request=null;client!.Dispose();client=null;cancel!.Dispose();cancel=null;
-            if(checking==selected&&(!cancelled||now>=deadline)){
-                Reachable=healthy&&now<deadline;
-                UpdateAvailable=Reachable&&newer;
-                nextCheck=now+RetryDelay;
-                DebugOverlay.WriteLine("ANIMALTOWN TITLE SERVER "+OnlineServiceChannel.Label(selected)+" "+(Reachable?"reachable":"unreachable"));
-            }
+            if(checking==selected&&(!cancelled||expired))Complete(expired?null:latest,now);
         }
-        if(selected.Length==0||now<nextCheck)return;
-        newer=false;checkHealthy=false;checking=selected;deadline=now+CheckTimeout;
+        // Prefer the cached server answer. An older or unreachable service
+        // must never prevent an independent check of the public release.
+        checkingFeed=selected.Length==0||now<nextHealth;
+        if(checkingFeed&&(!UpdaterLaunch.Available||UpdateAvailable||now<nextFeed))return;
+        checking=selected;deadline=now+CheckTimeout;
         cancel=new CancellationTokenSource();
-        client=new ConsoleHttp.HttpClient{MaximumResponseBytes=1024,MaximumStreamBytes=1024,MaximumRedirects=0};
-        request=Check(client,checking,cancel.Token);
+        int limit=checkingFeed?OnlineUpdateFeed.MaximumBytes:1024;
+        client=new ConsoleHttp.HttpClient{MaximumResponseBytes=limit,MaximumStreamBytes=limit,MaximumRedirects=checkingFeed?2:0};
+        request=Check(client,checking,checkingFeed,cancel.Token);
     }
 
-    private async Task Check(ConsoleHttp.HttpClient http,string origin,CancellationToken token)
+    private void Complete(string? latest,long now)
+    {
+        if(checkingFeed){
+            nextFeed=now+(latest==null?RetryDelay:FeedInterval);
+            DebugOverlay.WriteLine("ANIMALTOWN TITLE UPDATE FEED "+(latest??"unavailable"));
+        }else{
+            Reachable=latest!=null;
+            nextHealth=now+RetryDelay;
+            DebugOverlay.WriteLine("ANIMALTOWN TITLE SERVER "+OnlineServiceChannel.Label(selected)+" "+(Reachable?"reachable":"unreachable"));
+            // No adapter or TLS yet. Let the next health attempt retry setup.
+            if(!tlsReady)nextFeed=nextHealth;
+        }
+        if(!UpdateAvailable&&UpdaterLaunch.Available&&latest!=null&&OnlineUpdateFeed.Newer(BuildInfo.Version,latest)){
+            UpdateAvailable=true;
+            DebugOverlay.WriteLine("ANIMALTOWN TITLE UPDATE AVAILABLE "+latest);
+        }
+    }
+
+    // A non-null health result means the service is reachable, even when it
+    // provides no version. Feed failures never change the server indicator.
+    private async Task<string?> Check(ConsoleHttp.HttpClient http,string origin,bool feed,CancellationToken token)
     {
         try{
             token.ThrowIfCancellationRequested();
@@ -76,48 +96,27 @@ internal sealed class OnlineServiceStatus : IDisposable
                     tlsReady=true;
                 }finally{Array.Clear(entropy,0,entropy.Length);}
             }
-            await OnlinePairing.ResolveOrigin(origin,token);
+            await OnlinePairing.ResolveOrigin(feed?OnlineUpdateFeed.Origin:origin,token);
             token.ThrowIfCancellationRequested();
-            using var message=new ConsoleHttp.HttpRequestMessage(ConsoleHttp.HttpMethod.Get,origin+(UpdaterLaunch.Available?"/health?updates=1":"/health"));
+            string url=feed?OnlineUpdateFeed.Url:origin+(UpdaterLaunch.Available?"/health?updates=1":"/health");
+            using var message=new ConsoleHttp.HttpRequestMessage(ConsoleHttp.HttpMethod.Get,url);
+            if(feed)message.Headers.Add("User-Agent","AnimalTown-Title/1");
+            // The SDK counts both GitHub redirects and all three TLS handshakes
+            // against one HTTP timeout. Each operation captures it at creation.
+            NetworkRuntime.Options.OperationTimeoutMilliseconds=feed?20000:8000;
             using var response=await http.SendAsync(message,ConsoleHttp.HttpCompletionOption.ResponseContentRead,token);
             token.ThrowIfCancellationRequested();
-            if((int)response.StatusCode==200){
-                string json=await response.Content.ReadAsStringAsync();
-                checkHealthy=Healthy(json);
-                if(checkHealthy&&UpdaterLaunch.Available){
-                    string latest=OnlineJson.Read(json).Optional("latest")?.Text??"";
-                    newer=Newer(BuildInfo.Version,latest);
-                }
-            }
-        }catch(Exception){checkHealthy=false;}
+            if((int)response.StatusCode!=200)return null;
+            string json=await response.Content.ReadAsStringAsync();
+            if(!feed)return Healthy(json,out string latest)?latest:null;
+            string version=OnlineUpdateFeed.Read(json);
+            return version.Length==0?null:version;
+        }catch(Exception){return null;}
     }
 
-    internal static bool Newer(string installed,string latest)
+    private static bool Healthy(string json,out string latest)
     {
-        int suffix=installed.IndexOf('+');
-        if(suffix>=0)installed=installed.Substring(0,suffix);
-        int a=0,b=0,comparison=0;
-        for(int i=0;i<3;i++){
-            int local=Component(installed,ref a),remote=Component(latest,ref b);
-            if(local<0||remote<0)return false;
-            if(comparison==0)comparison=remote-local;
-            if(i<2&&(a>=installed.Length||installed[a++]!='.'||b>=latest.Length||latest[b++]!='.'))return false;
-        }
-        return a==installed.Length&&b==latest.Length&&comparison>0;
-    }
-    private static int Component(string text,ref int offset)
-    {
-        int value=0,start=offset;
-        while(offset<text.Length&&text[offset]>='0'&&text[offset]<='9'){
-            int digit=text[offset++]-'0';
-            if(value>(int.MaxValue-digit)/10)return -1;
-            value=value*10+digit;
-        }
-        return offset==start?-1:value;
-    }
-
-    internal static bool Healthy(string json)
-    {
+        latest="";
         var reader=new JsonReader(json);
         if(!reader.Read()||reader.TokenType!=JsonTokenType.StartObject)return false;
         bool service=false,protocol=false;
@@ -131,6 +130,8 @@ internal sealed class OnlineServiceStatus : IDisposable
             }else if(field=="protocol"){
                 if(protocol||reader.TokenType!=JsonTokenType.Number||reader.GetInt32()!=1)return false;
                 protocol=true;
+            }else if(field=="latest"&&reader.TokenType==JsonTokenType.String){
+                latest=reader.Value;
             }else{
                 // Future health metadata must not let nested fields stand in
                 // for the service and protocol at the root of the response.
