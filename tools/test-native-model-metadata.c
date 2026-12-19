@@ -27,8 +27,10 @@ typedef struct {
     struct TownModelTextures *town_textures;
     void *residency;
 } DndModel;
-typedef struct {DndModel *model;int town_first_frame;} DndInstance;
+typedef struct {DndModel *model;int town_first_frame;unsigned town_tint;} DndInstance;
 static DndModel fixture;
+static bool dnd_model_frame_active;
+static DndInstance *dnd_instance_find(int token){(void)token;abort();}
 static struct {unsigned refs,size,hash;void *data;} texture_cache[512];
 static unsigned texture_cache_bytes;
 #define TEXTURE_LOADING UINT32_MAX
