@@ -36,8 +36,34 @@ internal static class TerrainStreamChecks
                     }
                 }
             }
+            CheckWidescreenResidency();
         }finally{RenderView.SetWidescreen(wasWide);}
         Console.WriteLine("Terrain stream checks passed for 4:3 and 16:9 movement, reversals, coverage and bounded prefetch");
+    }
+
+    private static void CheckWidescreenResidency()
+    {
+        RenderView.SetWidescreen(true);
+        var stream=new TerrainStream(compactPrefetch:true);
+        int peak=0;
+        // Cover every half-metre offset within an 8 x 4 section, including
+        // repeated turns. Jump far enough to force recycling on the way back.
+        foreach(int start in new[]{32,96,32})
+        for(int row=0;row<8;row++)for(int column=0;column<16;column++){
+            float x=start+((row&1)==0?column:15-column)*.5f+.25f,z=36+row*.5f+.25f;
+            stream.Prepare(x,z);
+            peak=Math.Max(peak,stream.WantedCount);
+            for(int i=0;stream.BuildSlot>=0;i++){
+                Check(i<TerrainStream.Capacity,"compact stream did not settle");
+                int slot=stream.BuildSlot;
+                stream.Hold();stream.Prepare(x,z);
+                Check(stream.BuildSlot==slot&&!stream.Visible[slot],"partial mesh published");
+                stream.Complete();stream.Prepare(x,z);
+            }
+            Check(stream.Ready&&stream.Presentable&&stream.MissingWanted==0,"compact view incomplete");
+            Check(stream.WantedCount>stream.VisibleCount&&stream.Count<=peak&&peak<=185,"widescreen mesh budget");
+            CheckCoverage(stream,x,z);
+        }
     }
 
     // Test the camera against each section directly, independently of the
