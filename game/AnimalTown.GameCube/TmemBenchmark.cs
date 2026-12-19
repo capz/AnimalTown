@@ -180,7 +180,7 @@ internal static class TmemBenchmark
             }
         }
     }
-    private static void Write(Stream stream,string line){var bytes=Encoding.UTF8.GetBytes(line);stream.Write(bytes,0,bytes.Length);}
+    private static void Write(Dolphin.IO.FileStream stream,string line){var bytes=Encoding.UTF8.GetBytes(line);stream.Write(bytes,0,bytes.Length);}
 
     // Rendering fixture, not a second game UI. Identical real GX-native icon,
     // water and heading pages are drawn with the ordinary Draw2D backend.
