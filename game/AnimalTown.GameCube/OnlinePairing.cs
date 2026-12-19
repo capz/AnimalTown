@@ -343,6 +343,14 @@ internal sealed class OnlinePairing
         return bytes;
     }
 
+    internal static string StatusOrigin()
+    {
+        try{return ReadOrigin();}
+        catch(IOException){return "";}
+        catch(FormatException){return "";}
+        catch(InvalidOperationException){return "";}
+    }
+
     internal static string ReadOrigin()
     {
 #if ANIMALTOWN_ONLINE_PAIRING

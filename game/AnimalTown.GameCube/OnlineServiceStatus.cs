@@ -9,11 +9,18 @@ using Dolphin.Security;
 using Dolphin.Serialization.Json;
 using ConsoleHttp = Dolphin.Network.Http;
 
-// One bounded, anonymous request at a time. The title keeps rendering
+// One bounded, anonymous request at a time. Rendering continues
 // while the SDK services adapter setup, entropy, DNS and HTTPS asynchronously.
 internal sealed class OnlineServiceStatus : IDisposable
 {
     private const long RetryDelay=30000000,CheckTimeout=60000000,FeedInterval=300000000;
+    // Carry only a fresh result between scenes. The title must release its
+    // own HTTP client, TLS context and adapter before loading a town.
+    private static string reachableOrigin="";
+    private static long reachableUntil;
+    private bool town;
+    private bool CheckUpdates=>!town&&UpdaterLaunch.Available;
+    internal bool WasReachable {get;private set;}
     private string selected="",checking="";
     private long nextHealth,nextFeed,deadline;
     private bool disposed,networkUsed,tlsReady,checkingFeed;
@@ -23,10 +30,18 @@ internal sealed class OnlineServiceStatus : IDisposable
     internal bool UpdateAvailable {get;private set;}
     internal bool Reachable {get;private set;}
 
+    internal static OnlineServiceStatus ForTown(string origin,long now)
+    {
+        bool fresh=origin.Length!=0&&origin==reachableOrigin&&now<reachableUntil;
+        return new OnlineServiceStatus{town=true,selected=origin,Reachable=fresh,WasReachable=fresh};
+    }
+
+    internal void Update(long now)=>Update(selected,now);
+
     internal void Select(string origin)
     {
         if(selected==origin)return;
-        selected=origin;Reachable=false;nextHealth=0;
+        selected=origin;WasReachable=Reachable=false;nextHealth=0;
         // Check the new channel promptly. A confirmed release still applies
         // to the same disc, regardless of which channel the player selects.
         cancel?.Cancel();client?.Dispose();
@@ -48,7 +63,7 @@ internal sealed class OnlineServiceStatus : IDisposable
         // Prefer the cached server answer. An older or unreachable service
         // must never prevent an independent check of the public release.
         checkingFeed=selected.Length==0||now<nextHealth;
-        if(checkingFeed&&(!UpdaterLaunch.Available||UpdateAvailable||now<nextFeed))return;
+        if(checkingFeed&&(!CheckUpdates||UpdateAvailable||now<nextFeed))return;
         checking=selected;deadline=now+CheckTimeout;
         cancel=new CancellationTokenSource();
         int limit=checkingFeed?OnlineUpdateFeed.MaximumBytes:1024;
@@ -64,11 +79,14 @@ internal sealed class OnlineServiceStatus : IDisposable
         }else{
             Reachable=latest!=null;
             nextHealth=now+RetryDelay;
-            DebugOverlay.WriteLine("ANIMALTOWN TITLE SERVER "+OnlineServiceChannel.Label(selected)+" "+(Reachable?"reachable":"unreachable"));
+            WasReachable|=Reachable;
+            reachableOrigin=Reachable?selected:"";
+            reachableUntil=nextHealth;
+            DebugOverlay.WriteLine((town?"ANIMALTOWN TOWN SERVER ":"ANIMALTOWN TITLE SERVER ")+OnlineServiceChannel.Label(selected)+" "+(Reachable?"reachable":"unreachable"));
             // No adapter or TLS yet. Let the next health attempt retry setup.
             if(!tlsReady)nextFeed=nextHealth;
         }
-        if(!UpdateAvailable&&UpdaterLaunch.Available&&latest!=null&&OnlineUpdateFeed.Newer(BuildInfo.Version,latest)){
+        if(!UpdateAvailable&&CheckUpdates&&latest!=null&&OnlineUpdateFeed.Newer(BuildInfo.Version,latest)){
             UpdateAvailable=true;
             DebugOverlay.WriteLine("ANIMALTOWN TITLE UPDATE AVAILABLE "+latest);
         }
@@ -101,7 +119,7 @@ internal sealed class OnlineServiceStatus : IDisposable
             NetworkRuntime.Options.OperationTimeoutMilliseconds=feed?20000:8000;
             await OnlinePairing.ResolveOrigin(feed?OnlineUpdateFeed.Origin:origin,token);
             token.ThrowIfCancellationRequested();
-            string url=feed?OnlineUpdateFeed.Url:origin+(UpdaterLaunch.Available?"/health?updates=1":"/health");
+            string url=feed?OnlineUpdateFeed.Url:origin+(CheckUpdates?"/health?updates=1":"/health");
             using var message=new ConsoleHttp.HttpRequestMessage(ConsoleHttp.HttpMethod.Get,url);
             if(feed)message.Headers.Add("User-Agent","AnimalTown-Title/1");
             using var response=await http.SendAsync(message,ConsoleHttp.HttpCompletionOption.ResponseContentRead,token);

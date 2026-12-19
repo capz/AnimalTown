@@ -521,10 +521,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
 #if ANIMALTOWN_ONLINE_PAIRING
     private void RefreshOnlineChannel()
     {
-        try{onlineOrigin=OnlinePairing.ReadOrigin();}
-        catch(IOException){onlineOrigin="";}
-        catch(FormatException){onlineOrigin="";}
-        catch(InvalidOperationException){onlineOrigin="";}
+        onlineOrigin=OnlinePairing.StatusOrigin();
         SelectChannel(onlineOrigin);
     }
     private void SelectChannel(string origin)

@@ -451,6 +451,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         }
         SaveCards.WaitForMaintenance();
 #if ANIMALTOWN_ONLINE_PLAY
+        townHealth?.Dispose();
         if(session.Online!=null)NativeFrame.OnlineProbe(50);
 #endif
         LoadingScreen.Finish();ReleaseChatEntry();ReleaseLetterEntry();CloseMailbox();ClearChatPresentation();
@@ -1469,8 +1470,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             var playStatus=ClockPlayStatus.Local;
 #if ANIMALTOWN_ONLINE_PLAY
             var visit=session.Online;
-            if(Dolphin.Network.NetworkRuntime.IsReady)playStatus=ClockPlayStatus.Online;
             if(visit!=null)playStatus=visit.Connected&&!visit.Recovering?ClockPlayStatus.Online:ClockPlayStatus.Disconnected;
+            else if(townHealth?.Reachable==true)playStatus=ClockPlayStatus.Online;
+            else if(townHealth?.WasReachable==true)playStatus=ClockPlayStatus.Disconnected;
 #endif
             clockHud.Prepare(townClock,playStatus,keyboard.Connected);
         }

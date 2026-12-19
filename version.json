@@ -1793,6 +1793,15 @@
         "Measure the ordinary town renderer and a separate real-asset texture fixture.",
         "The regular game does not enable experimental GX texture preloading."
       ]
+    },
+    {
+      "id": "local-town-clock-service-health",
+      "lines": [
+        "The clock now shows server connectivity while you play in town.",
+        "A recent connection carries over from the title screen.",
+        "The globe returns automatically when the server reconnects.",
+        "Online visits continue to show their live connection status."
+      ]
     }
   ]
 }
