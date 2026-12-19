@@ -27,6 +27,19 @@ public static class VillagerLod
         return distanceSquared<TextureBand*TextureBand?128:distanceSquared<4*TextureBand*TextureBand?64:32;
     }
     public static int Select(float pixels,int previous)=>previous==0?(pixels<=CoarsePixels?1:0):(pixels>=FullPixels?0:1);
+    // Authored packages carry a matching UV layout and texture chain at each
+    // level. Keep their two distance boundaries separate from automatic mesh
+    // simplification, with a half-metre return guard to prevent repeated reads.
+    public const float AuthoredReturnGuard=.5f;
+    public static int SelectAuthored(float dx,float dz,int previous)
+    {
+        float distanceSquared=dx*dx+dz*dz;
+        float near=TextureBand,far=TextureBand*2;
+        if(previous==0)return distanceSquared>=far*far?2:distanceSquared>=near*near?1:0;
+        float nearReturn=near-AuthoredReturnGuard,farReturn=far-AuthoredReturnGuard;
+        if(previous==2)return distanceSquared<nearReturn*nearReturn?0:distanceSquared<farReturn*farReturn?1:2;
+        return distanceSquared<nearReturn*nearReturn?0:distanceSquared>=far*far?2:1;
+    }
     public static int SelectAnimation(float pixels,int previous)=>previous==0?(pixels<=AnimationCoarsePixels?1:0):(pixels>=AnimationFullPixels?0:1);
     public static float DepthAtPixels(float pixels)=>ModelHeight*480/(2*RenderView.TanY*pixels);
     public static int AnimationStride(int geometryLod)=>geometryLod==0?1:2;

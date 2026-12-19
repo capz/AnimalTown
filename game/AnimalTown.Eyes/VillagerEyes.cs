@@ -58,6 +58,15 @@ internal static partial class VillagerEyes
         bound|=1<<appearance;
     }
 
+    // Detached authored variants are replaced between frames. Capture their
+    // record and inverse bind from the new instance before any clip plays.
+    internal static void Rebind(int appearance,ModelInstance actor)
+    {
+        prepared&=~(1<<appearance);bound&=~(1<<appearance);
+        profiles[appearance]=null;
+        Register(appearance,actor);
+    }
+
     internal static void Draw(Renderer renderer,Transform pose,ModelInstance actor,int appearance,
                               float gaze,float opening,int tint)
     {

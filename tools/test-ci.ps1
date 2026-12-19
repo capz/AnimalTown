@@ -6,6 +6,8 @@ Set-Location (Split-Path $PSScriptRoot -Parent)
 . ./tools/validation-plan.ps1
 $plan=Get-ValidationPlan -Commit (git rev-parse HEAD).Trim() -ForceRelease
 $plan.managed=@('ui','menu','text','dialogue')
+$plan.tooling=@('authored-model')
+$plan.native=@('model-metadata')
 $plan.checks=$true
 $plan.policy=$true
 $path='out/ci-plan.json'
@@ -26,4 +28,4 @@ foreach($depot in 'false','true'){
     Invoke-DotNet build game/AnimalTown.GameCube -c Release --no-restore "-p:DepotProfile=$depot"
 }
 Invoke-DotNet build server/AnimalTown.Server -c Release '-p:RestoreLockedMode=true'
-& ./tools/test-changes.ps1 -ValidationPlan $path
+& ./tools/test-changes.ps1 -ValidationPlan $path -NativeInProcess

@@ -37,8 +37,13 @@ if('card' -in $plan.native){Run dotnet @('run','--project','vendor/card-store-sd
 if($plan.tooling.Count){
     Run dotnet @('build','tools/AnimalTown.Tools','-c','Release','-v','quiet')
     foreach($suite in $plan.tooling){Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--',($suite+'-check'),(Get-Location).Path)}
+    # Depot packages the authored cohort, so its full gate includes the source
+    # preservation and runtime lifecycle checks as well as archive checks.
+    if('depot' -in $plan.tooling -and 'authored-model' -notin $plan.tooling){Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','authored-model-check',(Get-Location).Path)}
+    if('authored-model' -in $plan.tooling -or 'depot' -in $plan.tooling){Run dotnet @('run','--project','tools/AnimalTown.AuthoredRuntimeChecks','-c','Release')}
 }
 $commands=@{
+    'model-metadata'='cc -std=c11 -O2 -Wall -Wextra -Werror tools/test-native-model-metadata.c -o /tmp/animaltown-model-metadata && /tmp/animaltown-model-metadata assets/models/villagers/authored/raccoon/LOD0.dndmodel assets/models/villagers/authored/raccoon/LOD1.dndmodel assets/models/villagers/authored/raccoon/LOD2.dndmodel assets/models/villagers/authored/axolotl/LOD0.dndmodel assets/models/villagers/authored/axolotl/LOD1.dndmodel assets/models/villagers/authored/axolotl/LOD2.dndmodel'
     helipad='python3 tools/helipad-vector.py --check'
     online='python3 tests/native-online.py'
     jobs='cc -std=c11 -D_DEFAULT_SOURCE -Wall -Wextra -Werror tests/native-job-calendar.c -o /tmp/animaltown-job-calendar && /tmp/animaltown-job-calendar && python3 tests/native-jobs.py'

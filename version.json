@@ -1768,6 +1768,15 @@
         "Changing servers keeps a confirmed update available.",
         "Standalone installations still update through Dolphin Depot."
       ]
+    },
+    {
+      "id": "updated-raccoon-axolotl-authored-models",
+      "lines": [
+        "Raccoon and axolotl villagers use their updated character models.",
+        "Their authored eyes, colors and tint palettes stay with each model.",
+        "All three supplied detail levels keep their matching UVs and textures.",
+        "The villagers keep their existing size and appearance identities."
+      ]
     }
   ]
 }
