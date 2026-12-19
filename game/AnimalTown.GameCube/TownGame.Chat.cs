@@ -106,7 +106,10 @@ internal sealed partial class TownGame
     {
         string error=physicalDraft!.Status;
         float y=450-draftHeight;
-        Panel(32,y,Math.Max(76,draftWidth+40),draftHeight);
+        // Draft width changes per keystroke. Avoid retaining one mesh per width.
+        float width=Math.Max(76,draftWidth+40);
+        Rounded(36,y+5,width,draftHeight,22,new Color32(49,72,62,130),false);
+        Rounded(32,y,width,draftHeight,22,new Color32(255,245,221),false);
         font.Draw(ui,physicalLines,50,y+11,ink,DraftScale);
         if((Clock.Timestamp-blinkStart)%1000000<550000)
             ui.FillRectangle(new RectF(51+caretX,417,2,21),TitleArt.Leaf);
