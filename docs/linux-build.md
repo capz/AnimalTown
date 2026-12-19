@@ -1,10 +1,10 @@
 # Linux build image
 
 The GitHub release workflow builds a `linux/amd64` toolchain image, publishes it
-as `ghcr.io/capz/animaltown-build:<full-source-commit>`, and runs all compilation,
-asset conversion, tests and release packaging inside that image. The runner only
-needs Docker/Compose and Git checkout; it does not install host .NET, PowerShell,
-devkitPPC or graphics libraries. CI uses the published image's immutable digest
+as `ghcr.io/capz/animaltown-build:<full-source-commit>`, and runs release compilation,
+asset conversion and packaging inside that image. The separate 20-minute
+PR check uses .NET and PowerShell directly on the runner.
+The release job uses the published image's immutable digest
 and records it in the console and server build revision files.
 
 `build/Dockerfile` pins the libogc2/devkitPPC, .NET 8, .NET 10 and PowerShell base
@@ -12,10 +12,10 @@ images by digest. GitHub CLI is versioned and its download is SHA-256 checked.
 The image contains compilers/tools only: no game assets, source checkout,
 credentials or firmware font bytes. Source is mounted at `/workspace`.
 
-Main releases use incremental `major.minor.patch` versions. Same-repository PRs
-also run the full build and publish `main-version+feature-head-hash` prereleases;
-the workflow checks out the actual PR head, not GitHub's synthetic merge commit.
-Fork PRs run read-only version-policy checks without publication permissions.
+Main releases use incremental `major.minor.patch` versions.
+For a `main-version+feature-head-hash` prerelease, run
+`gh workflow run releases.yml --ref <branch>`. Pull requests run read-only
+checks on the actual source head.
 Main and source revisions are pinned before building. The workflow prepares
 `out/version-context.json` using read-only PR history, so build containers reuse
 that context without a GitHub token. See [versioning](versioning.md).
@@ -38,15 +38,11 @@ Always run the cleanup command after success or failure. Packaging requires clea
 game and backend builds of the same commit; local source edits can still be
 checked with the independent `game` or `server` target before committing.
 
-The default `all` target runs the selected host suites, creates the NKit ISO and
+The default `all` target runs the full suite, creates the NKit ISO and
 standalone Depot app, builds the backend, and prepares the release files locally.
-The CI workflow runs the same work in three stages:
-
-1. **Tests** runs policy, selected host suites, and native fixtures. It prepares a
-   bootable console candidate for Dolphin and retains the selected captures.
-2. **Build** packages that exact ISO and Depot app with the backend, offline
-   tools, release reports, and update feed.
-3. **Release** verifies the prepared files and uploads them to GitHub Releases.
+After the read-only smoke tests pass on main or a manual dispatch, the
+release job builds and verifies both console packages, packages the backend
+and tools, then publishes the verified files to GitHub Releases.
 
 The build keeps only the compact NKit ISO. The temporary source and round-trip
 ISOs are deleted after verification.

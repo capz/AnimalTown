@@ -1741,6 +1741,15 @@
         "At the limit, erase a character to continue editing or send the message.",
         "Letters and notice-board posts keep their existing limits."
       ]
+    },
+    {
+      "id": "short-pr-checks-and-full-local-tests",
+      "lines": [
+        "Game updates now get quicker feedback before release.",
+        "Pull request checks have a 20-minute limit.",
+        "Local builds run the full regression suite.",
+        "Console packages build after merge or on manual request."
+      ]
     }
   ]
 }
