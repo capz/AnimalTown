@@ -7,6 +7,17 @@ offline build. The title checks anonymously in the background, retries every
 30 seconds after completion, and cancels work when switching channels or
 leaving the title. No account link or town data is needed or modified.
 
+The lower-left title icons match the clock in town. A house indicates local
+play, a globe indicates a reachable service on the title or an active network
+connection in town, and an unplugged cord indicates interrupted online play.
+A small keyboard appears alongside when detected on ports 2–4.
+
+After a successful health check, the title checks both cards again. It offers
+**Restore save** without a town or **Link town** for an unlinked town, and
+**Update** when a newer version is available to the updater. Connection changes
+preserve focus on a surviving action. If an action disappears, focus returns
+to the first row.
+
 > The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
 
 Startup mounts the disc, reads its runtime defaults, discovers the first usable

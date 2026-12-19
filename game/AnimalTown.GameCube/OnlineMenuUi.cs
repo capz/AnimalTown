@@ -25,6 +25,7 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
     TownGame? reviewWorld;string reviewSubject="Current town";bool reviewLoading,reviewFrameReady,reviewComparison,reviewHasBefore;
     Action<int>? selectionChanged;
     private readonly TownSession? session;
+    private readonly PhysicalKeyboard keyboard=new PhysicalKeyboard();
     private readonly ClockPlayIcon lostIcon=new ClockPlayIcon();
     private TownClock? recoveryClock;
     private bool unavailable,showClock;
@@ -87,7 +88,7 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
         var visit=session?.Online;
         showClock=unavailable||visit!=null&&(!visit.Connected||visit.Recovering);
         if(showClock){
-            lostIcon.Prepare(ClockPlayStatus.Disconnected);
+            keyboard.Poll();lostIcon.Prepare(ClockPlayStatus.Disconnected,keyboard.Connected);
             long now=Clock.Timestamp;
             if(recoveryClock==null||now>=nextClockRead){
                 recoveryClock??=new TownClock();
@@ -136,7 +137,7 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
         if(showClock){
             TitleArt.Rounded(ui,456,45,116,38,19,TitleArt.Ink);
             Text(recoveryClock!.Time,468,52,1,60,Color32.White);
-            lostIcon.Draw(ui,536,52,255,new Color32(18,35,27,150));
+            lostIcon.Draw(ui,529,56,255,new Color32(18,35,27,150));
         }
         Text(subtitle,76,94,.72f,488,TitleArt.Leaf);
         int count=Math.Min(rows.Length,4);float start=count==4?136:count==3?235:count>0?292:0;

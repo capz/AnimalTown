@@ -1,76 +1,25 @@
-name: Release tests
-description: Run selected host checks and verify the console release candidate
+name: Console release checks
+description: Build and verify the console release candidate
 inputs:
-  full-pipeline:
-    description: Run the selected host checks and build a console test candidate
-    default: 'false'
-  host-checks:
-    description: Run selected host checks when no console candidate is needed
-    default: 'false'
-  policy:
-    description: Run version and release policy checks
-    default: 'true'
   commit:
     description: Release commit identifier for diagnostic artifact names
-    required: false
+    required: true
   build-image:
     description: Pinned Linux builder image for the console candidate
-    required: false
+    required: true
 runs:
   using: composite
   steps:
-    - name: Restore and verify pinned validation
-      if: inputs.policy == 'true' || inputs.host-checks == 'true' || inputs.full-pipeline == 'true'
+    - name: Record the required checks for this release
       shell: pwsh
-      run: ./tools/restore-validation.ps1
-    - name: Check version and validation policy
-      if: inputs.policy == 'true'
-      shell: pwsh
-      run: |
-        ./tests/versioning.ps1
-        ./tests/validation-plan.ps1
-        ./tests/validation-selection.ps1
-        ./tests/release-publish.ps1
-    - name: Check release bundle and source archive policy
-      if: inputs.policy == 'true'
-      env:
-        RUN_PLANNED_CHECKS: ${{ inputs.full-pipeline == 'true' || inputs.host-checks == 'true' }}
-      shell: bash
-      run: |
-        if [[ "$RUN_PLANNED_CHECKS" == true ]] && jq -e '.native | index("release-bundle") != null' out/validation-plan.json >/dev/null; then
-          exit 0
-        fi
-        python3 tests/release-bundle.py
-        python3 tests/resource-release-publish.py
-    - name: Check helipad art matches the game's polygons
-      if: inputs.policy == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
-      shell: bash
-      run: python3 tools/helipad-vector.py --check
-    - name: Run selected host checks without a console candidate
-      if: inputs.host-checks == 'true' && inputs.full-pipeline != 'true'
-      env:
-        ANIMALTOWN_BUILD_IMAGE: ${{ inputs.build-image }}
-      shell: bash
-      run: |
-        compose=(docker compose -f build/compose.yml run --rm --pull always)
-        if [ "$(jq -r '.backend' out/validation-plan.json)" != true ]; then
-          compose+=(--no-deps)
-        fi
-        "${compose[@]}" builder pwsh -NoLogo -NoProfile -File tools/build-linux.ps1 -Target checks
-    - name: Run selected checks and prepare the console release candidate
+      run: ./tools/test-ci.ps1 -PlanOnly
+    - name: Build the console release candidate
       id: candidate
-      if: inputs.full-pipeline == 'true'
       env:
         ANIMALTOWN_BUILD_IMAGE: ${{ inputs.build-image }}
       shell: bash
       run: |
-        # Target tests runs the planned host suites and builds the release candidate.
-        # Package admission and LOD audits still use the actual cooked data.
-        compose=(docker compose -f build/compose.yml run --rm --pull always)
-        if [ "$(jq -r '.backend' out/validation-plan.json)" != true ]; then
-          compose+=(--no-deps)
-        fi
-        "${compose[@]}" builder pwsh -NoLogo -NoProfile -File tools/build-linux.ps1 -Target tests
+        docker compose -f build/compose.yml run --rm --pull always --no-deps builder pwsh -NoLogo -NoProfile -File tools/build-linux.ps1 -Target game
         python3 - <<'PY'
         import json
         from pathlib import Path

@@ -1723,6 +1723,33 @@
         "Background villagers leave room for snow and water as you move.",
         "Walking and reversing direction at the cache limit are now checked in both screen formats."
       ]
+    },
+    {
+      "id": "physical-keyboard-chat-and-connection-icons",
+      "lines": [
+        "Type messages with a GameCube keyboard in port 2, 3 or 4.",
+        "Press Enter to send up to 120 characters, Backspace to erase or Escape to cancel.",
+        "Look for the keyboard and network icons beside the clock and on the title screen.",
+        "Available online actions refresh when the title connects to the service."
+      ]
+    },
+    {
+      "id": "shared-120-character-chat-limit",
+      "lines": [
+        "Chat messages now have the same 120-character limit on both keyboards.",
+        "The limit applies in local towns and during hosted visits.",
+        "At the limit, erase a character to continue editing or send the message.",
+        "Letters and notice-board posts keep their existing limits."
+      ]
+    },
+    {
+      "id": "short-pr-checks-and-full-local-tests",
+      "lines": [
+        "Game updates now get quicker feedback before release.",
+        "Pull request checks have a 20-minute limit.",
+        "Local builds run the full regression suite.",
+        "Console packages build after merge or on manual request."
+      ]
     }
   ]
 }

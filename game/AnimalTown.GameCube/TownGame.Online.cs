@@ -77,6 +77,11 @@ internal sealed partial class TownGame
         {OnlineToolReply(visit,ok,failure);return;}
         if(kind==OnlineCommandKind.Chat)
         {
+            if(physicalDraft!=null&&chatEntry==null){
+                if(ok)physicalDraft=null;
+                else physicalDraft.Status=failure;
+                return;
+            }
             if(ok){visit.ChatDraft="";ReleaseChatEntry();screen="world";}
             else if(chatEntry!=null)chatEntry.Status=failure;return;
         }
@@ -172,6 +177,13 @@ internal sealed partial class TownGame
             HelipadSite.AtGate((int)state.X, (int)state.Z);
     }
 
+    private void SendOnlineChat(ChatEntry entry)
+    {
+        if(entry.Text.Length==0){entry.Status="Write a message first.";return;}
+        if(!OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.Chat,Text=entry.Text}))
+            entry.Status="A moment, please.";
+    }
+
     void OnlineInput(ControllerState p)
     {
         var visit=session.Online!;
@@ -182,7 +194,7 @@ internal sealed partial class TownGame
         if(screen==ChatEntry.Screen)
         {
             if(p.B.WasPressed){visit.ChatDraft=chatEntry!.Text;ReleaseChatEntry();screen="world";return;}
-            if(p.Start.WasPressed){if(chatEntry!.Text.Length==0){chatEntry.Status="Write a message first.";return;}OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.Chat,Text=chatEntry.Text});return;}
+            if(p.Start.WasPressed){SendOnlineChat(chatEntry!);return;}
             KeyboardInput(chatEntry!,ChatEntry.Screen,p);visit.ChatDraft=chatEntry!.Text;return;
         }
         if(screen=="online-letter")
@@ -292,6 +304,7 @@ internal sealed partial class TownGame
         if(screen!="world"){screen="world";return;}
         if(p.Start.WasPressed){OpenSettings();return;}
         if(p.Z.WasPressed){OpenOnlineMenu();return;}
+        if(PhysicalChatInput(true))return;
         if(p.R.WasPressed){OpenChat();chatEntry!.RestoreDraft(visit.ChatDraft);return;}
         if(p.X.WasPressed){menuTab=0;selected=0;screen="menu";visit.RefreshTools();return;}
         if(p.Y.WasPressed){screen="map";return;}

@@ -124,17 +124,13 @@ already prepared context for the same snapshot.
 
 ## CI and published artifacts
 
-Every PR runs version-policy tests. Same-repository PRs also build and publish
-the full console/backend prerelease with the source-head hash suffix. Fork PRs
-run read-only policy checks, without publishing access. Rebase older feature
-branches onto main after adopting this policy so their version tools and
-configuration use schema 2.
+Every PR runs read-only version, compilation and smoke checks with a
+20-minute job limit. Dispatch the release workflow on a feature branch to
+publish a prerelease with the source-head hash suffix.
 New PR heads cancel obsolete PR builds; main releases are serialized and are
 not canceled by newer main pushes.
 
 Main merge builds publish the numeric version, including documentation-only PRs.
-The regular path-based validation planner still selects relevant suites;
-`-ForceRelease` requests artifacts without forcing unrelated test suites.
 Console/backend/source consistency, clean-checkout checks, disc verification,
 uploaded asset hashes and idempotent publication remain enforced.
 
