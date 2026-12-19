@@ -15,14 +15,16 @@ internal sealed class MapBackground : System.IDisposable
     internal readonly string Dimensions=Town.Width+" x "+Town.Height;
     internal readonly string[] Columns=new string[Town.ScreenColumns];
     internal readonly string[] Rows=new string[Town.ScreenRows];
-    internal const float MinimapLeft=482,MinimapTop=312,MinimapSize=138;
-    internal const float MinimapRadius=30,MinimapBulge=9;
-    // 40 corner segments, 40 side segments and the top/bottom edges.
-    // Two fan triangles per packed quad; no frame-time tessellation/allocation.
-    private const int MinimapQuads=41;
+    internal const float MinimapSize=92,MinimapRadius=16;
+    internal const float MinimapLeft=640-20-MinimapSize,MinimapTop=480-30-MinimapSize;
+    // Scale both dimensions by sqrt(1/2) to show half the town's area.
+    private const float ViewWidth=Town.Width*.70710678f,ViewHeight=Town.Height*.70710678f;
+    private float viewX,viewZ;
+    private const int CornerSegments=6;
+    // Four arcs and four straight edges, two fan triangles per packed quad.
+    private const int MinimapQuads=2*(CornerSegments+1);
     private readonly float[] minimapVertices=new float[MinimapQuads*24];
     private readonly Texture2D[] minimapTextures=new Texture2D[MinimapQuads];
-    private readonly byte[] rgba=new byte[TextureSize*TextureSize*4];
     private Texture2D? texture;
     private Town? town;
     private int version=-1;
@@ -40,17 +42,11 @@ internal sealed class MapBackground : System.IDisposable
         for(int corner=0;corner<4;corner++){
             float cx=corner==0||corner==3?MinimapRadius:MinimapSize-MinimapRadius;
             float cy=corner<2?MinimapRadius:MinimapSize-MinimapRadius;
-            for(int i=0;i<=10;i++){
-                float angle=(corner+2)*1.5707964f+i*.15707964f;
+            for(int i=0;i<=CornerSegments;i++){
+                float angle=(corner+2)*1.5707964f+i*1.5707964f/CornerSegments;
                 var next=new Vector2(cx+MinimapRadius*(float)Math.Cos(angle),cy+MinimapRadius*(float)Math.Sin(angle));
                 if(corner==0&&i==0)first=next;else MinimapEdge(previous,next,ref vertices);
                 previous=next;
-            }
-            if(corner==1||corner==3)for(int i=1;i<20;i++){
-                float t=i/20f,bulge=MinimapBulge*(float)Math.Sin(t*3.1415927f);
-                var next=corner==1?new Vector2(MinimapSize+bulge,MinimapRadius+t*(MinimapSize-2*MinimapRadius))
-                    :new Vector2(-bulge,MinimapSize-MinimapRadius-t*(MinimapSize-2*MinimapRadius));
-                MinimapEdge(previous,next,ref vertices);previous=next;
             }
         }
         MinimapEdge(previous,first,ref vertices);
@@ -63,12 +59,13 @@ internal sealed class MapBackground : System.IDisposable
     private void MinimapVertex(Vector2 p,ref int at)
     {
         minimapVertices[at++]=MinimapLeft+p.X;minimapVertices[at++]=MinimapTop+p.Y;
-        minimapVertices[at++]=(p.X+MinimapBulge)/(MinimapSize+2*MinimapBulge)*SampleColumns/TextureSize;
-        minimapVertices[at++]=p.Y/MinimapSize*SampleRows/TextureSize;
+        at+=2; // UVs follow the player in DrawMinimap.
     }
     internal void Prepare(Town current)
     {
         if(town==current&&version==current.TerrainVersion)return;
+        // ReplaceRgba copies synchronously. Only retain the native texture between uploads.
+        var rgba=new byte[TextureSize*TextureSize*4];
         for(int z=0;z<SampleRows;z++)for(int x=0;x<SampleColumns;x++){
             var c=TileColor(WaterSurface.IsWater(current,x*2+1,z*2+1)?(int)Terrain.Sea:current.At(x*2+1,z*2+1));int p=(z*TextureSize+x)*4;rgba[p]=c.R;rgba[p+1]=c.G;rgba[p+2]=c.B;rgba[p+3]=255;
         }
@@ -82,17 +79,26 @@ internal sealed class MapBackground : System.IDisposable
     internal static Color32 TileColor(int t)=>t==1||t==(int)Terrain.Sea?new Color32(75,154,187):t==2?new Color32(167,119,73):t==3?new Color32(229,209,150):t==4||WaterTerrain.IsCoast(t)?new Color32(130,127,92):t==5?new Color32(191,179,147):new Color32(119,168,88);
     internal void Draw(Draw2D ui)=>Draw(ui,new RectF(160,115,Size,MapHeight));
     internal void Draw(Draw2D ui,RectF bounds)=>ui.DrawTexture(texture!,new RectF(0,0,SampleColumns,SampleRows),bounds,Color32.White);
-    internal void DrawMinimap(Draw2D ui,byte opacity)=>ui.DrawTexturedQuads(minimapTextures,minimapVertices,MinimapQuads,new Color32(255,255,255,opacity));
-    internal static Vector2 MinimapPosition(float x,float z)
+    internal void DrawMinimap(Draw2D ui,byte opacity,float x,float z)
     {
-        // Keep edge markers inside the silhouette, using the same centre for
-        // the player's dark outline and white face.
-        const float margin=4;
-        float y=Math.Max(margin,Math.Min(MinimapSize-margin,z*MinimapSize/Town.Height));
-        float edge=Math.Min(y-margin,MinimapSize-y-margin);
-        float inset=edge<MinimapRadius?MinimapRadius-(float)Math.Sqrt(MinimapRadius*MinimapRadius-(MinimapRadius-edge)*(MinimapRadius-edge))
-            :-MinimapBulge*(float)Math.Sin((edge-MinimapRadius)*3.1415927f/(MinimapSize-2*MinimapRadius));
-        float px=-MinimapBulge+x*(MinimapSize+2*MinimapBulge)/Town.Width;
-        return new Vector2(MinimapLeft+Math.Max(inset+margin,Math.Min(MinimapSize-inset-margin,px)),MinimapTop+y);
+        viewX=Math.Clamp(x-ViewWidth*.5f,0,Town.Width-ViewWidth);
+        viewZ=Math.Clamp(z-ViewHeight*.5f,0,Town.Height-ViewHeight);
+        const float uScale=ViewWidth/MinimapSize/(2*TextureSize),vScale=ViewHeight/MinimapSize/(2*TextureSize);
+        for(int i=0;i<minimapVertices.Length;i+=4){
+            minimapVertices[i+2]=viewX/(2*TextureSize)+(minimapVertices[i]-MinimapLeft)*uScale;
+            minimapVertices[i+3]=viewZ/(2*TextureSize)+(minimapVertices[i+1]-MinimapTop)*vScale;
+        }
+        ui.DrawTexturedQuads(minimapTextures,minimapVertices,MinimapQuads,new Color32(255,255,255,opacity));
+    }
+    internal bool MinimapPosition(float x,float z,bool player,out Vector2 position)
+    {
+        float px=(x-viewX)*MinimapSize/ViewWidth,py=(z-viewZ)*MinimapSize/ViewHeight;
+        // Keep the entire player square inside even at a rounded town corner.
+        const float margin=3;
+        float y=Math.Clamp(py,margin,MinimapSize-margin);
+        float dy=Math.Max(0,MinimapRadius+margin-Math.Min(y,MinimapSize-y));
+        float inset=margin+MinimapRadius-(float)Math.Sqrt(MinimapRadius*MinimapRadius-dy*dy);
+        position=new Vector2(MinimapLeft+Math.Clamp(px,inset,MinimapSize-inset),MinimapTop+y);
+        return player||(py==y&&px>=inset&&px<=MinimapSize-inset);
     }
 }

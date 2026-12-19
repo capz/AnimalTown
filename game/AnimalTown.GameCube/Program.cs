@@ -2038,18 +2038,18 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private void DrawMinimap()
     {
         byte opacity=runningMinimap.Opacity;
-        Bulged(MapBackground.MinimapLeft+4,MapBackground.MinimapTop+5,MapBackground.MinimapSize,MapBackground.MinimapSize,MapBackground.MinimapRadius,new Color32(49,72,62,(byte)(130*opacity/255)));
-        mapBackground.DrawMinimap(ui,opacity);
+        Rounded(MapBackground.MinimapLeft+4,MapBackground.MinimapTop+5,MapBackground.MinimapSize,MapBackground.MinimapSize,MapBackground.MinimapRadius,new Color32(49,72,62,(byte)(130*opacity/255)));
+        mapBackground.DrawMinimap(ui,opacity,state.X,state.Z);
         MinimapMarker(32,26,new Color32(187,107,71),3);
         MinimapMarker(50,26,new Color32(132,96,155),3);
         if(state.Town.Koban.Enabled)MinimapMarker(state.Town.Koban.X+1.5f,state.Town.Koban.Z+1.5f,new Color32(73,119,144),3);
         for(int p=0;p<GameState.ProfileCount;p++)if(state.HomePlaced(p))MinimapMarker(state.HomeX(p)+3,state.HomeZ(p)+3,new Color32(220,182,124),4);
-        MinimapMarker(state.X,state.Z,new Color32(35,49,44),6);
-        MinimapMarker(state.X,state.Z,Color32.White,4);
+        MinimapMarker(state.X,state.Z,new Color32(35,49,44),6,true);
+        MinimapMarker(state.X,state.Z,Color32.White,4,true);
     }
-    private void MinimapMarker(float x,float z,Color32 color,float size)
+    private void MinimapMarker(float x,float z,Color32 color,float size,bool player=false)
     {
-        var p=MapBackground.MinimapPosition(x,z);
+        if(!mapBackground.MinimapPosition(x,z,player,out var p))return;
         color.A=runningMinimap.Opacity;
         ui.FillRectangle(new RectF(p.X-size*.5f,p.Y-size*.5f,size,size),color);
     }
