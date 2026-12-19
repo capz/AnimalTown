@@ -31,6 +31,11 @@ if($IsLinux -and !$SkipTests){
     if($LASTEXITCODE){throw 'Extended card block bounds fixture failed'}
 }
 $generated=[IO.File]::ReadAllText($generatedPath)
+$keyboardPattern='intptr_t (dnd_value_AnimalTown_GameCube_PhysicalKeyboard_Read_[a-z0-9]+)\(intptr_t (\w+)\) \{.*?\r?\n\}'
+if([regex]::Matches($generated,$keyboardPattern,'Singleline').Count -ne 1){throw 'Pinned AOT keyboard bridge signature changed'}
+$generated=[regex]::Replace($generated,$keyboardPattern,'intptr_t $1(intptr_t $2) { return animaltown_keyboard((int)$2); }','Singleline')
+$generated="extern int animaltown_keyboard(int);`n"+$generated
+[IO.File]::AppendAllText((Join-Path $nativeRoot 'source/input_gamecube.c'),"`n"+[IO.File]::ReadAllText((Join-Path $Root 'tools/native-keyboard.inc')))
 $blockBridge='intptr_t (dnd_value_AnimalTown_GameCube_CardBlockBridge_Io_[a-z0-9]+)\(intptr_t (\w+), intptr_t (\w+), intptr_t (\w+), intptr_t (\w+), intptr_t (\w+), intptr_t (\w+)\) \{.*?\r?\n\}'
 if(([regex]::Matches($generated,$blockBridge,[Text.RegularExpressions.RegexOptions]::Singleline)).Count -ne 1){throw 'Card container bridge signature changed'}
 $generated=[regex]::Replace($generated,$blockBridge,'intptr_t $1(intptr_t $2,intptr_t $3,intptr_t $4,intptr_t $5,intptr_t $6,intptr_t $7) { return dnd_card_blocks_io((int)$2,(DndString*)$3,(int)$4,(int)$5,(int)$6,(DndArray*)$7); }',[Text.RegularExpressions.RegexOptions]::Singleline)

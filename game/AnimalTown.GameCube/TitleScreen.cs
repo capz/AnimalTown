@@ -47,7 +47,9 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     private const int OptionCount=DeleteOptionRow+1;
     internal static bool LinkRequested {get;private set;}
     internal static bool RestoreRequested {get;private set;}
-    private bool hasTown,showOnlineAction;
+    private readonly PhysicalKeyboard keyboard=new PhysicalKeyboard();
+    private readonly ClockPlayIcon statusIcons=new ClockPlayIcon();
+    private bool hasTown,showOnlineAction,eligibleOnlineAction,serviceReachable;
     private bool Restoring=>showOnlineAction&&!hasTown&&selected==1;
     private int UpdateIndex=>showOnlineAction?2:1;
     private bool Linking=>hasTown&&showOnlineAction&&selected==1;
@@ -57,19 +59,28 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         var b=SaveCards.InspectTitleTown(5);
         hasTown=a!=SaveCards.TitleTown.None||b!=SaveCards.TitleTown.None;
 #if ANIMALTOWN_ONLINE_PAIRING
-        showOnlineAction=!hasTown||a==SaveCards.TitleTown.Unlinked||b==SaveCards.TitleTown.Unlinked;
+        eligibleOnlineAction=!hasTown||a==SaveCards.TitleTown.Unlinked||b==SaveCards.TitleTown.Unlinked;
 #else
-        showOnlineAction=false;
+        eligibleOnlineAction=false;
 #endif
+        showOnlineAction=eligibleOnlineAction&&serviceReachable;
         selected=optionsOpen?OptionsIndex:0;
     }
     private bool showUpdate;
-    private void SetUpdateVisible(bool visible)
+    private void RefreshNetworkRows(bool reachable,bool update)
     {
-        if(showUpdate==visible)return;
-        // Keep Options and Debug focused when a network response changes the row count.
-        if(selected>=OptionsIndex)selected+=visible?1:-1;
-        showUpdate=visible;
+        if(serviceReachable==reachable&&showUpdate==update)return;
+        // Remember the action, since either network row may appear or disappear.
+        bool options=selected==OptionsIndex,debug=selected==DebugIndex;
+        bool updating=showUpdate&&selected==UpdateIndex;
+        bool linking=Linking,restoring=Restoring;
+        bool connected=reachable&&!serviceReachable;
+        serviceReachable=reachable;
+        if(connected)RefreshTowns();
+        showOnlineAction=reachable&&eligibleOnlineAction;
+        showUpdate=reachable&&update;
+        selected=options?OptionsIndex:debug?DebugIndex:updating&&showUpdate?UpdateIndex:
+            showOnlineAction&&((hasTown&&linking)||(!hasTown&&restoring))?1:0;
     }
     private int OptionsIndex=>showUpdate?UpdateIndex+1:UpdateIndex;
     private int DebugIndex=>OptionsIndex+1;
@@ -106,7 +117,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
 #if ANIMALTOWN_ONLINE_PAIRING
             if(!title.cardOpen){
                 title.onlineStatus.Update(title.onlineOrigin,Clock.Timestamp);
-                title.SetUpdateVisible(title.onlineStatus.UpdateAvailable);
+                title.RefreshNetworkRows(title.onlineStatus.Reachable,title.onlineStatus.UpdateAvailable);
             }
 #endif
             if(!title.cardOpen&&DebugMenuSettings.Read(p)){
@@ -193,6 +204,8 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     }
     private void Draw()
     {
+        keyboard.Poll();
+        statusIcons.Prepare(serviceReachable?ClockPlayStatus.Online:ClockPlayStatus.Local,keyboard.Connected);
         UiNoise.Prepare();background.Prepare();Hypercube.GameCube.FrameRenderer.Draw(GraphicsDevice.Default,TitleBackdrop.Color,this);FrameProfile.PollMemory();
     }
     public void SubmitFramePart()
@@ -233,6 +246,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         else{
             if(showStatus)DrawStatus(status,TitleColumnX,402,TitleColumnWidth,true);
             DrawBuildBadge(12);
+            statusIcons.Draw(ui,32-canvasMargin,432,255,new Color32(18,35,27,150));
         }
         if(saveIndicator.Busy)saveIndicator.Draw(ui,font,aboveControls:true);
         ui.End();
@@ -544,6 +558,6 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
 #if ANIMALTOWN_ONLINE_PAIRING
         onlineStatus.Dispose();
 #endif
-        CloseCards();saveIndicator.Dispose();optionsHeading?.Release();background.Dispose();TextureCache.Release(logo);font.Release();ui.Dispose();TextureCache.TrimUnused();
+        statusIcons.Dispose();CloseCards();saveIndicator.Dispose();optionsHeading?.Release();background.Dispose();TextureCache.Release(logo);font.Release();ui.Dispose();TextureCache.TrimUnused();
     }
 }

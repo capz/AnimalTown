@@ -1,5 +1,24 @@
 # Player chat
 
+## Physical keyboard
+
+Connect a GameCube keyboard to port 2, 3 or 4. In Dolphin, choose **GameCube
+Keyboard** for the corresponding port and configure its keys. Keep the player
+controller in port 1. A keyboard glyph appears beside the connection icon
+while at least one keyboard is present.
+
+Type during free play to open a shared draft above the lower-left margin.
+The draft replaces the clock, wraps upward and shows a blinking caret.
+**Backspace** erases one character, **Escape** discards the draft, and
+**Enter** sends it. Disconnecting the last keyboard clears the draft.
+Printable ASCII uses US punctuation, Shift and Caps Lock. Each press types once.
+
+Local speech accepts 200 characters and uses the same speaker, debug commands,
+pagination and dialogue controls as controller chat. During hosted visits,
+Enter uses the existing online chat service and its 120-character limit.
+
+## Controller keyboard
+
 Press **R** while playing to open chat. The controller keyboard
 accepts up to 120 printable ASCII characters using the game's existing IPL font.
 The town and NPC journeys continue while the player types.

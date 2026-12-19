@@ -830,6 +830,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         screen=="dialogue"&&returnToMenu&&(returnMenuTab==SettingsTab||returnMenuTab==TestingTab);
     internal void Input(ControllerState p)
     {
+        keyboard.Poll();
         bool editing=EditingSettings;
         HandleInput(p);
         if(editing&&!EditingSettings&&!Saving)SaveMenuSettings();
@@ -937,6 +938,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             if(p.B.WasPressed&&state.HousePlaced){relocate=false;screen="world";}return;
         }
         if(screen=="world"&&villagers.Doors.Busy(0))return;
+        if(screen=="world"&&PhysicalChatInput())return;
         if(screen=="world"&&!chord&&p.R.WasPressed){OpenChat();return;}
         if(p.Start.WasPressed){OpenSettings();return;}
         if(p.Y.WasPressed){screen=screen=="map"?"world":"map";return;}
@@ -1455,9 +1457,10 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             var playStatus=ClockPlayStatus.Local;
 #if ANIMALTOWN_ONLINE_PLAY
             var visit=session.Online;
+            if(Dolphin.Network.NetworkRuntime.IsReady)playStatus=ClockPlayStatus.Online;
             if(visit!=null)playStatus=visit.Connected&&!visit.Recovering?ClockPlayStatus.Online:ClockPlayStatus.Disconnected;
 #endif
-            clockHud.Prepare(townClock,playStatus);
+            clockHud.Prepare(townClock,playStatus,keyboard.Connected);
         }
         uiShapes.Prepare(screen,screen=="menu"?menuTab:-1,batchedDrawing&&!visualMemory.Pressure.UnderPressure);
         PrepareMenuTextures(Clock.Timestamp);
@@ -1836,6 +1839,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     {
         var ink=new Color32(49,72,62);
         if(screen==ChatEntry.Screen){DrawChat(ink);return;}
+        if(screen=="world"&&physicalDraft!=null){DrawPhysicalDraft(ink);return;}
         if(screen=="plot"){
             CanChoosePlot(out string reason);
             Panel(150,24,340,42);Heading(relocate?"Move your little corner":"Find your little corner",168,31,ink,1.05f);

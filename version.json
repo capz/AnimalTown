@@ -1705,6 +1705,15 @@
         "Switch it off to restore the previous cliff batching; the nearby landscape may briefly reload.",
         "Snow cutouts and unsupported camera views keep their conservative rendering behavior."
       ]
+    },
+    {
+      "id": "physical-keyboard-chat-and-connection-icons",
+      "lines": [
+        "Type messages with a GameCube keyboard in port 2, 3 or 4.",
+        "Press Enter to speak up to 200 characters locally, Backspace to erase or Escape to cancel.",
+        "Look for the keyboard and network icons beside the clock and on the title screen.",
+        "Available online actions refresh when the title connects to the service."
+      ]
     }
   ]
 }
