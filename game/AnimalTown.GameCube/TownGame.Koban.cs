@@ -21,12 +21,19 @@ internal sealed partial class TownGame
     private bool OfficerPresent=>kobanActor!=null&&kobanAppearance==kobanDuty.Model&&kobanDuty.Officer.Space==room;
     private bool OfficerInReach=>OfficerPresent&&kobanDuty.InReach(state);
 
+    private bool debugLostProperty;
+    private bool CanCollectLost=>OfficerInReach||(debugLostProperty&&DebugMenuSettings.Visible);
+    private void OpenLostProperty(bool debug)
+    {
+        debugLostProperty=debug;screen="lost";selected=0;
+    }
+
     private bool TalkToOfficer()
     {
         if(!OfficerInReach)return false;
         var v=kobanDuty.Officer;
         v.Yaw=PlayerMovement.Yaw(state.X-v.PosX,state.Z-v.PosZ);
-        screen="lost";selected=0;
+        OpenLostProperty(false);
         return true;
     }
 

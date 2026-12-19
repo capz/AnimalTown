@@ -36,6 +36,18 @@ internal sealed class OnlineServiceStatus : IDisposable
         return new OnlineServiceStatus{town=true,selected=origin,Reachable=fresh,WasReachable=fresh};
     }
 
+    // Queue diagnostics behind any automatic probe. A network-only check
+    // must not change the service icon or trigger a release lookup.
+    private bool wantNetwork,checkingNetwork,wantCloud;
+    internal string DiagnosticResult="";
+    internal void Diagnose(bool network)
+    {
+        if(wantCloud||wantNetwork||checkingNetwork||DiagnosticResult.Length!=0)return;
+        if(network)wantNetwork=true;
+        else if(selected.Length==0)DiagnosticResult="No server selected.";
+        else{wantCloud=true;nextHealth=0;}
+    }
+
     internal void Update(long now)=>Update(selected,now);
 
     internal void Select(string origin)
@@ -58,11 +70,15 @@ internal sealed class OnlineServiceStatus : IDisposable
             bool cancelled=cancel!.IsCancellationRequested;
             string? latest=request.GetAwaiter().GetResult();
             request=null;client!.Dispose();client=null;cancel!.Dispose();cancel=null;
-            if(checking==selected&&(!cancelled||expired))Complete(expired?null:latest,now);
+            if(checkingNetwork){
+                checkingNetwork=false;
+                DiagnosticResult=!expired&&latest!=null?"Network reachable.":"Network check failed.";
+            }else if(checking==selected&&(!cancelled||expired))Complete(expired?null:latest,now);
         }
         // Prefer the cached server answer. An older or unreachable service
         // must never prevent an independent check of the public release.
-        checkingFeed=selected.Length==0||now<nextHealth;
+        checkingNetwork=wantNetwork;wantNetwork=false;
+        checkingFeed=!checkingNetwork&&(selected.Length==0||now<nextHealth);
         if(checkingFeed&&(!CheckUpdates||UpdateAvailable||now<nextFeed))return;
         checking=selected;deadline=now+CheckTimeout;
         cancel=new CancellationTokenSource();
@@ -79,6 +95,10 @@ internal sealed class OnlineServiceStatus : IDisposable
         }else{
             Reachable=latest!=null;
             nextHealth=now+RetryDelay;
+            if(wantCloud){
+                wantCloud=false;
+                DiagnosticResult=Reachable?"Server reachable.":"Server unavailable.";
+            }
             WasReachable|=Reachable;
             reachableOrigin=Reachable?selected:"";
             reachableUntil=nextHealth;
@@ -103,6 +123,12 @@ internal sealed class OnlineServiceStatus : IDisposable
                 await NetworkRuntime.StartAsync(new NetworkOptions{OperationTimeoutMilliseconds=8000},token);
             }
             token.ThrowIfCancellationRequested();
+            if(checkingNetwork){
+                // Probe an independent Internet endpoint without sending data.
+                using var socket=new TcpClient();
+                await socket.ConnectAsync("github.com",443,token);
+                return "";
+            }
             if(!tlsReady){
                 var roots=OnlinePairing.ReadBounded(ContentPaths.Asset("online-roots.pem"),16*1024);
                 var entropy=await PlatformEntropy.GetBytesAsync(48,token);

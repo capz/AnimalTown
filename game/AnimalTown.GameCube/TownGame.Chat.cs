@@ -15,7 +15,7 @@ internal sealed partial class TownGame
     private readonly PhysicalKeyboard keyboard=new PhysicalKeyboard();
     private ChatEntry? physicalDraft;
     private string physicalLines="";
-    private float draftWidth,draftHeight,caretX;
+    private float draftHeight,caretX;
     private long blinkStart;
 
     private float[] ChatWidths()
@@ -50,6 +50,10 @@ internal sealed partial class TownGame
     {
         var line=TownChat.Submit(state,entry.Text,DebugMenuSettings.Visible);
         if(line.Kind==TownChatKind.Error){entry.Status=line.Text;DebugOverlay.WriteLine("ANIMALTOWN CHAT INVALID");return false;}
+        if(line.Kind!=TownChatKind.Player&&line.Kind!=TownChatKind.Attend){
+            ReleaseChatEntry();screen="world";
+            RunDebugCommand(line);return true;
+        }
         var speech=new ChatSpeech(line.Text,advances,528/(1.4f/1.5f));
         ReleaseChatEntry();screen="world";Say(line.Speaker,speech.Page(0));
         chatSpeech=speech;chatPage=0;wrappedDialogue=message;
@@ -58,6 +62,48 @@ internal sealed partial class TownGame
         DebugOverlay.WriteLine("ANIMALTOWN CHAT SPEECH actor "+(attendingVillager+1)+" pages "+speech.Count);
         return true;
     }
+    private void RunDebugCommand(TownChatLine line)
+    {
+        switch(line.Kind){
+            case TownChatKind.Time:renderDebug.SetTime(line.Value);UpdateDaylight();break;
+            case TownChatKind.Season:renderDebug.SetSeason(line.Value);UpdateDaylight();break;
+            case TownChatKind.Stats:
+                if(debugConfig.SdkPerformanceOverlay!=(line.Value==1))
+                    debugConfig.Adjust(DevConfig.SdkPerformanceIndex,1);
+                DebugOverlay.PerformanceVisible=debugConfig.SdkPerformanceOverlay;
+                break;
+            case TownChatKind.Cloud:
+            case TownChatKind.Network:
+                if(townHealth==null)Say("Debug","Network check unavailable.");
+                else townHealth.Diagnose(line.Kind==TownChatKind.Network);
+                break;
+            case TownChatKind.Home:EnterDebugHome();break;
+            case TownChatKind.Cash:
+                int added=state.GiveMoney(1000,true);
+                Say("Debug",added==0?"Your wallet is full.":"Added "+UiFont.Money(added)+". Wallet: "+UiFont.Money(state.Wallet)+".");
+                break;
+            case TownChatKind.Helipad:OpenTravel();break;
+            case TownChatKind.Shop:screen="store";selected=0;break;
+            case TownChatKind.Koban:OpenLostProperty(true);break;
+        }
+    }
+
+    private void EnterDebugHome()
+    {
+        if(state.Visiting||!state.HousePlaced){Say("Debug","No home here.");return;}
+        int building=BuildingWorld.PlayerBuilding(state.ActiveProfile);
+        if(!buildings.Ready(state.BuildingTypes[building])){Say("Debug","Home unavailable.");return;}
+        var prior=BuildingWorld.Location(state,0);
+        BuildingWorld.Entrance(state,building,out float x,out float z);
+        BuildingWorld.SetLocation(state,0,new ActorLocation(0,x,z+.5f,(float)Math.PI));
+        if(!villagers.Doors.Request(state,0,building)){
+            BuildingWorld.SetLocation(state,0,prior);
+            Say("Debug","The doorway is busy.");return;
+        }
+        faceX=0;faceZ=-1;facingYaw=state.Facing=(float)Math.PI;
+        waterInspection=0;cliffPreview=false;indoorCamera.Reset();
+    }
+
     private bool PhysicalChatInput(bool hosted=false)
     {
         for(int i=0;i<keyboard.Count;i++){
@@ -91,7 +137,7 @@ internal sealed partial class TownGame
     {
         // Preserve spaces at the caret, including at a wrap boundary.
         blinkStart=Clock.Timestamp;
-        physicalLines="";draftWidth=0;draftHeight=44;caretX=0;
+        physicalLines="";draftHeight=44;caretX=0;
         int start=0;
         for(int i=0;i<text.Length;i++){
             float advance=font.MeasureGlyph(text[i])*DraftScale;
@@ -100,19 +146,15 @@ internal sealed partial class TownGame
                 draftHeight+=font.LineHeight(DraftScale);
                 start=i;caretX=0;
             }
-            caretX+=advance;draftWidth=Math.Max(draftWidth,caretX);
+            caretX+=advance;
         }
         physicalLines+=text.Substring(start);
     }
-    private void DrawPhysicalDraft(Color32 ink)
+    private void DrawPhysicalDraft()
     {
         string error=physicalDraft!.Status;
         float y=450-draftHeight;
-        // Draft width changes per keystroke. Avoid retaining one mesh per width.
-        float width=Math.Max(76,draftWidth+40);
-        Rounded(36,y+5,width,draftHeight,22,new Color32(49,72,62,130),false);
-        Rounded(32,y,width,draftHeight,22,new Color32(255,245,221),false);
-        font.Draw(ui,physicalLines,50,y+11,ink,DraftScale);
+        font.Draw(ui,physicalLines,50,y+11,Color32.White,DraftScale);
         if((Clock.Timestamp-blinkStart)%1000000<550000)
             ui.FillRectangle(new RectF(51+caretX,417,2,21),TitleArt.Leaf);
         if(error.Length>0){

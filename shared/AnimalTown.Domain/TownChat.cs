@@ -1,16 +1,16 @@
 namespace AnimalTown;
 
-public enum TownChatKind { Player,Attend,Error }
+public enum TownChatKind { Player,Attend,Error,Time,Season,Stats,Cloud,Network,Home,Cash,Helipad,Shop,Koban }
 
-// Transient presentation only: chatting never mutates money, relationships,
-// journeys or saves. The live debug flag is checked on every submission.
+// Parsing has no side effects. The game applies debug actions only after
+// checking the live debug flag on submission.
 public readonly struct TownChatLine
 {
     public readonly TownChatKind Kind;
     public readonly string Speaker,Text;
-    public readonly int Villager;
-    public TownChatLine(TownChatKind kind,string speaker,string text,int villager=-1)
-    {Kind=kind;Speaker=speaker;Text=text;Villager=villager;}
+    public readonly int Villager,Value;
+    public TownChatLine(TownChatKind kind,string speaker,string text,int villager=-1,int value=0)
+    {Kind=kind;Speaker=speaker;Text=text;Villager=villager;Value=value;}
 }
 
 public static class TownChat
@@ -20,6 +20,41 @@ public static class TownChat
     public static bool Supported(string text)
     {for(int i=0;i<text.Length;i++)if(text[i]<' '||text[i]>'~')return false;return true;}
     private static TownChatLine Error(string text)=>new TownChatLine(TownChatKind.Error,"",text);
+    private static TownChatLine DebugCommand(string command,string argument)
+    {
+        TownChatKind kind;
+        int value=0;
+        switch(command){
+            case "/tod":
+                if(argument.Length!=5||argument[2]!=':')return Error("Use /tod HH:MM (00:00 to 23:59).");
+                for(int i=0;i<5;i++)
+                    if(i!=2&&(argument[i]<'0'||argument[i]>'9'))return Error("Use /tod HH:MM (00:00 to 23:59).");
+                int hour=(argument[0]-'0')*10+argument[1]-'0',minute=(argument[3]-'0')*10+argument[4]-'0';
+                if(hour>=24||minute>=60)return Error("Use /tod HH:MM (00:00 to 23:59).");
+                kind=TownChatKind.Time;value=hour*60+minute;break;
+            case "/season":
+                value=argument=="spring"?0:argument=="summer"?1:argument=="fall"?2:argument=="winter"?3:-1;
+                if(value<0)return Error("Use /season spring, summer, fall or winter.");
+                kind=TownChatKind.Season;break;
+            case "/stats":
+                if(argument!="on"&&argument!="off")return Error("Use /stats on or /stats off.");
+                kind=TownChatKind.Stats;value=argument=="on"?1:0;break;
+            default:
+                if(argument.Length!=0)return Error("Unexpected command arguments.");
+                switch(command){
+                    case "/cloudup":kind=TownChatKind.Cloud;break;
+                    case "/netup":kind=TownChatKind.Network;break;
+                    case "/home":kind=TownChatKind.Home;break;
+                    case "/givecash":kind=TownChatKind.Cash;break;
+                    case "/heli":kind=TownChatKind.Helipad;break;
+                    case "/shop":kind=TownChatKind.Shop;break;
+                    case "/koban":kind=TownChatKind.Koban;break;
+                    default:return Error("Unknown debug command.");
+                }
+                break;
+        }
+        return new TownChatLine(kind,"",argument,-1,value);
+    }
     public static TownChatLine Submit(GameState state,string input,bool debugEnabled)
     {
         if(input==null||input.Length>MaximumLength)return Error("Messages can use up to "+MaximumLength+" characters.");
@@ -28,9 +63,15 @@ public static class TownChat
         // Without debug menus, slash text is ordinary player speech. It never
         // invokes a hidden command, including after the flag changes mid-entry.
         if(!debugEnabled||text[0]!='/')return new TownChatLine(TownChatKind.Player,state.Name,text);
+        // Never dispatch more than one command, including within /attend.
+        for(int i=1;i<text.Length;i++){
+            if(text[i]=='/'&&text[i-1]==' '){text=text.Substring(0,i).Trim();break;}
+        }
         int commandEnd=text.IndexOf(' ');
-        if(commandEnd<0||text.Substring(0,commandEnd)!="/attend")
-            return Error(text=="/attend"?AttendUsage:"Unknown command. Try /attend name text.");
+        string command=commandEnd<0?text:text.Substring(0,commandEnd);
+        string argument=commandEnd<0?"":text.Substring(commandEnd+1).Trim();
+        if(command!="/attend")return DebugCommand(command,argument);
+        if(commandEnd<0)return Error(AttendUsage);
         int start=commandEnd+1;while(start<text.Length&&text[start]==' ')start++;
         int end=start;while(end<text.Length&&text[end]!=' ')end++;
         if(start==end||end==text.Length)return Error(AttendUsage);

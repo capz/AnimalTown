@@ -57,6 +57,10 @@ internal sealed partial class TownGame
                 long now=Clock.Timestamp;
                 townHealth??=OnlineServiceStatus.ForTown(OnlinePairing.StatusOrigin(),now);
                 townHealth.Update(now);
+                if(townHealth.DiagnosticResult.Length!=0&&screen=="world"&&physicalDraft==null){
+                    if(DebugMenuSettings.Visible)Say("Debug",townHealth.DiagnosticResult);
+                    townHealth.DiagnosticResult="";
+                }
             }
             return;
         }
@@ -191,6 +195,9 @@ internal sealed partial class TownGame
     private void SendOnlineChat(ChatEntry entry)
     {
         if(entry.Text.Length==0){entry.Status="Write a message first.";return;}
+        if(DebugMenuSettings.Visible&&entry.Text.Trim().StartsWith("/")){
+            entry.Status="Use debug commands in your local town.";return;
+        }
         if(!OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.Chat,Text=entry.Text}))
             entry.Status="A moment, please.";
     }
