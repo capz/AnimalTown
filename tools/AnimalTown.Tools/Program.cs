@@ -28,6 +28,8 @@ static class Program
             else if(args[0]=="model-lod-check")ModelLodChecks.Run();
             else if(args[0]=="model-eyes")ModelEyes.Extract(Root,args[2]);
             else if(args[0]=="model-eyes-apply")ModelEyes.Apply(Root);
+            else if(args[0]=="authored-models")AuthoredVillagerModels.Cook(Root);
+            else if(args[0]=="authored-model-check")AuthoredVillagerModels.Check(Root);
             else if(args[0]=="model-mips")ModelTextureMips.Run(Root,false);
             else if(args[0]=="model-mips-restore")ModelTextureMips.Run(Root,true);
             else if(args[0]=="model-mips-check")ModelTextureMipChecks.Run();
@@ -65,7 +67,7 @@ static class Program
             else if(args[0]=="depot-receipt")DepotPackage.Receipt(Root);
             else if(args[0]=="depot")DepotPackage.Build(Root,args[2]);
             else if(args[0]=="verify-depot")DepotPackage.Verify(Root,args[2]);
-            else if(args[0]=="depot-check")DepotPackage.Check();
+            else if(args[0]=="depot-check")DepotPackage.Check(Root);
             else if(args[0]=="verify")Verify(args[2]);
             else if(args[0]=="verify-nkit"){Verify(args[2]);NKitImages.Verify(args[2],args[3],args[4]);}
             else if(args[0]=="verify-nkit-output")NKitImages.VerifyOutput(args[2],args[3]);
@@ -276,7 +278,10 @@ static class Program
         }
         foreach(string n in new[]{"opening.bnr","BUILD.txt","version.md","runtime.cfg","savebanner.rgb5a3","saveicon.rgb5a3","saving-card.dndtex","gorditas-bold.dndtex","gorditas-bold.metrics","wordmark.dndtex","item-icons.dndtex","dropped-item.dndtex","dropped-money.dndtex","dropped-tool.dndtex","dropped-clothing.dndtex","dropped-quest.dndtex","dropped-present.dndtex","cat.dndmodel","fox.dndmodel","bunny.dndmodel","giraffe.dndmodel","hamster.dndmodel","spaniel.dndmodel","building.dndmodel"})if(!seen.Contains(n))throw new InvalidDataException("Missing "+n);
         if(!seen.Contains("villager-appearance-memory.bin"))throw new InvalidDataException("Missing appearance memory plan");
+        if(!seen.Contains(ModelMemoryCooker.AuthoredDiscName))throw new InvalidDataException("Missing authored LOD memory plan");
+        foreach(string file in AuthoredVillagerModels.Files())if(!seen.Contains(file))throw new InvalidDataException("Missing authored villager LOD: "+file);
         foreach(string model in VillagerAppearance.Models){
+            if(VillagerAuthoredModels.Contains(model))continue;
             foreach(int edge in new[]{64,128})if(!seen.Contains(ModelTextureMips.PageName(model,edge)))throw new InvalidDataException("Missing villager mip "+model+" "+edge);
             if(!seen.Contains(model+"-tex128.dndmodel"))throw new InvalidDataException("Missing gameplay villager model "+model);
         }

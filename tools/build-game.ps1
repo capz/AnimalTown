@@ -65,13 +65,11 @@ if (!$SkipAssets) {
         whitetiger='villagers/villager_whitetiger.glb'
         lion='villagers/villager_lion.glb'
         robin='villagers/villager_robin.glb'
-        raccoon='villagers/villager_raccoon.glb'
         pugofficer='villagers/villager_pugofficer.glb'
         crocodile='villagers/villager_crocodile.glb'
         capybara='villagers/villager_capybara.glb'
         panda='villagers/villager_panda.glb'
         pig='villagers/villager_pig.glb'
-        axolotl='villagers/villager_axolotl.glb'
         foxjacket='villagers/villager_foxjacket.glb'
         tiger='villagers/villager_tiger.glb'
         chihuahua='villagers/villager_chihuahua.glb'
@@ -130,6 +128,11 @@ $buildingVertexColorParts=foreach($name in ($buildingImports.Keys|Sort-Object)){
     Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-native',$projectRoot,$output) | Out-Host
     $output
 }
+# Stage the supplied UV/texture LOD packages on every build, including reuse of
+# ordinary GLB outputs. Embedded eyes and tint masks remain authoritative.
+Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','authored-models',$projectRoot)
+$authoredModels=@('raccoon','axolotl'|ForEach-Object {"out/disc/$($_)-tex128.dndmodel";"out/disc/$($_)-lod1-tex128.dndmodel";"out/disc/$($_)-lod2-tex128.dndmodel"})
+if($testModels){Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','authored-model-check',$projectRoot)}
 # Rebuild geometric LODs from the selected normalized packages even with
 # SkipAssets, so a reused staging directory cannot ship a stale LOD cohort.
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-eyes-apply',$projectRoot)
@@ -153,7 +156,9 @@ if($testBuildings){
 }
 if($testModels){
     $actorWindingParts=@('fox','bunny','giraffe','cat','hamster','spaniel','tiger','chihuahua','wolf','horse'|ForEach-Object{"out/disc/$($_)-tex128.dndmodel"})
+    $actorWindingParts+=$authoredModels
     RunNative '.' 'sh' (@('-c','cc -std=c11 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/sdk-native/include tests/native-model-winding.c out/sdk-native/source/model.c out/sdk-native/source/model_animation.c out/sdk-native/source/verified_copy.c out/sdk-native/source/aram.c -Wl,--gc-sections -lm -o /tmp/animaltown-model-winding && /tmp/animaltown-model-winding "$@"','model-winding')+$actorWindingParts)
+    RunNative '.' 'sh' (@('-c','cc -std=c11 -O2 -Wall -Wextra -Werror tools/test-native-model-metadata.c -o /tmp/animaltown-model-metadata && /tmp/animaltown-model-metadata "$@"','model-metadata')+$authoredModels)
 }
 # Validate admission peaks and sampled animation error with the exact shipped
 # packages and pinned native loader, not nominal per-owner budget ceilings.
@@ -164,6 +169,9 @@ foreach($species in @('fox','bunny','giraffe','cat','hamster','spaniel')){
 }
 foreach($species in @('tiger','chihuahua','wolf','horse')){$modelPeakArguments+="out/disc/$species-tex128.dndmodel"}
 RunNative '.' 'sh' (@('-c','cc -DANIMALTOWN_MODEL_PEAK_RETAIN -std=c11 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/sdk-native/include tests/native-model-memory-peaks.c out/sdk-native/source/model.c out/sdk-native/source/model_animation.c out/sdk-native/source/verified_copy.c out/sdk-native/source/aram.c -Wl,--gc-sections,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=aligned_alloc,--wrap=free -lm -o out/native-model-memory-peaks && out/native-model-memory-peaks "$@" > out/model-native-peak-audit.jsonl','model-memory-peaks')+$modelPeakArguments)
+# These appearances have their own package-specific admission catalog and UV
+# layouts. Exercise every supplied level without the playable-species catalog.
+RunNative '.' 'sh' (@('-c','out/native-model-memory-peaks "$@" > out/authored-model-native-peak-audit.jsonl','authored-model-memory-peaks')+$authoredModels)
 New-Item -ItemType Directory -Force -Path out/disc|Out-Null
 foreach($networkAsset in @('online-roots.pem','online-roots.txt')){
     $networkTarget=Join-Path $projectRoot "out/disc/$networkAsset"

@@ -36,19 +36,32 @@ internal sealed partial class TownGame
         if(delta!=0)TraceVillagerVisualSelection();
         if(p.A.WasPressed&&visualRow==2&&visualCandidate>=0)visualSwap.Request(state,visualActor,visualCandidate,Clock.Timestamp);
     }
-    private void PumpVillagerVisuals()
+    private void RequireVillagerVisuals()
     {
         if(visualSwap==null)return;
-        int actor=visualSwap.Pump(state,Clock.Timestamp);if(actor<0)return;
+        visualSwap.Paused=loadingModel!=null&&modelResidency.Priority(loadingSpecies)==0||!modelResidency.ReadyForScene;
+        visualSwap.Require(state,actorVisibility,uvDebug!=0||requestedUv>=0||session.Draft!=null,villagers.Doors);
+    }
+    private bool VillagerVisualsFullForSpace(int space)=>visualSwap?.FullForSpace(state,villagers.Doors,space)??true;
+    private void PumpVillagerVisuals(long deadline)
+    {
+        if(visualSwap==null)return;
+        RequireVillagerVisuals();
+        int actor=visualSwap.Pump(state,Clock.Timestamp,deadline);if(actor<0)return;
         visualOverrides[actor]=true;visualIdle[actor]=actors[actor]!.Model.TryGetAnimation("Idle",out _);visualAnimated[actor]=actors[actor]!.Model.Animations.Count>0;
+        if(VillagerAuthoredModels.Contains(state.ActorAppearance(actor)))VillagerEyes.Rebind(state.ActorAppearance(actor),actors[actor]!);
         // The swap can complete on a frame without a simulation tick. Select
         // the standing clip now so the first draw never flashes the bind pose.
         if(animationClock.Clip(actor)<0&&visualIdle[actor])animationClock.Step(actor,IdleClip,false);
         else if(animationClock.Clip(actor)==IdleClip&&!visualIdle[actor])animationClock.Reset(actor);
         restartClips[actor]=true;appliedClips[actor]=-2;
         if(actor>0)attention.Register(actor-1,actors[actor]!);
-        visualCandidate=visualSwap.Selection.NextUnused(state,visualCandidate,1);
-        DebugOverlay.WriteLine("ANIMALTOWN VILLAGER VISUAL APPLIED actor "+actor+" appearance "+visualSwap.Selection.Current(state,actor));
+        if(visualSwap.LastChangeWasLod){
+            DebugOverlay.WriteLine("ANIMALTOWN VILLAGER AUTHORED LOD actor "+actor+" appearance "+state.ActorAppearance(actor)+" level "+visualSwap.Level(actor));
+        }else{
+            visualCandidate=visualSwap.Selection.NextUnused(state,visualCandidate,1);
+            DebugOverlay.WriteLine("ANIMALTOWN VILLAGER VISUAL APPLIED actor "+actor+" appearance "+visualSwap.Selection.Current(state,actor));
+        }
     }
     private void DrawVillagerVisuals(Color32 ink)
     {

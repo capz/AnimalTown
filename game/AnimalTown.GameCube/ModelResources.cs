@@ -5,6 +5,8 @@ internal static class ModelResources
     internal const int DefaultBudget=AnimalTown.ModelMemoryPlan.MaximumSharedBytes;
     internal static System.Threading.Tasks.Task<Model> LoadLodAsync(string name,int lod,System.Threading.CancellationToken token=default)
     {
+        if(AnimalTown.VillagerAuthoredModels.Contains(name))
+            return Model.LoadAsync(AnimalTown.ContentPaths.Root+AnimalTown.VillagerAuthoredModels.ModelFile(name,lod),token,DefaultBudget);
         if(lod==0)return Model.LoadAsync(AnimalTown.TexturePolicy.ModelPath(name,AnimalTown.TextureResolution.Size128),token,DefaultBudget);
         if(lod!=1||!AnimalTown.TexturePolicy.IsVillagerModel(name))throw new System.ArgumentOutOfRangeException("lod");
         return Model.LoadAsync(AnimalTown.ContentPaths.Root+name+"-lod1-tex128.dndmodel",token,DefaultBudget);

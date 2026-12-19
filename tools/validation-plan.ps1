@@ -66,6 +66,9 @@ function Get-ValidationPlan {
         if($p -match '^game/AnimalTown.GameCube/(Online[^/]*|TownGame\.(Online[^/]*|Review)|TownDataStorage|TitleScreen)\.cs$|^shared/AnimalTown.Domain/Online/'){
             $onlineCandidate=$true
         }
+        if($p -match '^assets/models/villagers/authored/|^shared/AnimalTown.Domain/VillagerAuthoredModels\.cs$|^tools/AnimalTown.Tools/AuthoredVillagerModels\.cs$|^tools/AnimalTown.AuthoredRuntimeChecks/|^tools/test-native-model-metadata\.c$'){
+            [void]$tooling.Add('authored-model');[void]$native.Add('model-metadata');[void]$resources.Add('memory');[void]$resources.Add('visual');continue
+        }
         if($p -match '^(shared/AnimalTown.Domain/VillagerAppearance|game/AnimalTown.GameCube/(VillagerVisualSwap|TownGame\.VillagerVisuals)|tests/AnimalTown.Checks/VillagerVisualSwapChecks)\.cs$'){
             Add-Managed 'menu';Add-Managed 'buildings';Add-Managed 'saves';[void]$resources.Add('memory');[void]$resources.Add('visual');continue
         }
@@ -302,7 +305,7 @@ function Get-ValidationPlan {
         foreach($r in $allRendering){[void]$rendering.Add($r)}
         foreach($group in $allResources){[void]$resources.Add($group)}
         foreach($s in @('terrain','repack','building','nkit','dropped-item','depot','water','path')){[void]$tooling.Add($s)}
-        foreach($s in @('uv','card','texture','voices','frame-profile','release-bundle','shadows','patched','content','jobs','helipad','online')){[void]$native.Add($s)}
+        foreach($s in @('uv','card','texture','voices','frame-profile','release-bundle','shadows','patched','content','jobs','helipad','online','model-metadata')){[void]$native.Add($s)}
         $backend=$true;$policy=$true
     }
     $checks=[bool]($managed.Count -or $rendering.Count -or $tooling.Count -or $native.Count -or $resources.Count -or $backend)

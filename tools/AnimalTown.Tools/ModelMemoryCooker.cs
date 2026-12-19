@@ -5,6 +5,7 @@ using AnimalTown;
 internal static class ModelMemoryCooker
 {
     internal const string DiscName="villager-memory.bin";
+    internal const string AuthoredDiscName="villager-authored-memory.bin";
     private static void ValidateCaps(ModelMemoryPlan plan)
     {
         if(plan.SharedBytes>ModelMemoryPlan.MaximumSharedBytes||plan.InstanceBytes>ModelMemoryPlan.MaximumInstanceBytes)
@@ -30,12 +31,29 @@ internal static class ModelMemoryCooker
         File.WriteAllText(Path.Combine(root,"out/model-memory-audit.json"),JsonSerializer.Serialize(new{schema=1,loadGuardBytes=ModelMemoryPlan.LoadGuardBytes,model=records},new JsonSerializerOptions{WriteIndented=true})+"\n");
         Console.WriteLine("Villager memory admission: "+ModelMemoryCatalog.Count+" package-bound native allocation plans, "+bytes.Length+" runtime bytes");
         File.WriteAllBytes(Path.Combine(root,"out/disc/villager-appearance-memory.bin"),Appearances(root));
+        File.WriteAllBytes(Path.Combine(root,"out/disc",AuthoredDiscName),Authored(root));
     }
     internal static void Validate(string root)
     {
         byte[] expected=Create(root,out _),actual=File.ReadAllBytes(Path.Combine(root,"out/disc",DiscName));
         if(!expected.SequenceEqual(actual))throw new InvalidDataException("Villager memory plan differs from the actual packaged 128px models");
         if(!Appearances(root).SequenceEqual(File.ReadAllBytes(Path.Combine(root,"out/disc/villager-appearance-memory.bin"))))throw new InvalidDataException("Appearance memory plan differs from packaged models");
+        if(!Authored(root).SequenceEqual(File.ReadAllBytes(Path.Combine(root,"out/disc",AuthoredDiscName))))throw new InvalidDataException("Authored LOD memory plan differs from packaged models");
+    }
+    private static byte[] Authored(string root)
+    {
+        int count=VillagerAuthoredModels.Count*VillagerAuthoredModels.LodCount;
+        var bytes=new byte[8+count*8];
+        BinaryPrimitives.WriteInt32LittleEndian(bytes,0x41414d31);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4),count);
+        int index=0;
+        foreach(string name in VillagerAuthoredModels.Names)for(int lod=0;lod<VillagerAuthoredModels.LodCount;lod++){
+            var plan=ModelMemoryPlan.Estimate(File.ReadAllBytes(Path.Combine(root,"out/disc",VillagerAuthoredModels.ModelFile(name,lod))));
+            ValidateCaps(plan);
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8+index*8),plan.PackageBytes);
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(12+index*8),plan.OneInstancePeak);index++;
+        }
+        return bytes;
     }
     private static byte[] Appearances(string root)
     {

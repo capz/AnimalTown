@@ -36,19 +36,66 @@ static void town_model_texture_drop(DndModel *m) {
     d->first_frame=0;d->wanted=0;
 }
 int animaltown_villager_tint;
+static unsigned town_model_u16(const unsigned char *p){return (unsigned)p[0]*256u+p[1];}
+/* EyeRecord.Valid is also applied by the managed consumer. Check the same
+ * bounded v1 contract here before exposing bytes from a native package. */
+static bool town_model_eye_valid(const unsigned char *p,unsigned nodes){
+    if(dnd_model_u32(p)!=0x41544559u||p[4]!=1||p[5]>=22||
+       !p[6]||p[6]>22||p[7]>1||dnd_model_hash(p,92)!=dnd_model_u32(p+92))return false;
+    unsigned seen=0;
+    for(unsigned i=0;i<p[6];i++){
+        unsigned id=p[8+i];
+        if(id>=22||(seen&(1u<<id)))return false;
+        seen|=1u<<id;
+    }
+    if(town_model_u16(p+30)>=nodes||p[34]>100||
+       (p[34]&&town_model_u16(p+32)>=nodes))return false;
+    for(unsigned at=36;at<=44;at+=8){
+        int depth=(int)town_model_u16(p+at+4);if(depth>=32768)depth-=65536;
+        unsigned radius=town_model_u16(p+at+6);
+        if(town_model_u16(p+at)>500||town_model_u16(p+at+2)>1000||
+           depth< -500||depth>500||!radius||radius>250)return false;
+    }
+    unsigned width=town_model_u16(p+56),height=town_model_u16(p+58);
+    return width>0&&width<=300&&height>0&&height<=300;
+}
+/* TNT1 matches DolphinDotNet 499c298b/source/model.c and TexelDolphin's
+ * ExportJob.ValidateTints: seven RGB/strength/label slots, reserved zeroes,
+ * then FNV-1a32. It contains alternatives, never an active/default selection;
+ * Original remains the authored material unless a caller selects a tint. */
+static bool town_model_tints_valid(const unsigned char *p){
+    if(dnd_model_u32(p)!=0x544e5431u||dnd_model_hash(p,124)!=dnd_model_u32(p+124))return false;
+    for(unsigned i=4;i<116;i+=16){
+        unsigned color=dnd_model_u32(p+i);bool padding=false;
+        if(color&&(!(color&255)||!p[i+4]))return false;
+        for(unsigned j=i+4;j<i+16;j++){
+            if(!p[j])padding=true;
+            else if(!color||padding||p[j]<32||p[j]>126)return false;
+        }
+    }
+    for(unsigned i=116;i<124;i++)if(p[i])return false;
+    return true;
+}
 /* AnimalTown pins the original layout (sdk_model_policy.py). ATEY follows
- * the last aligned section. Never interpret animation data as metadata. */
+ * the last aligned section and may be followed by TNT1. Never search inside
+ * animation bytes or a retained geometry-only allocation for either record. */
 int animaltown_model_eyes(int token,DndArray *data) {
     DndModel *m=dnd_model_find(token,false);
     if(!m||!m->ready||!m->package||town_building_retained(m)||!data||data->element_size!=1||
        data->length!=96||data->elements_are_references)return 0;
     const unsigned char *p=m->package;
-    if(m->length<160+96)return 0;
+    if(m->length<160+96||dnd_model_u32(p)!=0x444e444du||
+       (dnd_model_u32(p+4)!=1&&dnd_model_u32(p+4)!=2)||
+       dnd_model_u32(p+8)!=m->length||dnd_model_u32(p+12)!=6||
+       dnd_model_u32(p+96)!=6)return 0;
     unsigned last=dnd_model_u32(p+100),size=dnd_model_u32(p+104);
-    if(last>m->length-96||size>m->length-96-last)return 0;
+    if(last<160||(last&31)||size<4||last>m->length-96||size>m->length-96-last)return 0;
     unsigned end=last+size;
     unsigned offset=(end+31u)&~31u;
-    if(m->length!=offset+96||dnd_model_u32(p+offset)!=0x41544559u)return 0;
+    if(offset>m->length)return 0;
+    unsigned trailer=m->length-offset;
+    if((trailer!=96&&trailer!=224)||!town_model_eye_valid(p+offset,m->nodes)||
+       (trailer==224&&!town_model_tints_valid(p+offset+96)))return 0;
     memcpy(data->data,p+offset,96);
     return 1;
 }
