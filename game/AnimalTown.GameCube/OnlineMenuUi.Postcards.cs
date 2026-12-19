@@ -15,7 +15,7 @@ internal sealed partial class OnlineMenuUi
     private TravelPostcard[]? postcards;
     private readonly TextPages postcardLines = new TextPages(27);
     private Texture2D? postcardTexture;
-    private CachedTexture? postcardIcons;
+    private Texture2D? postcardPaper;
     private NativeBuffer? postcardCapture;
     private bool postcardCaptured, postcardCanVisit;
     private string postcardStatus = "", postcardAge = "", postcardMessage = "";
@@ -24,16 +24,29 @@ internal sealed partial class OnlineMenuUi
     internal void SetPostcards(TravelPostcard[] cards, int index, string status, bool canVisit)
     {
         Set("", "", "");
+        if (cards.Length == 0) ClearPostcards();
         postcards = cards;
         postcardStatus = status;
         postcardCanVisit = canVisit;
         if (cards.Length != 0)
         {
-            postcardTexture = Texture2D.CreateNative(TravelPostcards.Width, TravelPostcards.Height, NativeTextureFormat.Rgb565);
-            postcardIcons = TextureCache.Load(ContentPaths.Asset("item-icons.dndtex"), true);
+            // A failed save or blocked route returns to this same menu between frames.
+            postcardTexture ??= Texture2D.CreateNative(TravelPostcards.Width, TravelPostcards.Height, NativeTextureFormat.Rgb565);
+            if (postcardPaper == null)
+            {
+                postcardPaper = TextureCache.UploadPixels(ItemIconSheet.Edge, ItemIconSheet.Edge, ItemIconSheet.Format, ReadPostcardPaper());
+                AnimalTown.GameCube.NativeTexturePages.Collect();
+            }
             SelectPostcard(index);
         }
         DebugOverlay.WriteLine("ANIMALTOWN POSTCARDS READY " + cards.Length);
+    }
+
+    private static byte[] ReadPostcardPaper()
+    {
+        using var stream = File.OpenRead(ContentPaths.Asset("item-icons.dndtex"));
+        var sheet = new ItemIconSheet(stream, ItemIconSheet.Mask(Catalog.WritingPaper));
+        return sheet.Next(out _) ?? throw new IOException("Missing writing paper icon.");
     }
 
     private void SelectPostcard(int index)
@@ -161,9 +174,7 @@ internal sealed partial class OnlineMenuUi
         if (active) TitleArt.Rounded(ui, x - 2, 327, 133, 52, 13, PostcardGold);
         TitleArt.Rounded(ui, x, 329, 129, 48, 11, fill);
         if (index >= cards.Length) return;
-        int icon = Catalog.IconId(Catalog.WritingPaper);
-        postcardIcons!.Draw(ui, new RectF(icon % 8 * 64, icon / 8 * 64, 64, 64),
-            new RectF(x + 4, 336, 25, 25), Color32.White);
+        ui.DrawTexture(postcardPaper!, new RectF(x + 4, 336, 25, 25), Color32.White);
         Text(cards[index].Town, x + 30, 337, .76f, 95, TitleArt.Ink);
         if (index == TravelPostcards.Capacity - 1) Text("Oldest", x + 30, 358, .58f, 87, TitleArt.Ink);
         else if (!cards[index].ReadAt.HasValue) Text("New", x + 30, 358, .58f, 87, TitleArt.Leaf);
@@ -174,8 +185,8 @@ internal sealed partial class OnlineMenuUi
         postcards = null;
         postcardTexture?.Dispose();
         postcardTexture = null;
-        if (postcardIcons != null) TextureCache.Release(postcardIcons);
-        postcardIcons = null;
+        postcardPaper?.Dispose();
+        postcardPaper = null;
     }
 
     internal bool PhotographingPostcard => postcardCapture != null;

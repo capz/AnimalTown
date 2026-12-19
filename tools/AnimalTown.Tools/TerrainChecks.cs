@@ -7,6 +7,7 @@ internal static class TerrainChecks
     public static void Run(string project)
     {
         GroundRingIndicesChecks.Run();
+        TerrainStreamChecks.Run();
         NativeModelWindingChecks.Run();
         NeutralFloorChecks.Run(project);
         TerrainCliffChecks.Run(project);

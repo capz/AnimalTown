@@ -10,6 +10,11 @@ internal sealed class MapBackground : System.IDisposable
     private const int TextureSize=SampleColumns<=32&&SampleRows<=32?32:SampleColumns<=64&&SampleRows<=64?64:128;
     internal const float Size=280,Scale=Size/Town.Width;
     internal const float MapHeight=Town.Height*Scale;
+    // The grid depends only on the town dimensions, never the active save.
+    // Keep its text across both AA passes and texture evictions.
+    internal readonly string Dimensions=Town.Width+" x "+Town.Height;
+    internal readonly string[] Columns=new string[Town.ScreenColumns];
+    internal readonly string[] Rows=new string[Town.ScreenRows];
     internal const float MinimapLeft=482,MinimapTop=312,MinimapSize=138;
     internal const float MinimapRadius=30,MinimapBulge=9;
     // 40 corner segments, 40 side segments and the top/bottom edges.
@@ -29,6 +34,8 @@ internal sealed class MapBackground : System.IDisposable
     }
     internal MapBackground()
     {
+        for(int i=0;i<Columns.Length;i++)Columns[i]=new string(new[]{(char)('A'+i)});
+        for(int i=0;i<Rows.Length;i++)Rows[i]=(i+1).ToString();
         var first=default(Vector2);var previous=default(Vector2);int vertices=0;
         for(int corner=0;corner<4;corner++){
             float cx=corner==0||corner==3?MinimapRadius:MinimapSize-MinimapRadius;

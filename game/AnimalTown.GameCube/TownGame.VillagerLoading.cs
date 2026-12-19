@@ -62,6 +62,7 @@ internal sealed partial class TownGame
     {
         modelResidency.BackgroundNpcRestores=OutdoorPlay;
         modelResidency.SceneryReady=terrain.Ready&&!buildings.RequiredWorkPending;
+        modelResidency.TravelHeadroom=terrain.TravelHeadroom;
         cachedPlayerHeight=PlayerHeight();
         if(room!=0)indoorCamera.Configure(BuildingWorld.Definition(state,BuildingWorld.Building(room)));
         int opaque=0;
@@ -78,7 +79,8 @@ internal sealed partial class TownGame
         // every visible actor. Ignore transient in-flight reservations.
         var memory=visualMemory.Pressure;
         if(OutdoorPlay&&screen=="world"&&memory.UnderPressure&&memory.Available&&
-           memory.FreeBytes<VisualMemoryPressure.SafetyBytes+(headingFont==null?HeadingBytes:0)+itemIcons.MissingBytes(PocketMask()))
+           memory.FreeBytes<VisualMemoryPressure.SafetyBytes+
+               (headingFont==null?UiFont.HeadingBytes(headings.MenuPages):0)+itemIcons.MissingBytes(PocketMask()))
             imminent=lookahead=needed;
         if(screen==VillagerVisualScreen)needed|=1<<visualActor;
         for(int actor=1;actor<actors.Length;actor++)if(visualOverrides[actor]){needed&=~(1<<actor);imminent&=~(1<<actor);lookahead&=~(1<<actor);}
@@ -136,7 +138,11 @@ internal sealed partial class TownGame
             int actorMask=modelResidency.InstanceActorsForLoad(state,species,rank);
             int count=StartupInstanceCount(species,actorMask);
             int peak=startupAdmission.FilePeak(species,count,species==state.Species);
-            if(!modelResidency.CanAdmitBackgroundPackage(species,peak,rank,Clock.Timestamp)){if(rank==0)return false;continue;}
+            if(!modelResidency.CanAdmitBackgroundPackage(species,peak,rank,Clock.Timestamp)){
+                // A smaller outdoor actor can still fit alongside the terrain.
+                if(rank==0&&(!modelResidency.SceneryReady||modelResidency.TravelHeadroom==0))return false;
+                continue;
+            }
             if(rank==0){if(!PrepareStartupResidency(peak)||Clock.Timestamp>=deadline)return false;}
             else if(modelResidency.PendingSpecies>=0||!ModelResidency.CanAdmitColdLookahead(visualMemory.Pressure,rank,peak,Clock.Timestamp))continue;
             if(!startupAdmission.BeginFile(species,count,species==state.Species,Clock.Timestamp)){

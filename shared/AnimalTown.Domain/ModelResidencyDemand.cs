@@ -13,12 +13,14 @@ public sealed class ModelResidencyDemand
     public readonly bool[] Required=new bool[SpeciesCount];
     public int DestinationSpace {get;private set;}=-1;
     public int RequiredActors {get;private set;}=1;
+    public int LookaheadSpecies {get;private set;}
     private int sceneSpecies,imminentSpecies;
     public bool SceneRequired(int species)=>(sceneSpecies&(1<<species))!=0;
     public int Priority(int species)=>SceneRequired(species)?0:(imminentSpecies&(1<<species))!=0?1:2;
     public void Prepare(GameState state,PortalSystem doors,bool pinAll=false,int targetSpace=-1,bool underMemoryPressure=false,bool waitingForHeadroom=false,int visibleActors=-1,int imminentActors=-1,int lookaheadActors=-1)
     {
         DestinationSpace=doors.Busy(0)?doors.Actors[0].Destination.Space.Value:targetSpace;
+        LookaheadSpecies=0;
         if(visibleActors>=0){
             RequiredActors=visibleActors|1;Array.Clear(Required,0,Required.Length);
             int upcoming=waitingForHeadroom?RequiredActors:underMemoryPressure?imminentActors:lookaheadActors;
@@ -30,6 +32,9 @@ public sealed class ModelResidencyDemand
                 int actor=npc+1;
                 if(pinAll)RequiredActors|=1<<actor;
                 int species=state.NpcSpecies(npc),bit=1<<actor;
+                // Pressure narrows Required. Keep the outer guard as a
+                // retirement hint for all actors sharing a species.
+                if(lookaheadActors>=0&&(lookaheadActors&bit)!=0)LookaheadSpecies|=1<<species;
                 if((RequiredActors&bit)!=0)sceneSpecies|=1<<species;
                 if((RequiredActors&bit)!=0||imminentActors>=0&&(imminentActors&bit)!=0)imminentSpecies|=1<<species;
                 if((upcoming&bit)!=0||pinAll)Required[species]=true;

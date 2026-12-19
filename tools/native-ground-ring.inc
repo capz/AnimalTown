@@ -2,7 +2,8 @@
  * between frames and choose a prepared subset by count only while drawing.
  * The shader's legacy representative triangle comes from the original slot
  * order, not the compact order: preserve page selection even after culling. */
-enum { GROUND_RING_VERTICES=64*48*4, GROUND_RING_INDICES=64*48*6 };
+/* Keep the allocation guard in sync with GroundRingPlan. */
+enum { GROUND_RING_CELLS=64*44, GROUND_RING_VERTICES=GROUND_RING_CELLS*4, GROUND_RING_INDICES=GROUND_RING_CELLS*6 };
 static const DndDrawVertex *ground_ring_anchor;
 const DndDrawVertex *animaltown_ground_ring_anchor(void){return ground_ring_anchor;}
 
