@@ -96,14 +96,14 @@ internal sealed class OnlineServiceStatus : IDisposable
                     tlsReady=true;
                 }finally{Array.Clear(entropy,0,entropy.Length);}
             }
+            // Each SDK operation captures the timeout when it starts, including
+            // DNS. Allow for both redirects and three TLS handshakes on GitHub.
+            NetworkRuntime.Options.OperationTimeoutMilliseconds=feed?20000:8000;
             await OnlinePairing.ResolveOrigin(feed?OnlineUpdateFeed.Origin:origin,token);
             token.ThrowIfCancellationRequested();
             string url=feed?OnlineUpdateFeed.Url:origin+(UpdaterLaunch.Available?"/health?updates=1":"/health");
             using var message=new ConsoleHttp.HttpRequestMessage(ConsoleHttp.HttpMethod.Get,url);
             if(feed)message.Headers.Add("User-Agent","AnimalTown-Title/1");
-            // The SDK counts both GitHub redirects and all three TLS handshakes
-            // against one HTTP timeout. Each operation captures it at creation.
-            NetworkRuntime.Options.OperationTimeoutMilliseconds=feed?20000:8000;
             using var response=await http.SendAsync(message,ConsoleHttp.HttpCompletionOption.ResponseContentRead,token);
             token.ThrowIfCancellationRequested();
             if((int)response.StatusCode!=200)return null;
