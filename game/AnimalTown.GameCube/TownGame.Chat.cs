@@ -43,12 +43,12 @@ internal sealed partial class TownGame
     {
         var entry=chatEntry!;
         if(pad.B.WasPressed){screen="world";ReleaseChatEntry();return;}
-        if(pad.Start.WasPressed){SubmitChat(entry,false,chatAdvances!);return;}
+        if(pad.Start.WasPressed){SubmitChat(entry,chatAdvances!);return;}
         KeyboardInput(entry,ChatEntry.Screen,pad);
     }
-    private bool SubmitChat(ChatEntry entry,bool physical,float[] advances)
+    private bool SubmitChat(ChatEntry entry,float[] advances)
     {
-        var line=TownChat.Submit(state,entry.Text,DebugMenuSettings.Visible,physical);
+        var line=TownChat.Submit(state,entry.Text,DebugMenuSettings.Visible);
         if(line.Kind==TownChatKind.Error){entry.Status=line.Text;DebugOverlay.WriteLine("ANIMALTOWN CHAT INVALID");return false;}
         var speech=new ChatSpeech(line.Text,advances,528/(1.4f/1.5f));
         ReleaseChatEntry();screen="world";Say(line.Speaker,speech.Page(0));
@@ -69,7 +69,7 @@ internal sealed partial class TownGame
 #if ANIMALTOWN_ONLINE_PLAY
                 if(hosted){SendOnlineChat(physicalDraft);return true;}
 #endif
-                if(SubmitChat(physicalDraft,true,ChatWidths()))physicalDraft=null;
+                if(SubmitChat(physicalDraft,ChatWidths()))physicalDraft=null;
                 return true;
             }
             if(key=='\b'){
@@ -77,7 +77,7 @@ internal sealed partial class TownGame
                 physicalDraft.Erase();
                 if(physicalDraft.Text.Length==0){physicalDraft=null;continue;}
             }else{
-                physicalDraft??=new ChatEntry(hosted?TownChat.MaximumLength:TownChat.PhysicalMaximumLength);
+                physicalDraft??=new ChatEntry();
                 if(!physicalDraft.Append(key))continue;
             }
             LayoutPhysicalDraft(physicalDraft.Text);

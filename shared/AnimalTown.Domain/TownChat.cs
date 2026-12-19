@@ -15,15 +15,14 @@ public readonly struct TownChatLine
 
 public static class TownChat
 {
-    public const int MaximumLength=120,PhysicalMaximumLength=200;
+    public const int MaximumLength=120;
     public const string AttendUsage="Use /attend lowercase-name text";
     public static bool Supported(string text)
     {for(int i=0;i<text.Length;i++)if(text[i]<' '||text[i]>'~')return false;return true;}
     private static TownChatLine Error(string text)=>new TownChatLine(TownChatKind.Error,"",text);
-    public static TownChatLine Submit(GameState state,string input,bool debugEnabled,bool physical=false)
+    public static TownChatLine Submit(GameState state,string input,bool debugEnabled)
     {
-        int limit=physical?PhysicalMaximumLength:MaximumLength;
-        if(input==null||input.Length>limit)return Error("Messages can use up to "+limit+" characters.");
+        if(input==null||input.Length>MaximumLength)return Error("Messages can use up to "+MaximumLength+" characters.");
         if(!Supported(input))return Error("Use letters, numbers and punctuation.");
         string text=input.Trim();if(text.Length==0)return Error("Type a message first.");
         // Without debug menus, slash text is ordinary player speech. It never
@@ -119,7 +118,7 @@ public sealed class ChatSpeech
     public string Page(int index)=>pages[index];
     public ChatSpeech(string text,float[] advances,float width)
     {
-        if(text.Length>TownChat.PhysicalMaximumLength||!TownChat.Supported(text)||advances.Length!=95||!float.IsFinite(width)||width<=0)throw new ArgumentException("Invalid chat layout");
+        if(text.Length>TownChat.MaximumLength||!TownChat.Supported(text)||advances.Length!=95||!float.IsFinite(width)||width<=0)throw new ArgumentException("Invalid chat layout");
         for(int i=0;i<advances.Length;i++)if(!float.IsFinite(advances[i])||advances[i]<0)throw new ArgumentException("Invalid glyph width");
         var lines=new string[Math.Max(1,text.Length)];int count=0,start=0;
         while(start<text.Length){

@@ -13,9 +13,9 @@ The draft replaces the clock, wraps upward and shows a blinking caret.
 **Enter** sends it. Disconnecting the last keyboard clears the draft.
 Printable ASCII uses US punctuation, Shift and Caps Lock. Each press types once.
 
-Local speech accepts 200 characters and uses the same speaker, debug commands,
-pagination and dialogue controls as controller chat. During hosted visits,
-Enter uses the existing online chat service and its 120-character limit.
+Both keyboards accept up to 120 characters per message in local and hosted
+play. Local speech uses the same speaker, debug commands, pagination and
+dialogue controls as controller chat.
 
 ## Controller keyboard
 
