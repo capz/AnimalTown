@@ -29,6 +29,8 @@ species outside demand; current scene, doorway and player pins remain intact.
 Model package demand follows the final draw mask, including conservative opaque
 occlusion. Only demanded actor instances are created; the selected player stays
 pinned. An obsolete read cancels and drains before its reservation is returned.
+Under outdoor pressure, eligible species beyond the lookahead area retire first.
+Within each group, the oldest unused package goes first.
 
 The coordinator retires one unused owner per grant. Candidates include released
 texture leases, unused dropped-item buffers, outdoor tree resources and unused
@@ -52,6 +54,26 @@ Villager startup keeps the selected player first, then prepares species outside
 the initial view before the required cohort. Each unused package reaches ARAM
 before another load starts. A dense saved view therefore cannot consume the
 temporary load headroom needed to prepare an unused final species.
+
+## Menu and travel assets
+
+The icon sheet streams one 4 KiB block row at a time. Each selected column
+uses an 8 KiB tile that can serve another band. The source hash covers the
+entire original package. The first requested band is decoded during hashing.
+The backpack can cache all 32 tiles in ARAM while keeping only visible icons
+in MEM1. Postcards request one writing paper tile and reuse that tile and the
+24 KiB screenshot across failed departures until the menu releases both.
+
+The asset cooker packs all tab, map and Save & Quit headings onto the same
+three pages (48 KiB). They share a single texture lease across tab switches.
+Variable headings use all eight pages. Page selection is part of the texture
+cache key. An ARAM snapshot, when available, covers the whole font so
+changing tabs can restore any subset. While saving, the indicator uses the
+system font and drops the menu heading. A normal save restores the Settings
+heading before queuing card maintenance. Both jobs use the same background
+worker, so reversing that order stalls the first frame after saving. The game
+caches grid labels by town dimensions and refreshes backpack amounts when
+their values change.
 
 ## Visibility and snow
 

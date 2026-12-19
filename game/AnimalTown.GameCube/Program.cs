@@ -322,7 +322,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     }
     private static readonly string[] groundMipLabels={"0","1"};
     private static int TestingOption(int row)=>testingOptions[row];
-    private static readonly string[] tabs={"Backpack","Jobs","Catalog","Home","Post office","Settings","Debug / testing"};
+    private static readonly string[] tabs=HeadingAtlas.Tabs;
     internal TownGame(DevConfig config,TownSession session)
     {
         this.session=session;releaseIntro=session.Draft==null;
@@ -809,7 +809,12 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             if(save.AfterTravelSave!=null&&!save.Quit)travelStatus=saveStatus;
             return;
         }
-        save.QueueMaintenance(banner,icon);
+        // ARAM transfers and card maintenance share one background worker.
+        // Restore Settings first so the first frame back never waits behind
+        // card maintenance. Quit, travel and disposal skip this menu.
+        try{
+            if(resume&&!save.Quit&&save.AfterTravelSave==null)PrepareMenuTextures(Clock.Timestamp);
+        }finally{save.QueueMaintenance(banner,icon);}
         if(!resume)return;
         ExitToTitle=save.Quit;
         if(save.AfterTravelSave!=null)save.AfterTravelSave();
@@ -1470,7 +1475,6 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         phase=FrameProfile.Start();Hypercube.GameCube.FrameRenderer.Draw(device,room==0?TownLights.Tint(weather.Raining(room)?new Color32(112,143,151):new Color32(149,198,186),environmentTint):new Color32(32,40,39),this);FrameProfile.End(9,phase+preparedSubmitMicroseconds);
         if(Saving)saveFrames++;
     }
-    private const int HeadingBytes=128*1024;
     private uint PocketMask()
     {
         uint wanted=0;
@@ -1483,9 +1487,14 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private void PrepareMenuTextures(long now)
     {
         bool pressure=visualMemory.Pressure.UnderPressure;
-        bool needHeading=screen!="world"&&screen!="dialogue";
+        // The save indicator only uses the system font. Let go of the menu
+        // heading before the card worker needs its peak working space.
+        bool needHeading=!Saving&&screen!="world"&&screen!="dialogue";
         uint wanted=0;
-        bool pockets=screen=="item"||screen=="sell"||screen=="menu"&&(menuTab==0||state.IsOnlineProjection);
+        bool backpack=screen=="item"||screen=="menu"&&!SettingsOpen&&(menuTab==0||state.IsOnlineProjection);
+        bool pockets=backpack||screen=="sell";
+        bool fixedHeading=screen=="menu"||screen=="item"||screen=="map"||screen=="save-quit";
+        int pages=needHeading&&fixedHeading?UiFont.MenuPages(headings):0;
         if(pockets){
             wanted=PocketMask();
         }else if(screen=="job-select"){
@@ -1493,16 +1502,17 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         }
         bool grid=pockets||screen=="job-select";
         int iconBytes=itemIcons.Retain(wanted,now,pressure||grid);
-        if(headings.ShouldRelease(needHeading,now,pressure)&&headingFont!=null){
+        bool release=headings.ShouldRelease(needHeading,now,pressure||Saving);
+        if(headingFont!=null&&(release||needHeading&&headingFont.Pages!=pages)){
             headingFont.Release(evict:true);
             headingFont=null!;
         }
-        int bytes=iconBytes+(needHeading&&headingFont==null?HeadingBytes:0);
+        int bytes=iconBytes+(needHeading&&headingFont==null?UiFont.HeadingBytes(pages):0);
         if(bytes!=0){
             visualMemory.Sample(now,true);
             modelTextures.MakeRoomForAtlas(bytes,now);
         }
-        if(needHeading&&headingFont==null)headingFont=UiFont.Load("gorditas-bold",headings);
+        if(needHeading&&headingFont==null)headingFont=UiFont.Load("gorditas-bold",headings,pages);
         if(screen=="notice-board"&&ReadingFormattedNotice)PrepareReleaseNoticeLayout();
         if(grid)itemIcons.Load(wanted);
     }
@@ -1820,7 +1830,6 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(chatSpeech!=null){ButtonGlyph("A",500,448);Text(typeAt<message.Length?"Show all":chatPage+1<chatSpeech.Count?"Next":"Close",522,444,new Color32(49,72,62),1.1f);}
         else if(speaker==OvernightNoticeTitle){ButtonGlyph("A",501,402);Text("Close",523,400,TitleArt.Ink,1.1f);}
     }
-    private static string Letter(char c)=>new string(new[]{c});
     private void DrawGroundMipLegend(Color32 ink)
     {
         Panel(384,24,224,94);
@@ -1881,7 +1890,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(screen=="save-quit"){
             ui.FillRectangle(new RectF(0,0,640,480),new Color32(19,37,24,96));
             Panel(99,130,442,212);
-            Heading("Save & Quit?",127,152,ink);
+            Heading(HeadingAtlas.SaveQuit,127,152,ink);
             Text("Save your progress and return to the title screen.",127,190,ink,1.1f);
             for(int i=0;i<2;i++){
                 float y=233+i*27;
@@ -1947,14 +1956,20 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         actionWidthItem=item;actionWidthRoom=room;actionWidthCount=count;actionWidthTitle=title;
         return actionWidth=(float)Math.Ceiling(widest)+32; // Same 16px padding on both sides.
     }
+    private int displayedWallet=-1,displayedCapacity=-1,displayedBagValue=-1;
+    private string walletText="",nextPackText="",bagValueText="";
     private void DrawBackpack()
     {
         var ink=new Color32(49,72,62);int rows=state.Capacity/5;float height=78+rows*44;
         bool actions=screen=="item";int focus=actions?slot:selected;
         Rounded(198,57,82,50,24,new Color32(195,109,84));Rounded(210,66,58,28,14,new Color32(255,245,221));
         Bulged(70,73,350,height+7,32,new Color32(53,105,84));Panel(76,77,338,height);
-        Heading("Backpack",96,92,ink);
-        Rounded(286,94,105,30,15,new Color32(232,183,86));Strong(UiFont.Money(state.Wallet),298,98,ink,1.15f);
+        Heading(tabs[0],96,92,ink);
+        if(displayedWallet!=state.Wallet){
+            displayedWallet=state.Wallet;
+            walletText=UiFont.Money(displayedWallet);
+        }
+        Rounded(286,94,105,30,15,new Color32(232,183,86));Strong(walletText,298,98,ink,1.15f);
         for(int i=0;i<state.Capacity;i++)
         {
             float x=99+i%5*58,y=144+i/5*44;
@@ -1964,7 +1979,13 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             if(id!=0)itemIcons.Draw(ui,id,new RectF(x+5,y+1,38,38));
             else Rounded(x+21,y+17,6,6,3,new Color32(188,195,166));
         }
-        if(state.BackpackTier<2){Text("Next pack: "+(state.Capacity+10)+" slots",436,325,ink,1);Text("Hearth's store",436,349,ink,1);}
+        if(state.BackpackTier<2){
+            if(displayedCapacity!=state.Capacity){
+                displayedCapacity=state.Capacity;
+                nextPackText="Next pack: "+(displayedCapacity+10)+" slots";
+            }
+            Text(nextPackText,436,325,ink,1);Text("Hearth's store",436,349,ink,1);
+        }
         int item=state.Pockets[focus];
         if(item==0)return;
         // Follow the actual slot for both the title and action menu. Clamp the
@@ -2001,7 +2022,11 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         else
         {
             int money=Catalog.MoneyValue(item);
-            Text(money>0?"Value: "+UiFont.Money(money):"One item",textX,popY+69,ink,1.05f);
+            if(money>0&&money!=displayedBagValue){
+                displayedBagValue=money;
+                bagValueText="Value: "+UiFont.Money(money);
+            }
+            Text(money>0?bagValueText:"One item",textX,popY+69,ink,1.05f);
             ButtonGlyph("A",textX,popY+102);
             Strong("Item actions",textX+20,popY+101,ink,1.05f);
         }
@@ -2028,7 +2053,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     { return MapBackground.TileColor(state.Town.At(x,z)); }
     private void DrawMap()
     {
-        Panel(65,65,510,365);Heading("Town map",85,79,new Color32(49,72,62));Text(Town.Width+" x "+Town.Height,310,83,new Color32(49,72,62),1.2f);
+        Panel(65,65,510,365);Heading(HeadingAtlas.Map,85,79,new Color32(49,72,62));Text(mapBackground.Dimensions,310,83,new Color32(49,72,62),1.2f);
         const float left=160,top=115,scale=MapBackground.Scale;
         var storeColor=new Color32(187,107,71);
         var postOfficeColor=new Color32(132,96,155);
@@ -2044,13 +2069,13 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         {
             float offset=Math.Min(i*Town.ScreenTileSize,Town.Width)*scale;
             ui.FillRectangle(new RectF(left+offset,top,1,MapBackground.MapHeight),new Color32(235,235,206,140));
-            if(i<Town.ScreenColumns)Text(Letter((char)('A'+i)),left+offset+3,top+MapBackground.MapHeight+7,Color32.Black,.75f);
+            if(i<Town.ScreenColumns)Text(mapBackground.Columns[i],left+offset+3,top+MapBackground.MapHeight+7,Color32.Black,.75f);
         }
         for(int i=0;i<=Town.ScreenRows;i++)
         {
             float offset=Math.Min(i*Town.ScreenTileSize,Town.Height)*scale;
             ui.FillRectangle(new RectF(left,top+offset,MapBackground.Size,1),new Color32(235,235,206,140));
-            if(i<Town.ScreenRows)Text((i+1).ToString(),445,top+offset+3,Color32.Black,.8f);
+            if(i<Town.ScreenRows)Text(mapBackground.Rows[i],445,top+offset+3,Color32.Black,.8f);
         }
         for(int i=0;i<state.Town.GroundCount;i++){var g=state.Town.Ground[i];if(g.Kind==3)ui.FillRectangle(new RectF(left+g.X*scale,top+g.Z*scale,2,2),new Color32(45,106,60));}
         ui.FillRectangle(new RectF(left+32*scale,top+26*scale,4,4),storeColor);

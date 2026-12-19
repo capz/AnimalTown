@@ -56,7 +56,7 @@ function Get-ValidationPlan {
         }
         if($p -match '^(docs/|.*\.md$|LICENSE$|\.gitignore$)'){continue}
         if($p -eq 'version.json'){$policy=$true;continue}
-        if($p -match '^(shared/AnimalTown.Domain/(CliffBatchBounds|RenderView|TerrainCliffGeometry|CylinderWorld)|game/AnimalTown.GameCube/(TerrainWalls|TerrainRenderer)|tools/AnimalTown.Tools/CliffBatchVisibilityChecks)\.cs$'){
+        if($p -match '^(shared/AnimalTown.Domain/(CliffBatchBounds|RenderView|TerrainCliffGeometry|CylinderWorld|TerrainStream)|game/AnimalTown.GameCube/(TerrainWalls|TerrainRenderer)|tools/AnimalTown.Tools/CliffBatchVisibilityChecks)\.cs$'){
             [void]$tooling.Add('terrain')
             # Keep the existing routing below; these changes also exercise the geometry oracle.
         }
