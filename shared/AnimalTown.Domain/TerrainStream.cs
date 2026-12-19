@@ -70,9 +70,22 @@ public sealed class TerrainStream
                 if(Math.Abs(column)>requestedWidth)continue;
                 bool visible=Math.Abs(column)<=visibleWidth;
                 bool upcoming=Math.Abs(column-leadX)<=upcomingWidth;
-                if(WantedCount>=Capacity)throw new InvalidOperationException("Terrain prefetch exceeds cache capacity");
-                candidateX[WantedCount]=cx;candidateZ[WantedCount]=cz;candidateVisible[WantedCount]=visible;
-                float dx=cx+Width*.5f-fx-leadX,dz=cz+Height*.5f-fz-leadZ;priority[WantedCount++]=dx*dx+dz*dz+(visible?0:upcoming?50000:100000);
+                float dx=column-leadX,dz=cz+Height*.5f-fz-leadZ;
+                float score=dx*dx+dz*dz+(visible?0:upcoming?50000:100000);
+                int target=WantedCount;
+                if(target==Capacity){
+                    // Widescreen can request 258 sections for 256 slots. Only
+                    // trim speculative work, even if a visible row arrives last.
+                    target=-1;
+                    for(int i=0;i<Capacity;i++)
+                        if(!candidateVisible[i]&&(target<0||priority[i]>priority[target]))target=i;
+                    if(target<0){
+                        if(visible)throw new InvalidOperationException("Visible terrain exceeds cache capacity");
+                        continue;
+                    }
+                    if(!visible&&score>=priority[target])continue;
+                }else WantedCount++;
+                candidateX[target]=cx;candidateZ[target]=cz;candidateVisible[target]=visible;priority[target]=score;
             }
         }
         }

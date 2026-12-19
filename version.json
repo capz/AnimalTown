@@ -1601,6 +1601,13 @@
       ]
     },
     {
+      "id": "widescreen-terrain-prefetch-capacity",
+      "lines": [
+        "Fixed a terrain cache crash while walking in widescreen.",
+        "Visible ground always gets priority when the cache fills.",
+        "The game skips the least urgent offscreen sections.",
+        "The terrain cache keeps its original memory budget." ]
+    }, {
       "id": "sdk-memory-overlay-free-blocks",
       "lines": [
         "The performance overlay now shows reusable memory.",
@@ -1706,6 +1713,15 @@
         "Travel postcards reuse their pictures and paper icon when you retry a trip.",
         "The backpack and map reuse labels and load just the heading letters they need.",
         "Saving frees menu graphics while the card is busy."
+      ]
+    },
+    {
+      "id": "phase-four-widescreen-walking-20261219",
+      "lines": [
+        "You can walk through town in widescreen with the backpack and map memory improvements enabled.",
+        "The terrain cache keeps all visible sections when extra requests exceed its limit.",
+        "Nearby sections take priority over distant scenery without increasing the cache size.",
+        "Walking and reversing direction at the cache limit are now checked in both screen formats."
       ]
     }
   ]
