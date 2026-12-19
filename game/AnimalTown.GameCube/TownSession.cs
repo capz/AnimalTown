@@ -143,6 +143,15 @@ internal sealed partial class TownSession
             return true;
         }catch(Exception){return false;}
     }
+    internal static TownSession Benchmark()
+    {
+        var state=new GameState(TmemBenchmark.Seed);
+        state.Profiles[0].Created=true;
+        float x=state.X,z=state.Z;
+        WaterInspection.Focus(state,3); // bridge view; retain the normal player if the view is blocked
+        if(!state.CanWalk(state.X,state.Z,0)){state.X=x;state.Z=z;}
+        return new TownSession(state,false,false,"Benchmark (no saving)");
+    }
     internal static TownSession Load()=>Load(null)!;
     internal static TownSession? Load(StartupTown? expected)
     {

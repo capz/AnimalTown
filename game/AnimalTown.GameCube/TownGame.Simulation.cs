@@ -140,10 +140,10 @@ internal sealed partial class TownGame
     private long JobNow=>(long)weatherDay*86400+townClock.MinuteOfDay*60+jobClockSecond;
     private void ReadWeatherClock()
     {
-        townClock.Update(NativeCalendar.ReadClock());
-        jobClockSecond=NativeCalendar.ReadSecond();
+        townClock.Update(TmemBenchmark.Active?TmemBenchmark.FixedClock:NativeCalendar.ReadClock());
+        jobClockSecond=TmemBenchmark.Active?0:NativeCalendar.ReadSecond();
         weatherDay=10957+townClock.CivilDay; // Local days since 1970, for weather.
-        state.AdvanceNpcVisitClock(JobNow);
+        if(!TmemBenchmark.Active)state.AdvanceNpcVisitClock(JobNow);
         UpdateDaylight();
         if(state.Town.Jobs.Initialized&&state.ResidentJobs.Enabled)state.ResidentJobs.AdvanceTo(JobNow);
     }

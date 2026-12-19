@@ -45,6 +45,12 @@ internal sealed class WaterMaterial : IDisposable
             // Keep shoreline geometry archived. Its IA8 mask moves on the GPU.
             shoreFoam=WaterTextureAssets.TryLoad("shoreline-foam")??Native(64,NativeTextureFormat.Ia8,WaterSurface.ShoreTexture());
             Foam.Texture=shoreFoam;Foam.Sampler=water.Material.Sampler;
+#if ANIMALTOWN_TMEM_BENCHMARK
+            if(TmemBenchmark.Active){
+                TmemBenchmark.Promote(ripples);TmemBenchmark.Promote(distortion);TmemBenchmark.Promote(bedColor);
+                TmemBenchmark.Promote(caustics);TmemBenchmark.Promote(oceanRipples);TmemBenchmark.Promote(oceanDistortion);TmemBenchmark.Promote(shoreFoam);
+            }
+#endif
             Animate(0);
         }catch{Dispose();throw;}
     }

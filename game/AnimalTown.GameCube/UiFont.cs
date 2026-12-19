@@ -50,6 +50,9 @@ internal sealed class UiFont
                 if(i==5)AddCurrency(pixels);
                 result.SourceHash=(result.SourceHash^AnimalTown.TexturePixels.Hash(pixels))*16777619;
                 var page=Texture2D.CreateNative(128,128,NativeTextureFormat.Ia4,true);result.Pages[i]=page;page.ReplaceNative(pixels);
+#if ANIMALTOWN_TMEM_BENCHMARK
+                TmemBenchmark.Promote(page);
+#endif
             }
             result.Typeface=FirmwareFont(result.Pages,info);
         }catch{for(int i=0;i<6;i++)result.Pages[i]?.Dispose();throw;}

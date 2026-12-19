@@ -1,6 +1,7 @@
 <Project Sdk="DolphinDotNet.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
   <PropertyGroup Condition="'$(DepotProfile)' == 'true'"><DefineConstants>$(DefineConstants);ANIMALTOWN_DEPOT</DefineConstants></PropertyGroup>
+  <PropertyGroup Condition="'$(TmemBenchmarkProfile)' == 'true'"><DefineConstants>$(DefineConstants);ANIMALTOWN_TMEM_BENCHMARK</DefineConstants></PropertyGroup>
   <PropertyGroup>
     <DefineConstants>$(DefineConstants);ANIMALTOWN_ONLINE_PAIRING;ANIMALTOWN_ONLINE_PLAY</DefineConstants>
   </PropertyGroup>
