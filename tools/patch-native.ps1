@@ -563,3 +563,11 @@ if($TmemBenchmark -and $IsLinux -and !$SkipTests){
     & $tmemCheck
     if($LASTEXITCODE){throw 'TMEM layout fixture failed'}
 }
+
+if($IsLinux -and !$SkipTests){
+    $tintCheck=Join-Path $nativeRoot 'test-villager-tints'
+    & cc -std=c11 -O1 -Wall -Wextra -Werror -ffunction-sections -fdata-sections "-I$(Join-Path $nativeRoot 'include')" "-I$(Join-Path $nativeRoot 'source')" (Join-Path $Root 'tools/test-native-tints.c') '-Wl,--gc-sections' -lm -o $tintCheck
+    if($LASTEXITCODE){throw 'Villager tint fixture compilation failed'}
+    & $tintCheck
+    if($LASTEXITCODE){throw 'Villager tint fixture failed'}
+}

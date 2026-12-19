@@ -6,7 +6,7 @@ using Dolphin.Graphics;
 // portrait page before entering the world, then use a light review surface.
 internal sealed partial class OnboardingUi : IDisposable
 {
-    internal const int Name=0,Look=1,Review=2,Destination=3,Arrival=4,Farewell=5;
+    internal const int Name=0,Look=1,Review=2,Destination=3,Arrival=4,Farewell=5,Tint=6;
     private static readonly Color32 Honey=new Color32(255,183,64),Warm=new Color32(245,226,186),Sage=new Color32(158,181,136),Clay=new Color32(195,109,84);
     private Draw2D? ui;
     private SaveIndicator? saveIndicator;
@@ -60,10 +60,10 @@ internal sealed partial class OnboardingUi : IDisposable
         for(int i=first;i<last;i++)if(portraits[i]==null)LoadPortrait(i);
         Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN SETUP LOOK "+species+" "+files![species]);
     }
-    private void Portrait(int species,RectF source,RectF destination)
+    private void Portrait(int species,RectF source,RectF destination,int slot=0)
     {
         var image=portraits![species]!;float scale=image.SourceWidth/256f;
-        image.Draw(ui!,new RectF(source.X*scale,source.Y*scale,source.Width*scale,source.Height*scale),destination,Color32.White);
+        image.Draw(ui!,new RectF(source.X*scale,source.Y*scale,source.Width*scale,source.Height*scale),destination,VillagerTints.Photo(species,slot));
     }
     private void Begin(string title,float offset=0)
     {
@@ -87,13 +87,13 @@ internal sealed partial class OnboardingUi : IDisposable
         heading.Draw(ui!,text,center-heading.Measure(text,scale)*.5f,y,TitleArt.Ink,scale);
     }
 
-    internal void DrawReview(int species,string name,string town,string status,bool busy,bool daylightShortcut)
+    internal void DrawReview(int species,int slot,string name,string town,string status,bool busy,bool daylightShortcut)
     {
         if(!VillagerSpecies.Valid(species)||portraits?[species]==null)throw new InvalidOperationException("Review surface was not prepared");
         UiNoise.Prepare();background!.Prepare();GraphicsDevice.Default.BeginFrame(TitleBackdrop.Color);
         do{
         Begin("Ready to put down roots?");
-        Vignette(species,207,190);
+        Vignette(species,slot,207,190);
         SummaryIcon(347,153,0);Text(name,457,145,1.0f,192,TitleArt.Ink);Rule(335,180,230);
         SummaryIcon(347,197,1);Text(labels![species],457,189,.98f,192,TitleArt.Ink);Rule(335,224,230);
         SummaryIcon(347,241,2);Text(town,457,233,.93f,192,TitleArt.Ink);Rule(335,268,230);
@@ -168,7 +168,7 @@ internal sealed partial class OnboardingUi : IDisposable
         var leaf=new Color32(120,158,104);TitleArt.Ellipse(ui!,x-5,y-6,8,5,leaf);TitleArt.Ellipse(ui!,x+4,y+3,7,4,Sage);
         ui!.FillTriangle(new Vector2(x-7,y-5),new Vector2(x+11,y+9),new Vector2(x+12,y+7),leaf);TitleArt.Ellipse(ui,x+15,y+5,2,2,Honey);
     }
-    private void Vignette(int species,float x,float y)
+    private void Vignette(int species,int slot,float x,float y)
     {
         TitleArt.Ellipse(ui!,x,y+52,101,16,new Color32(175,202,151));TitleArt.Pine(ui!,x-81,y+42,.8f);TitleArt.Pine(ui!,x-54,y+35,1.1f);
         float hx=x+55,hy=y+22;
@@ -180,7 +180,7 @@ internal sealed partial class OnboardingUi : IDisposable
         TitleArt.Rounded(ui,x-61,y+44,34,3,1,new Color32(233,183,101));
         for(int i=0;i<4;i++)TitleArt.Rounded(ui,x-59+i*9,y+37,3,18,1,new Color32(248,205,127));
         TitleArt.Ellipse(ui,x+11,y+61,35,5,new Color32(133,162,111));
-        Portrait(species,new RectF(0,0,256,256),new RectF(x-62,y-76,146,146));Rays(x+52,y-50,1);
+        Portrait(species,new RectF(0,0,256,256),new RectF(x-62,y-76,146,146),slot);Rays(x+52,y-50,1);
     }
     private void SummaryIcon(float x,float y,int kind)
     {

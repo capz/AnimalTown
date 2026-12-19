@@ -68,7 +68,7 @@ internal static partial class VillagerEyes
     }
 
     internal static void Draw(Renderer renderer,Transform pose,ModelInstance actor,int appearance,
-                              float gaze,float opening,int tint)
+                              float gaze,float opening,int tint,uint body=0)
     {
         if((bound&(1<<appearance))==0)return;
         var surface=surfaces[appearance];
@@ -80,6 +80,7 @@ internal static partial class VillagerEyes
             actor.GetNodeTransform(surface.Other,matrix);
             joint.AddPose(matrix,second[appearance],weight);
         }
+        eyes.BodyTint=body;
         eyes.Attach(surface,joint,tint);
         var b=profiles[appearance];
         if(b!=null)eyes.Fit(Fit(b,36),Fit(b,44),EyeRecord.I16(b,48));

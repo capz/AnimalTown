@@ -116,6 +116,8 @@ internal sealed partial class TownGame
                 VillagerEyes.Register(VillagerSpecies.Appearance(actor.Species),actor.Instance);
                 bool moving=(actor.ToX-actor.FromX)*(actor.ToX-actor.FromX)+(actor.ToZ-actor.FromZ)*(actor.ToZ-actor.FromZ)>.0001f&&now-actor.ChangedAt<200000;
                 int clip=moving?0:IdleClip;string name=moving?"Walking":"Idle";
+                if(VillagerTints.Enabled)BindTint(BuildingWorld.Actors+slot,actor.Instance,VillagerSpecies.Appearance(human.Species),
+                    TintPalette.Resolve(VillagerTints.Mask(human.Species),human.Palette));
                 if(actor.Clip!=clip){if(models[actor.Species].TryGetAnimation(name,out _))actor.Instance.Animator.Play(name,true);else actor.Instance.Animator.Stop();actor.Clip=clip;}
                 float seconds=Math.Min(.1f,(now-actor.AnimatedAt)/1000000f);if(seconds>0)actor.Instance.Update(seconds);actor.AnimatedAt=now;
             }
