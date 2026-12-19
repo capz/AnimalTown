@@ -143,6 +143,7 @@ internal sealed partial class TownSession
             return true;
         }catch(Exception){return false;}
     }
+#if ANIMALTOWN_TMEM_BENCHMARK
     internal static TownSession Benchmark()
     {
         var state=new GameState(TmemBenchmark.Seed);
@@ -152,6 +153,7 @@ internal sealed partial class TownSession
         if(!state.CanWalk(state.X,state.Z,0)){state.X=x;state.Z=z;}
         return new TownSession(state,false,false,"Benchmark (no saving)");
     }
+#endif
     internal static TownSession Load()=>Load(null)!;
     internal static TownSession? Load(StartupTown? expected)
     {
