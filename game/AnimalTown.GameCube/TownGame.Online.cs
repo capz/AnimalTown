@@ -46,9 +46,20 @@ internal sealed partial class TownGame
     void OnlineNotice(string text){OnlineList(0,"Online",text,1);onlineLabels[0]="Continue";}
     bool OnlineSend(OnlineCommand command)
     {if(!session.Online!.Send(command)){onlineStatus="A moment, please…";return false;}onlineStatus="Waiting for confirmation…";return true;}
+    private OnlineServiceStatus? townHealth;
     internal void OnlineFrame(ControllerState pad)
     {
-        var visit=session.Online;if(visit==null)return;
+        var visit=session.Online;
+        if(visit==null){
+            // Online visits own the network. Only a loaded local town needs
+            // an anonymous health check, even while the clock is hidden.
+            if(resourcesReady&&modelSceneReady&&!ExitToTitle&&!session.Flight.Active){
+                long now=Clock.Timestamp;
+                townHealth??=OnlineServiceStatus.ForTown(OnlinePairing.StatusOrigin(),now);
+                townHealth.Update(now);
+            }
+            return;
+        }
         // The short takeoff owns the local pose until the session unwinds.
         // A final position correction must not pull the player out of the cabin.
         if(session.Flight.Active||ExitToTitle)return;

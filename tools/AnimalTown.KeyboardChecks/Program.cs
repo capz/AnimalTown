@@ -15,14 +15,27 @@ void Frame(int second,int third,int fourth,string expected)
 }
 const int idle=1<<24;
 Frame(0,0,0,"");
-Frame(idle,0,0,"");
+Frame(idle,idle,idle,"");
 Frame(0x1105400,0x1110000,0x1120000,"Abc");
 Frame(0x1541000,0x1110000,0x1120000,"");
 Frame(0x1542a00,0x1530000,0x1610000,"!\r");
 Frame(0,0x1100000,0x1610000,"A");
 Frame(0,0,0,"");
+Frame(idle,idle,idle,"");
 Frame(0,0x1101000,0x1504c00,"a\b\u001b");
+Frame(idle,idle,idle,"");
 Frame(0x1101112,0x1131415,0x1161718,"abcdefghi");
+
+// Removing one keyboard must not release keys held on another port.
+Frame(0,idle,idle,"");
+Frame(0x1610000,0x1610000,0,"\r");
+Frame(0,0x1610000,0,"");
+Frame(0,0,0,"");
+Frame(0,0,0x1610000,"");
+Frame(0,0,idle,"");
+Frame(0,0,0x1610000,"\r");
+Frame(0,0,0x1610000,"");
+Frame(0,0,0,"");
 
 var state=new GameState(73){Name="Emi"};
 var draft=new ChatEntry();

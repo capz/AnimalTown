@@ -7,9 +7,12 @@ offline build. The title checks anonymously in the background, retries every
 30 seconds after completion, and cancels work when switching channels or
 leaving the title. No account link or town data is needed or modified.
 
-The lower-left title icons match the clock in town. A house indicates local
-play, a globe indicates a reachable service on the title or an active network
-connection in town, and an unplugged cord indicates interrupted online play.
+The lower-left title icons match the clock in town. In a local
+town, the clock shows a house until the selected service is reachable, a globe
+while connected, and an unplugged cord if the service stops responding.
+The game carries a recent title result into town and checks `/health` on entry
+and every 30 seconds after each response, including while the clock is hidden.
+Online visits use the live session instead. Only the title checks for updates.
 A small keyboard appears alongside when detected on ports 2–4.
 
 After a successful health check, the title checks both cards again. It offers

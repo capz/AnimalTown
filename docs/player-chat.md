@@ -7,10 +7,12 @@ Keyboard** for the corresponding port and configure its keys. Keep the player
 controller in port 1. A keyboard glyph appears beside the connection icon
 while at least one keyboard is present.
 
-Type during free play to open a shared draft above the lower-left margin.
+Press **Enter** or start typing during free play to open a shared draft above
+the lower-left margin. Menus and conversations keep focus. Attaching a
+keyboard while holding a key requires releasing it before the first press.
 The draft replaces the clock, wraps upward and shows a blinking caret.
 **Backspace** erases one character, **Escape** discards the draft, and
-**Enter** sends it. Disconnecting the last keyboard clears the draft.
+**Enter** sends a nonempty message. Disconnecting the last keyboard clears the draft.
 Printable ASCII uses US punctuation, Shift and Caps Lock. Each press types once.
 
 Both keyboards accept up to 120 characters per message in local and hosted

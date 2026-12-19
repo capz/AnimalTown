@@ -21,7 +21,8 @@ internal sealed class PhysicalKeyboard
         int old=previous[channel];previous[channel]=report;
         if(report==0){caps[channel]=false;return;}
         Connected=true;
-        if(report==old)return;
+        // A key held while plugging in is a baseline, not a fresh press.
+        if(old==0||report==old)return;
         if(Held(report,0x53)&&!Held(old,0x53))caps[channel]=!caps[channel];
         bool shift=Held(report,0x54)||Held(report,0x55);
         for(int offset=16;offset>=0;offset-=8){

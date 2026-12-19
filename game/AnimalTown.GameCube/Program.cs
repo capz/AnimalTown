@@ -451,6 +451,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         }
         SaveCards.WaitForMaintenance();
 #if ANIMALTOWN_ONLINE_PLAY
+        townHealth?.Dispose();
         if(session.Online!=null)NativeFrame.OnlineProbe(50);
 #endif
         LoadingScreen.Finish();ReleaseChatEntry();ReleaseLetterEntry();CloseMailbox();ClearChatPresentation();
@@ -841,6 +842,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     internal void Input(ControllerState p)
     {
         keyboard.Poll();
+        if(!keyboard.Connected)physicalDraft=null;
         bool editing=EditingSettings;
         HandleInput(p);
         if(editing&&!EditingSettings&&!Saving)SaveMenuSettings();
@@ -948,7 +950,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             if(p.B.WasPressed&&state.HousePlaced){relocate=false;screen="world";}return;
         }
         if(screen=="world"&&villagers.Doors.Busy(0))return;
-        if(screen=="world"&&PhysicalChatInput())return;
+        if(screen=="world"&&!p.Start.WasPressed&&PhysicalChatInput())return;
         if(screen=="world"&&!chord&&p.R.WasPressed){OpenChat();return;}
         if(p.Start.WasPressed){OpenSettings();return;}
         if(p.Y.WasPressed){screen=screen=="map"?"world":"map";return;}
@@ -1469,8 +1471,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             var playStatus=ClockPlayStatus.Local;
 #if ANIMALTOWN_ONLINE_PLAY
             var visit=session.Online;
-            if(Dolphin.Network.NetworkRuntime.IsReady)playStatus=ClockPlayStatus.Online;
             if(visit!=null)playStatus=visit.Connected&&!visit.Recovering?ClockPlayStatus.Online:ClockPlayStatus.Disconnected;
+            else if(townHealth?.Reachable==true)playStatus=ClockPlayStatus.Online;
+            else if(townHealth?.WasReachable==true)playStatus=ClockPlayStatus.Disconnected;
 #endif
             clockHud.Prepare(townClock,playStatus,keyboard.Connected);
         }
