@@ -19,7 +19,7 @@ internal sealed partial class TownGame
     private readonly int[] letterGiftRows=new int[GameState.MaximumPockets+1];
     private bool composingNotice,releaseNoticeUnseen;
     private readonly ReleasePost currentRelease=new ReleasePost("","","");
-    private readonly ReleasePost[] priorReleases=Array.Empty<ReleasePost>();
+    private readonly ReleasePost[] priorReleases=new ReleasePost[0];
     private System.Collections.Generic.List<ReleasePost>? releasePosts;
     private readonly TextPages letterPages=new TextPages(48),draftPages=new TextPages(48);
     private const float NoticeBodyScale=1.68f,NoticeBodyTop=151,NoticeBodyWidth=516,NoticeControlsTop=400;
