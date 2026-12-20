@@ -1811,6 +1811,15 @@
         "Menus and conversations keep focus while open.",
         "Connecting or removing a keyboard updates the clock icon."
       ]
+    },
+    {
+      "id": "debug-chat-actions-and-white-typing",
+      "lines": [
+        "Physical keyboard drafts now use white text without a bubble.",
+        "With debug menus visible, set time, season and SDK stats from chat.",
+        "Check the network and server or enter your home, shop, helipad and koban menus.",
+        "Give yourself 1,000 acorns. Only the first command in a message runs."
+      ]
     }
   ]
 }

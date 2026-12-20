@@ -49,3 +49,26 @@ Check(draft.Append('W')&&draft.Text==line.Text,"Cannot edit a full draft");
 var speech=new ChatSpeech(line.Text,Enumerable.Repeat(22f,95).ToArray(),520);
 Check(string.Concat(Enumerable.Range(0,speech.Count).Select(speech.Page)).Replace("\n","")==draft.Text,"Lost page text");
 Console.WriteLine("Keyboard reports and speech checks passed.");
+
+TownChatLine Parse(string message)=>TownChat.Submit(state,message,true);
+foreach(var (input,kind,value) in new[]{
+    ("/tod 00:00",TownChatKind.Time,0),("/tod 23:59",TownChatKind.Time,1439),
+    ("/season spring",TownChatKind.Season,0),("/season summer",TownChatKind.Season,1),
+    ("/season fall",TownChatKind.Season,2),("/season winter",TownChatKind.Season,3),
+    ("/stats on",TownChatKind.Stats,1),("/stats off",TownChatKind.Stats,0),
+    ("/cloudup",TownChatKind.Cloud,0),("/netup",TownChatKind.Network,0),
+    ("/home",TownChatKind.Home,0),("/givecash",TownChatKind.Cash,0),
+    ("/heli",TownChatKind.Helipad,0),("/shop",TownChatKind.Shop,0),("/koban",TownChatKind.Koban,0)
+}){
+    var parsed=Parse(input+" /givecash /home");
+    Check(parsed.Kind==kind&&parsed.Value==value,"Wrong first command "+input);
+    Check(TownChat.Submit(state,input,false).Kind==TownChatKind.Player,"Debug gate "+input);
+}
+foreach(var invalid in new[]{"/tod 24:00","/tod 8:00","/tod 02:60","/tod 1x:11","/tod","/season autumn","/stats yes","/givecash 500","/bad /home"})
+    Check(Parse(invalid).Kind==TownChatKind.Error,"Accepted "+invalid);
+Check(Parse("hi /givecash").Kind==TownChatKind.Player,"Inline command");
+Check(Parse("/givecash /givecash").Kind==TownChatKind.Cash,"Multiple commands");
+var preview=new RenderDebugOptions();
+preview.SetTime(Parse("/tod 13:47").Value);
+Check(preview.EffectiveMinute(0)==827&&preview.TimeSelection==827,"Minute precision");
+Console.WriteLine("Debug message parsing and time preview passed.");

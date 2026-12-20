@@ -10,7 +10,7 @@ while at least one keyboard is present.
 Press **Enter** or start typing during free play to open a shared draft above
 the lower-left margin. Menus and conversations keep focus. Attaching a
 keyboard while holding a key requires releasing it before the first press.
-The draft replaces the clock, wraps upward and shows a blinking caret.
+White text replaces the clock without a backing bubble. The draft wraps upward and keeps its blinking caret.
 **Backspace** erases one character, **Escape** discards the draft, and
 **Enter** sends a nonempty message. Disconnecting the last keyboard clears the draft.
 Printable ASCII uses US punctuation, Shift and Caps Lock. Each press types once.
@@ -58,7 +58,24 @@ in a letter never invokes chat commands.
 
 ## Debug commands
 
-With debug menus visible (toggle with three consecutive Z presses), enter:
+Press Z three times to show debug menus. In local play, start a message with
+one command. Only the first command runs. A second slash command cannot
+supply arguments to the first, even if the first is invalid. With debug menus
+hidden, slash text is ordinary speech.
+
+| Command | Result |
+| --- | --- |
+| `/tod 18:47` | Preview a 24-hour time from 00:00 through 23:59. |
+| `/season winter` | Preview spring, summer, fall or winter. |
+| `/stats on`, `/stats off` | Set the SDK performance overlay. |
+| `/cloudup` | Check the selected server's health. |
+| `/netup` | Check Internet access with a TCP connection to github.com on port 443. |
+| `/home` | Move to your own front door and enter. |
+| `/givecash` | Add up to 1,000 acorns without exceeding the wallet limit. |
+| `/heli`, `/shop`, `/koban` | Open travel, the shop counter or lost property. |
+
+Time and season previews leave the saved calendar alone. You can also give
+a resident a line of dialogue.
 
 ```text
 /attend rowan Come over here!

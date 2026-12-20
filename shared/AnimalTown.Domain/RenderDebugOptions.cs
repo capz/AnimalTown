@@ -31,6 +31,11 @@ public sealed class RenderDebugOptions
         int step=direction>0?TimeStep:minute%TimeStep==0?-TimeStep:0;
         TimeSelection=(minute-minute%TimeStep+step+MinutesPerDay)%MinutesPerDay;
     }
+    public void SetTime(int minute)
+    {
+        if(minute<0||minute>=MinutesPerDay)throw new ArgumentOutOfRangeException(nameof(minute));
+        TimeSelection=TimeOverride=minute;
+    }
     public void SelectLiveTime()=>TimeSelection=-1;
     public void ApplyTime()=>TimeOverride=TimeSelection;
     public void CancelTimeSelection()=>TimeSelection=TimeOverride;

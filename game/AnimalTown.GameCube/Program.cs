@@ -958,7 +958,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(p.B.WasPressed&&screen!="world"){screen="world";return;}
         if(screen=="lost"&&p.X.WasPressed){
             int index=LostIndex(selected),id=state.Town.LostAndFound.RecoveryIdAt(index);
-            bool restored=OfficerInReach&&TownItemActions.RestoreRecovery(state,state,TownItemActor.ForActivePlayer(state),id);
+            bool restored=CanCollectLost&&TownItemActions.RestoreRecovery(state,state,TownItemActor.ForActivePlayer(state),id);
             Say(kobanDuty.Officer.Name,state.Visiting?"Lost property stays with this town's residents.":restored?"The visitor's removal has been undone.":id==0?"This item has no visitor removal to undo.":"The original spot is occupied. The item is still safe here.");return;
         }
         if(p.X.WasPressed){screen=screen=="menu"?"world":"menu";selected=0;menuTab=0;return;}
@@ -1011,7 +1011,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         {
             int index=LostIndex(selected);
             Say(kobanDuty.Officer.Name,state.Visiting?"Only a villager who lives in this town may collect lost property.":
-                index<0?"There are no lost items today.":OfficerInReach&&state.ClaimLost(index,state.ActiveProfile)?
+                index<0?"There are no lost items today.":CanCollectLost&&state.ClaimLost(index,state.ActiveProfile)?
                 "Recovered!":"Make room in your pockets and speak to me again.");
             return;
         }
@@ -1858,7 +1858,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     {
         var ink=new Color32(49,72,62);
         if(screen==ChatEntry.Screen){DrawChat(ink);return;}
-        if(screen=="world"&&physicalDraft!=null){DrawPhysicalDraft(ink);return;}
+        if(screen=="world"&&physicalDraft!=null){DrawPhysicalDraft();return;}
         if(screen=="plot"){
             CanChoosePlot(out string reason);
             Panel(150,24,340,42);Heading(relocate?"Move your little corner":"Find your little corner",168,31,ink,1.05f);
