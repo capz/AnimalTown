@@ -18,7 +18,9 @@ internal sealed partial class TownGame
     private string letterReturnScreen="world";
     private readonly int[] letterGiftRows=new int[GameState.MaximumPockets+1];
     private bool composingNotice,releaseNoticeUnseen;
-    private readonly string releaseNoticeVersion="",releaseNoticeText="",releaseNoticeMarkdown="";
+    private readonly ReleasePost currentRelease=new ReleasePost("","","");
+    private readonly ReleasePost[] priorReleases=Array.Empty<ReleasePost>();
+    private System.Collections.Generic.List<ReleasePost>? releasePosts;
     private readonly TextPages letterPages=new TextPages(48),draftPages=new TextPages(48);
     private const float NoticeBodyScale=1.68f,NoticeBodyTop=151,NoticeBodyWidth=516,NoticeControlsTop=400;
     private TextPages? noticePages;
@@ -128,15 +130,19 @@ internal sealed partial class TownGame
         return true;
     }
     private void OpenNoticeBoard()
-    {screen="notice-board";noticeSelection=0;RefreshNotice();}
-    private int ReleaseNoticeSlots=>releaseNoticeText.Length==0?0:1;
-    private bool ReadingReleaseNotice=>ReleaseNoticeSlots!=0&&noticeSelection==0;
-    private bool ReadingFormattedNotice=>ReadingReleaseNotice&&releaseNoticeMarkdown.Length!=0;
+    {
+        releasePosts=ReleasePost.ForTown(state.Town.Jobs,currentRelease,priorReleases);
+        screen="notice-board";noticeSelection=0;RefreshNotice();
+    }
+    private int ReleaseNoticeSlots=>releasePosts?.Count??0;
+    private bool ReadingReleaseNotice=>noticeSelection<ReleaseNoticeSlots;
+    private bool ReadingFormattedNotice=>ReadingReleaseNotice&&releasePosts![noticeSelection].Markdown.Length!=0;
     private void RefreshNotice()
     {
         if(ReadingReleaseNotice){
-            noticeHeading="What's new in AnimalTown "+releaseNoticeVersion;
-            letterBody=releaseNoticeText;
+            var post=releasePosts![noticeSelection];
+            noticeHeading="What's new in AnimalTown "+post.Version;
+            letterBody=post.Summary;
         }else{
             var n=state.Town.Jobs.Notice(noticeSelection-ReleaseNoticeSlots);
             letterBody=n.Id.IsEmpty?"Leave a message for your neighbours.":n.Text;
@@ -256,8 +262,8 @@ internal sealed partial class TownGame
             if(ReadingFormattedNotice)DrawReleaseNoticeLayout(ink);
             else Text(letterPage,62,NoticeBodyTop,ink,NoticeBodyScale);
             DrawNoticeControls(ink);
-            if(ReadingReleaseNotice&&releaseNoticeUnseen){
-                state.Town.Jobs.MarkReleaseNoteSeen(releaseNoticeVersion);
+            if(noticeSelection==0&&releaseNoticeUnseen){
+                state.Town.Jobs.MarkReleaseNoteSeen(currentRelease.Version);
                 releaseNoticeUnseen=false;
             }
             return true;

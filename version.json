@@ -1820,6 +1820,15 @@
         "Check the network and server or enter your home, shop, helipad and koban menus.",
         "Give yourself 1,000 acorns. Only the first command in a message runs."
       ]
+    },
+    {
+      "id": "notice-board-update-history",
+      "lines": [
+        "Earlier updates now stay on the notice board as separate posts.",
+        "Browse the updates your town has seen, newest first.",
+        "Only a new update opens automatically.",
+        "Player messages keep all eight of their usual slots."
+      ]
     }
   ]
 }

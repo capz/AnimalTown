@@ -362,11 +362,10 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
 #endif
         if(TmemBenchmark.Active)villagerMipLimit=32;
         else InitializeJobs();
-        releaseNoticeVersion=BuildInfo.Version;
-        releaseNoticeText=BuildInfo.ReleaseSummary;
-        releaseNoticeMarkdown=BuildInfo.ReleaseNoticeMarkdown;
-        releaseNoticeUnseen=ReleaseNoticeSlots!=0&&JobsLive&&!state.Visiting&&
-            !state.Town.Jobs.HasSeenReleaseNote(releaseNoticeVersion);
+        currentRelease=new AnimalTown.Jobs.ReleasePost(BuildInfo.Version,BuildInfo.ReleaseSummary,BuildInfo.ReleaseNoticeMarkdown);
+        priorReleases=BuildInfo.ReleaseHistory;
+        releaseNoticeUnseen=currentRelease.Summary.Length!=0&&JobsLive&&!state.Visiting&&
+            !state.Town.Jobs.HasSeenReleaseNote(currentRelease.Version);
         if(session.Draft==null&&!state.IsOnlineProjection){
             state.Rollover(day,month);
             kobanDuty.Tick(state,false,false);

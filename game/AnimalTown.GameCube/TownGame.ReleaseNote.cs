@@ -4,11 +4,14 @@ using Dolphin.Graphics;
 internal sealed partial class TownGame
 {
     private const float ReleaseHeadingScale=.83f,ReleaseItemIndent=17;
+    private string? laidOutMarkdown;
     private ReleaseNoteLayout? releaseNoticeLayout;
 
     private void PrepareReleaseNoticeLayout()
     {
-        releaseNoticeLayout??=new ReleaseNoteLayout(releaseNoticeMarkdown,NoticeBodyWidth,ReleaseItemIndent,
+        string markdown=releasePosts![noticeSelection].Markdown;
+        if(laidOutMarkdown!=markdown){releaseNoticeLayout=null;laidOutMarkdown=markdown;}
+        releaseNoticeLayout??=new ReleaseNoteLayout(markdown,NoticeBodyWidth,ReleaseItemIndent,
             NoticeBodyScale/1.5f,ReleaseHeadingScale,font.MeasureGlyph,headingFont.MeasureGlyph);
         noticeTotalLines=releaseNoticeLayout.Rows.Length;
     }

@@ -105,6 +105,25 @@ function Get-ReleaseNoticeMarkdown($Requests){
     }
     return ($notes -join ("`n"*2))
 }
+# Follow the same merged PR boundaries as the current note. The town ledger
+# remembers up to 32 versions. Branch builds include the main tip as history.
+function Get-ReleaseHistory($Root,$Integrations,$Config,$Increment,$Minor,$Patch,$IsMain){
+    $start=if($IsMain){1}else{0}
+    $end=[Math]::Min($Integrations.Count,$start+32)
+    if($start -ge $end){return}
+    $newer=@(Read-VersionRequests $Root $Integrations[$start])
+    for($i=$start;$i -lt $end;$i++){
+        $parent=if($i+1 -lt $Integrations.Count){$Integrations[$i+1]}else{$Config.baseCommit}
+        $older=@(Read-VersionRequests $Root $parent)
+        $known=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach($item in $older){$null=$known.Add($item.id)}
+        $added=@($newer | Where-Object {!$known.Contains($_.id)})
+        $newer=$older
+        if(!$added.Count){continue}
+        $version=if($Increment -eq 'minor'){"$($Config.major).$($Minor-$i).0"}else{"$($Config.major).$Minor.$($Patch-$i)"}
+        [pscustomobject]@{version=$version;summary=(Get-ReleaseSummary $added);noticeMarkdown=(Get-ReleaseNoticeMarkdown $added)}
+    }
+}
 function Get-BuildVersion {
     param(
         [string]$Root=(Split-Path $PSScriptRoot -Parent),
@@ -181,11 +200,11 @@ function Get-BuildVersion {
     $bb=$commit.Substring(0,12)
     $isMain=$BuildKind -eq 'main'
     $version=if($isMain){$baseVersion}else{"$baseVersion+$bb"}
+    $integrations=@($history | Where-Object {$boundaries.Contains($_)})
     $notesCommit=$commit;$previousNotesCommit=$mainCommit
     if($isMain){
         # rev-list is newest first. The previous version is the previous PR
         # boundary, even when a rebase integrated several implementation commits.
-        $integrations=@($history | Where-Object {$boundaries.Contains($_)})
         $notesCommit=if($integrations.Count){$integrations[0]}else{$config.baseCommit}
         $previousNotesCommit=if($integrations.Count -gt 1){$integrations[1]}else{$config.baseCommit}
     }
@@ -195,8 +214,9 @@ function Get-BuildVersion {
         foreach($request in (Read-VersionRequests $Root $previousNotesCommit)){$null=$known.Add($request.id)}
         $requests=@(Read-VersionRequests $Root $notesCommit | Where-Object {!$known.Contains($_.id)})
     }
+    $releaseHistory=@(Get-ReleaseHistory $Root $integrations $config $increment $minor $patch $isMain)
     $dirty=[bool](Invoke-VersionGit $Root @('status','--porcelain','--untracked-files=normal'))
-    [pscustomobject]@{schema=2;version=$version;tag="v$version";baseVersion=$baseVersion;major=$config.major;minor=$minor;patch=$patch;increment=$increment;bb=$bb;commit=$commit;mainCommit=$mainCommit;policySource=$policySource;isMain=$isMain;dirty=$dirty;baseCommit=$config.baseCommit;changes=$changes;requestSummaries=$requests;summary=(Get-ReleaseSummary $requests);noticeMarkdown=(Get-ReleaseNoticeMarkdown $requests);canPublish=(!$isMain -or $commit -ceq $config.baseCommit -or $commit -cin @($changes.commit))}
+    [pscustomobject]@{schema=2;version=$version;tag="v$version";baseVersion=$baseVersion;major=$config.major;minor=$minor;patch=$patch;increment=$increment;bb=$bb;commit=$commit;mainCommit=$mainCommit;policySource=$policySource;isMain=$isMain;dirty=$dirty;baseCommit=$config.baseCommit;changes=$changes;requestSummaries=$requests;summary=(Get-ReleaseSummary $requests);noticeMarkdown=(Get-ReleaseNoticeMarkdown $requests);releaseHistory=$releaseHistory;canPublish=(!$isMain -or $commit -ceq $config.baseCommit -or $commit -cin @($changes.commit))}
 }
 function Write-VersionMetadata {
     param($Version,[string]$Root)
