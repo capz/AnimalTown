@@ -94,6 +94,12 @@ for the in-game release note. Use `## Heading`, `- Bullet`, and `**bold**`. Each
 plain entry in a formatted release contributes its first summary line. The
 updater and GitHub release use the short plain-text summary.
 
+The notice board keeps earlier updates separate from the eight player posts.
+Each build includes notes from up to 32 prior main versions. The board lists
+only those recorded as seen in the town save, newest first after the current
+note. Skipped updates and older development builds are omitted. Only the
+current update opens automatically, once per town.
+
 ## Main snapshots and local builds
 
 The exact source and main commits are recorded separately in `out/version.json`.

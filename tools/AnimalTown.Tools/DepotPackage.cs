@@ -41,16 +41,17 @@ internal static class DepotPackage
     internal static void Prepare(string root,string commit,string version,string digest,int profile,string displayCommit)
     {
         var id=new Identity(commit,version,digest,profile);Validate(id);
-        var (releaseSummary,noticeMarkdown)=ReadReleaseNotes(root,id);
+        var (releaseSummary,noticeMarkdown,history)=ReadReleaseNotes(root,id);
         string disc=At(root,"out/disc");Directory.CreateDirectory(disc);
         File.WriteAllText(At(disc,"content.id"),id.Text,Encoding.ASCII);
         File.WriteAllText(At(root,"out/BuildInfo.cs"),
-            "internal static class BuildInfo\n{\n"+
+            "using AnimalTown.Jobs;\n\ninternal static class BuildInfo\n{\n"+
             "    internal const string Commit="+JsonSerializer.Serialize(displayCommit)+";\n"+
             "    internal const string Version="+JsonSerializer.Serialize(version)+";\n"+
             "    internal const string ContentIdentity="+JsonSerializer.Serialize(id.Text)+";\n"+
             "    internal const string ReleaseSummary="+JsonSerializer.Serialize(releaseSummary)+";\n"+
-            "    internal const string ReleaseNoticeMarkdown="+JsonSerializer.Serialize(noticeMarkdown)+";\n}\n");
+            "    internal const string ReleaseNoticeMarkdown="+JsonSerializer.Serialize(noticeMarkdown)+";\n"+
+            "    internal static readonly ReleasePost[] ReleaseHistory=new ReleasePost[]{\n"+history+"    };\n}\n");
     }
     internal static void Receipt(string root)
     {
@@ -115,13 +116,21 @@ internal static class DepotPackage
         if(present.Length!=0&&present.Length!=names.Length)throw new InvalidDataException("Incomplete native networking notices/trust roots");
         return present;
     }
-    private static (string Summary,string Markdown) ReadReleaseNotes(string root,Identity id)
+    private static (string Summary,string Markdown,string History) ReadReleaseNotes(string root,Identity id)
     {
         using var version=JsonDocument.Parse(ReadSmall(At(root,"out/version.json"),65536));var v=version.RootElement;
         if(v.GetProperty("commit").GetString()!=id.Commit||v.GetProperty("version").GetString()!=id.Version)throw new InvalidDataException("App version/source differs from release");
         string summary=v.TryGetProperty("summary",out var summaryField)?summaryField.GetString()??"":"";
         string markdown=v.TryGetProperty("noticeMarkdown",out var markdownField)?markdownField.GetString()??"":"";
-        return (summary,markdown);
+        var history=new StringBuilder();
+        if(v.TryGetProperty("releaseHistory",out var posts)){
+            foreach(var post in posts.EnumerateArray()){
+                string Literal(string key)=>JsonSerializer.Serialize(post.GetProperty(key).GetString());
+                history.Append("        new ReleasePost(").Append(Literal("version")).Append(',')
+                    .Append(Literal("summary")).Append(',').Append(Literal("noticeMarkdown")).Append("),\n");
+            }
+        }
+        return (summary,markdown,history.ToString());
     }
     private static void VerifyBuild(string root,Identity id)
     {

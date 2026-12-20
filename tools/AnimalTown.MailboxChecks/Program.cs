@@ -228,6 +228,16 @@ reloadedNoticeTown.SelectProfile(1);
 Require(reloadedNoticeTown.Town.Jobs.HasSeenReleaseNote(previousRelease)&&reloadedNoticeTown.Town.Jobs.HasSeenReleaseNote(release),"seen notes survive saving and switching profiles");
 Require(!reloadedNoticeTown.Town.Jobs.HasSeenReleaseNote(nextRelease),"new release notes are unseen");
 
+var latest=new ReleasePost(nextRelease,"latest","");
+var history=new[]{new ReleasePost(release,"second","## Second"),new ReleasePost("0.165.1","skipped",""),new ReleasePost(previousRelease,"first","")};
+var noticeLedger=reloadedNoticeTown.Town.Jobs;
+var board=ReleasePost.ForTown(noticeLedger,latest,history);
+Require(board.Count==3&&board[0].Version==nextRelease&&board[1].Markdown=="## Second"&&board[2].Summary=="first","newest first with saved posts and no skipped releases");
+noticeLedger.MarkReleaseNoteSeen(nextRelease);
+Require(ReleasePost.ForTown(noticeLedger,latest,history).Count==3,"reopening a read update does not add another post");
+Require(ReleasePost.ForTown(noticeLedger,new ReleasePost("dev","",""),history).Count==2,"no empty update slot");
+Require(ReleasePost.ForTown(noticeLedger,history[0],history).Count==2,"the current release appears only once");
+
 var damaged=raw.Clone();
 damaged.Corrupt(MailboxPages.Name(MailboxPages.Page(0),0));
 var recovered=Mount(damaged).Load()!;

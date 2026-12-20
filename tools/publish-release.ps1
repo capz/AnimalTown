@@ -59,8 +59,9 @@ function Assert-ReleaseAssetSet($Release,[string[]]$Names,[switch]$AllowMissingU
 function Assert-ReleaseVersionMetadata($Identity,[string]$Path){
     $saved=Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
     foreach($property in $Identity.PSObject.Properties){
-        if($property.Name -notin @('changes','requestSummaries') -and $saved.($property.Name) -cne $property.Value){throw "Built version metadata differs: $($property.Name)"}
+        if($property.Name -notin @('changes','requestSummaries','releaseHistory') -and $saved.($property.Name) -cne $property.Value){throw "Built version metadata differs: $($property.Name)"}
     }
+    if(($saved.releaseHistory | ConvertTo-Json -Compress) -cne ($Identity.releaseHistory | ConvertTo-Json -Compress)){throw 'Built notice board history differs'}
     if(@($saved.changes).Count -ne @($Identity.changes).Count){throw 'Built version merge history differs'}
     for($i=0;$i -lt @($Identity.changes).Count;$i++){
         if($saved.changes[$i].number -ne $Identity.changes[$i].number -or $saved.changes[$i].commit -cne $Identity.changes[$i].commit){throw 'Built version integration boundary differs'}
