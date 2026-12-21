@@ -1829,6 +1829,15 @@
         "Only a new update opens automatically.",
         "Player messages keep all eight of their usual slots."
       ]
+    },
+    {
+      "id": "buffer-physical-keyboard-taps",
+      "lines": [
+        "Quick keyboard taps now register between game frames.",
+        "Typing immediately after Enter keeps the first letters.",
+        "Repeated key presses stay in order during slower frames.",
+        "Unplugging a keyboard clears its pending input."
+      ]
     }
   ]
 }

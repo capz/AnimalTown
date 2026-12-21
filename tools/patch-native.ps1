@@ -7,6 +7,12 @@ $generatedPath=Join-Path $nativeRoot 'source/generated_program.c'
 & python3 (Join-Path $Root 'tools/patch-residency-trace.py') $nativeRoot
 if($LASTEXITCODE){throw 'Pinned residency trace bridge patch failed'}
 if($IsLinux -and !$SkipTests){
+    $keyboardFixture=Join-Path $Root 'tools/AnimalTown.KeyboardChecks'
+    $check=Join-Path $Root 'out/native-keyboard-check'
+    & cc -std=c11 -O2 -Wall -Wextra -Werror "-I$keyboardFixture" (Join-Path $keyboardFixture 'native.c') -o $check
+    if($LASTEXITCODE){throw 'Native keyboard fixture compilation failed'}
+    & $check
+    if($LASTEXITCODE){throw 'Native keyboard report queue checks failed'}
     foreach($target in @('host','gekko')){
         $check=Join-Path $Root "out/native-residency-trace-$target-check"
         [string[]]$traceFlags=@()

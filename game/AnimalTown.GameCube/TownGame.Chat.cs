@@ -106,15 +106,17 @@ internal sealed partial class TownGame
 
     private bool PhysicalChatInput(bool hosted=false)
     {
+        bool changed=false;
         for(int i=0;i<keyboard.Count;i++){
             char key=keyboard.Key(i);
             if(key=='\u001b'){physicalDraft=null;return true;}
             if(key=='\r'){
                 if(physicalDraft==null||physicalDraft.Text.Length==0){
                     physicalDraft??=new ChatEntry();
-                    LayoutPhysicalDraft("");
-                    return true;
+                    changed=true;
+                    continue;
                 }
+                if(changed)LayoutPhysicalDraft(physicalDraft.Text);
 #if ANIMALTOWN_ONLINE_PLAY
                 if(hosted){SendOnlineChat(physicalDraft);return true;}
 #endif
@@ -128,9 +130,10 @@ internal sealed partial class TownGame
                 physicalDraft??=new ChatEntry();
                 if(!physicalDraft.Append(key))continue;
             }
-            LayoutPhysicalDraft(physicalDraft.Text);
+            changed=true;
         }
-        return false;
+        if(changed)LayoutPhysicalDraft(physicalDraft!.Text);
+        return changed;
     }
     private const float DraftScale=.85f;
     private void LayoutPhysicalDraft(string text)

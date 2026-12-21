@@ -8,7 +8,8 @@ static void Check(bool condition,string message)
 var keyboard=new PhysicalKeyboard();
 void Frame(int second,int third,int fourth,string expected)
 {
-    keyboard.Update(second,third,fourth);
+    keyboard.BeginFrame();
+    keyboard.Sample(1,second);keyboard.Sample(2,third);keyboard.Sample(3,fourth);
     Check(keyboard.Connected==((second|third|fourth)!=0),"Unexpected connection state");
     Check(keyboard.Count==expected.Length,"Unexpected key count for "+expected);
     for(int i=0;i<expected.Length;i++)Check(keyboard.Key(i)==expected[i],"Incorrect key");
@@ -36,6 +37,17 @@ Frame(0,0,idle,"");
 Frame(0,0,0x1610000,"\r");
 Frame(0,0,0x1610000,"");
 Frame(0,0,0,"");
+
+Frame(idle,0,0,"");
+keyboard.BeginFrame();
+foreach(int code in new[]{0x61,0x3e,0x17,0x17,0x18,0x1e,0x1f,0x61}){
+    keyboard.Sample(1,idle|(code<<16));
+    keyboard.Sample(1,idle);
+}
+const string burst="\r/hhiop\r";
+Check(keyboard.Count==burst.Length,"Dropped buffered tap");
+for(int i=0;i<burst.Length;i++)Check(keyboard.Key(i)==burst[i],"Buffered key order");
+Frame(idle,0,0,"");
 
 var state=new GameState(73){Name="Emi"};
 var draft=new ChatEntry();
