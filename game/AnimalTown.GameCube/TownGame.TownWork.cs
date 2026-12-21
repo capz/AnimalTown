@@ -18,15 +18,15 @@ internal sealed partial class TownGame
         var service=state.ResidentJobs;
         if(!service.WorkAvailable)return;
         if(npcOnly){
-            if(jobNpc>=0&&jobNpc==service.PostalRecipient)AddWorkRow(WorkKind.Post,"Postal route · Deliver letter");
+            if(jobNpc>=0&&jobNpc==service.PostalRecipient)AddWorkRow(WorkKind.Post,"Postal route - Deliver letter");
             return;
         }
         var p=service.Progress;
-        AddWorkRow(WorkKind.Order,"Daily order · "+(state.Jobs==2?"Done":"Hearth"));
-        AddWorkRow(WorkKind.Cafe,"Café shift · "+(p.Cups==3?"Done":p.Cups+" of 3"));
-        AddWorkRow(WorkKind.Decorating,"Home decorator · "+(p.Decorated?"Done":state.Town.Residents[service.DesignClient].Name));
-        AddWorkRow(WorkKind.Post,"Postal route · "+(p.Route==4?"Done":Math.Max(0,p.Route-1)+" of 2"));
-        AddWorkRow(WorkKind.Project,"Town project · "+(p.ProjectPaid?"Done":service.ProjectTotal+" of "+VillagerJobService.ProjectGoal));
+        AddWorkRow(WorkKind.Order,"Daily order - "+(state.Jobs==2?"Done":"Hearth"));
+        AddWorkRow(WorkKind.Cafe,"Cafe shift - "+(p.Cups==3?"Done":p.Cups+" of 3"));
+        AddWorkRow(WorkKind.Decorating,"Home decorator - "+(p.Decorated?"Done":state.Town.Residents[service.DesignClient].Name));
+        AddWorkRow(WorkKind.Post,"Postal route - "+(p.Route==4?"Done":Math.Max(0,p.Route-1)+" of 2"));
+        AddWorkRow(WorkKind.Project,"Town project - "+(p.ProjectPaid?"Done":service.ProjectTotal+" of "+VillagerJobService.ProjectGoal));
     }
 
     private string WorkDetail(WorkKind kind)

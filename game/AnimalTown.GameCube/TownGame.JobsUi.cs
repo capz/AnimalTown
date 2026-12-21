@@ -80,13 +80,13 @@ internal sealed partial class TownGame
     private bool TryJobConversation(int npc)
     {
         if(!JobsLive)return false;
-        if(state.Tutorial<7){jobNpc=npc;if(state.ResidentJobs.BeginOpeningConversation(npc))JobSay(state.Talk(npc));else Say(state.Town.Residents[npc].Name,"Let’s speak once the doorway is clear.");return true;}
+        if(state.Tutorial<7){jobNpc=npc;if(state.ResidentJobs.BeginOpeningConversation(npc))JobSay(state.Talk(npc));else Say(state.Town.Residents[npc].Name,"Let's speak once the doorway is clear.");return true;}
         if(villagers.Doors.Busy(npc+1)||!state.ResidentJobs.BeginConversation(npc,out _)){Say(state.Town.Residents[npc].Name,"I'm busy just now. Let's chat a little later.");return true;}
         jobNpc=npc;
         var favor=state.Town.Jobs.Job(OfflineJobLedger.SharedStart+npc);
         if(favor.Template==JobTemplate.FavorMedicine&&favor.Status!=JobStatus.CompletedRetained){JobSay("Sniff... I'm staying in today. Thanks for checking on me.",1);return true;}
         if(favor.Template==JobTemplate.FavorVisit&&favor.Status==JobStatus.Active&&state.ResidentJobs.Now>=favor.StageAt&&state.Space==BuildingWorld.Space(npc+1)){JobSay("You made it! Come in and make yourself at home.",1);return true;}
-        var patience=state.Town.JobState.Resident(npc);JobSay(patience.ConversationCount>=JobRulesV1.Personality(patience.Personality).MildAnnoyanceCount?"Back again? Let’s keep this a little shorter. What is it?":"Good to see you! What brings you over?",1);return true;
+        var patience=state.Town.JobState.Resident(npc);JobSay(patience.ConversationCount>=JobRulesV1.Personality(patience.Personality).MildAnnoyanceCount?"Back again? Let's keep this a little shorter. What is it?":"Good to see you! What brings you over?",1);return true;
     }
     private void ShowJobOffer(JobIdentity id)
     {
@@ -113,7 +113,7 @@ internal sealed partial class TownGame
         switch(outcome.Result){
             case JobResult.FullPockets:return outcome.Item!=0?"Your pockets are full. I'll keep your "+Catalog.Items[outcome.Item].Name+" ready.":"Make a little room in your pockets. This errand will wait for you.";
             case JobResult.FullMailbox:return "Your mailbox is full. I'll keep the same reply ready for you.";
-            case JobResult.FullOffers:return "I am keeping several visitors’ offers safe. Please finish an existing offer first.";
+            case JobResult.FullOffers:return "I am keeping several visitors' offers safe. Please finish an existing offer first.";
             case JobResult.FullJobs:case JobResult.FullRewards:return "Finish an errand or collect a waiting reward first. I'll keep this offer for you.";
             case JobResult.NoWork:return "Nothing comes to mind just now. Try exploring a little and ask me again.";
             case JobResult.AlreadyClaimed:return "Another villager is handling that. Their reward will stay safe.";
@@ -151,9 +151,9 @@ internal sealed partial class TownGame
         for(int i=0;i<OfflineJobLedger.RewardCapacity;i++){var r=book.Reward(i);if(r.State!=JobRewardState.Owed&&(r.State!=JobRewardState.Custody||r.Currency==0)||r.Owner!=owner||npcOnly&&r.Giver!=npc)continue;jobRows[jobRowsCount]=1000+i;jobRowLabels[jobRowsCount++]=(r.IsReply?"Reply from ":"Reward from ")+JobNpcName(r.Giver);}
         for(int i=0;i<OfflineJobLedger.JobCapacity;i++){var j=book.Job(i);if(!j.Occupying||!j.Shared&&j.Owner!=owner||npcOnly&&j.Requester!=npc&&(j.Target!=npc||j.Template==JobTemplate.FavorLostItem&&j.Status!=JobStatus.Seeking))continue;
             if(j.Status==JobStatus.RewardOwed||j.Status==JobStatus.ReplyOwed)continue;
-            jobRows[jobRowsCount]=i;jobRowLabels[jobRowsCount++]=(j.Template==JobTemplate.FavorLostItem?"Lost "+Catalog.Items[j.Item].Name:JobTitle(j.Template))+(j.Status==JobStatus.ReadyToReport?" · Ready":" · "+JobNpcName(j.Shared?j.Requester:j.Target));}
+            jobRows[jobRowsCount]=i;jobRowLabels[jobRowsCount++]=(j.Template==JobTemplate.FavorLostItem?"Lost "+Catalog.Items[j.Item].Name:JobTitle(j.Template))+(j.Status==JobStatus.ReadyToReport?" - Ready":" - "+JobNpcName(j.Shared?j.Requester:j.Target));}
         AddTownWork(npcOnly);
-        if(!npcOnly)for(int i=0;i<OfflineJobLedger.TerminalCapacity;i++){var end=book.Terminal(i);if(end.Job.IsEmpty||end.Owner!=owner||end.Reason==JobEndReason.Success)continue;jobRows[jobRowsCount]=2000+i;jobRowLabels[jobRowsCount++]=JobTitle(end.Template)+" · "+EndReason(end.Reason);}
+        if(!npcOnly)for(int i=0;i<OfflineJobLedger.TerminalCapacity;i++){var end=book.Terminal(i);if(end.Job.IsEmpty||end.Owner!=owner||end.Reason==JobEndReason.Success)continue;jobRows[jobRowsCount]=2000+i;jobRowLabels[jobRowsCount++]=JobTitle(end.Template)+" - "+EndReason(end.Reason);}
         jobUiRevision=book.Revision;screen=npcOnly?"job-actions":"job-log";RefreshJobDetail();
     }
     private static string EndReason(JobEndReason reason)=>reason==JobEndReason.Expired?"Expired":reason==JobEndReason.Abandoned?"Abandoned":reason==JobEndReason.SeasonClosed?"Season ended":reason==JobEndReason.BrokenBinding?"Parcel recovered":"World changed";
@@ -162,7 +162,7 @@ internal sealed partial class TownGame
         if(jobRowsCount==0){jobDetail="No errands right now. Speak to a neighbour and ask for work.";return;}
         int row=jobRows[jobSelected];
         if(row>=WorkRow){jobDetail=WorkDetail((WorkKind)(row-WorkRow));return;}
-        if(row>=2000){var end=state.Town.Jobs.Terminal(row-2000);jobDetail=EndReason(end.Reason)+" · "+JobCalendar.Display(end.At)+". "+(end.Reason==JobEndReason.WorldRemoved||end.Reason==JobEndReason.BrokenBinding||end.Reason==JobEndReason.SeasonClosed?"The errand ended without blame.":"Speak to a neighbour when you are ready for more work.");return;}
+        if(row>=2000){var end=state.Town.Jobs.Terminal(row-2000);jobDetail=EndReason(end.Reason)+" - "+JobCalendar.Display(end.At)+". "+(end.Reason==JobEndReason.WorldRemoved||end.Reason==JobEndReason.BrokenBinding||end.Reason==JobEndReason.SeasonClosed?"The errand ended without blame.":"Speak to a neighbour when you are ready for more work.");return;}
         if(row>=1000&&(state.Town.Jobs.Reward(row-1000).PortableOnline||state.Town.Jobs.PermanentlyRemoved(state.Town.Jobs.Reward(row-1000).Giver))){jobDetail="Your earned reward is safe. Visit town hall, then press A here to collect it.";return;}
         jobDetail=row>=1000?"Speak to "+JobNpcName(state.Town.Jobs.Reward(row-1000).Giver)+" to collect your waiting "+(state.Town.Jobs.Reward(row-1000).IsReply?"reply.":"reward."):JobDescription(state.Town.Jobs.Job(row));
     }
@@ -227,7 +227,7 @@ internal sealed partial class TownGame
             bool existing=count==4;int choice=jobChoice;
             if(existing&&choice==0){OpenJobLog(true);return true;}if(existing)choice--;
             if(choice==0)HandleJobOutcome(state.ResidentJobs.Execute(state.ResidentJobs.Command(JobCommandKind.Ask)));
-            else if(choice==1)JobSay(state.Town.JobState.Resident(jobNpc).CanStartConversation?"A little time outside always does me good, "+state.Town.Residents[jobNpc].Phrase+".":"I’ll handle an errand, but I need a breather before we chat again.");
+            else if(choice==1)JobSay(state.Town.JobState.Resident(jobNpc).CanStartConversation?"A little time outside always does me good, "+state.Town.Residents[jobNpc].Phrase+".":"I'll handle an errand, but I need a breather before we chat again.");
             else CloseJobDialogue();return true;
         }
         if(screen=="job-abandon"){
