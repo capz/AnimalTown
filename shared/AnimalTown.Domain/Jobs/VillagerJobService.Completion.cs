@@ -21,7 +21,16 @@ public sealed partial class VillagerJobService
             if(j.Template==JobTemplate.DeliveryClothing)ledger.SetOutfit(npc,j.Item);
             return CommitSuccess(at,j,frozen,player,who);
         }
+        if(j.Template==JobTemplate.FavorLostItem&&j.Status==JobStatus.Seeking&&j.Target==who){
+            MarkForReturn(at,j,who);
+            return new JobOutcome(JobResult.ExistingJob,id);
+        }
         if(j.Requester!=who)return new JobOutcome(JobResult.WrongNpc,id);
+        if(j.Template==JobTemplate.FavorVisit){
+            if(j.Status!=JobStatus.Active||Now<j.StageAt||state.Space!=BuildingWorld.Space(npc+1))return new JobOutcome(JobResult.NotReady,id);
+            return CommitSuccess(at,j,ResolveReward(j,player,who,0),player,who);
+        }
+        if(j.Template==JobTemplate.FavorMedicine&&state.Space!=BuildingWorld.Space(npc+1))return new JobOutcome(JobResult.NotReady,id);
         if(j.Template==JobTemplate.FavorLetter)return new JobOutcome(JobResult.NotReady,id);
         if(j.Template==JobTemplate.FavorFruit||j.Template==JobTemplate.FavorFish||j.Template==JobTemplate.FavorInsect){
             if((uint)pocket>=state.Capacity||state.IsJobItem(pocket))return new JobOutcome(JobResult.WrongItem,id);
@@ -56,9 +65,10 @@ public sealed partial class VillagerJobService
     {
         int at=ledger.FindReward(job.Obligation);if(at<0)throw new InvalidOperationException("Accepted job has no reward reservation");
         var reward=ledger.Rewards[at];if(reward.State==JobRewardState.Owed)return reward;
-        var category=JobSelection.RollReward(RewardRandom,job.Template,job.Borrowers);
+        var table=ResidentJobRules.RewardTable(job.Template);
+        var category=JobSelection.RollReward(RewardRandom,table,job.Borrowers);
         reward.State=JobRewardState.Owed;reward.Owner=player;reward.Giver=giver;reward.ResolvedAt=Now;reward.Category=category;
-        if(category==JobRewardCategory.Currency)reward.Currency=JobSelection.RollMoney(RewardRandom,JobRulesV1.MoneyBase(job.Template,job.Borrowers));
+        if(category==JobRewardCategory.Currency)reward.Currency=JobSelection.RollMoney(RewardRandom,JobRulesV1.MoneyBase(table,job.Borrowers));
         else if(category==JobRewardCategory.WornClothing&&JobContent.Matches(oldOutfit,JobRewardCategory.Clothing))reward.Item=oldOutfit;
         else{
             int candidate=0;if(category==JobRewardCategory.Furniture&&RewardRandom.NextInt(10)==0)candidate=HouseCandidate(ledger.FindNpc(giver));
@@ -106,6 +116,7 @@ public sealed partial class VillagerJobService
     }
     public bool RecordWorldEvidence(JobTemplate template,JobIdentity objectId,JobIdentity creditedPlayer,long at,ulong sourceSequence,JobIdentity contactedNpc=default,int homeAcre=-1,bool destroyed=false)
     {
+        if(template!=JobTemplate.FavorBall&&template!=JobTemplate.FavorSnowman)return false;
         if(!Enabled||sourceSequence<=ledger.EventSequences[1]||at<ledger.Watermark)return false;
         ledger.EventSequences[1]=sourceSequence;if(at>Now)AdvanceTo(at);
         for(int i=OfflineJobLedger.SharedStart;i<ledger.Jobs.Length;i++){

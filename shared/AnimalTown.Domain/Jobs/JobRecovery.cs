@@ -24,7 +24,7 @@ public sealed partial class OfflineJobLedger
     private void ReadRecovery(JobWireReader r)
     {
         for(int i=0;i<RemovedNpcs.Length;i++)RemovedNpcs[i]=r.Range(0,1)==1;TerminalNext=r.Range(0,TerminalCapacity-1);
-        for(int i=0;i<Terminals.Length;i++){var job=r.Key();if(job.IsEmpty)continue;Terminals[i]=new JobTerminal{Job=job,Owner=r.Key(false),Requester=r.Key(false),Template=(JobTemplate)r.Range(0,11),Reason=(JobEndReason)r.Range(1,(int)JobEndReason.ProfileDeleted),At=r.Long()};}
+        for(int i=0;i<Terminals.Length;i++){var job=r.Key();if(job.IsEmpty)continue;Terminals[i]=new JobTerminal{Job=job,Owner=r.Key(false),Requester=r.Key(false),Template=(JobTemplate)r.Range(0,ResidentJobRules.LastTemplate),Reason=(JobEndReason)r.Range(1,(int)JobEndReason.ProfileDeleted),At=r.Long()};}
     }
 }
 public sealed partial class VillagerJobService

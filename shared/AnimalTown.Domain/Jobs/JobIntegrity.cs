@@ -13,6 +13,20 @@ public sealed partial class OfflineJobLedger
             int reward=FindReward(j.Obligation);if(j.Status!=JobStatus.CompletedRetained&&reward<0)throw new InvalidOperationException("Saved live job has no reserved reward");
             if(reward>=0&&Rewards[reward].Job!=j.Id)throw new InvalidOperationException("Saved reward belongs to another job");
             if(reward>=0&&Rewards[reward].State==JobRewardState.Custody&&j.Status!=JobStatus.RewardOwed&&j.Status!=JobStatus.CompletedRetained&&j.Status!=JobStatus.ReplyOwed)throw new InvalidOperationException("Deferred custody cannot satisfy an unfinished job");
+            if(j.Template>=JobTemplate.FavorVisit){
+                bool found=j.Status==JobStatus.ReadyToReport||j.Status==JobStatus.CompletedRetained;
+                if(j.Template==JobTemplate.FavorVisit){
+                    if(j.Status!=JobStatus.Active&&j.Status!=JobStatus.CompletedRetained||j.DueAt-j.StageAt!=3600)
+                        throw new InvalidOperationException("Invalid home visit window");
+                }else{
+                    if(!found&&j.Status!=JobStatus.Active&&!(j.Template==JobTemplate.FavorLostItem&&j.Status==JobStatus.Seeking)||
+                        found!=j.Claimant.IsValid||found!=j.Evidence.IsValid)
+                        throw new InvalidOperationException("Invalid favour handoff");
+                    if(j.Template==JobTemplate.FavorLostItem&&(!Catalog.Has(j.Item,ItemFlags.Property)||
+                        (found?!j.Target.IsEmpty:j.Target==j.Requester||FindNpc(j.Target)<0)))
+                        throw new InvalidOperationException("Invalid lost property report");
+                }
+            }
             if(j.Template==JobTemplate.RetrievalBorrowed){for(int a=0;a<j.Borrowers;a++){if(!j.Borrower(a).IsValid||j.Borrower(a)==j.Requester)throw new InvalidOperationException("Invalid saved borrower chain");for(int b=0;b<a;b++)if(j.Borrower(a)==j.Borrower(b))throw new InvalidOperationException("Repeated saved borrower");}}
         }
         for(int i=0;i<Offers.Length;i++)if(!Offers[i].Id.IsEmpty){Add(Offers[i].Id);for(int j=0;j<i;j++)if(!Offers[j].Id.IsEmpty&&Offers[i].Owner==Offers[j].Owner&&Offers[i].Requester==Offers[j].Requester)throw new InvalidOperationException("Duplicate saved offer owner");}

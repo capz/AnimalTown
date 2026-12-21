@@ -49,6 +49,8 @@ public static class TownItemActions
         if(!actor.CanModify(host,player)||!Pocket(player,pocket)||(uint)kind>2||wrapped&&kind!=0||!GroundPosition(host,kind,x,z))return false;
         int item=player.Pockets[pocket];if(kind==1&&!Catalog.Has(item,ItemFlags.Bury)||kind==2&&!Catalog.Has(item,ItemFlags.Plant))return false;
         if(!host.Town.AddGround(item,x,z,kind,host.Town.Day,wrapped))return false;
+        if(kind==2&&item==2&&actor.Role==TownItemRole.LocalResident&&host.Town.Jobs.Initialized)
+            host.ResidentJobs.RecordProjectAction(false);
         player.Pockets[pocket]=0;return true;
     }
     private static int DestinationOwner(GameState host,TownItemActor actor,int item,int x,int z,int rotation,int room)

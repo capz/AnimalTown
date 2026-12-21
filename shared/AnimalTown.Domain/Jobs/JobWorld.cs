@@ -44,9 +44,10 @@ public sealed partial class OfflineJobLedger
         writer.Int(versions.Count);
         foreach(string version in versions)writer.Text(version);
     }
-    private static List<string> ReadSeenReleaseNotes(JobWireReader reader)
+    private static List<string>? ReadSeenReleaseNotes(JobWireReader reader,int versionNumber)
     {
-        int count=reader.Range(1,SeenReleaseLimit);
+        int count=reader.Range(versionNumber>=17?0:1,SeenReleaseLimit);
+        if(count==0)return null;
         var versions=new List<string>(count);
         for(int i=0;i<count;i++){
             string version=reader.Text(ReleaseVersionLimit);

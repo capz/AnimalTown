@@ -13,6 +13,7 @@ public sealed partial class VillagerJobService
         for(int i=0;i<ledger.Jobs.Length;i++){
             var j=ledger.Jobs[i];if(!j.Occupying||!j.Shared&&j.Owner!=player)continue;
             int p=99;
+            if(j.Template==JobTemplate.FavorLostItem&&j.Status==JobStatus.Seeking&&j.Target==who)p=3;
             if(!j.Shared&&j.Target==who)p=j.Status==JobStatus.Seeking?3:2;
             if(!j.Shared&&j.Requester==who)p=Math.Min(p,4);
             if(j.Shared&&j.Requester==who)p=j.Status==JobStatus.CompletedRetained?6:5;
@@ -30,18 +31,19 @@ public sealed partial class VillagerJobService
         if(!state.AllowsFreshResidentJobs(npc)||!availability.CanStartConversation||!availability.FreshGenerationEnabled)return new JobOutcome(JobResult.NoWork);
         int freeOffer=ledger.OfferSlot(state.ActiveProfile,npc,true);if(freeOffer<0)return new JobOutcome(JobResult.FullOffers);
         if(!ledger.CanAllocate(1))return new JobOutcome(JobResult.InvalidIdentity);
-        if(!JobSelection.RollTemplate(OfferRandom,out var template)){availability.StartNoJobCooldown();return new JobOutcome(JobResult.NoWork);}
+        if(!JobSelection.RollTemplate(OfferRandom,out var template,true)){availability.StartNoJobCooldown();return new JobOutcome(JobResult.NoWork);}
         bool prerequisites=JobCalendar.Season(template,Now,true)&&(!state.Visiting||template!=JobTemplate.FavorLetter);
         if(template>=JobTemplate.FavorFruit)prerequisites&=!FavorOccupied(template)&&!ledger.Jobs[OfflineJobLedger.SharedStart+npc].Occupying;
+        if(template>=JobTemplate.FavorVisit)prerequisites&=CanOfferNeighbourFavor(template,npc);
         if(template==JobTemplate.FavorFlowers){FlowerCounts(npc,out _,out int mature,out int empty);prerequisites&=mature<=20&&empty>=4;}
         if(template==JobTemplate.DeliveryForeign)prerequisites&=RemoteValid(template,ledger.ForeignNpcs[state.ActiveProfile])&&!HasRemoteDuplicate(template);
         if(template==JobTemplate.DeliveryMoved)prerequisites&=RemoteValid(template,ledger.LastMovedNpc)&&!HasRemoteDuplicate(template);
-        if(template==JobTemplate.DeliveryClothing||template==JobTemplate.DeliveryProperty||template==JobTemplate.RetrievalBorrowed){bool target=false;for(int i=0;i<TownJobState.ResidentCount;i++)target|=EligibleTarget(i,npc,default);prerequisites&=target;}
+        if(template==JobTemplate.DeliveryClothing||template==JobTemplate.DeliveryProperty||template==JobTemplate.RetrievalBorrowed||template==JobTemplate.FavorLostItem){bool target=false;for(int i=0;i<TownJobState.ResidentCount;i++)target|=EligibleTarget(i,npc,default);prerequisites&=target;}
         if(!prerequisites){availability.StartNoJobCooldown();return new JobOutcome(JobResult.NoWork);}
         var oNew=new VillagerJobOffer{Owner=ledger.Player(state.ActiveProfile),Requester=ledger.Npc(npc),Template=template,CreatedAt=Now,Revision=1};
         bool valid=JobCalendar.Season(template,Now,true);
         if(template==JobTemplate.DeliveryClothing){int exclude=ledger.Outfit(npc);oNew.Item=JobContent.PickCategory(OfferRandom,JobRewardCategory.Clothing,exclude);oNew.Target=PickTarget(npc,default);valid&=oNew.Target.IsValid;}
-        else if(template==JobTemplate.DeliveryProperty||template==JobTemplate.RetrievalBorrowed){oNew.Item=JobContent.PickTagged(OfferRandom,ItemFlags.Property);oNew.Target=PickTarget(npc,default);valid&=oNew.Target.IsValid;}
+        else if(template==JobTemplate.DeliveryProperty||template==JobTemplate.RetrievalBorrowed||template==JobTemplate.FavorLostItem){oNew.Item=JobContent.PickTagged(OfferRandom,ItemFlags.Property);oNew.Target=PickTarget(npc,default);valid&=oNew.Target.IsValid;}
         else if(template==JobTemplate.DeliveryForeign){oNew.Target=ledger.ForeignNpcs[state.ActiveProfile];oNew.Item=JobContent.PickTagged(OfferRandom,ItemFlags.Property);valid&=RemoteValid(template,oNew.Target)&&!HasRemoteDuplicate(template);}
         else if(template==JobTemplate.DeliveryMoved){oNew.Target=ledger.LastMovedNpc;oNew.Item=JobContent.PickTagged(OfferRandom,ItemFlags.Property);valid&=RemoteValid(template,oNew.Target)&&!HasRemoteDuplicate(template);}
         else if(template==JobTemplate.FavorFruit)oNew.Item=JobContent.PickTagged(OfferRandom,ItemFlags.Fruit,ledger.NativeFruit);
@@ -68,6 +70,11 @@ public sealed partial class VillagerJobService
         if(o.Template==JobTemplate.DeliveryForeign||o.Template==JobTemplate.DeliveryMoved)return RemoteValid(o.Template,o.Target)&&!HasRemoteDuplicate(o.Template,o.Id);
         if(o.Template==JobTemplate.DeliveryClothing||o.Template==JobTemplate.DeliveryProperty||o.Template==JobTemplate.RetrievalBorrowed){int target=ledger.FindNpc(o.Target);if(target<0||target==npc||Acre(target)==Acre(npc))return false;if(o.Template==JobTemplate.DeliveryClothing)return o.Item!=ledger.Outfit(npc)&&JobContent.Matches(o.Item,JobRewardCategory.Clothing);return Catalog.Has(o.Item,ItemFlags.Property);}
         if(FavorOccupied(o.Template)||ledger.Jobs[OfflineJobLedger.SharedStart+npc].Occupying)return false;
+        if(o.Template>=JobTemplate.FavorVisit&&!CanOfferNeighbourFavor(o.Template,npc))return false;
+        if(o.Template==JobTemplate.FavorLostItem){
+            int witness=ledger.FindNpc(o.Target);
+            return witness>=0&&EligibleTarget(witness,npc,default)&&Catalog.Has(o.Item,ItemFlags.Property);
+        }
         if(o.Template==JobTemplate.FavorFruit)return o.Item!=ledger.NativeFruit&&Catalog.Has(o.Item,ItemFlags.Fruit);
         if(o.Template==JobTemplate.FavorFlowers){FlowerCounts(npc,out _,out int mature,out int empty);return mature<=20&&empty>=4;}
         return true;
@@ -83,7 +90,7 @@ public sealed partial class VillagerJobService
         if(revision>=0&&revision!=offer.Revision)return new JobOutcome(JobResult.StaleCommand,id);
         if(!state.Town.JobState.Resident(npc).CanStartConversation)return new JobOutcome(JobResult.NotAvailable,id);
         if(!OfferValid(offer,npc)){InvalidateOffer(npc);return new JobOutcome(JobResult.OfferInvalidated,id);}
-        var definition=JobRulesV1.Definition(offer.Template);
+        var definition=ResidentJobRules.Definition(offer.Template);
         int slot=definition.Family==JobFamily.Favor?OfflineJobLedger.SharedStart+npc:ledger.FreePersonal(state.ActiveProfile,definition.Family);
         if(slot<0)return new JobOutcome(JobResult.FullJobs,id);
         int reward=ledger.FreeReward();if(reward<0)return new JobOutcome(JobResult.FullRewards,id);
@@ -92,6 +99,11 @@ public sealed partial class VillagerJobService
         var j=new VillagerJobRecord{Id=ledger.Allocate(),Owner=definition.Family==JobFamily.Favor?default:offer.Owner,AcceptedBy=offer.Owner,Requester=offer.Requester,Target=offer.Target,
             Template=offer.Template,Status=offer.Template==JobTemplate.RetrievalBorrowed?JobStatus.Seeking:JobStatus.Active,Item=offer.Item,AcceptedAt=Now,StageAt=Now,OriginalDueAt=Now+(long)definition.DeadlineDays*86400,DueAt=Now+(long)definition.DeadlineDays*86400,Revision=1};
         j.Obligation=ledger.Allocate();
+        if(j.Template==JobTemplate.FavorVisit){
+            // Match the minute displayed on the town clock, including before 1970.
+            j.StageAt=Now-(Now%60+60)%60+10*60;
+            j.DueAt=j.OriginalDueAt=j.StageAt+3600;
+        }
         if(offer.Template==JobTemplate.RetrievalBorrowed){j.Borrowers=1;j.Borrower1=j.Target;}
         if(offer.Template==JobTemplate.FavorFlowers){FlowerCounts(npc,out int total,out _,out _);j.FlowerBaseline=total;j.HomeAcre=Acre(npc);}
         if(definition.ParcelOnAcceptance){j.Binding=ledger.Allocate();state.Pockets[pocket]=JobContent.Parcel;ledger.SetBinding(state.ActiveProfile,pocket,j.Binding);}

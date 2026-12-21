@@ -197,6 +197,7 @@ public sealed partial class GameState
         if(!actor.CanClaim(this,this))return false;
         if(index<0||!Receive(Town.Ground[index].Item))return false;
         var item=Town.Ground[index];
+        if(item.Item==17&&item.IsGenerated&&Town.At(x,z)==(int)Terrain.Beach)residentJobs?.RecordProjectAction(true);
         const int distance=3*Town.ScreenTileSize;
         uint seed=unchecked((uint)Town.Seed*1664525u+(uint)(z*Town.Width+x)*2246822519u+(uint)Town.Day*3266489917u);
         int cell=(int)((seed^(seed>>16))%Town.Cells);
@@ -262,6 +263,7 @@ public sealed partial class GameState
         // in saves, but never offer a watering can as a new purchase.
         for(int i=0;i<Town.StockCount;i++)if(Town.Stock[i]==Catalog.LegacyWateringCan)Town.Stock[i]=10+(Math.Max(Town.Day,0)%4+i)%4;
         if(day<=Town.Day){GrowPlants(Town.Day);return;}
+        if(Town.Jobs.Work!=null){Town.Jobs.Work.NewDay();Town.Jobs.Revision++;}
         CaptureProfile();
         for(int p=0;p<ProfileCount;p++)if(Profiles[p].Created){CompleteGardenExpansion(p,day);Profiles[p].Rollover(day,month,Town.Month);}
         RestoreProfile(ActiveProfile);Town.Month=month;Town.Day=day;
