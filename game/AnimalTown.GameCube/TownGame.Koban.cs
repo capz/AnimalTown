@@ -33,6 +33,10 @@ internal sealed partial class TownGame
         if(!OfficerInReach)return false;
         var v=kobanDuty.Officer;
         v.Yaw=PlayerMovement.Yaw(state.X-v.PosX,state.Z-v.PosZ);
+        if(JobsLive&&state.ResidentJobs.TryAskOfficer(kobanDuty,out var report)){
+            Say(v.Name,JobNpcName(report.Target)+" reported finding a "+Catalog.Items[report.Item].Name+". Ask them if it belongs to "+JobNpcName(report.Requester)+".");
+            return true;
+        }
         OpenLostProperty(false);
         return true;
     }

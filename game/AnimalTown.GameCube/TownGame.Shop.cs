@@ -34,7 +34,13 @@ internal sealed partial class TownGame
     {
         int fixture=ShopLayout.Near(state,state.X,state.Z);if(fixture<0)return false;
         selected=0;
-        if(fixture==ShopLayout.Counter){screen="store";return true;}
+        if(fixture==ShopLayout.Counter){
+            if(JobsLive&&state.ResidentJobs.TryCollectMedicine(out var patient)){
+                Say("Hearth","Here's a free dose of medicine for "+JobNpcName(patient)+". Please take it straight to their house.");
+                return true;
+            }
+            screen="store";return true;
+        }
         if(fixture==ShopLayout.Cabinet){screen="shop";return true;}
         shopFixture=fixture;shopRevision=state.Town.Shop.Revision;screen="shop-display";return true;
     }

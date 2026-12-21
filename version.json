@@ -1838,6 +1838,15 @@
         "Repeated key presses stay in order during slower frames.",
         "Unplugging a keyboard clears its pending input."
       ]
+    },
+    {
+      "id": "neighbour-favours-and-town-work",
+      "lines": [
+        "Visit neighbours, help sick friends and track down lost items.",
+        "Check Errands for rotating orders and paid shifts.",
+        "Serve coffee, decorate a room or deliver the post.",
+        "Plant flowers and clean beaches together for town rewards."
+      ]
     }
   ]
 }

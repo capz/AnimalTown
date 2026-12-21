@@ -1050,8 +1050,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(selected==4){Say("Hearth",state.Expand(true,day,out string reason,godMode)?"Your garden expands after 06:00.":reason);return;}
         if(selected==5){Say("Hearth",RepayLoan()?"Thank you for your repayment!":"No repayment is possible.");return;}
         if(state.Tutorial<7){Say("Hearth",TutorialText());return;}
-        if(state.Jobs>=2){Say("Hearth","All jobs are done for today.");return;}
-        int fruit=state.Find(1);if(fruit>=0&&state.Wallet<=99199){state.Pockets[fruit]=0;state.Wallet+=800;state.Jobs++;Say("Hearth","A peach for our customer! Here is "+UiFont.Money(800)+".");}else Say("Hearth","Today's job: bring a peach for a customer. Reward: "+UiFont.Money(800)+". Make space in your wallet.");
+        ActivateTownWork(AnimalTown.Jobs.WorkKind.Order);
     }
     private string TutorialText()
     { string[] text={"Welcome! Wear the work shirt in your pockets.","Plant your flower seed near the store.","Deliver the parcel to a villager.","Collect "+state.Town.Residents[4].Name+"'s parcel and return it to this counter.","Write a letter at town hall.","Introduce yourself to your neighbours.","Post a message on the notice board near the town gate.","Your part-time job is complete. Your debt is "+UiFont.Money(18000)+"."};return text[state.Tutorial]; }
@@ -1948,7 +1947,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(screen=="mail")return MailboxRow(i);
         if(screen=="lost"){int n=LostIndex(i);return n<0?"No lost items":Catalog.Items[state.Town.LostAndFound.ItemAt(n)].Name+(state.Town.LostAndFound.RecoveryIdAt(n)>0?" / visitor removal":"");}
         if(menuTab==0)return (i+1)+". "+Catalog.Items[state.Pockets[i]].Name;
-        if(menuTab==1&&JobsLive)return "View errands and waiting rewards";
+        if(menuTab==1&&JobsLive)return "View errands, town work and rewards";
         if(menuTab==1)return i==0?"Tutorial / daily jobs":state.Town.Residents[i-1].Name+" / friendship "+state.Town.Residents[i-1].Friendship;
         if(menuTab==2){int id=Catalog.EntryAt(i);return Catalog.Items[id].Name+(godMode?" / Free (instant)":state.Owned[id]==0?" (not owned)":" / "+UiFont.Money(Catalog.Items[id].Buy));}
         if(menuTab==3){string[] a={"Roof palette","Exterior palette","Fence style","Mailbox",godMode?"Relocate (free)":"Relocate ("+UiFont.Money(50000)+")","Expand house","Expand garden"};return a[i];}
