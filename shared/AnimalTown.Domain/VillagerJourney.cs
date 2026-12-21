@@ -33,6 +33,9 @@ public sealed class VillagerJourney
             if(Doors.Busy(actor)){Outdoors.Stop(i);Moving[i]=Doors.Moving(actor);continue;}
             var visit=hostedVisits==null?s.ScheduledVisit(i):hostedVisits[i]?.Visit;
             if(visit!=null&&tick%30==i)TryVisitGifts(s,v,visit,talking);
+            bool due=false;
+            bool staying=visit==null&&s.Town.Jobs.Initialized&&s.ResidentJobs.WantsHome(i,out due);
+            if(staying)HeadHome(s,v,actor,due);
             if(v.Space!=0){
                 Outdoors.Stop(i);
                 bool shopping=v.Space==TownShop.Room&&(visit!=null||!s.NpcVisitor(i).HasValue);
@@ -56,6 +59,7 @@ public sealed class VillagerJourney
                     Moving[i]=Indoors.Tick(s,actor,gx,gz,Doors);
                     if(Indoors.Arrived(actor)){v.JourneyPhase=3;v.Dwell=120+i*19;}
                 }else if(v.JourneyPhase==3){
+                    if(staying)continue;
                     if(shopping&&v.Dwell==60){
                         if(visit!=null)s.Town.Shop.BuyVisitorDisplay(s,visit,visit.DisplaySlot,visit.DisplayItem);
                         else{int target=s.Town.Shop.NpcTarget[i];if(target>=0)s.Town.Shop.BuyNpc(s,i,target<12?ShopSource.Display:ShopSource.Consignment,target<12?target:target-12);s.Town.Shop.NpcTarget[i]=-1;}
@@ -99,6 +103,33 @@ public sealed class VillagerJourney
                 else{Moving[i]=r.Moving;if(r.GoalX!=(int)x||r.GoalZ!=(int)z||r.Index>=r.Length&&r.Wait==0&&!Outdoors.Planning(i))Outdoors.Target(i,(int)x,(int)z);}
             }
         }
+    }
+
+    private void HeadHome(GameState s,Villager v,int actor,bool due)
+    {
+        int home=BuildingWorld.Space(actor);
+        if(v.Space==home){
+            if(v.JourneyPhase==4){v.JourneyPhase=2;v.Dwell=0;Indoors.Reset(actor);}
+            return;
+        }
+        // Time can pass with the game closed. Catch up only when neither
+        // endpoint is in view, using the normal collision-safe home landing.
+        float dx=s.X-v.PosX,dz=s.Z-v.PosZ;
+        if(due&&s.Space!=home&&(s.Space!=v.Space||s.Space==0&&dx*dx+dz*dz>40*40)&&
+            Doors.EnterUnobservedHome(s,actor,home)){
+            Indoors.Reset(actor);
+            return;
+        }
+        if(v.Space!=0){
+            if(v.JourneyPhase!=4){v.JourneyPhase=4;v.Dwell=0;Indoors.Reset(actor);}
+            return;
+        }
+        if(v.JourneyPhase==1&&v.JourneyBuilding==actor)return;
+        v.JourneyNextX=v.JourneyNextZ=-1;
+        v.JourneyBuilding=actor;v.JourneyPhase=1;v.Dwell=0;
+        Indoors.Reset(actor);
+        BuildingWorld.Entrance(s,actor,out float x,out float z);
+        Outdoors.Target(actor-1,(int)x,(int)z);
     }
 
     private void TryVisitGifts(GameState s,Villager visitor,Jobs.NpcDayVisit visit,int talking)

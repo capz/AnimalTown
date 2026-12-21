@@ -114,6 +114,8 @@ static void CheckMenuSaves(bool named)
     Require(cachedDisk.Reads.Count==2&&sector[1]==7,"verification did not reach card");
     Console.WriteLine($"Menu save checks passed with {conversionWrites} conversion writes, three pocket writes, independent winter paths and interrupted publications.");
 }
+NeighbourFavorChecks.Run();
+TownWorkChecks.Run();
 CheckMenuSaves(false);
 CheckMenuSaves(true);
 

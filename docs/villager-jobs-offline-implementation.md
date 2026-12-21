@@ -13,7 +13,51 @@ The UI set was explicitly approved on 20 November 2026; see
 The domain owns complete offers, personal errands, shared favors, bindings,
 obligations, receipts, mail, stable identities and time reconciliation. Presentation
 uses explicit commands and reads snapshots; rendering never rolls an offer or
-pays a reward. The normal game now connects all twelve templates.
+pays a reward. The local game supports the twelve original templates and three additional
+neighbour favours. The hosted job selection policy remains unchanged.
+
+## Neighbour favours
+
+After the opening job, ask a resident for work. Use **My errands** during a
+conversation to hand something over. The Jobs tab shows each next step.
+
+* **Home visit** starts ten minutes after acceptance on the town clock. The
+  host heads home and waits for one hour. Speak inside their own house during
+  the dated window. A missed invitation expires without a friendship penalty.
+* **Medicine** gives you a day to collect one free dose from Hearth at the
+  service counter and take it to the sick neighbour at home.
+* **Lost property** gives you two days. Ask the officer on duty at the Koban
+  or on patrol. Follow the lead to the witness and return the recovered item
+  to its owner. Speaking to the witness before the officer gives no clue.
+
+The dose and recovered item appear in Errands and require no pocket space.
+The player who collects one finishes the handoff. The normal shared favour
+rules cover friendship, expiry, full pockets and retained rewards.
+
+## Town work
+
+After the tutorial, open **Jobs** in your local town and select **Errands**.
+The town changes assignments at 06:00. Finish and collect wages before then.
+The usual two daily orders are separate from the other shifts.
+
+| Work | What to do | Pay in acorns |
+| --- | --- | --- |
+| Daily orders | Bring the item shown to Hearth's counter. The two orders rotate among peaches, seashells, wildflowers and river fish. | 800 each |
+| Café | At the counter, choose the drink that matches each of three orders. | 300 plus 200 per correct drink |
+| Decorating | Use your own main room as a sample. Place the requested piece beside a different item, sharing an edge. Submit from that room. You keep both pieces. | 1,200 |
+| Postal route | Pick up two letters at town hall. Use My errands with each recipient in turn, then return to the hall. | 900 |
+| Town project | All local profiles work together to plant eight flowers or gather eight wild seashells. Contributors collect at town hall. | 1,000 per contributor |
+
+Every five completed café shifts, designs or postal routes add 50 acorns to
+future pay in that profession, up to 200 extra. Only successful transactions
+count. Save and return to resume the same day's work.
+
+The optional ledger extension uses 41 words for the shared total and four
+profiles. Saves without shift or project progress retain their earlier
+ledger layout. Profile deletion clears that player's work record. Existing
+town contributions remain credited to the town.
+
+## Original qualification record
 
 | Phase | Implementation | Current verification |
 | --- | --- | --- |

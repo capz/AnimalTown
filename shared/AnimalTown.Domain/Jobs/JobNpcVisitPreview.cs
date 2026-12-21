@@ -58,7 +58,7 @@ public sealed partial class OfflineJobLedger
         for(int item=0;item<32;item++)reader.Range(0,1);
         reader.Range(0,TerminalCapacity-1);
         for(int item=0;item<TerminalCapacity;item++)if(!reader.Key().IsEmpty)
-        {reader.Key(false);reader.Key(false);reader.Range(0,11);reader.Range(1,(int)JobEndReason.ProfileDeleted);reader.ULong();}
+        {reader.Key(false);reader.Key(false);reader.Range(0,ResidentJobRules.LastTemplate);reader.Range(1,(int)JobEndReason.ProfileDeleted);reader.ULong();}
         reader.Range(-1,int.MaxValue);
         for(int item=0;item<VisitDecisionCapacity;item++)reader.ULong();
         for(int slot=0;slot<Town.LocalResidentCount;slot++){reader.Range(0,int.MaxValue);reader.ULong();}
@@ -74,10 +74,11 @@ public sealed partial class OfflineJobLedger
             (!outboundId.IsEmpty||(moving>0&&moving<4)))
             throw new InvalidOperationException("Invalid hosted NPC authority");
         if(schema>=16){
-            int seen=reader.Range(1,SeenReleaseLimit);
+            int seen=reader.Range(schema>=17?0:1,SeenReleaseLimit);
             for(int i=0;i<seen;i++)if(SkipNpcPreviewText(reader,ReleaseVersionLimit)==0)
                 throw new InvalidOperationException("Missing seen release version");
         }
+        if(schema>=17)reader.Skip(TownWork.Words);
         if(reader.Position!=end)throw new InvalidOperationException("Trailing NPC visit ledger data");
     }
 

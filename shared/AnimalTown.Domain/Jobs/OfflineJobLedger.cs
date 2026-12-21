@@ -6,7 +6,8 @@ public sealed partial class OfflineJobLedger
 {
     public const int OwnerCount=GameState.ProfileCount+1,Visitor=GameState.ProfileCount;
     public const int MaximumWords=1024*1024;
-    internal const int Magic=0x32424f4a,Schema=16;
+    internal const int Magic=0x32424f4a,Schema=17;
+    internal TownWork? Work;
     public ulong TownId {get;private set;}
     private ulong nextSerial=1;
     private OfflineJobLedger? readbackMemo;
@@ -33,7 +34,7 @@ public sealed partial class OfflineJobLedger
         if((uint)profile>=players.Length)throw new ArgumentOutOfRangeException(nameof(profile));
         if(players[profile].IsEmpty){players[profile]=Allocate();Revision++;}return players[profile];
     }
-    internal void ForgetPlayer(int profile){players[profile]=default;Revision++;}
+    internal void ForgetPlayer(int profile){players[profile]=default;if(Work!=null&&profile<GameState.ProfileCount)Work.Workers[profile]=default;Revision++;}
     internal void SetOutfit(int resident,int definition){outfits[resident]=definition;}
     internal int WordCount=>CountWords(false);
     internal int CountWords(bool externalInbox)
@@ -58,7 +59,7 @@ public sealed partial class OfflineJobLedger
     }
     private void Write(JobWireWriter w,bool runtimeProjection=false,bool separateMail=false,Func<string,byte[]>? mailboxReader=null,bool externalInbox=false)
     {
-        w.Int(Magic);w.Int(seenReleaseNotes==null?15:Schema);w.Int(runtimeProjection?1:0);w.ULong(TownId);w.ULong(nextSerial);w.Int(Revision);
+        w.Int(Magic);w.Int(Work!=null?Schema:seenReleaseNotes==null?15:16);w.Int(runtimeProjection?1:0);w.ULong(TownId);w.ULong(nextSerial);w.Int(Revision);
         for(int i=0;i<players.Length;i++)w.Key(players[i]);
         for(int i=0;i<npcs.Length;i++){w.Key(npcs[i]);w.Int(outfits[i]);}
         WriteRecords(w,runtimeProjection);
@@ -66,6 +67,8 @@ public sealed partial class OfflineJobLedger
         if(separateMail)w.Int(0);else WriteMail(w,externalInbox,mailboxReader);
         WriteWorld(w);WriteTravel(w);WriteNpcMove(w);WriteOpening(w);WriteRecovery(w);WriteVisits(w);WriteNpcHostedAuthority(w);
         if(seenReleaseNotes!=null)WriteSeenReleaseNotes(w);
+        else if(Work!=null)w.Int(0);
+        if(Work!=null)Work.Write(w);
     }
     internal void Decode(int[] words)=>Decode(new JobWireReader(words));
     internal void Decode(byte[] bytes,int offset,int words,OfflineJobLedger? memo=null,bool hasRuntimeClock=false,long runtimeClock=0,JobWireReader? mail=null,MailboxPages.Reference[]? mailboxPages=null,Func<string,byte[]>? mailboxReader=null){CardMail=mailboxPages;CardMailReader=mailboxReader;readbackMemo=memo;try{Decode(new JobWireReader(bytes,offset,words),hasRuntimeClock,runtimeClock,mail);}finally{readbackMemo=null;}}
@@ -83,7 +86,8 @@ public sealed partial class OfflineJobLedger
         if(mail==null)ReadMail(r);
         else {r.Range(0,0);ReadMail(mail);mail.End();}
         ReadWorld(r);ReadTravel(r);ReadNpcMove(r,version<8);ReadOpening(r);if(version>=10)ReadRecovery(r);ReadVisits(r,version);ReadNpcHostedAuthority(r,version);
-        seenReleaseNotes=version>=16?ReadSeenReleaseNotes(r):null;
+        seenReleaseNotes=version>=16?ReadSeenReleaseNotes(r,version):null;
+        Work=version>=17?TownWork.Read(r):null;
         r.End();ValidateIdentities();ValidateEconomicIdentities();
     }
     private void ValidateIdentities()

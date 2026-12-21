@@ -23,14 +23,14 @@ public sealed class JobRandom : IJobRandom
 // layer must freeze selections before they can affect inventory or the wallet.
 public static class JobSelection
 {
-    public static bool RollTemplate(IJobRandom random,out JobTemplate template)
+    public static bool RollTemplate(IJobRandom random,out JobTemplate template,bool localFavors=false)
     {
         template=default;
         if(random.NextInt(JobRulesV1.FreshGateDenominator)==JobRulesV1.NoJobGateOutcome)return false;
         int family=random.NextInt(JobRulesV1.FamilyCount);
         if(family==(int)JobFamily.Delivery)template=(JobTemplate)random.NextInt(JobRulesV1.DeliverySubtypeCount);
         else if(family==(int)JobFamily.Retrieval)template=JobTemplate.RetrievalBorrowed;
-        else template=JobTemplate.FavorFruit+random.NextInt(JobRulesV1.FavorSubtypeCount);
+        else template=JobTemplate.FavorFruit+random.NextInt(localFavors?ResidentJobRules.FavorCount:JobRulesV1.FavorSubtypeCount);
         return true;
     }
     public static JobRewardCategory RollReward(IJobRandom random,JobTemplate template,int borrowers=0)

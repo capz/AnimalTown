@@ -5,7 +5,8 @@ public enum JobFamily { Delivery,Retrieval,Favor }
 public enum JobTemplate
 {
     DeliveryClothing,DeliveryForeign,DeliveryMoved,DeliveryProperty,RetrievalBorrowed,
-    FavorFruit,FavorBall,FavorSnowman,FavorFlowers,FavorFish,FavorInsect,FavorLetter
+    FavorFruit,FavorBall,FavorSnowman,FavorFlowers,FavorFish,FavorInsect,FavorLetter,
+    FavorVisit,FavorMedicine,FavorLostItem
 }
 public enum JobSeason { AllYear,Snowman,Flowers,Insects }
 public enum JobRewardCategory { Furniture,Stationery,Clothing,Flooring,Wallpaper,Currency,WornClothing }

@@ -39,7 +39,7 @@ public sealed class PortalSystem
         else{if(BuildingWorld.Building(p.Space.Value)!=building)return false;BuildingWorld.InsideDoor(s,p.Space.Value,out float x,out float z);if(Distance(p.X,p.Z,x,z)>DoorRadius)return false;BuildingWorld.Entrance(s,building,out x,out z);t.Destination=new ActorLocation(0,x,z+1f,0);}
         t.Source=new ActorLocation(p.Space.Value,p.X,p.Z,p.Space.IsTown?(float)Math.PI:0);BuildingWorld.SetLocation(s,actor,t.Source);t.Building=building;BuildingWorld.Origin(s,building,out t.OriginX,out t.OriginZ);t.Type=s.BuildingTypes[building];t.Tick=t.Wait=0;t.Committed=false;t.Phase=DoorPhase.Waiting;return true;
     }
-    private bool EnterUnobservedHome(GameState s,int actor,int space)
+    internal bool EnterUnobservedHome(GameState s,int actor,int space)
     {
         int size=BuildingWorld.Size(s,space),side=size*2,cells=side*side;
         uint seed=unchecked((uint)s.Town.Seed+(++visitSequence)*2246822519u+(uint)actor*3266489917u);

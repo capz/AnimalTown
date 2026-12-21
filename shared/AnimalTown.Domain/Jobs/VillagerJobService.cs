@@ -168,7 +168,7 @@ public sealed partial class VillagerJobService
     public bool BeginSupplySelection(JobIdentity id)
     {int at=ledger.FindJob(id),npc=ConversationNpc;if(at<0||npc<0||!InReach(npc))return false;var j=ledger.Jobs[at];if(j.Status!=JobStatus.Active||j.Requester!=ledger.Npc(npc)||j.Template!=JobTemplate.FavorFruit&&j.Template!=JobTemplate.FavorFish&&j.Template!=JobTemplate.FavorInsect)return false;if(!j.Claimant.IsEmpty&&j.Claimant!=ledger.Player(state.ActiveProfile))return false;supplySelection=id;return true;}
     private bool HasActionable(int npc)
-    {var best=BestInteraction(npc);if(best.Result!=JobResult.ExistingJob)return false;if(ledger.FindReward(best.Job)>=0)return true;int at=ledger.FindJob(best.Job);if(at<0)return false;var j=ledger.Jobs[at];return j.Target==ledger.Npc(npc)||j.Shared&&j.Status!=JobStatus.CompletedRetained;}
+    {if(npc==PostalRecipient)return true;var best=BestInteraction(npc);if(best.Result!=JobResult.ExistingJob)return false;if(ledger.FindReward(best.Job)>=0)return true;int at=ledger.FindJob(best.Job);if(at<0)return false;var j=ledger.Jobs[at];return j.Target==ledger.Npc(npc)||j.Shared&&j.Status!=JobStatus.CompletedRetained;}
     // Implementations live beside their adapters, not in presentation code.
     partial void ProcessScheduledMail(long now);
     partial void ShiftScheduledMail(long delta);
