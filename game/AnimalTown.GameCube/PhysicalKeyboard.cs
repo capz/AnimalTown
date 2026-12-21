@@ -4,19 +4,27 @@ internal sealed class PhysicalKeyboard
     private static int Read(int channel)=>throw new PlatformNotSupportedException("Native SI keyboard bridge required");
     private readonly int[] previous=new int[4];
     private readonly bool[] caps=new bool[4];
-    private readonly char[] events=new char[9];
+    // Match the native per-port queue. Three new keys per report at most.
+    private const int ReportsPerPort=16,More=1<<25;
+    private readonly char[] events=new char[ReportsPerPort*3*3];
     internal bool Connected {get;private set;}
     internal int Count {get;private set;}
     internal char Key(int index)=>events[index];
 
-    internal void Poll()=>Update(Read(1),Read(2),Read(3));
-    internal void Update(int port2,int port3,int port4)
+    internal void Poll()
     {
-        Connected=false;Count=0;
-        Sample(1,port2);Sample(2,port3);Sample(3,port4);
+        BeginFrame();
+        for(int channel=1;channel<=3;channel++){
+            for(int i=0;i<ReportsPerPort;i++){
+                int report=Read(channel);
+                Sample(channel,report&~More);
+                if((report&More)==0)break;
+            }
+        }
     }
+    internal void BeginFrame(){Connected=false;Count=0;}
     private static bool Held(int report,int key)=>(report&255)==key||((report>>8)&255)==key||((report>>16)&255)==key;
-    private void Sample(int channel,int report)
+    internal void Sample(int channel,int report)
     {
         int old=previous[channel];previous[channel]=report;
         if(report==0){caps[channel]=false;return;}
