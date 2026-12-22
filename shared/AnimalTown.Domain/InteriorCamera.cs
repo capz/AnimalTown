@@ -1,18 +1,64 @@
 namespace AnimalTown;
 
-// Fixed pitch, four cardinal views. Rendering and movement consume this same
-// interpolated basis; the outdoor cylinder camera is deliberately independent.
+// Four cardinal views with a temporary conversation shot in Hearth's shop.
+// Movement, rendering and visibility consume the same interpolated basis.
 public sealed class InteriorCamera
 {
+    public const float TargetY=.7f;
     public int Quarter {get;private set;}
     public float Angle {get;private set;}
     private float target;private bool armed=true;
+    private const int ConversationTicks=15; // Half a second at 30 Hz.
+    private bool talking;
+    private int conversationTick;
+    private float blend,shopAngle,shopTargetX,shopTargetZ;
+    public bool FramingShopkeeper=>talking||conversationTick>0;
+    private float ViewAngle=>Angle+(shopAngle-Angle)*blend;
     private BuildingDefinition definition=BuildingCatalog.Cottage;
     private BuildingDefinition? cachedDefinition;
     private float cachedAngle=float.NaN,cachedSize,cachedAspect;
     private readonly Hypercube.CameraFrustum frustum=new Hypercube.CameraFrustum(2,5.6f,6.8f,2,.7f,2,0,1,0,CylinderWorld.CameraFieldOfView,4f/3,.1f,64);
     public void Configure(BuildingDefinition value){definition=value;}
-    public void Reset(){Quarter=0;Angle=target=0;armed=true;}
+    public void Reset()
+    {
+        Quarter=0;Angle=target=0;armed=true;
+        talking=false;conversationTick=0;blend=0;cachedAngle=float.NaN;
+    }
+
+    // Only interaction with the actor starts a shot. The same menus can also
+    // be opened from a display or a debug command without moving the camera.
+    public void BeginShopConversation(GameState state)
+    {
+        if(state.Space!=TownShop.Room)return;
+        talking=true;
+        if(conversationTick!=0)return; // Reopening mid-return reverses the tween.
+        float x=state.Shopkeeper.X,dx=state.X-x,dz=state.Z-ShopkeeperDuty.Back;
+        // Project Hearth's face at 70% of the screen width in both aspect
+        // ratios. Place the aim point one metre in front of the duck.
+        const float lead=1,faceHeight=1.35f;
+        float size=BuildingWorld.Size(state,TownShop.Room),back=Back(size)*2/3,height=EyeY(size)*2/3;
+        float drop=height-TargetY;
+        float depth=(back*(back+lead)+drop*(height-faceHeight))/(float)Math.Sqrt(back*back+drop*drop);
+        float offset=RenderView.TanX*.4f*depth;
+        // Offset from the customer's line of sight so their head cannot
+        // hide the duck when standing directly across the counter.
+        float bearing=PlayerMovement.Yaw(dx,dz)+(dx<=0?.8f:-.8f);
+        float yaw=bearing+(float)Math.Atan2(offset,back+lead);
+        float sin=(float)Math.Sin(yaw),cos=(float)Math.Cos(yaw);
+        shopTargetX=x+lead*sin-offset*cos;
+        shopTargetZ=ShopkeeperDuty.Back+lead*cos+offset*sin;
+        // Orbit along the shortest arc, including after several full turns.
+        shopAngle=Angle+(float)Math.Atan2(Math.Sin(yaw-Angle),Math.Cos(yaw-Angle));
+    }
+    public void TickShopConversation(bool menuOpen)
+    {
+        if(!menuOpen)talking=false;
+        if(talking?conversationTick==ConversationTicks:conversationTick==0)return;
+        conversationTick+=talking?1:-1;
+        float t=conversationTick/(float)ConversationTicks;
+        blend=t*t*(3-2*t);
+        cachedAngle=float.NaN;
+    }
     public void Tick(float cstick,bool recenter)
     {
         if(recenter){Quarter=0;target=0;}
@@ -22,13 +68,16 @@ public sealed class InteriorCamera
         if(Math.Abs(Angle)>100){float wrap=(float)Math.PI*2*(int)(Angle/((float)Math.PI*2));Angle-=wrap;target-=wrap;Quarter=(int)Math.Round(target/((float)Math.PI*.5f));}
     }
     public void Movement(float x,float y,out float worldX,out float worldY)
-    {float sin=(float)Math.Sin(Angle),cos=(float)Math.Cos(Angle);worldX=x*cos-y*sin;worldY=x*sin+y*cos;}
-    public float EyeX(float size)=>size*.5f+(float)Math.Sin(Angle)*(size*definition.CameraBackScale+definition.CameraBackOffset);
-    public float EyeZ(float size)=>size*.5f+(float)Math.Cos(Angle)*(size*definition.CameraBackScale+definition.CameraBackOffset);
-    public float EyeY(float size)=>size*definition.CameraHeightScale+definition.CameraHeightOffset;
+    {float sin=(float)Math.Sin(ViewAngle),cos=(float)Math.Cos(ViewAngle);worldX=x*cos-y*sin;worldY=x*sin+y*cos;}
+    private float Back(float size)=>size*definition.CameraBackScale+definition.CameraBackOffset;
+    public float TargetX(float size)=>size*.5f+(shopTargetX-size*.5f)*blend;
+    public float TargetZ(float size)=>size*.5f+(shopTargetZ-size*.5f)*blend;
+    public float EyeX(float size)=>TargetX(size)+(float)Math.Sin(ViewAngle)*Back(size)*(1-blend/3);
+    public float EyeZ(float size)=>TargetZ(size)+(float)Math.Cos(ViewAngle)*Back(size)*(1-blend/3);
+    public float EyeY(float size)=>(size*definition.CameraHeightScale+definition.CameraHeightOffset)*(1-blend/3);
     public bool WallVisible(int wall)
     {
-        float dot=wall==0?-(float)Math.Cos(Angle):wall==1?(float)Math.Sin(Angle):wall==2?(float)Math.Cos(Angle):-(float)Math.Sin(Angle);
+        float dot=wall==0?-(float)Math.Cos(ViewAngle):wall==1?(float)Math.Sin(ViewAngle):wall==2?(float)Math.Cos(ViewAngle):-(float)Math.Sin(ViewAngle);
         // Keep edge-on side walls in cardinal views; only cut away the front.
         // During a turn, hide both near walls rather than blocking the room.
         return dot<.05f;
@@ -36,7 +85,7 @@ public sealed class InteriorCamera
     public bool Sphere(float x,float y,float z,float radius,float size)
     {
         if(cachedAngle!=Angle||cachedSize!=size||cachedDefinition!=definition||cachedAspect!=RenderView.AspectRatio){
-            frustum.Set(EyeX(size),EyeY(size),EyeZ(size),size*.5f,.7f,size*.5f,0,1,0,CylinderWorld.CameraFieldOfView,RenderView.AspectRatio,.1f,64);
+            frustum.Set(EyeX(size),EyeY(size),EyeZ(size),TargetX(size),TargetY,TargetZ(size),0,1,0,CylinderWorld.CameraFieldOfView,RenderView.AspectRatio,.1f,64);
             cachedAngle=Angle;cachedSize=size;cachedDefinition=definition;cachedAspect=RenderView.AspectRatio;
         }
         return frustum.Sphere(x,y,z,radius+.025f);

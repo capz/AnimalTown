@@ -1567,7 +1567,11 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         float eyeHeight=PlayerHeight();
         float eyeX,eyeY,eyeZ,targetX,targetY,targetZ;
         if(room==0){eyeX=state.X;eyeY=CylinderWorld.CameraHeight+eyeHeight;eyeZ=state.Z+CylinderWorld.CameraBack;targetX=state.X;targetY=eyeHeight;targetZ=state.Z-CylinderWorld.CameraAimAhead;}
-        else{float size=BuildingWorld.Size(state,room);eyeX=indoorCamera.EyeX(size);eyeY=indoorCamera.EyeY(size);eyeZ=indoorCamera.EyeZ(size);targetX=targetZ=size*.5f;targetY=.7f;}
+        else{
+            float size=BuildingWorld.Size(state,room);
+            eyeX=indoorCamera.EyeX(size);eyeY=indoorCamera.EyeY(size);eyeZ=indoorCamera.EyeZ(size);
+            targetX=indoorCamera.TargetX(size);targetY=InteriorCamera.TargetY;targetZ=indoorCamera.TargetZ(size);
+        }
         if(room==0)camera.LookAt(new Vector3(eyeX,eyeY,eyeZ),new Vector3(targetX,targetY,targetZ),new Vector3(0,1,0));
         else indoorView.LookAt(new Vector3(eyeX,eyeY,eyeZ),new Vector3(targetX,targetY,targetZ),new Vector3(0,1,0));
 #if ANIMALTOWN_ONLINE_PLAY

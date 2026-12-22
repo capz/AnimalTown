@@ -16,6 +16,7 @@ internal sealed partial class TownGame
     }
     readonly string[] onlineLabels=new string[40];int onlineRows,onlineSelected,onlineMode,onlineReply,onlinePage,onlinePocket;
     readonly WrappedText onlineDescription=new WrappedText(48),onlineStatusText=new WrappedText(60);
+    readonly WrappedText onlineShopDetail=new WrappedText(25),onlineShopStatus=new WrappedText(25);
     readonly TextPages[] onlineChatText={new TextPages(54),new TextPages(54),new TextPages(54)};
     readonly string[] onlineChatBodies=new string[3],onlineChatSpeakers=new string[3];
     OnlineId onlinePlacementId;
@@ -336,7 +337,8 @@ internal sealed partial class TownGame
         }
         if(room==TownShop.Room){
             // Hosted purchases stay on the server-authorized catalogue path.
-            int fixture=TalkingToShopkeeper?ShopLayout.Cabinet:ShopLayout.NearStock(state,state.X,state.Z);
+            if(TalkingToShopkeeper){indoorCamera.BeginShopConversation(state);OpenOnlineShop(ShopLayout.Cabinet);return;}
+            int fixture=ShopLayout.NearStock(state,state.X,state.Z);
             if(fixture>=0){OpenOnlineShop(fixture);return;}
         }
         int door=villagers.Doors.Nearby(state,0,facingYaw);
@@ -383,6 +385,22 @@ internal sealed partial class TownGame
         StepShopkeeper();
         if(state.Town.Traffic.Snow!=null)state.Town.Traffic.Snow.TickSnowfall(weather.Snowing(0));
     }
+    void DrawOnlineShop(Color32 ink)
+    {
+        bool price=screen=="online-price";
+        DrawShopFrame(price?"Choose a price":onlineTitle,ink);
+        if(price){
+            Strong(UiFont.Money(onlinePrice),ShopTextLeft,150,ink,1.8f);
+            ShopText("Left / right   Digit\nUp / down   Amount",ShopTextLeft,220,ink,1.05f);
+        }else{
+            ShopText(onlineShopDetail.Get(onlineDetail),ShopTextLeft,114,ink,1);
+            int first=onlineSelected/4*4;
+            for(int i=first;i<first+4&&i<onlineRows;i++)
+                DrawShopRow(onlineLabels[i]??"",i==onlineSelected,169+(i-first)*33,ink);
+        }
+        if(onlineStatus.Length>0)ShopText(onlineShopStatus.Get(onlineStatus),ShopTextLeft,310,ink,.95f);
+        DrawShopFooter(ink,"back",price?"confirm":"choose");
+    }
     bool DrawOnlineUi(Color32 ink)
     {
         var visit=session.Online;if(visit==null)return false;
@@ -398,8 +416,8 @@ internal sealed partial class TownGame
             Panel(44,24,552,432);Heading("A moment, please",74,48,ink,1.1f);Text("Owner review in progress",76,99,ink,1);
             Text("The owner is reviewing changes to the town.\nYour visit will resume when review ends.\nYour purchases and earnings are safe.",76,160,ink,1.15f);Text("A: return home",76,410,ink,1);return true;
         }
-        if(screen=="online-price")
-        {Panel(44,24,552,432);Heading("Choose a price",74,48,ink,1.1f);Text(UiFont.Money(onlinePrice),76,170,ink,1.5f);Text(onlineStatus,76,300,ink,1);Text("Left/Right: digit   Up/Down: amount\nA: confirm   B: back",76,380,ink,1);return true;}
+        if(screen=="online-price"||screen=="online-list"&&(onlineMode==6||onlineMode==7||onlineMode==10))
+        {DrawOnlineShop(ink);return true;}
         if(screen=="online-list")
         {
             if(onlineMode>=PeopleMenu){DrawModeration(ink);return true;}

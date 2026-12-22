@@ -5,9 +5,9 @@ using Dolphin.Input;
 
 internal sealed partial class TownGame
 {
-    // The cream panel's rounded sides and offset shadow fit inside the right half.
-    private const float ShopPanelLeft=336,ShopPanelWidth=270,ShopPanelTop=59,ShopPanelHeight=356;
-    private const float ShopTextLeft=353,ShopTextRight=589,ShopFooterY=383;
+    // Keep the entire shop, including the shadow, inside the left half.
+    private const float ShopPanelLeft=34,ShopPanelWidth=270,ShopPanelTop=59,ShopPanelHeight=356;
+    private const float ShopTextLeft=ShopPanelLeft+17,ShopTextRight=ShopPanelLeft+ShopPanelWidth-17,ShopFooterY=383;
     private static readonly string[] StoreActions={
         "Essentials cabinet","Sell / return parcel","Part-time job","House expansion","Garden expansion",
         "Repay loan","Daily job","Expand backpack","Reclaim stored sale items"
@@ -40,6 +40,7 @@ internal sealed partial class TownGame
     private bool OpenShopFixture()
     {
         if(TalkingToShopkeeper){
+            indoorCamera.BeginShopConversation(state);
             selected=0;
             if(JobsLive&&state.ResidentJobs.TryCollectMedicine(out var patient)){
                 Say("Hearth","Here's a free dose of medicine for "+JobNpcName(patient)+". Please take it straight to their house.");
@@ -105,9 +106,9 @@ internal sealed partial class TownGame
                 float y=cabinet?130+i*24:111+i*27;
                 if(cabinet){
                     var item=Catalog.Items[TownShop.CabinetItem(i)];
-                    DrawShopRow(item.Name,i,y,ink,godMode?"Free":UiFont.Money(item.Buy));
+                    DrawShopRow(item.Name,i==selected,y,ink,godMode?"Free":UiFont.Money(item.Buy));
                 }
-                else DrawShopRow(StoreActions[i],i,y,ink);
+                else DrawShopRow(StoreActions[i],i==selected,y,ink);
             }
             DrawShopFooter(ink,"close",cabinet?"buy":"select");
             return true;
@@ -120,7 +121,7 @@ internal sealed partial class TownGame
             int count=StoredShopCount;
             for(int i=0;i<count;i++){
                 int slot=state.Town.Shop.StoredListing(state,i),item=state.Town.Shop.SaleItems[slot];
-                DrawShopRow(Catalog.Items[item].Name,i,143+i*25,ink);
+                DrawShopRow(Catalog.Items[item].Name,i==selected,143+i*25,ink);
             }
             if(count==0)ShopText("No stored items.",ShopTextLeft,145,ink,1.15f);
             DrawShopFooter(ink,"back",count>0?"take item back":null);return true;
@@ -139,7 +140,7 @@ internal sealed partial class TownGame
             DrawShopFrame("Choose an item to display",ink);
             int first=selected/7*7;for(int i=first;i<Math.Min(first+7,state.Capacity);i++){
                 int item=state.Pockets[i];string label=(i+1)+". "+(item==0?"Empty":Catalog.Items[item].Name)+(item!=0&&!TownShop.Sellable(item)?" / cannot list":"");
-                DrawShopRow(label,i,125+(i-first)*30,ink);
+                DrawShopRow(label,i==selected,125+(i-first)*30,ink);
             }
             ShopText("One item per stand",ShopTextLeft,348,ink,1);
             DrawShopFooter(ink,"back","choose");return true;
@@ -158,8 +159,8 @@ internal sealed partial class TownGame
             ShopText(growing?"Shop with us to unlock more stands.":"New displays arrive tomorrow.",ShopTextLeft,203,ink,1.1f);
         }
         if(own){
-            DrawShopRow("Change price",0,279,ink);
-            DrawShopRow("Take item back",1,305,ink);
+            DrawShopRow("Change price",selected==0,279,ink);
+            DrawShopRow("Take item back",selected==1,305,ink);
         }
         string? action=own?"select":id!=0?"buy":shopFixture>=12?"list an item":null;
         DrawShopFooter(ink,"close",action,own?352:309);
@@ -190,10 +191,9 @@ internal sealed partial class TownGame
         ButtonGlyph("B",x,y);
         Text(back,x+labelOffset,y,ink,labelScale);
     }
-    private void DrawShopRow(string label,int row,float y,Color32 ink,string? price=null)
+    private void DrawShopRow(string label,bool active,float y,Color32 ink,string? price=null)
     {
-        bool active=row==selected;
-        if(active)Rounded(347,y,248,23,11,new Color32(221,231,188));
+        if(active)Rounded(ShopPanelLeft+11,y,ShopPanelWidth-22,23,11,new Color32(221,231,188));
         float labelRight=ShopTextRight;
         if(price!=null){
             float priceX=ShopTextRight-font.Measure(price,1.05f/1.5f);
@@ -207,9 +207,10 @@ internal sealed partial class TownGame
         const float gridTop=116;
         float details=gridTop+(state.Capacity/5)*34+11;
         DrawShopFrame("Sell items",ink,ShopPanelTop,details+84-ShopPanelTop);
-        Rounded(483,75,108,24,12,new Color32(232,183,86));
+        const float walletCenter=ShopTextRight-52;
+        Rounded(walletCenter-54,75,108,24,12,new Color32(232,183,86));
         string wallet=UiFont.Money(state.Wallet);
-        Strong(wallet,537-strongFont.Measure(wallet,1.05f/1.5f)*.5f,76,ink,1.05f);
+        Strong(wallet,walletCenter-strongFont.Measure(wallet,1.05f/1.5f)*.5f,76,ink,1.05f);
         for(int i=0;i<state.Capacity;i++){
             float x=ShopTextLeft+i%5*49,y=gridTop+i/5*34;
             if(i==selected)Rounded(x-2,y-2,47,34,12,new Color32(232,183,86));
