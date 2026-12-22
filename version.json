@@ -1856,6 +1856,15 @@
         "Collect medicine and handle orders and cafe shifts with Hearth.",
         "Browse the cabinet and individual displays as usual."
       ]
+    },
+    {
+      "id": "smaller-shop-counter",
+      "lines": [
+        "A lower, narrower counter makes Hearth easier to see.",
+        "The register sits on the right end of the new counter.",
+        "Hearth walks between the two ends and stops to chat.",
+        "Use the same aisle to shop or browse the displays."
+      ]
     }
   ]
 }

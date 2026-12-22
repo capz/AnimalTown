@@ -5,12 +5,12 @@ namespace AnimalTown;
 public sealed class ShopkeeperDuty
 {
     public const float ModelWidth=.77797356f;
-    public const float Center=4.75f,Back=.16f;
+    public const float Center=ShopLayout.CounterCenter,Back=.16f;
     public const string Idle="human_000090",Walk="human_000089";
     public float X {get;private set;}=Center;
     public float Yaw {get;private set;}
     public bool Walking {get;private set;}
-    private const float Step=.035f,Range=1.1f;
+    private const float Step=.035f,Range=ShopLayout.CounterWidth/2-.1f;
     private int wait=150,direction=1;
     private bool returning;
 

@@ -118,6 +118,8 @@ public static class ShopLayout
     public const int Cabinet=TownShop.DisplayCount+TownShop.SaleCount,Counter=Cabinet+1,FixtureCount=Counter+1;
     public const int CollisionCount=3+TownShop.SaleCount;
     public const float Aisle=1.7f;
+    public const float CounterCenter=4.75f,CounterWidth=2.1f,CounterFront=.8f,CounterDepth=.36f;
+    public const float StaffWidth=3.5f;
     public static bool Active(GameState host,int fixture)=>fixture>=0&&fixture<FixtureCount&&(fixture<TownShop.DisplayCount?fixture<host.Town.StockCount:fixture<Cabinet?fixture-TownShop.DisplayCount<TownShop.SaleSlots(host):true);
     public static int Inspect(GameState host,int index)
     {
@@ -151,8 +153,7 @@ public static class ShopLayout
             else{x=(sale<2?sale:sale-3)%2==0?.2f:7.2f;z=sale<2?2.8f:sale<5?4.4f:6;}
         }
         else if(fixture==Cabinet){x=.2f;z=.1f;w=1.5f;d=.6f;height=1.6f;}
-        // Block the entire staff lane so visitors cannot slip behind the desk.
-        else{x=3;z=.1f;w=3.5f;d=.7f;height=.9f;}
+        else{x=CounterCenter-CounterWidth/2;z=CounterFront-CounterDepth;w=CounterWidth;d=CounterDepth;height=.6f;}
     }
     public static void Approach(int fixture,out float x,out float z)
     {
