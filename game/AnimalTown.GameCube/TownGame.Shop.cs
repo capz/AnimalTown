@@ -14,6 +14,7 @@ internal sealed partial class TownGame
     };
     private int shopFixture,shopRevision,shopPocket,shopPrice,shopDigit=2,shopInspection;
     private bool shopReprice;
+    private const int HearthHint=ShopLayout.FixtureCount;
     private int shopHintFixture=-1;
     private string shopHint="";
     private bool ShopScreen=>screen=="shop-display"||screen=="shop-list"||screen=="shop-price"||screen=="shop-stored";
@@ -27,20 +28,27 @@ internal sealed partial class TownGame
     {
         if(villagers.Doors.Busy(0))return;
         if(room==0){BuildingWorld.Entrance(state,7,out state.X,out state.Z);facingYaw=(float)Math.PI;shopInspection=0;}
-        else if(room==TownShop.Room){ShopLayout.Approach(ShopLayout.Inspect(state,shopInspection++),out state.X,out state.Z);facingYaw=(float)Math.PI;}
+        else if(room==TownShop.Room){
+            int fixture=ShopLayout.Inspect(state,shopInspection++);
+            ShopLayout.Approach(fixture,out state.X,out state.Z);
+            if(fixture==ShopLayout.Counter)state.X=state.Shopkeeper.X;
+            facingYaw=fixture<4?0:(float)Math.PI;
+        }
         state.Facing=facingYaw;screen="world";waterInspection=0;cliffPreview=false;
     }
+    private bool TalkingToShopkeeper=>ShopkeeperPresent&&state.Shopkeeper.CanTalk(state,facingYaw);
     private bool OpenShopFixture()
     {
-        int fixture=ShopLayout.Near(state,state.X,state.Z);if(fixture<0)return false;
-        selected=0;
-        if(fixture==ShopLayout.Counter){
+        if(TalkingToShopkeeper){
+            selected=0;
             if(JobsLive&&state.ResidentJobs.TryCollectMedicine(out var patient)){
                 Say("Hearth","Here's a free dose of medicine for "+JobNpcName(patient)+". Please take it straight to their house.");
                 return true;
             }
             screen="store";return true;
         }
+        int fixture=ShopLayout.NearStock(state,state.X,state.Z);if(fixture<0)return false;
+        selected=0;
         if(fixture==ShopLayout.Cabinet){screen="shop";return true;}
         shopFixture=fixture;shopRevision=state.Town.Shop.Revision;screen="shop-display";return true;
     }
@@ -221,8 +229,10 @@ internal sealed partial class TownGame
     }
     private void DrawShopHint(Color32 ink)
     {
-        int fixture=ShopLayout.Near(state,state.X,state.Z);if(fixture<0||villagers.Doors.Busy(0)||villagers.Doors.Nearby(state,0,facingYaw)>=0)return;
-        if(fixture!=shopHintFixture){shopHintFixture=fixture;shopHint="A  "+(fixture==ShopLayout.Cabinet?"Essentials / unlimited stock":fixture==ShopLayout.Counter?"Service counter":fixture<12?"Daily display "+(fixture+1):"Villager sale "+(fixture-11));}
+        if(villagers.Doors.Busy(0)||villagers.Doors.Nearby(state,0,facingYaw)>=0)return;
+        int fixture=TalkingToShopkeeper?HearthHint:ShopLayout.NearStock(state,state.X,state.Z);
+        if(fixture<0)return;
+        if(fixture!=shopHintFixture){shopHintFixture=fixture;shopHint="A  "+(fixture==HearthHint?"Talk to Hearth":fixture==ShopLayout.Cabinet?"Essentials / unlimited stock":fixture<12?"Daily display "+(fixture+1):"Villager sale "+(fixture-11));}
         Panel(38,26,564,48);Strong(shopHint,57,39,ink,1.4f);
     }
     private void DrawShopStock()

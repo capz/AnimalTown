@@ -1847,6 +1847,15 @@
         "Serve coffee, decorate a room or deliver the post.",
         "Plant flowers and clean beaches together for town rewards."
       ]
+    },
+    {
+      "id": "duck-shopkeeper-hearth",
+      "lines": [
+        "Talk to Hearth, the duck shopkeeper, for store services.",
+        "Hearth walks behind the counter and stops to help customers.",
+        "Collect medicine and handle orders and cafe shifts with Hearth.",
+        "Browse the cabinet and individual displays as usual."
+      ]
     }
   ]
 }

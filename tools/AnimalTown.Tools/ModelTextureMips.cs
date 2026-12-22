@@ -62,7 +62,7 @@ internal static class ModelTextureMips
             if(!mid.SequenceEqual(lodMid)||!high.SequenceEqual(lodHigh))throw new InvalidDataException("LOD atlas differs for "+model);
             File.WriteAllBytes(lod,coarse);
         }
-        if(!restore)Console.WriteLine($"Split {VillagerAppearance.Count-VillagerAuthoredModels.Count} generated villager atlases into resident 32px and optional 64/128px levels");
+        if(!restore)Console.WriteLine($"Split {VillagerAppearance.Count-VillagerAuthoredModels.AppearanceCount} generated villager atlases into resident 32px and optional 64/128px levels");
     }
     internal static void Validate(string directory)
     {

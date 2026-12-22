@@ -61,7 +61,7 @@ internal sealed partial class TownGame
         var service=state.ResidentJobs;
         if(!service.WorkAvailable){Say("Errands","Check for work in your home town after the introduction.");return;}
         if(kind==WorkKind.Cafe){
-            if(service.Progress.Cups<3&&state.Space==TownShop.Room&&ShopLayout.Near(state,state.X,state.Z)==ShopLayout.Counter)BeginCup();
+            if(service.Progress.Cups<3&&ShopkeeperInReach)BeginCup();
             else Say("Hearth",WorkDetail(kind));
             return;
         }

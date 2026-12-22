@@ -1,4 +1,10 @@
-# Authored raccoon and axolotl models
+# Authored villager models
+
+Hearth uses the four supplied `duck-shopkeeper/villager_duck_shopkeeper_LOD*.dndmodel`
+files. Their ATEY profile is independent of the horse and has no TNT1 suffix.
+See [villager assets](../../../../docs/villager-assets.md) for staging and runtime details.
+
+## Raccoon and axolotl
 
 Each directory contains the supplied `LOD0.dndmodel`, `LOD1.dndmodel`, and
 `LOD2.dndmodel` exports without modifications. These replace the active raccoon

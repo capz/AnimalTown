@@ -36,7 +36,12 @@ internal static class TownWorkChecks
         s.Pockets[0]=original;
         Require(service.DoWork(WorkKind.Order)==WorkResult.WrongPlace,"Real counter required");
         s.Space=TownShop.Room;
+        s.X=4;s.Z=7;
+        for(int i=0;i<200;i++)s.Shopkeeper.Tick(s,false);
         ShopLayout.Approach(ShopLayout.Counter,out s.X,out s.Z);
+        Require(service.DoWork(WorkKind.Order)==WorkResult.WrongPlace&&
+            service.ServeCoffee(s.Town.Day,0,0)==WorkResult.WrongPlace,"Orders and coffee follow Hearth");
+        s.X=s.Shopkeeper.X;
         s.Wallet=GameState.WalletLimit;
         Require(service.DoWork(WorkKind.Order)==WorkResult.WalletFull&&s.Pockets[0]==original&&s.Jobs==0,"Backpressure preserves the order");
         s.Wallet=0;
@@ -47,6 +52,8 @@ internal static class TownWorkChecks
         Require(service.ServeCoffee(day,0,service.CoffeeChoice)==WorkResult.Correct&&
             service.ServeCoffee(day,0,service.CoffeeChoice)==WorkResult.Unavailable,"Coffee cannot be served twice");
         s=Reload(s);service=s.ResidentJobs;
+        Require(service.ServeCoffee(day,1,service.CoffeeChoice)==WorkResult.WrongPlace,"Saved shift does not pin the merchant");
+        s.X=s.Shopkeeper.X;
         Require(service.ServeCoffee(day,1,(service.CoffeeChoice+1)%3)==WorkResult.Incorrect,"A missed order reduces the bonus");
         s.Wallet=GameState.WalletLimit;
         Require(service.ServeCoffee(day,2,service.CoffeeChoice)==WorkResult.WalletFull&&service.Progress.Cups==2,"Final cup waits for wallet space");
@@ -148,8 +155,42 @@ internal static class TownWorkChecks
         throw new Exception("No generated shells");
     }
 
+    private static void Shopkeeper()
+    {
+        var state=new GameState(209){Space=TownShop.Room,X=4,Z=7};
+        state.Rollover(100,100);
+        Require(BuildingWorld.Segment(state,TownShop.Room,1.5f,1.35f,3.25f,1.35f)&&
+            BuildingWorld.CanStand(state,TownShop.Room,4.75f,1.3f),"Guest aisle and previous counter saves remain walkable");
+        var duty=state.Shopkeeper;
+        Require(duty.X==ShopkeeperDuty.Center&&!duty.Walking&&!duty.InReach(state),"Hearth starts behind the counter");
+        bool walked=false;
+        for(int tick=0;tick<200;tick++){
+            duty.Tick(state,false);walked|=duty.Walking;
+            Require(!BuildingWorld.CanStand(state,TownShop.Room,duty.X,ShopkeeperDuty.Back),"Service lane stays reserved");
+        }
+        Require(walked&&duty.X>ShopkeeperDuty.Center+1,"Attendant patrols along the counter");
+        ShopLayout.Approach(ShopLayout.Counter,out state.X,out state.Z);
+        Require(!duty.InReach(state)&&ShopLayout.NearStock(state,state.X,state.Z)<0,"The empty counter cannot open any shop menu");
+        state.X=duty.X;
+        Require(duty.CanTalk(state,MathF.PI)&&BuildingWorld.CanStand(state,state.Space,state.X,state.Z),"The merchant can be approached at the other end of the counter");
+        float x=duty.X;
+        for(int tick=0;tick<250;tick++)duty.Tick(state,tick>3);
+        Require(!duty.Walking&&duty.X==x,"Hearth waits through the conversation");
+        state.Z=1.85f;
+        Require(!duty.CanTalk(state,0)&&duty.CanTalk(state,MathF.PI),"Facing separates displays from conversation");
+        state.Space=0;duty.Tick(state,false);
+        Require(!duty.InReach(state)&&duty.X==ShopkeeperDuty.Center,"Leaving the shop resets the attendant");
+        int lod=-1;
+        for(int i=0;i<4;i++){
+            lod=ShopkeeperDuty.SelectLod(0,1.5f+i*1.75f,lod);
+            Require(lod==i,"The shop can use each authored level");
+        }
+        Require(ShopkeeperDuty.SelectLod(0,5.9f,3)==3&&ShopkeeperDuty.SelectLod(0,5.4f,3)==2&&ShopkeeperDuty.SelectLod(0,1,3)==0,"LOD return guard and fast approach");
+    }
+
     internal static void Run()
     {
+        Shopkeeper();
         OrdersAndCoffee();
         PostalRoute();
         Decorate();

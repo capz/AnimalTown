@@ -117,6 +117,7 @@ public static class ShopLayout
 {
     public const int Cabinet=TownShop.DisplayCount+TownShop.SaleCount,Counter=Cabinet+1,FixtureCount=Counter+1;
     public const int CollisionCount=3+TownShop.SaleCount;
+    public const float Aisle=1.7f;
     public static bool Active(GameState host,int fixture)=>fixture>=0&&fixture<FixtureCount&&(fixture<TownShop.DisplayCount?fixture<host.Town.StockCount:fixture<Cabinet?fixture-TownShop.DisplayCount<TownShop.SaleSlots(host):true);
     public static int Inspect(GameState host,int index)
     {
@@ -150,6 +151,7 @@ public static class ShopLayout
             else{x=(sale<2?sale:sale-3)%2==0?.2f:7.2f;z=sale<2?2.8f:sale<5?4.4f:6;}
         }
         else if(fixture==Cabinet){x=.2f;z=.1f;w=1.5f;d=.6f;height=1.6f;}
+        // Block the entire staff lane so visitors cannot slip behind the desk.
         else{x=3;z=.1f;w=3.5f;d=.7f;height=.9f;}
     }
     public static void Approach(int fixture,out float x,out float z)
@@ -162,10 +164,19 @@ public static class ShopLayout
         else if(fixture<Cabinet&&fixture!=14){x=x<4?1.3f:6.7f;z+=d*.5f;}
         else{x+=w*.5f;z+=d+.5f;}
     }
-    public static int Near(GameState host,float x,float z)
+    // Navigation includes the counter. Only stock and the cabinet are
+    // interactive fixtures. Service depends on Hearth's actual position.
+    public static int Near(GameState host,float x,float z)=>Nearest(host,x,z,FixtureCount);
+    public static int NearStock(GameState host,float x,float z)=>Nearest(host,x,z,Counter);
+    private static int Nearest(GameState host,float x,float z,int end)
     {
         int result=-1;float nearest=.85f*.85f;
-        for(int i=0;i<FixtureCount;i++){if(!Active(host,i))continue;Approach(i,out float ax,out float az);float d=(x-ax)*(x-ax)+(z-az)*(z-az);if(d<nearest){nearest=d;result=i;}}
+        for(int i=0;i<end;i++){
+            if(!Active(host,i)||i<4&&z<Aisle)continue;
+            Approach(i,out float ax,out float az);
+            float d=(x-ax)*(x-ax)+(z-az)*(z-az);
+            if(d<nearest){nearest=d;result=i;}
+        }
         return result;
     }
 }

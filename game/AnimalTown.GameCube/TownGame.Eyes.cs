@@ -16,7 +16,9 @@ internal sealed partial class TownGame
     {
         eyeTimeMs=(Clock.Timestamp-sessionStart)/1000;
         gaze.BeginFrame();
-        if(OfficerPresent){
+        // The officer and Hearth are never in the same room.
+        if(ShopkeeperPresent)gaze.Place(OfficerEyeSlot,state.Shopkeeper.X,ShopkeeperDuty.Back,state.Shopkeeper.Yaw);
+        else if(OfficerPresent){
             var officer=kobanDuty.Officer;
             gaze.Place(OfficerEyeSlot,officer.PosX,officer.PosZ,officer.Yaw);
         }

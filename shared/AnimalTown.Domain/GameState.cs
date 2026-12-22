@@ -10,6 +10,8 @@ public sealed partial class GameState
     public bool HostedCommerceLocked {get;set;}
     public Jobs.JobIdentity[]? OnlineResidents {get;internal set;}
     public readonly Town Town;
+    // The attendant's current position is local to this visit, never serialized.
+    public readonly ShopkeeperDuty Shopkeeper=new ShopkeeperDuty();
     public const int MaximumPockets=30;
     public const int WalletLimit=99999;
     public readonly int[] Pockets=new int[MaximumPockets],Owned=new int[64],Mail=new int[128];

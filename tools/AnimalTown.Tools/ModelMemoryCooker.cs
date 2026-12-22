@@ -42,12 +42,12 @@ internal static class ModelMemoryCooker
     }
     private static byte[] Authored(string root)
     {
-        int count=VillagerAuthoredModels.Count*VillagerAuthoredModels.LodCount;
+        int count=VillagerAuthoredModels.TotalLevels;
         var bytes=new byte[8+count*8];
         BinaryPrimitives.WriteInt32LittleEndian(bytes,0x41414d31);
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4),count);
         int index=0;
-        foreach(string name in VillagerAuthoredModels.Names)for(int lod=0;lod<VillagerAuthoredModels.LodCount;lod++){
+        foreach(string name in VillagerAuthoredModels.Names)for(int lod=0;lod<VillagerAuthoredModels.Levels(name);lod++){
             var plan=ModelMemoryPlan.Estimate(File.ReadAllBytes(Path.Combine(root,"out/disc",VillagerAuthoredModels.ModelFile(name,lod))));
             ValidateCaps(plan);
             BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8+index*8),plan.PackageBytes);

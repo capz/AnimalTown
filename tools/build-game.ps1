@@ -131,7 +131,7 @@ $buildingVertexColorParts=foreach($name in ($buildingImports.Keys|Sort-Object)){
 # Stage the supplied UV/texture LOD packages on every build, including reuse of
 # ordinary GLB outputs. Embedded eyes and tint masks remain authoritative.
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','authored-models',$projectRoot)
-$authoredModels=@('raccoon','axolotl'|ForEach-Object {"out/disc/$($_)-tex128.dndmodel";"out/disc/$($_)-lod1-tex128.dndmodel";"out/disc/$($_)-lod2-tex128.dndmodel"})
+$authoredModels=@((Get-Content out/authored-model-audit.json -Raw|ConvertFrom-Json).models|ForEach-Object {"out/disc/$($_.runtime)"})
 if($testModels){Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','authored-model-check',$projectRoot)}
 # Rebuild geometric LODs from the selected normalized packages even with
 # SkipAssets, so a reused staging directory cannot ship a stale LOD cohort.

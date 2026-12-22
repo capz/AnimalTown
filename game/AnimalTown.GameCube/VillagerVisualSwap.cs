@@ -76,12 +76,28 @@ internal sealed class VillagerVisualSwap : IDisposable
             ValidateBound(lengths[i],peaks[i]);
         }
     }
-    internal static void ReadAuthoredCatalog(out int[] lengths,out int[] peaks)
+    private static byte[] AuthoredCatalog()
     {
         byte[] bytes=File.ReadAllBytes(ContentPaths.Asset("villager-authored-memory.bin"));
-        int count=VillagerAuthoredModels.AppearanceIds.Length*VillagerAuthoredModels.LodCount;
+        int count=VillagerAuthoredModels.TotalLevels;
         if(bytes.Length!=8+count*8||Read(bytes,0)!=0x41414d31||Read(bytes,4)!=count)
             throw new InvalidDataException("Invalid authored appearance memory catalog");
+        return bytes;
+    }
+    internal static int[] ShopkeeperCatalog()
+    {
+        var bytes=AuthoredCatalog();
+        var plans=new int[VillagerAuthoredModels.ShopkeeperLevels*2];
+        int start=bytes.Length-plans.Length*4;
+        for(int i=0;i<plans.Length;i+=2){
+            plans[i]=Read(bytes,start+i*4);plans[i+1]=Read(bytes,start+i*4+4);
+            ValidateBound(plans[i],plans[i+1]);
+        }
+        return plans;
+    }
+    internal static void ReadAuthoredCatalog(out int[] lengths,out int[] peaks)
+    {
+        var bytes=AuthoredCatalog();
         lengths=new int[VillagerAppearance.Count*VillagerAuthoredModels.LodCount];peaks=new int[lengths.Length];
         int record=0;
         foreach(int id in VillagerAuthoredModels.AppearanceIds)for(int lod=0;lod<VillagerAuthoredModels.LodCount;lod++){
