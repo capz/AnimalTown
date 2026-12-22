@@ -21,6 +21,7 @@ internal sealed partial class TownGame
     partial void StepShopkeeper()
     {
         if(room!=TownShop.Room)return;
+        indoorCamera.TickShopConversation(screen!="world");
         state.Shopkeeper.Tick(state,screen!="world");
         if(shopkeeperActor==null)return;
         if(shopkeeperWalking!=state.Shopkeeper.Walking){

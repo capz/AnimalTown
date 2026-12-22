@@ -198,9 +198,64 @@ internal static class TownWorkChecks
         Require(ShopkeeperDuty.SelectLod(0,5.9f,3)==3&&ShopkeeperDuty.SelectLod(0,5.4f,3)==2&&ShopkeeperDuty.SelectLod(0,1,3)==0,"LOD return guard and fast approach");
     }
 
+    private static void ShopCamera()
+    {
+        var state=new GameState(209){Space=TownShop.Room,Z=1.3f};
+        const float size=8;
+        var camera=new InteriorCamera();
+        camera.Configure(BuildingCatalog.Shop);
+        foreach(bool wide in new[]{true,false}){
+            RenderView.SetWidescreen(wide);
+            for(int turn=0;turn<4;turn++){
+                camera.Tick(1,false);
+                for(int i=0;i<40;i++)camera.Tick(0,false);
+                float x=camera.EyeX(size),y=camera.EyeY(size),z=camera.EyeZ(size);
+                foreach(float side in new[]{-.85f,0,.85f}){
+                    state.X=state.Shopkeeper.X+side;
+                    camera.TickShopConversation(true);
+                    Require(camera.EyeY(size)==y,"Direct browsing leaves the room camera alone");
+                    camera.BeginShopConversation(state);
+                    float previous=y;
+                    for(int i=0;i<15;i++){
+                        camera.TickShopConversation(true);
+                        float height=camera.EyeY(size);
+                        Require(height<previous&&previous-height<.3f,"Conversation eases in without snapping");
+                        previous=height;
+                        Require(camera.Sphere(state.Shopkeeper.X,1.35f,ShopkeeperDuty.Back,.2f,size),
+                            "Hearth stays in the camera frustum throughout the turn");
+                    }
+                    float dx=camera.EyeX(size)-camera.TargetX(size),dz=camera.EyeZ(size)-camera.TargetZ(size);
+                    float back=MathF.Sqrt(dx*dx+dz*dz),drop=previous-InteriorCamera.TargetY;
+                    Require(Math.Abs(previous-y*2/3)<.001f&&Math.Abs(back-5.6f)<.001f,"One third lower and closer");
+                    float sx=state.Shopkeeper.X-camera.EyeX(size),sz=ShopkeeperDuty.Back-camera.EyeZ(size);
+                    float depth=(-sx*dx-sz*dz+(previous-1.35f)*drop)/MathF.Sqrt(back*back+drop*drop);
+                    float screenX=.5f+.5f*(sx*dz-sz*dx)/(back*depth*RenderView.TanX);
+                    Require(Math.Abs(screenX-.7f)<.001f&&camera.Sphere(state.Shopkeeper.X,1.35f,ShopkeeperDuty.Back,.2f,size),
+                        "Hearth is visible in the right half at every angle and aspect");
+                    camera.TickShopConversation(true);
+                    Require(camera.EyeY(size)==previous,"Changing submenus keeps the view");
+                    for(int i=0;i<15;i++)camera.TickShopConversation(false);
+                    Require(camera.EyeX(size)==x&&camera.EyeY(size)==y&&camera.EyeZ(size)==z&&camera.TargetX(size)==4&&camera.TargetZ(size)==4,
+                        "Closing restores the exact room view");
+                }
+            }
+        }
+        camera.BeginShopConversation(state);
+        for(int i=0;i<6;i++)camera.TickShopConversation(true);
+        float partial=camera.EyeY(size);
+        camera.TickShopConversation(false);
+        camera.BeginShopConversation(state);
+        camera.TickShopConversation(true);
+        Require(camera.EyeY(size)==partial,"A quick reopen reverses smoothly");
+        camera.Reset();
+        camera.TickShopConversation(true);
+        Require(camera.Angle==0&&camera.EyeX(size)==4&&Math.Abs(camera.EyeY(size)-8.4f)<.001f,"Room changes clear the conversation");
+    }
+
     internal static void Run()
     {
         Shopkeeper();
+        ShopCamera();
         OrdersAndCoffee();
         PostalRoute();
         Decorate();

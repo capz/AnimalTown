@@ -1865,6 +1865,15 @@
         "Hearth walks between the two ends and stops to chat.",
         "Use the same aisle to shop or browse the displays."
       ]
+    },
+    {
+      "id": "hearth-conversation-view",
+      "lines": [
+        "Shop menus open on the left so you can see Hearth.",
+        "The camera moves closer and lower when you talk to Hearth.",
+        "Closing the conversation restores your previous view.",
+        "Browse the cabinet and displays from your usual camera angle."
+      ]
     }
   ]
 }
