@@ -14,7 +14,6 @@ internal sealed partial class TownGame
     };
     private int shopFixture,shopRevision,shopPocket,shopPrice,shopDigit=2,shopInspection;
     private bool shopReprice;
-    private const int HearthHint=ShopLayout.FixtureCount;
     private int shopHintFixture=-1;
     private string shopHint="";
     private bool ShopScreen=>screen=="shop-display"||screen=="shop-list"||screen=="shop-price"||screen=="shop-stored";
@@ -231,9 +230,21 @@ internal sealed partial class TownGame
     private void DrawShopHint(Color32 ink)
     {
         if(villagers.Doors.Busy(0)||villagers.Doors.Nearby(state,0,facingYaw)>=0)return;
-        int fixture=TalkingToShopkeeper?HearthHint:ShopLayout.NearStock(state,state.X,state.Z);
+        if(TalkingToShopkeeper){
+            const string label="Talk to Hearth";
+            const float scale=1.2f/1.5f,height=32;
+            var head=indoorView.Project(new Vector3(state.Shopkeeper.X,VillagerCollision.Height,ShopkeeperDuty.Back),new Viewport(0,0,640,480));
+            float textWidth=strongFont.Measure(label,scale),width=10+14+7+textWidth+11;
+            float left=Math.Clamp(head.X-width*.5f,20,620-width);
+            float top=Math.Clamp(head.Y-height-10,16,464-height);
+            Panel(left,top,width,height);
+            ButtonGlyph("A",left+10,top+9);
+            strongFont.DrawCentered(ui,label,left+31+textWidth*.5f,top+height*.5f,ink,scale,0);
+            return;
+        }
+        int fixture=ShopLayout.NearStock(state,state.X,state.Z);
         if(fixture<0)return;
-        if(fixture!=shopHintFixture){shopHintFixture=fixture;shopHint="A  "+(fixture==HearthHint?"Talk to Hearth":fixture==ShopLayout.Cabinet?"Essentials / unlimited stock":fixture<12?"Daily display "+(fixture+1):"Villager sale "+(fixture-11));}
+        if(fixture!=shopHintFixture){shopHintFixture=fixture;shopHint="A  "+(fixture==ShopLayout.Cabinet?"Essentials / unlimited stock":fixture<12?"Daily display "+(fixture+1):"Villager sale "+(fixture-11));}
         Panel(38,26,564,48);Strong(shopHint,57,39,ink,1.4f);
     }
     private void DrawShopStock()

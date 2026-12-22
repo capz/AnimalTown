@@ -5,6 +5,7 @@ namespace AnimalTown;
 public sealed class InteriorCamera
 {
     public const float TargetY=.7f;
+    private const float RoomDistance=.8f,ConversationDistance=2f/3;
     public int Quarter {get;private set;}
     public float Angle {get;private set;}
     private float target;private bool armed=true;
@@ -36,7 +37,7 @@ public sealed class InteriorCamera
         // Project Hearth's face at 70% of the screen width in both aspect
         // ratios. Place the aim point one metre in front of the duck.
         const float lead=1,faceHeight=1.35f;
-        float size=BuildingWorld.Size(state,TownShop.Room),back=Back(size)*2/3,height=EyeY(size)*2/3;
+        float size=BuildingWorld.Size(state,TownShop.Room),back=Back(size,1),height=Height(size,1);
         float drop=height-TargetY;
         float depth=(back*(back+lead)+drop*(height-faceHeight))/(float)Math.Sqrt(back*back+drop*drop);
         float offset=RenderView.TanX*.4f*depth;
@@ -69,12 +70,21 @@ public sealed class InteriorCamera
     }
     public void Movement(float x,float y,out float worldX,out float worldY)
     {float sin=(float)Math.Sin(ViewAngle),cos=(float)Math.Cos(ViewAngle);worldX=x*cos-y*sin;worldY=x*sin+y*cos;}
-    private float Back(float size)=>size*definition.CameraBackScale+definition.CameraBackOffset;
+    // Move along the eye-to-target line to preserve the room pitch. Hearth's
+    // close-up keeps its own framing relative to the authored building camera.
+    private float Back(float size,float amount)
+        =>(size*definition.CameraBackScale+definition.CameraBackOffset)*(RoomDistance+(ConversationDistance-RoomDistance)*amount);
+    private float Height(float size,float amount)
+    {
+        float authored=size*definition.CameraHeightScale+definition.CameraHeightOffset;
+        float room=TargetY+(authored-TargetY)*RoomDistance;
+        return room+(authored*ConversationDistance-room)*amount;
+    }
     public float TargetX(float size)=>size*.5f+(shopTargetX-size*.5f)*blend;
     public float TargetZ(float size)=>size*.5f+(shopTargetZ-size*.5f)*blend;
-    public float EyeX(float size)=>TargetX(size)+(float)Math.Sin(ViewAngle)*Back(size)*(1-blend/3);
-    public float EyeZ(float size)=>TargetZ(size)+(float)Math.Cos(ViewAngle)*Back(size)*(1-blend/3);
-    public float EyeY(float size)=>(size*definition.CameraHeightScale+definition.CameraHeightOffset)*(1-blend/3);
+    public float EyeX(float size)=>TargetX(size)+(float)Math.Sin(ViewAngle)*Back(size,blend);
+    public float EyeZ(float size)=>TargetZ(size)+(float)Math.Cos(ViewAngle)*Back(size,blend);
+    public float EyeY(float size)=>Height(size,blend);
     public bool WallVisible(int wall)
     {
         float dot=wall==0?-(float)Math.Cos(ViewAngle):wall==1?(float)Math.Sin(ViewAngle):wall==2?(float)Math.Cos(ViewAngle):-(float)Math.Sin(ViewAngle);

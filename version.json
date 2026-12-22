@@ -1874,6 +1874,15 @@
         "Closing the conversation restores your previous view.",
         "Browse the cabinet and displays from your usual camera angle."
       ]
+    },
+    {
+      "id": "closer-interiors-and-hearth-prompt",
+      "lines": [
+        "Step inside for a closer view of every building.",
+        "The room camera moves 20% closer and keeps its angle.",
+        "The building or home name replaces the clock indoors.",
+        "A small prompt above Hearth replaces the store banner."
+      ]
     }
   ]
 }
