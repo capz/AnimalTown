@@ -18,7 +18,11 @@ Blocked movement, UI focus, loading, doorways and flights reset the counter.
 This uses one runtime integer, no new clock reads or allocations, and no saved
 state. The running HUD/minimap use the same effective running flag.
 
-The active renderer uses 8×4-cell sections in 256 bounded slots. Floor, water,
+The rolling renderer creates 8×4-cell sections on demand. After 128 slots
+it reuses offscreen sections unless the current view and prefetch band need
+more at once, up to 256 slots. Compact widescreen mode reuses slots as soon
+as the current selection fits. These limits count sections, whose mesh sizes
+vary. The [archive path](aram-terrain-cache.md) instead budgets bytes. Floor, water,
 foam, river banks, soil and cliff caps share the existing materials and texture
 ownership. A shared cylinder rotation and translation move cached geometry;
 logical world UVs and row chords remain aligned. Visibility selection follows
@@ -27,7 +31,7 @@ offscreen build and resume it later; prefetch follows the direction of travel.
 
 New sections target a shared two-millisecond/eight-stage background
 budget. One terrain stage is guaranteed even if masks consumed the deadline,
-preventing sustained prefetch starvation. Initial loading and cold teleports warm the full twelve-metre prefetch
+preventing sustained prefetch starvation. Initial loading and cold teleports warm the four-metre prefetch
 band. Once presented, ordinary travel keeps input, simulation and world drawing
 active even when background work is pending. It never reenters landscape loading
 because a tile or section boundary was crossed. Recovery reserves up to eleven

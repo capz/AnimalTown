@@ -17,6 +17,7 @@ internal static class NativeTerrain
     internal static int CancelBind()=>throw new System.PlatformNotSupportedException();
     internal static int Suspend()=>throw new System.PlatformNotSupportedException();
     internal static int Resume()=>throw new System.PlatformNotSupportedException();
+    internal static int Grow()=>throw new System.PlatformNotSupportedException();
     internal static int Unbind(int handle)=>throw new System.PlatformNotSupportedException();
     internal static int Stat(int kind)=>throw new System.PlatformNotSupportedException();
 }

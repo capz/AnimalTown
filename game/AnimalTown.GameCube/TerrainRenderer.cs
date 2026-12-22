@@ -256,7 +256,7 @@ internal sealed partial class TerrainRenderer : IDisposable
             }
         }
         // The cliff gallery draws its own meshes over either terrain path.
-        // Toggling it must not replace the ground ring with a 1 MiB archive.
+        // Toggling it must not replace the ground ring with a terrain archive.
         int flat=FloorStrips.Read(data,4)==2?FloorStrips.Read(data,24):-1;
         if(flat>=0&&FloorStrips.TextureSlot(data,flat)!=0)flat=-1;
         bool nextLegacy=RecreateMeshes||flat>=0;

@@ -269,6 +269,7 @@ extern int animaltown_mesh_recycle(int,DndArray*,int,DndArray*,int);
         'BindStep':(2,'return animaltown_terrain_bind_step((int){0},(int){1});'),
         'CancelBind':(0,'return animaltown_terrain_cancel_bind();'),
         'Suspend':(0,'return animaltown_terrain_suspend();'),
+        'Grow':(0,'return animaltown_terrain_grow();'),
         'Resume':(0,'return animaltown_terrain_resume();'),
         'Unbind':(1,'return animaltown_terrain_unbind((int){0});'),
         'Stat':(1,'return animaltown_terrain_stat((int){0});')}
@@ -292,6 +293,7 @@ extern int animaltown_terrain_bind_step(int,int);
 extern int animaltown_terrain_cancel_bind(void);
 extern int animaltown_terrain_suspend(void);
 extern int animaltown_terrain_resume(void);
+extern int animaltown_terrain_grow(void);
 extern int animaltown_terrain_unbind(int);
 extern int animaltown_terrain_stat(int);
 '''+text

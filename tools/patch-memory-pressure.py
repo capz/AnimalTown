@@ -31,7 +31,7 @@ def patch_overlay(root, here):
     replace_once(root / 'include/native-terrain-archive.inc', 'int animaltown_terrain_stat(int kind){',
                  '''unsigned animaltown_terrain_idle_bytes(void) {
     if (!ta_cache || !ta_sealed) return 0;
-    return TA_CACHE - ta_live - ta_pending_blocks * TA_BLOCK;
+    return ta_capacity - ta_live - ta_pending_blocks * TA_BLOCK;
 }
 int animaltown_terrain_stat(int kind){''')
 

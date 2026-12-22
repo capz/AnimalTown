@@ -83,7 +83,7 @@ MEM1 for card buffers and the full terrain rendering cache. Gameplay keeps its
 normal optimization level.
 
 During the blocking in-game Save action, the renderer releases its rebuildable
-1 MiB GX terrain working cache before card mount/I/O. Immutable geometry stays
+512 KiB to 1 MiB GX terrain working cache before card mount/I/O. Immutable geometry stays
 in ARAM. The card is closed before restoring that cache; visible views rebind
 on the next frame without rebuilding or regenerating the town.
 
