@@ -184,9 +184,15 @@ Turning God mode off restores normal costs and Catalog ownership/delivery rules.
 Granted money, items and upgrades remain ordinary game data if manually saved;
 returning to the title or restarting always disables the mode itself.
 
+Selecting **Update** draws “Starting updater...” in the updater layout into
+both display buffers. The title then releases its network client, graphics and
+cached textures before the launcher reserves contiguous native memory. The
+last frame stays visible during staging. The updater handles the footer controls
+once it starts. A launch error rebuilds the menu with **Update** selected for retry.
+
 Update chainloads `dvd:/animal-town-updater.dol` when packaged, or falls back to
 `gcloader:/animal-town-updater.dol`. The embedded DOL is staged before the game
-touches GC Loader storage. The title passes the updater path, version-two
+touches GC Loader storage. The title passes the updater path, version-three
 protocol marker and running build version as three arguments. No installation
 mapping or physical boot-image path is needed. Missing updater media leaves
 the title usable with an error.

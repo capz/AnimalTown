@@ -1901,6 +1901,15 @@
         "Hearth stays in the middle and turns to greet you.",
         "Talking to Hearth keeps the same close-up."
       ]
+    },
+    {
+      "id": "updater-title-handoff-20261222",
+      "lines": [
+        "The title screen now frees memory before launching the updater.",
+        "Selecting Update shows the updater screen while it starts.",
+        "If the updater cannot start, the title returns with an error.",
+        "You can retry Update without restarting the game."
+      ]
     }
   ]
 }
