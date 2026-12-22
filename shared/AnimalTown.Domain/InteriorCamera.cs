@@ -5,7 +5,7 @@ namespace AnimalTown;
 public sealed class InteriorCamera
 {
     public const float TargetY=.7f;
-    private const float RoomDistance=.8f,ConversationDistance=2f/3;
+    private const float RoomDistance=.9f,ConversationDistance=2f/3;
     public int Quarter {get;private set;}
     public float Angle {get;private set;}
     private float target;private bool armed=true;

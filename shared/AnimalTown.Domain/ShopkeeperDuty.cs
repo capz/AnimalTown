@@ -7,12 +7,8 @@ public sealed class ShopkeeperDuty
     public const float ModelWidth=.77797356f;
     public const float Center=ShopLayout.CounterCenter,Back=.16f;
     public const string Idle="human_000090",Walk="human_000089";
-    public float X {get;private set;}=Center;
+    public float X=>Center;
     public float Yaw {get;private set;}
-    public bool Walking {get;private set;}
-    private const float Step=.035f,Range=ShopLayout.CounterWidth/2-.1f;
-    private int wait=150,direction=1;
-    private bool returning;
 
     public bool InReach(GameState state)
     {
@@ -24,32 +20,9 @@ public sealed class ShopkeeperDuty
     // A customer in the shared aisle can turn around to inspect the island.
     public bool CanTalk(GameState state,float yaw)=>InReach(state)&&(state.Z<ShopLayout.Aisle||Math.Cos(yaw)<0);
 
-    public void Tick(GameState state,bool busy)
-    {
-        if(state.Space!=TownShop.Room){
-            X=Center;Yaw=0;Walking=returning=false;direction=1;wait=150;
-            return;
-        }
-        // Stop at the player for the entire interaction, including submenus.
-        if(busy||InReach(state)){
-            Walking=false;
-            Yaw=PlayerMovement.Yaw(state.X-X,state.Z-Back);
-            return;
-        }
-        if(wait>0){wait--;Yaw=0;Walking=false;return;}
-        float target=returning?Center:Center+Range*direction;
-        float dx=target-X;
-        if(Math.Abs(dx)<=Step){
-            X=target;Walking=false;Yaw=0;
-            if(returning)direction=-direction;
-            returning=!returning;
-            wait=returning?90:150;
-            return;
-        }
-        Walking=true;
-        X+=dx<0?-Step:Step;
-        Yaw=PlayerMovement.Yaw(dx,0);
-    }
+    // Hearth can turn to greet a customer without leaving the center of the counter.
+    public void Tick(GameState state)
+        =>Yaw=InReach(state)?PlayerMovement.Yaw(state.X-X,state.Z-Back):0;
 
     // Indoor viewing distances are much shorter than the outdoor texture bands.
     public static int SelectLod(float dx,float dz,int previous)

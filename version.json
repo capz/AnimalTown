@@ -1892,6 +1892,15 @@
         "Higher-resolution villager textures are released before outdoor scenery loads.",
         "Nearby villagers regain detail after the crossing."
       ]
+    },
+    {
+      "id": "room-view-and-idle-hearth",
+      "lines": [
+        "See more of each room and find Hearth at the counter.",
+        "Indoor views are now 10% closer than the original view.",
+        "Hearth stays in the middle and turns to greet you.",
+        "Talking to Hearth keeps the same close-up."
+      ]
     }
   ]
 }

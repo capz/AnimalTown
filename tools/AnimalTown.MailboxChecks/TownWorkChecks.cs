@@ -36,11 +36,10 @@ internal static class TownWorkChecks
         s.Pockets[0]=original;
         Require(service.DoWork(WorkKind.Order)==WorkResult.WrongPlace,"Real counter required");
         s.Space=TownShop.Room;
-        s.X=4;s.Z=7;
-        for(int i=0;i<200;i++)s.Shopkeeper.Tick(s,false);
         ShopLayout.Approach(ShopLayout.Counter,out s.X,out s.Z);
+        s.X+=1;
         Require(service.DoWork(WorkKind.Order)==WorkResult.WrongPlace&&
-            service.ServeCoffee(s.Town.Day,0,0)==WorkResult.WrongPlace,"Orders and coffee follow Hearth");
+            service.ServeCoffee(s.Town.Day,0,0)==WorkResult.WrongPlace,"Orders and coffee require reaching Hearth");
         s.X=s.Shopkeeper.X;
         s.Wallet=GameState.WalletLimit;
         Require(service.DoWork(WorkKind.Order)==WorkResult.WalletFull&&s.Pockets[0]==original&&s.Jobs==0,"Backpressure preserves the order");
@@ -52,8 +51,7 @@ internal static class TownWorkChecks
         Require(service.ServeCoffee(day,0,service.CoffeeChoice)==WorkResult.Correct&&
             service.ServeCoffee(day,0,service.CoffeeChoice)==WorkResult.Unavailable,"Coffee cannot be served twice");
         s=Reload(s);service=s.ResidentJobs;
-        Require(service.ServeCoffee(day,1,service.CoffeeChoice)==WorkResult.WrongPlace,"Saved shift does not pin the merchant");
-        s.X=s.Shopkeeper.X;
+        Require(s.Shopkeeper.InReach(s),"A customer saved at the counter can resume a shift beside Hearth");
         Require(service.ServeCoffee(day,1,(service.CoffeeChoice+1)%3)==WorkResult.Incorrect,"A missed order reduces the bonus");
         s.Wallet=GameState.WalletLimit;
         Require(service.ServeCoffee(day,2,service.CoffeeChoice)==WorkResult.WalletFull&&service.Progress.Cups==2,"Final cup waits for wallet space");
@@ -168,27 +166,25 @@ internal static class TownWorkChecks
         foreach(float side in new[]{left-.4f,left+width+.4f})
             Require(BuildingWorld.CanStand(state,TownShop.Room,side,.8f)&&!BuildingWorld.CanStand(state,TownShop.Room,side,.35f),
                 "The space beside the counter is open up to the staff lane");
-        Require(duty.X==ShopkeeperDuty.Center&&!duty.Walking&&!duty.InReach(state),"Hearth starts behind the counter");
-        bool walked=false,reachedLeft=false;
-        // One full circuit and another stop on the right, with no customer nearby.
-        for(int tick=0;tick<800;tick++){
-            duty.Tick(state,false);walked|=duty.Walking;
-            reachedLeft|=duty.X<ShopkeeperDuty.Center-.9f;
-            Require(duty.X>left&&duty.X<left+width,"Hearth stays behind the counter");
-            Require(!BuildingWorld.CanStand(state,TownShop.Room,duty.X,ShopkeeperDuty.Back),"Service lane stays reserved");
-            if(reachedLeft&&!duty.Walking&&duty.X>ShopkeeperDuty.Center+.9f)break;
+        Require(!duty.InReach(state)&&!BuildingWorld.CanStand(state,TownShop.Room,duty.X,ShopkeeperDuty.Back),"Service lane stays reserved");
+        for(int tick=0;tick<1800;tick++){
+            duty.Tick(state);
+            Require(duty.X==ShopLayout.CounterCenter&&duty.Yaw==0,"Hearth stays idle at the center when the counter is empty");
         }
-        Require(walked&&reachedLeft&&duty.X>ShopkeeperDuty.Center+.9f,"Hearth visits both ends of the counter");
         ShopLayout.Approach(ShopLayout.Counter,out state.X,out state.Z);
-        Require(!duty.InReach(state)&&ShopLayout.NearStock(state,state.X,state.Z)<0,"The empty counter cannot open any shop menu");
+        foreach(float side in new[]{-.7f,0,.7f}){
+            state.X=ShopLayout.CounterCenter+side;
+            duty.Tick(state);
+            Require(duty.CanTalk(state,MathF.PI)&&BuildingWorld.CanStand(state,state.Space,state.X,state.Z),"Hearth can be approached from either side");
+            Require(duty.X==ShopLayout.CounterCenter&&Math.Sign(duty.Yaw)==Math.Sign(side),"Hearth turns toward customers in place");
+        }
+        state.X=left;
+        duty.Tick(state);
+        Require(!duty.InReach(state)&&duty.Yaw==0&&ShopLayout.NearStock(state,state.X,state.Z)<0,"The empty end of the counter cannot open a menu");
         state.X=duty.X;
-        Require(duty.CanTalk(state,MathF.PI)&&BuildingWorld.CanStand(state,state.Space,state.X,state.Z),"The merchant can be approached at the other end of the counter");
-        float x=duty.X;
-        for(int tick=0;tick<250;tick++)duty.Tick(state,tick>3);
-        Require(!duty.Walking&&duty.X==x,"Hearth waits through the conversation");
         state.Z=1.85f;
         Require(!duty.CanTalk(state,0)&&duty.CanTalk(state,MathF.PI),"Facing separates displays from conversation");
-        state.Space=0;duty.Tick(state,false);
+        state.Space=0;duty.Tick(state);
         Require(!duty.InReach(state)&&duty.X==ShopkeeperDuty.Center,"Leaving the shop resets the attendant");
         int lod=-1;
         for(int i=0;i<4;i++){
@@ -211,9 +207,9 @@ internal static class TownWorkChecks
                 for(int turn=0;turn<4;turn++){
                     float dx=camera.EyeX(size)-center,dz=camera.EyeZ(size)-center;
                     Require(camera.TargetX(size)==center&&camera.TargetZ(size)==center&&
-                            Math.Abs(Math.Sqrt(dx*dx+dz*dz)-back*.8f)<.001f&&
-                            Math.Abs(camera.EyeY(size)-InteriorCamera.TargetY-rise*.8f)<.001f,
-                            "Each room moves one fifth closer along the original sight line");
+                            Math.Abs(Math.Sqrt(dx*dx+dz*dz)-back*.9f)<.001f&&
+                            Math.Abs(camera.EyeY(size)-InteriorCamera.TargetY-rise*.9f)<.001f,
+                            "Each room moves one tenth closer along the original sight line");
                     Require(camera.Sphere(center,1,size-definition.DoorInset,.2f,size),"The doorway stays in view");
                     camera.Tick(1,false);
                     for(int i=0;i<40;i++)camera.Tick(0,false);
@@ -277,7 +273,7 @@ internal static class TownWorkChecks
         Require(camera.EyeY(size)==partial,"A quick reopen reverses smoothly");
         camera.Reset();
         camera.TickShopConversation(true);
-        Require(camera.Angle==0&&camera.EyeX(size)==4&&Math.Abs(camera.EyeY(size)-6.86f)<.001f,"Room changes clear the conversation");
+        Require(camera.Angle==0&&camera.EyeX(size)==4&&Math.Abs(camera.EyeY(size)-7.63f)<.001f,"Room changes clear the conversation");
     }
 
     internal static void Run()
