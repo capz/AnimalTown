@@ -1883,6 +1883,15 @@
         "The building or home name replaces the clock indoors.",
         "A small prompt above Hearth replaces the store banner."
       ]
+    },
+    {
+      "id": "villager-exit-memory-reset",
+      "lines": [
+        "Villagers switch to low detail as you leave a building to free memory for the town.",
+        "The reset includes residents inside and outdoors, even when they are out of sight.",
+        "Higher-resolution villager textures are released before outdoor scenery loads.",
+        "Nearby villagers regain detail after the crossing."
+      ]
     }
   ]
 }

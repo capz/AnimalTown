@@ -21,6 +21,7 @@ public sealed class PortalSystem
     private readonly int[] owners=new int[BuildingWorld.Count];
     private uint visitSequence;
     public PortalSystem(){for(int i=0;i<Actors.Length;i++){Actors[i]=new Transition();ResourcesReady[i]=true;}for(int i=0;i<owners.Length;i++)owners[i]=-1;}
+    public bool PlayerExiting=>Busy(0)&&!Actors[0].Source.Space.IsTown&&Actors[0].Destination.Space.IsTown;
     public bool Busy(int actor)=>Actors[actor].Phase!=DoorPhase.Idle;
     public int Owner(int building)=>owners[building];
     public bool Request(GameState s,int actor,int building)
