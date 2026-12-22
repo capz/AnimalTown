@@ -50,17 +50,16 @@ internal static class BuildingAssets
         for(int i=0;i<4;i++)floor.Box(cx/2,i*.48f,cz/2,cw/2,.06f,cd/2,2);
         // Coloured stock boxes make the unlimited catalogue cabinet visible without extra textures.
         for(int i=0;i<6;i++)floor.Box(cx/2+.05f+(i%3)*.22f,.12f+(i/3)*.48f,cz/2+.07f,.15f,.25f,.18f,i%2==0?13:10);
-        // The solid fixture includes the staff lane. Only its front edge is the counter.
         ShopLayout.Bounds(ShopLayout.Counter,out cx,out cz,out cw,out cd,out ch);
-        // Recess the north wall into a serving alcove. The original front edge
-        // and walkable floor stay in place for saved positions and guest routes.
-        const float depth=.36f,recess=.26f;
-        float back=(cz+cd-depth)/2,left=cx/2,right=(cx+cw)/2;
+        // Keep the alcove wide enough for Hearth to turn at either end.
+        const float recess=.26f,lip=.012f,top=.04f;
+        float left=(ShopLayout.CounterCenter-ShopLayout.StaffWidth/2)/2,right=left+ShopLayout.StaffWidth/2;
         floor.Quad(new(left,0,-recess),new(left,0,0),new(right,0,0),new(right,0,-recess),5);
-        floor.Box(cx/2,0,back,cw/2,ch,depth/2,2);
-        floor.Box(cx/2-.02f,ch,back-.02f,cw/2+.04f,.06f,depth/2+.04f,7);
-        floor.Box(2.92f,ch+.06f,back,.23f,.22f,.18f,1);
-        floor.Box(2.94f,ch+.28f,back,.19f,.05f,.13f,8);
+        floor.Box(cx/2,0,cz/2,cw/2,ch,cd/2,2);
+        floor.Box(cx/2-lip,ch,cz/2-.02f,cw/2+2*lip,top,cd/2+.04f,7);
+        float till=(cx+cw)/2-.198f;
+        floor.Box(till,ch+top,cz/2,.138f,.147f,cd/2,1);
+        floor.Box(till+lip,ch+top+.147f,cz/2,.114f,.033f,.13f,8);
         Write(Path.Combine(interior,"floor.glb"),floor,png);
         for(int wall=0;wall<4;wall++){
             var mesh=new MeshData();

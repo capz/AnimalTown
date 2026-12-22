@@ -162,13 +162,23 @@ internal static class TownWorkChecks
         Require(BuildingWorld.Segment(state,TownShop.Room,1.5f,1.35f,3.25f,1.35f)&&
             BuildingWorld.CanStand(state,TownShop.Room,4.75f,1.3f),"Guest aisle and previous counter saves remain walkable");
         var duty=state.Shopkeeper;
+        ShopLayout.Bounds(ShopLayout.Counter,out float left,out float back,out float width,out float depth,out float height);
+        Require(Math.Abs(width-3.5f*3/5)<.0001f&&Math.Abs(height-.9f*2/3)<.0001f&&
+            Math.Abs(left+width/2-4.75f)<.0001f&&Math.Abs(back+depth-.8f)<.0001f,"Counter proportions, center and front edge");
+        foreach(float side in new[]{left-.4f,left+width+.4f})
+            Require(BuildingWorld.CanStand(state,TownShop.Room,side,.8f)&&!BuildingWorld.CanStand(state,TownShop.Room,side,.35f),
+                "The space beside the counter is open up to the staff lane");
         Require(duty.X==ShopkeeperDuty.Center&&!duty.Walking&&!duty.InReach(state),"Hearth starts behind the counter");
-        bool walked=false;
-        for(int tick=0;tick<200;tick++){
+        bool walked=false,reachedLeft=false;
+        // One full circuit and another stop on the right, with no customer nearby.
+        for(int tick=0;tick<800;tick++){
             duty.Tick(state,false);walked|=duty.Walking;
+            reachedLeft|=duty.X<ShopkeeperDuty.Center-.9f;
+            Require(duty.X>left&&duty.X<left+width,"Hearth stays behind the counter");
             Require(!BuildingWorld.CanStand(state,TownShop.Room,duty.X,ShopkeeperDuty.Back),"Service lane stays reserved");
+            if(reachedLeft&&!duty.Walking&&duty.X>ShopkeeperDuty.Center+.9f)break;
         }
-        Require(walked&&duty.X>ShopkeeperDuty.Center+1,"Attendant patrols along the counter");
+        Require(walked&&reachedLeft&&duty.X>ShopkeeperDuty.Center+.9f,"Hearth visits both ends of the counter");
         ShopLayout.Approach(ShopLayout.Counter,out state.X,out state.Z);
         Require(!duty.InReach(state)&&ShopLayout.NearStock(state,state.X,state.Z)<0,"The empty counter cannot open any shop menu");
         state.X=duty.X;

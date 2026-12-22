@@ -110,6 +110,9 @@ public static class BuildingWorld
         if(space==0){if(!s.CanWalk(x,z,0))return false;}
         else{
             int size=Size(s,space);if(!(x>=Radius&&z>=Radius&&x<size-Radius&&z<size-Radius))return false;
+            // The recessed staff lane stays clear behind the narrower counter.
+            if(space==TownShop.Room&&Overlaps(x,z,ShopLayout.CounterCenter-ShopLayout.StaffWidth/2,0,
+                ShopLayout.StaffWidth,ShopLayout.CounterFront-ShopLayout.CounterDepth))return false;
             int fixtures=FixtureCount(s,space);for(int i=0;i<fixtures;i++)if(Fixture(s,space,i,out float fx,out float fz,out float fw,out float fd,out float _)&&Overlaps(x,z,fx,fz,fw,fd))return false;
             for(int i=0;i<s.Town.PlacedCount;i++){var p=s.Town.Placed[i];if(p.Room!=space)continue;Footprint(p,out int w,out int d);if(Overlaps(x,z,p.X,p.Z,w,d))return false;}
         }
