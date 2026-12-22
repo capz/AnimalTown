@@ -1901,6 +1901,15 @@
         "Hearth stays in the middle and turns to greet you.",
         "Talking to Hearth keeps the same close-up."
       ]
+    },
+    {
+      "id": "adaptive-outdoor-terrain-cache",
+      "lines": [
+        "Walking around town reuses scenery memory sooner.",
+        "Detailed views can use extra space when they need it.",
+        "The game reuses distant scenery first to keep the ground in view.",
+        "The terrain archive starts small again after saving or spending time indoors."
+      ]
     }
   ]
 }

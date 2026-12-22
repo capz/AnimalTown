@@ -1,4 +1,4 @@
-/* Immutable geometry in ARAM; fixed MEM1 working set for GX. No movement-time
+/* Immutable geometry in ARAM; bounded MEM1 working set for GX. No movement-time
  * vertex construction, mesh allocation or index generation. DMA preserves the
  * original world UVs, receiver alpha and independent shadow-page draws. */
 #include "dnd_aram.h"
@@ -17,8 +17,9 @@
 #define TA_BYTES (8*1024*1024)
 #define TA_ARAM_BLOCK (256*1024)
 #define TA_ARAM_BLOCKS (TA_BYTES/TA_ARAM_BLOCK)
-#define TA_CACHE (1024*1024)
-#define TA_CACHE_CHUNK (TA_CACHE/4)
+#define TA_CACHE (512*1024)
+#define TA_CACHE_CHUNK (256*1024)
+#define TA_CACHE_LIMIT (1024*1024)
 #define TA_BLOCK 1024
 typedef struct {int offset,vertices,indices,kind,format;uint32_t color;int uniform,cache,users;} TaPart;
 static bool tr_mode;
@@ -28,16 +29,20 @@ static int tr_transfer(int entry,int offset,int buffer,int destination,int bytes
 static int tr_bytes_stat(void);
 static int tr_stat(int kind);
 static int ta_meta[TA_PARTS/TA_META_PARTS],ta_first[TA_SECTIONS+1],ta_triangles[TA_SECTIONS];
-static unsigned char ta_used[TA_CACHE/TA_BLOCK];
+static unsigned char ta_used[TA_CACHE_LIMIT/TA_BLOCK];
 /* During baking ta_stage is one hold on ta_cache, not another allocation.
  * Published views only exist after sealing, when that hold has been dropped. */
 static int ta_store[TA_ARAM_BLOCKS],ta_store_count;
 static int ta_cache,ta_stage,ta_meta_count,ta_bytes,ta_tail,ta_parts,ta_sections,ta_completed,ta_live,ta_peak;
-/* The common path remains contiguous; fragmented heaps use four chunks.
- * No mesh may straddle a chunk, and aliases/DMA hold its actual owner. */
-static int ta_cache_extra[3],ta_cache_span=TA_CACHE;
-static int ta_cache_token(int offset){return offset<ta_cache_span?ta_cache:ta_cache_extra[offset/ta_cache_span-1];}
-static int ta_cache_offset(int offset){return offset&(ta_cache_span-1);}
+/* The first 512 KiB can be contiguous or split. Later chunks always
+ * have independent owners, so growth cannot invalidate published aliases. */
+static int ta_capacity,ta_cache_extra[TA_CACHE_LIMIT/TA_CACHE_CHUNK-1],ta_cache_span=TA_CACHE;
+static int ta_cache_token(int offset){
+    int chunk=offset/TA_CACHE_CHUNK;
+    if(chunk==0||offset<ta_cache_span)return ta_cache;
+    return ta_cache_extra[chunk-1];
+}
+static int ta_cache_offset(int offset){return offset<ta_cache_span?offset:offset%TA_CACHE_CHUNK;}
 static unsigned ta_bindings,ta_reads;static bool ta_sealed;
 static uint32_t ta_sync_reads,ta_sync_us,ta_sync_bytes;
 extern uint32_t animaltown_profile_clock(void);
@@ -105,7 +110,7 @@ int animaltown_terrain_cancel_bind(void){
     }
     ta_clear_pending(false);return 1;
 }
-/* Reserve the same logical budget even when malloc cannot provide 1 MiB.
+/* Fall back to two smaller owners on fragmented heaps.
  * Cold baking needs zeroed scratch; resume publishes only completed DMA bytes. */
 static int ta_cache_buffer(int bytes,bool cold){
     if(cold)return ta_buffer(bytes);
@@ -119,29 +124,40 @@ static int ta_cache_buffer(int bytes,bool cold){
 static int ta_cache_allocate(bool cold){
     if(TA_CACHE>BUDGET-total_bytes)return 0;
     int token=ta_cache_buffer(TA_CACHE,cold);
-    if(token){ta_cache=token;ta_cache_span=TA_CACHE;return 1;}
-    int chunks[4]={0};
-    for(int i=0;i<4;i++){
-        chunks[i]=ta_cache_buffer(TA_CACHE_CHUNK,cold);
-        if(!chunks[i]){
-            for(int j=0;j<i;j++){(void)dnd_draw_release(chunks[j]);ta_bytes-=TA_CACHE_CHUNK;}
-            return 0;
-        }
-    }
-    ta_cache=chunks[0];memcpy(ta_cache_extra,chunks+1,sizeof(ta_cache_extra));ta_cache_span=TA_CACHE_CHUNK;
+    if(token){ta_cache=token;ta_capacity=ta_cache_span=TA_CACHE;return 1;}
+    int first=ta_cache_buffer(TA_CACHE_CHUNK,cold);
+    if(!first)return 0;
+    int second=ta_cache_buffer(TA_CACHE_CHUNK,cold);
+    if(!second){(void)dnd_draw_release(first);ta_bytes-=TA_CACHE_CHUNK;return 0;}
+    ta_cache=first;ta_cache_extra[0]=second;ta_cache_span=TA_CACHE_CHUNK;ta_capacity=TA_CACHE;
+    return 1;
+}
+/* Only a required bind can request growth, after managed memory admission. */
+int animaltown_terrain_grow(void){
+    if(dnd_device_active()||dnd_raw_depth()||!ta_sealed||!ta_cache||ta_pending_view)return -1;
+    if(ta_capacity>=TA_CACHE_LIMIT||TA_CACHE_CHUNK>BUDGET-total_bytes)return -2;
+    int token=ta_cache_buffer(TA_CACHE_CHUNK,false);
+    if(!token)return -2;
+    ta_cache_extra[ta_capacity/TA_CACHE_CHUNK-1]=token;
+    ta_capacity+=TA_CACHE_CHUNK;
     return 1;
 }
 static int ta_cache_idle(void){
-    for(int offset=0;offset<TA_CACHE;offset+=ta_cache_span){
+    for(int offset=0;offset<ta_capacity;offset+=(offset?TA_CACHE_CHUNK:ta_cache_span)){
         int token=ta_cache_token(offset);Resource *cache=find(token,BUFFER);
         if(!cache||cache->holds)return 0;
         for(int i=0;i<SLOTS;i++)if(slots[i].terrain_parent==token)return 0;
     }
     return 1;
 }
-static void ta_cache_release(void){
-    for(int offset=0;offset<TA_CACHE;offset+=ta_cache_span)(void)dnd_draw_release(ta_cache_token(offset));
-    ta_cache=0;memset(ta_cache_extra,0,sizeof(ta_cache_extra));ta_cache_span=TA_CACHE;ta_bytes-=TA_CACHE;
+static void ta_cache_trim(int keep){
+    while(ta_capacity>keep){
+        int offset=ta_capacity==ta_cache_span?0:ta_capacity-TA_CACHE_CHUNK;
+        (void)dnd_draw_release(ta_cache_token(offset));
+        if(offset)ta_cache_extra[offset/TA_CACHE_CHUNK-1]=0;
+        else ta_cache=0;
+        ta_bytes-=ta_capacity-offset;ta_capacity=offset;
+    }
 }
 /* Unlike reset, suspension preserves the immutable archive and its metadata.
  * Callers first drain pending binds and remove every published mesh alias. */
@@ -150,7 +166,7 @@ int animaltown_terrain_suspend(void){
     int drained=animaltown_terrain_cancel_bind();if(drained!=1)return drained;
     if(!ta_cache)return 1;
     if(!ta_cache_idle()||(tr_mode&&tr_suspend()!=1))return -1;
-    ta_cache_release();ta_live=0;memset(ta_used,0,sizeof(ta_used));return 1;
+    ta_cache_trim(0);ta_live=0;memset(ta_used,0,sizeof(ta_used));return 1;
 }
 int animaltown_terrain_resume(void){
     if(dnd_device_active()||dnd_raw_depth()||!ta_sealed)return -1;
@@ -183,8 +199,8 @@ int animaltown_terrain_reset(int count){
     int reusable=0;
     if(ta_cache){
         if(!ta_cache_idle())return -1;
-        if(count)reusable=ta_cache;
-        else ta_cache_release();
+        if(count){ta_cache_trim(TA_CACHE);reusable=ta_cache;}
+        else ta_cache_trim(0);
     }
     for(int i=0;i<ta_meta_count;i++)if(dnd_draw_release(ta_meta[i]))return -1;
     if(ta_release_storage(0)!=1)return -1;
@@ -327,7 +343,7 @@ int animaltown_terrain_cache(int enabled){
 }
 static int ta_free_block(int blocks){
     int run=0;
-    for(int i=0;i<TA_CACHE/TA_BLOCK;i++){if((i&(ta_cache_span/TA_BLOCK-1))==0)run=0;if(ta_used[i])run=0;else if(++run==blocks)return i+1-blocks;}
+    for(int i=0;i<ta_capacity/TA_BLOCK;i++){if(!ta_cache_offset(i*TA_BLOCK))run=0;if(ta_used[i])run=0;else if(++run==blocks)return i+1-blocks;}
     return -1;
 }
 int animaltown_terrain_bind(int token,int index){
@@ -396,8 +412,8 @@ int animaltown_terrain_stat(int kind){
     if(tr_mode&&kind>=16&&kind<=18)return tr_stat(kind);
     if(tr_mode&&kind==5)return tr_bytes_stat();
     if(tr_mode&&kind==15)return tr_stat(kind);
-    if(kind==11){int largest=0,run=0;for(unsigned i=0;i<sizeof(ta_used);i++){if((i&(ta_cache_span/TA_BLOCK-1))==0)run=0;run=ta_used[i]?0:run+TA_BLOCK;if(run>largest)largest=run;}return ta_cache?largest:0;}
+    if(kind==11){int largest=0,run=0;for(int i=0;i<ta_capacity/TA_BLOCK;i++){if(!ta_cache_offset(i*TA_BLOCK))run=0;run=ta_used[i]?0:run+TA_BLOCK;if(run>largest)largest=run;}return ta_cache?largest:0;}
     if(kind==15)return ta_store_count*TA_ARAM_BLOCK;
-    return kind==0?ta_bytes:kind==1?ta_parts:kind==2?ta_meta_count:kind==3?ta_completed:kind==4?(int)ta_bindings:kind==5?ta_tail:kind==6?(int)ta_reads:kind==7?ta_peak:kind==8?(ta_cache?TA_CACHE:0):kind==9?(ta_pending_view?1:0):kind==10?ta_live:kind==12?(int)ta_sync_reads:kind==13?(int)ta_sync_us:kind==14?(int)ta_sync_bytes:-1;
+    return kind==0?ta_bytes:kind==1?ta_parts:kind==2?ta_meta_count:kind==3?ta_completed:kind==4?(int)ta_bindings:kind==5?ta_tail:kind==6?(int)ta_reads:kind==7?ta_peak:kind==8?ta_capacity:kind==9?(ta_pending_view?1:0):kind==10?ta_live:kind==12?(int)ta_sync_reads:kind==13?(int)ta_sync_us:kind==14?(int)ta_sync_bytes:-1;
 }
 #include "native-terrain-regions.inc"

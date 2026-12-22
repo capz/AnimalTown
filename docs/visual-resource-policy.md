@@ -131,7 +131,7 @@ original shadow page, preserving vertices, UVs, colors/receiver alpha and index
 rebasing. Asynchronous writes publish the region only after every byte lands.
 Neither writes nor the ordinary cache binds busy-wait during movement.
 
-The MEM1 draw cache stays at 1 MiB. Reusable native build workspace is about
+The [MEM1 draw cache](aram-terrain-cache.md) starts at 512 KiB and can grow to 1 MiB. Reusable native build workspace is about
 272 KiB. Nearby DMA may use all otherwise idle aliases in the existing fixed
 256-view pool; a separate 128-prefetch cap must not leave the margin incomplete.
 The workspace is created only when construction is needed and released with the cache

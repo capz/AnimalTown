@@ -32,12 +32,13 @@ internal sealed partial class TerrainArchive
     private bool building,collect,selecting,presentable,suspended,restoreMarkerPending,saveResumePending,prefetchBlocked,pendingRequired;
     private bool resetPending,suppressRestoreMarker;
     internal VisualMemoryPressure? Memory;
-    internal const int AllocationGuardBytes=8*1024,CachePeakBytes=1024*1024+AllocationGuardBytes,ResetPeakBytes=CachePeakBytes;
+    internal const int AllocationGuardBytes=8*1024,CachePeakBytes=512*1024+AllocationGuardBytes,ResetPeakBytes=CachePeakBytes;
+    private const int GrowthPeakBytes=256*1024+AllocationGuardBytes,CacheLimitBytes=1024*1024;
     // Six metres cover a two-metre selection bucket plus several frames of
     // travel. Only these prefetched pages are retained, never drawn offscreen.
     internal const float PrefetchGuard=6,PrefetchBucket=2;
     // Let the movement margin use otherwise idle aliases. Physical memory is
-    // still the same fixed 256 views and 1-MiB cache; required parts win first.
+    // bounded by 256 views. Only visible terrain can expand the cache.
     private const int PrefetchViewBudget=Capacity;
     private int pendingView=-1,pendingEntry=-1,pendingSection=-1;
     private int missingPreparedDrawCount,requiredUnboundDrawCount;
@@ -145,13 +146,14 @@ internal sealed partial class TerrainArchive
         pathTown=null;
         ViewCount=Triangles=0;GroundMask=0;retryAt=0;ResidencyError=0;
         missingPreparedDrawCount=requiredUnboundDrawCount=0;
-        int before=NativeTerrain.Stat(0);
+        // Regional suspension also releases builder scratch. Report only cache bytes.
+        int before=NativeTerrain.Stat(8);
         int result=NativeTerrain.Suspend();if(result<0)throw new InvalidOperationException("Terrain cache suspension failed: "+result);
         if(result==1){
             suspended=true;restoreMarkerPending=false;
             if(Regional){scratch?.Dispose();scratch=null;}
             if(diagnostic)Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN TERRAIN CACHE SUSPENDED cache bytes "+NativeTerrain.Stat(8)+
-                " reclaimed bytes "+(before-NativeTerrain.Stat(0))+" archive bytes "+NativeTerrain.Stat(5));
+                " reclaimed bytes "+(before-NativeTerrain.Stat(8))+" archive bytes "+NativeTerrain.Stat(5));
         }
         return result==1;
     }
@@ -295,6 +297,7 @@ internal sealed partial class TerrainArchive
                 if(result==-2){
                     if(pendingRequired&&EvictPrefetched())continue;
                     if(!pendingRequired){prefetchBlocked=true;selecting=false;break;}
+                    if(TryGrowCache())continue;
                 }
                 PublishDraw();ResidencyError=result;retryAt=Clock.Timestamp+250000;return presentable;
             }
@@ -309,6 +312,18 @@ internal sealed partial class TerrainArchive
         }
         if(changed||rebound||!presentable)PublishDraw();
         return presentable;
+    }
+    private bool TryGrowCache()
+    {
+        if(NativeTerrain.Stat(8)>=CacheLimitBytes)return false;
+        var memory=Memory;int ticket=0;
+        if(memory!=null&&!memory.TryReserve(GrowthPeakBytes,Clock.Timestamp,true,out ticket))return false;
+        try{
+            int result=NativeTerrain.Grow();
+            if(result==-2){memory?.AllocationFailed(GrowthPeakBytes,Clock.Timestamp);return false;}
+            if(result!=1)throw new InvalidOperationException("Invalid terrain cache growth");
+            memory?.Complete(ticket);ticket=0;return true;
+        }finally{if(ticket!=0)memory!.Cancel(ticket);}
     }
     private bool NextMissing(TerrainArchiveView requested,bool speculative,out int section,out int entry)
     {

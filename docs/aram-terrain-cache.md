@@ -1,11 +1,28 @@
-# Indoor terrain cache suspension
+# Terrain cache size and indoor suspension
+
+The outdoor draw cache starts at 512 KiB in MEM1. A fragmented heap can
+supply that space in two 256 KiB allocations. If a visible mesh cannot fit,
+the renderer first evicts the farthest prefetched sections. After exhausting
+those, it requests another 256 KiB plus an 8 KiB allocation guard from the
+visual memory coordinator. Each successful request adds a separate buffer,
+up to 1 MiB total. Existing views keep their addresses. A mesh must fit
+within one buffer. Offscreen prefetch alone cannot trigger growth.
+
+The cache keeps extra buffers during travel to avoid repeated allocation
+on reversals. Rebuilding the archive releases them. Suspension releases
+the whole cache and the next restore starts at 512 KiB. Native statistics
+7, 8, 10 and 11 report peak occupancy, current capacity, live bytes and
+largest contiguous free span respectively. The suspension log counts only
+cache buffers, excluding any regional construction workspace.
+
+## Indoor suspension
 
 Indoor suspension is automatic. The obsolete debug row has been removed from
 both menus; its historical byte remains readable in old `dev config` records
 but does not control residency. No town-save format changes are required.
 
 After two seconds indoors, away from an exit, the game releases the outdoor
-archive's fixed 1,048,576-byte MEM1 cache and its floor texture leases. The
+archive's current MEM1 cache and its floor texture leases. The
 baked ARAM blocks, metadata and reusable mesh-view identities stay alive.
 Walking inside no longer keeps outdoor visuals warm.
 Approaching the exit or starting a crossing restores the actual destination
@@ -30,7 +47,7 @@ between frames while their final publication remains on the application thread.
 
 New cache storage is uninitialized until DMA fills each selected part. An alias
 is exposed only after its own request completes. This avoids zeroing a full
-1 MiB allocation in one restore frame. GPU-visible ranges never include the
+512 KiB allocation in one restore frame. GPU-visible ranges never include the
 uninitialized remainder of that cache.
 
 `ArchiveReady` describes the completed immutable bake and stays true while the
@@ -49,7 +66,7 @@ releasing the old archive and constructing the replacement.
 ## Cold rebuild workspace
 
 Before the archive is sealed, no mesh view can bind its cache. The bake uses
-that existing 1 MiB allocation as temporary workspace: the first 64 KiB holds
+the first cache buffer as temporary workspace. The first 64 KiB holds
 DMA input, the next 64 KiB holds coalesced output, and bounded merge descriptors
 follow at offset 128 KiB. A compile-time bound keeps all three regions inside
 the cache. Coalesced writes use the second region's DMA offset, preserving the
@@ -86,7 +103,7 @@ water style changes during a partial restore.
 Warm movement and cold restoration both use bounded asynchronous DMA polling.
 A six-metre guarded selection in two-metre buckets prefetches beyond the actual
 view; prefetched pages are not drawn. Required pages take priority over the
-bounded speculative set. The existing 256 mesh views and 1 MiB cache do not grow.
+bounded speculative set. The mesh pool stays at 256 views.
 See [visual resource policy](visual-resource-policy.md) for pressure admission
 and the injected-latency travel checks. Physical hardware timing remains pending.
 
@@ -94,8 +111,8 @@ Transition-only diagnostics expose the actual cache allocation change for
 emulator acceptance:
 
 ```text
-ANIMALTOWN TERRAIN CACHE SUSPENDED cache bytes 0 reclaimed bytes 1048576 archive bytes <N>
-ANIMALTOWN TERRAIN CACHE READY cache bytes 1048576 archive bytes <N>
+ANIMALTOWN TERRAIN CACHE SUSPENDED cache bytes 0 reclaimed bytes 524288 archive bytes <N>
+ANIMALTOWN TERRAIN CACHE READY cache bytes 524288 archive bytes <N>
 ```
 
 The archive payload `<N>` must remain unchanged across that pair. Initial baking,
@@ -113,7 +130,7 @@ The existing native terrain fixture additionally checks:
   request; reset and sealing balance the shared cache hold without double
   release. Two-section coalescing across a full 64 KiB source page preserves
   input bytes, vertex attributes, indices and disjoint workspace bounds.
-- An exact 1 MiB drop in charged draw-resource bytes, unchanged ARAM allocation
+- An exact 512 KiB or expanded 1 MiB drop in charged draw-resource bytes, unchanged ARAM allocation
   and payload lengths, and unchanged mesh-view identities.
 - Live-alias and active-frame guards, idempotent suspension/resumption, and
   cache allocation failure without archive or allocation leaks.

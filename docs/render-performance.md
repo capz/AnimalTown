@@ -151,8 +151,8 @@ motion up/down a generated ramp, lateral motion and stationary frames.
 
 Outdoor ground, water, foam and banks share a rigid rotation about the cylinder
 axis. Geometry is baked in fixed cylinder coordinates and retained in a bounded
-cache of 256 sections, each 8x4m. Moving the player only changes the shared
-transform and the visible section selection. Twelve metres of prefetch surround
+cache of up to 256 sections, each 8x4m. Moving the player only changes the shared
+transform and the visible section selection. A four-metre prefetch band surrounds
 the view. Existing sections never rebuild because a scroll window changed.
 
 The renderer pumps at most eight normal generation stages per frame, guaranteeing

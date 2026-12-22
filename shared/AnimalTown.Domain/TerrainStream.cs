@@ -6,10 +6,10 @@ namespace AnimalTown;
 public sealed class TerrainStream
 {
     public const int Width=8,Height=4,Capacity=256;
+    public const int InitialCapacity=Capacity/2;
     public const float Prefetch=12;
     public const float HorizonRadius=4;
-    // Keep a full section row of guard space around the wider view. The
-    // search rectangle and movement priority still cover the full lookahead.
+    // Widescreen already recycles at the peak simultaneous selection.
     public bool CompactPrefetch {get;}
     public TerrainStream(bool compactPrefetch=false){CompactPrefetch=compactPrefetch;}
     private const int MinX=-(CylinderWorld.ViewHalfWidth+(int)Prefetch)/Width-1,MinZ=-(TerrainTiles.GroundRowsAhead+(int)Prefetch)/Height-1;
@@ -59,7 +59,9 @@ public sealed class TerrainStream
         cachedX=fx;cachedZ=fz;WantedCount=0;
         int left=(int)Math.Floor((fx-CylinderWorld.ViewHalfWidth-Prefetch)/Width)*Width,right=(int)Math.Floor((fx+CylinderWorld.ViewHalfWidth+Prefetch)/Width)*Width;
         int top=(int)Math.Floor((fz-TerrainTiles.GroundRowsAhead-Prefetch)/Height)*Height,bottom=(int)Math.Floor((fz+TerrainTiles.GroundRowsBehind+Prefetch)/Height)*Height;
-        float guard=CompactPrefetch?Height:Prefetch;
+        // Keep one extra section row on every side, with the original
+        // twelve-metre search and direction-of-travel priority.
+        const float guard=Height;
         for(int cz=top;cz<=bottom;cz+=Height){
             var center=CylinderRows.At(cz+Height/2,1);motion.Point(center.Y,center.Z,out float py,out float pz);ahead.Point(center.Y,center.Z,out float ay,out float az);az-=leadZ;
             var box=new TerrainSectionBounds(CylinderRows,motion,cz,fz);var future=new TerrainSectionBounds(CylinderRows,ahead,cz,fz+leadZ);
@@ -112,9 +114,11 @@ public sealed class TerrainStream
         if(MissingWanted==0)return;
         int selected=lookup[Index(nextX,nextZ)]-1;
         if(selected<0){
-            // Recycle at the compact window's high-water mark. Otherwise a
-            // long walk eventually retains 256 meshes even with a small guard.
-            if(Count<Capacity&&(!CompactPrefetch||Count<WantedCount))selected=Count++;
+            // Keep the full visibility and movement guard. Once the initial
+            // pool is full, only simultaneous demand can raise its high-water
+            // mark. Wide views keep their stricter compact recycling policy.
+            int limit=CompactPrefetch?WantedCount:Math.Max(InitialCapacity,WantedCount);
+            if(Count<limit)selected=Count++;
             else{
                 for(int n=0;n<Count;n++){
                     int candidate=(cursor+n)%Count;
