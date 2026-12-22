@@ -12,6 +12,7 @@ public sealed class InteriorCamera
     private bool talking;
     private int conversationTick;
     private float blend,shopAngle,shopTargetX,shopTargetZ;
+    public bool FramingShopkeeper=>talking||conversationTick>0;
     private float ViewAngle=>Angle+(shopAngle-Angle)*blend;
     private BuildingDefinition definition=BuildingCatalog.Cottage;
     private BuildingDefinition? cachedDefinition;

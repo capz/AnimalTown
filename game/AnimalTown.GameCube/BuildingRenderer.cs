@@ -112,8 +112,14 @@ internal sealed class BuildingRenderer : IDisposable
     internal bool ReleaseUnused(GameState state,PortalSystem doors,long now,bool pressure,bool demandPrepared=false)
     {
         if(!demandPrepared)PrepareDemand(state,doors,now,pressure);
+        // A wall hidden by the conversation can be needed again mid-tween.
+        // Retain already loaded interior parts without requesting extra models.
+        // Before the conversation, memory pressure can still evict hidden parts.
+        int shop=state.Space==TownShop.Room&&(InteriorView?.FramingShopkeeper==true||!pressure&&state.Shopkeeper.InReach(state))
+            ?state.BuildingTypes[BuildingWorld.Building(TownShop.Room)]:-1;
         for(int type=0;type<ready.Length;type++)
             for(int part=PartsPerDefinition-1;part>=0;part--){int slot=type*PartsPerDefinition+part;
+                if(type==shop&&part!=0)continue;
                 if((WantedParts(type)&(1<<part))==0&&(pressure||now-lastRequired[slot]>=IdleGraceUs)&&parts[slot]!=null){ReleasePart(slot);return true;}
             }
         return false;

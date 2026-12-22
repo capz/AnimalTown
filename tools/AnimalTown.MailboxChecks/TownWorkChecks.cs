@@ -234,7 +234,11 @@ internal static class TownWorkChecks
                         "Hearth is visible in the right half at every angle and aspect");
                     camera.TickShopConversation(true);
                     Require(camera.EyeY(size)==previous,"Changing submenus keeps the view");
-                    for(int i=0;i<15;i++)camera.TickShopConversation(false);
+                    for(int i=0;i<15;i++){
+                        Require(camera.FramingShopkeeper,"Keep room parts through the return");
+                        camera.TickShopConversation(false);
+                    }
+                    Require(!camera.FramingShopkeeper,"Release the conversation view after the return");
                     Require(camera.EyeX(size)==x&&camera.EyeY(size)==y&&camera.EyeZ(size)==z&&camera.TargetX(size)==4&&camera.TargetZ(size)==4,
                         "Closing restores the exact room view");
                 }
