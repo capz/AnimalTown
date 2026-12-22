@@ -34,7 +34,7 @@ internal sealed class VillagerModelLod : IDisposable
     internal int PendingSpecies=>active;
     internal bool FullReady {get{if(pending!=null)return false;for(int i=0;i<current.Length;i++)if(current[i]!=0)return false;return true;}}
     internal bool FullForSpace(GameState state,PortalSystem doors,int space)
-    {if(space==0)return true;for(int i=0;i<current.Length;i++)if(current[i]!=0&&(residency.VisibleActors>=0?residency.Required(i):ModelResidencyDemand.UsesSpace(state,doors,i,space)))return false;return true;}
+    {if(space==0||doors.PlayerExiting)return true;for(int i=0;i<current.Length;i++)if(current[i]!=0&&(residency.VisibleActors>=0?residency.Required(i):ModelResidencyDemand.UsesSpace(state,doors,i,space)))return false;return true;}
     internal VillagerModelLod(Model[] models,ModelInstance?[] actors,ModelResidency residency)
     {this.models=models;this.actors=actors;this.residency=residency;candidates=new ModelInstance?[actors.Length];retired=new ModelInstance?[actors.Length];}
     internal int Level(int species)=>species<current.Length?current[species]:0;
@@ -62,20 +62,23 @@ internal sealed class VillagerModelLod : IDisposable
     internal int ConsumeChangedActors(){int result=changed;changed=0;return result;}
     internal void Require(GameState state,ActorFrameVisibility visibility,bool pinFull=false,PortalSystem? doors=null)
     {
+        bool exiting=doors?.PlayerExiting==true;
         for(int species=0;species<6;species++){
-            bool indoorRequired=residency.VisibleActors>=0?state.Space!=0&&residency.Required(species):NeedsFullIndoor(state,doors,species);
+            bool indoorRequired=!exiting&&(residency.VisibleActors>=0?state.Space!=0&&residency.Required(species):NeedsFullIndoor(state,doors,species));
             essential[species]=pinFull||indoorRequired||(OnlineSpeciesMask&(1<<species))!=0;
             bool playerModel=actors[0]!=null&&actors[0]!.Model==models[species];
             if(species==state.Species||playerModel||essential[species])wanted[species]=0;
-            // An invisible species keeps its existing variant and follows the
-            // ordinary ARAM eviction owner; no speculative dual-cohort load.
+            else if(exiting)wanted[species]=!noBenefit[species]&&VillagerLod.CoarseAvailable(species)?1:0;
+            // Keep a queued exit downgrade for hidden residents until the
+            // shared loader gets to them. Never start a hidden upgrade.
             else{
                 bool visible=false;int lod=1;
                 for(int npc=0;npc<Town.NpcActorCount&&npc+1<visibility.Visible.Length;npc++){
                     if(!state.NpcPresent(npc)||state.NpcSpecies(npc)!=species||!visibility.Visible[npc+1])continue;
                     visible=true;if(visibility.GeometryLod[npc+1]==0)lod=0;
                 }
-                wanted[species]=visible?(noBenefit[species]||!VillagerLod.CoarseAvailable(species)?0:lod):current[species];
+                if(visible)wanted[species]=noBenefit[species]||!VillagerLod.CoarseAvailable(species)?0:lod;
+                else wanted[species]=Math.Max(current[species],wanted[species]);
             }
         }
         if(pending!=null&&(Paused||Memory?.UnderPressure==true&&!essential[active]||wanted[active]!=loadingLod))cancellation!.Cancel();

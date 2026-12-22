@@ -1885,6 +1885,15 @@
       ]
     },
     {
+      "id": "villager-exit-memory-reset",
+      "lines": [
+        "Villagers switch to low detail as you leave a building to free memory for the town.",
+        "The reset includes residents inside and outdoors, even when they are out of sight.",
+        "Higher-resolution villager textures are released before outdoor scenery loads.",
+        "Nearby villagers regain detail after the crossing."
+      ]
+    },
+    {
       "id": "room-view-and-idle-hearth",
       "lines": [
         "See more of each room and find Hearth at the counter.",

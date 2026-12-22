@@ -35,7 +35,8 @@ internal sealed partial class TownGame
             return;
         }
         var duty=state.Shopkeeper;
-        shopkeeperWanted=ShopkeeperDuty.SelectLod(state.X-duty.X,state.Z-ShopkeeperDuty.Back,shopkeeperWanted);
+        shopkeeperWanted=villagers.Doors.PlayerExiting?VillagerAuthoredModels.ShopkeeperLevels-1:
+            ShopkeeperDuty.SelectLod(state.X-duty.X,state.Z-ShopkeeperDuty.Back,shopkeeperWanted);
         var memory=visualMemory.Pressure;
         if(shopkeeperLoad==null&&(shopkeeperLod==shopkeeperWanted||now<shopkeeperRetry))return;
         Model? model=null;
