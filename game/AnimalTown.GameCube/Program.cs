@@ -1389,7 +1389,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             DrawLoading();
             return;
         }
-        if(screen=="world"||screen=="plot")clockFade.Update(Clock.Timestamp,!playerRunning);
+        if(screen=="world"||screen=="plot")clockFade.Update(Clock.Timestamp,room!=0||!playerRunning);
         else clockFade=default;
         // The inspection camera normally borrows the live player position.
         // Never expose temporary coordinates to the save worker.
@@ -1477,7 +1477,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             else if(townHealth?.Reachable==true)playStatus=ClockPlayStatus.Online;
             else if(townHealth?.WasReachable==true)playStatus=ClockPlayStatus.Disconnected;
 #endif
-            clockHud.Prepare(townClock,playStatus,keyboard.Connected);
+            string? location=room==0?null:buildingPrompt.Name(state,BuildingWorld.Building(room));
+            clockHud.Prepare(townClock,playStatus,keyboard.Connected,location);
         }
         uiShapes.Prepare(screen,screen=="menu"?menuTab:-1,batchedDrawing&&!visualMemory.Pressure.UnderPressure);
         PrepareMenuTextures(Clock.Timestamp);
@@ -1883,7 +1884,10 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             Text(profileNativeLabel,420,408,ink,.55f);
             Text(profileShadowLabel,420,419,ink,.55f);
         }
-        if(screen=="world"&&room!=0){Panel(205,371,410,61);Text("C-stick turn view / L recenter",220,380,ink,.95f);Text(buildingPrompt.Name(state,BuildingWorld.Building(room)),220,402,ink,1.1f);}
+        if(screen=="world"&&room!=0&&room!=TownShop.Room){
+            Panel(430,399,185,34);
+            Text("C-stick turn view / L recenter",445,406,ink,.95f);
+        }
         if(screen=="world"){
             int door=villagers.Doors.Nearby(state,0,facingYaw);
 #if ANIMALTOWN_ONLINE_PLAY

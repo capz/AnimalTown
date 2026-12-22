@@ -12,33 +12,47 @@ internal sealed class FloatingClockHud : IDisposable
     private readonly ClockPlayIcon playIcon=new ClockPlayIcon();
     private Geometry2D? badge;
     private string time="",date="",day="";
-    private RectF timeBounds,dateBounds,dayBounds;
-    private float width,rowHeight,badgeWidth,badgeX,rowY,ruleY,timeY;
+    private RectF timeBounds,dateBounds,dayBounds,locationBounds;
+    private string? location;
+    private float width,rowHeight,badgeWidth,badgeX,rowY,ruleY,timeY,dateY;
     internal FloatingClockHud(UiFont font){this.font=font;}
     internal void Trim(){playIcon.Dispose();badge?.Dispose();badge=null;day="";}
     public void Dispose()=>Trim();
-    internal void Prepare(TownClock clock,ClockPlayStatus status,bool keyboard)
+    internal void Prepare(TownClock clock,ClockPlayStatus status,bool keyboard,string? buildingName)
     {
+        bool dateChanged=date!=clock.MonthDay||day!=clock.Weekday;
+        if(dateChanged){
+            date=clock.MonthDay;day=clock.Weekday;
+            dateBounds=font.GlyphBounds(date,DateScale);dayBounds=font.GlyphBounds(day,DateScale);
+            float height=Math.Max(dateBounds.Height,dayBounds.Height)+6;
+            rowY=Bottom-height;
+            dateY=rowY+(height-dateBounds.Height)*.5f-dateBounds.Y;
+        }
+        // Keep the date's baseline indoors without preparing a clock icon or weekday badge.
+        if(buildingName!=null){
+            if(location!=buildingName){
+                location=buildingName;
+                locationBounds=font.GlyphBounds(buildingName,DateScale);
+            }
+            return;
+        }
         int oldWidth=playIcon.Width;
         playIcon.Prepare(status,keyboard);
-        if(oldWidth==playIcon.Width&&time==clock.Time&&date==clock.MonthDay&&day==clock.Weekday)return;
-        bool dateChanged=date!=clock.MonthDay||day!=clock.Weekday;
-        time=clock.Time;date=clock.MonthDay;day=clock.Weekday;
+        if(location==null&&!dateChanged&&oldWidth==playIcon.Width&&time==clock.Time)return;
+        location=null;
+        time=clock.Time;
         timeBounds=font.GlyphBounds(time,TimeScale);
-        if(dateChanged){
-            dateBounds=font.GlyphBounds(date,DateScale);dayBounds=font.GlyphBounds(day,DateScale);
-            float nextHeight=Math.Max(dateBounds.Height,dayBounds.Height)+6,nextWidth=dayBounds.Width+12;
-            if(badge==null||rowHeight!=nextHeight||badgeWidth!=nextWidth){
-                var builder=new Geometry2DBuilder(216);
-                Outline(builder,nextWidth,nextHeight,1,1,Shadow);
-                Outline(builder,nextWidth,nextHeight,0,0,Color32.White);
-                var replacement=builder.Build();badge?.Dispose();badge=replacement;
-            }
+        float nextHeight=Bottom-rowY,nextWidth=dayBounds.Width+12;
+        if(badge==null||rowHeight!=nextHeight||badgeWidth!=nextWidth){
+            var builder=new Geometry2DBuilder(216);
+            Outline(builder,nextWidth,nextHeight,1,1,Shadow);
+            Outline(builder,nextWidth,nextHeight,0,0,Color32.White);
+            var replacement=builder.Build();badge?.Dispose();badge=replacement;
             rowHeight=nextHeight;badgeWidth=nextWidth;
         }
         badgeX=Left+dateBounds.Width+Gap;
         width=Math.Max(timeBounds.Width+ClockPlayIcon.Gap+playIcon.Width,dateBounds.Width+Gap+badgeWidth);
-        rowY=Bottom-rowHeight;ruleY=rowY-6;timeY=ruleY-5-timeBounds.Height;
+        ruleY=rowY-6;timeY=ruleY-5-timeBounds.Height;
     }
     private static void Outline(Geometry2DBuilder b,float width,float height,float x,float y,Color32 color)
     {
@@ -68,11 +82,15 @@ internal sealed class FloatingClockHud : IDisposable
         var white=new Color32(255,255,255,opacity);
         var shadow=Shadow;
         shadow.A=(byte)(shadow.A*opacity/255);
+        if(location!=null){
+            Label(ui,location,Left-locationBounds.X,dateY,DateScale,white,shadow);
+            return;
+        }
         Label(ui,time,Left-timeBounds.X,timeY-timeBounds.Y,TimeScale,white,shadow,.6f);
         playIcon.Draw(ui,Left+timeBounds.Width+ClockPlayIcon.Gap,timeY+(timeBounds.Height-ClockPlayIcon.Size)*.5f,opacity,shadow);
         ui.FillRectangle(new RectF(Left+1,ruleY+1,width,1.5f),shadow);
         ui.FillRectangle(new RectF(Left,ruleY,width,1.5f),white);
-        Label(ui,date,Left-dateBounds.X,rowY+(rowHeight-dateBounds.Height)*.5f-dateBounds.Y,DateScale,white,shadow);
+        Label(ui,date,Left-dateBounds.X,dateY,DateScale,white,shadow);
         if(badge!=null)ui.DrawGeometry(badge,new Vector2(badgeX,rowY),white);
         Label(ui,day,badgeX+6-dayBounds.X,rowY+(rowHeight-dayBounds.Height)*.5f-dayBounds.Y,DateScale,white,shadow);
     }

@@ -198,6 +198,30 @@ internal static class TownWorkChecks
         Require(ShopkeeperDuty.SelectLod(0,5.9f,3)==3&&ShopkeeperDuty.SelectLod(0,5.4f,3)==2&&ShopkeeperDuty.SelectLod(0,1,3)==0,"LOD return guard and fast approach");
     }
 
+    private static void RoomCamera()
+    {
+        var camera=new InteriorCamera();
+        foreach(var definition in new[]{BuildingCatalog.Cottage,BuildingCatalog.Koban,BuildingCatalog.Shop}){
+            camera.Configure(definition);
+            foreach(int size in definition==BuildingCatalog.Cottage?new[]{4,6,8}:new[]{definition.InteriorSize}){
+                camera.Reset();
+                float center=size*.5f;
+                float back=size*definition.CameraBackScale+definition.CameraBackOffset;
+                float rise=size*definition.CameraHeightScale+definition.CameraHeightOffset-InteriorCamera.TargetY;
+                for(int turn=0;turn<4;turn++){
+                    float dx=camera.EyeX(size)-center,dz=camera.EyeZ(size)-center;
+                    Require(camera.TargetX(size)==center&&camera.TargetZ(size)==center&&
+                            Math.Abs(Math.Sqrt(dx*dx+dz*dz)-back*.8f)<.001f&&
+                            Math.Abs(camera.EyeY(size)-InteriorCamera.TargetY-rise*.8f)<.001f,
+                            "Each room moves one fifth closer along the original sight line");
+                    Require(camera.Sphere(center,1,size-definition.DoorInset,.2f,size),"The doorway stays in view");
+                    camera.Tick(1,false);
+                    for(int i=0;i<40;i++)camera.Tick(0,false);
+                }
+            }
+        }
+    }
+
     private static void ShopCamera()
     {
         var state=new GameState(209){Space=TownShop.Room,Z=1.3f};
@@ -226,7 +250,7 @@ internal static class TownWorkChecks
                     }
                     float dx=camera.EyeX(size)-camera.TargetX(size),dz=camera.EyeZ(size)-camera.TargetZ(size);
                     float back=MathF.Sqrt(dx*dx+dz*dz),drop=previous-InteriorCamera.TargetY;
-                    Require(Math.Abs(previous-y*2/3)<.001f&&Math.Abs(back-5.6f)<.001f,"One third lower and closer");
+                    Require(Math.Abs(previous-5.6f)<.001f&&Math.Abs(back-5.6f)<.001f,"Hearth keeps the original close-up after the room zoom");
                     float sx=state.Shopkeeper.X-camera.EyeX(size),sz=ShopkeeperDuty.Back-camera.EyeZ(size);
                     float depth=(-sx*dx-sz*dz+(previous-1.35f)*drop)/MathF.Sqrt(back*back+drop*drop);
                     float screenX=.5f+.5f*(sx*dz-sz*dx)/(back*depth*RenderView.TanX);
@@ -253,12 +277,13 @@ internal static class TownWorkChecks
         Require(camera.EyeY(size)==partial,"A quick reopen reverses smoothly");
         camera.Reset();
         camera.TickShopConversation(true);
-        Require(camera.Angle==0&&camera.EyeX(size)==4&&Math.Abs(camera.EyeY(size)-8.4f)<.001f,"Room changes clear the conversation");
+        Require(camera.Angle==0&&camera.EyeX(size)==4&&Math.Abs(camera.EyeY(size)-6.86f)<.001f,"Room changes clear the conversation");
     }
 
     internal static void Run()
     {
         Shopkeeper();
+        RoomCamera();
         ShopCamera();
         OrdersAndCoffee();
         PostalRoute();
