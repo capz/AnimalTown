@@ -334,7 +334,11 @@ internal sealed partial class TownGame
             else OnlineNotice("Clear the grass in front of the helipad before boarding.");
             return;
         }
-        if(room==TownShop.Room){int fixture=ShopLayout.Near(state,state.X,state.Z);if(fixture>=0&&fixture!=ShopLayout.Counter){OpenOnlineShop(fixture);return;}}
+        if(room==TownShop.Room){
+            // Hosted purchases stay on the server-authorized catalogue path.
+            int fixture=TalkingToShopkeeper?ShopLayout.Cabinet:ShopLayout.NearStock(state,state.X,state.Z);
+            if(fixture>=0){OpenOnlineShop(fixture);return;}
+        }
         int door=villagers.Doors.Nearby(state,0,facingYaw);
         if(door>=0){if(!TryReadOvernightNotice(door))OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.EnterRoom,A=door});return;}
         int first=state.Town.PlacedCount-visit.State.PlacementCount;
@@ -376,6 +380,7 @@ internal sealed partial class TownGame
         state.Facing=facingYaw;cachedPlayerHeight=PlayerHeight();if(room==0)RenderView.Prepare(state.X,state.Z,cachedPlayerHeight);
         StepActorAnimation(0,state.Species,moveClip);
         StepOnlineNpcAnimations(Clock.Timestamp);
+        StepShopkeeper();
         if(state.Town.Traffic.Snow!=null)state.Town.Traffic.Snow.TickSnowfall(weather.Snowing(0));
     }
     bool DrawOnlineUi(Color32 ink)

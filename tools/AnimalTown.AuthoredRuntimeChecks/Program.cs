@@ -63,7 +63,7 @@ internal static class Program
     private static void Main()
     {
         Selection();Routes();Levels();Cancellation();Failures();Pins();StaleOwner();PressureAndTeardown();
-        Console.WriteLine($"Authored villager runtime: {checks} checks passed for three levels, ownership, cancellation, admission, retries, pins and unchanged saves.");
+        Console.WriteLine($"Authored villager runtime: {checks} checks passed for authored resource routes, ownership, cancellation, admission, retries, pins and unchanged saves.");
     }
     private static void Selection()
     {
@@ -77,7 +77,7 @@ internal static class Program
     }
     private static void Routes()
     {
-        foreach(string name in VillagerAuthoredModels.Names)for(int lod=0;lod<3;lod++){
+        foreach(string name in VillagerAuthoredModels.Names)for(int lod=0;lod<VillagerAuthoredModels.Levels(name);lod++){
             using var model=ModelResources.LoadLodAsync(name,lod).GetAwaiter().GetResult();
             Check(Model.LastPath==ContentPaths.Root+VillagerAuthoredModels.ModelFile(name,lod),"Authored resource route "+name+"/"+lod);
         }

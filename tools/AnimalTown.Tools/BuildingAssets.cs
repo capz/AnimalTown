@@ -50,8 +50,14 @@ internal static class BuildingAssets
         for(int i=0;i<4;i++)floor.Box(cx/2,i*.48f,cz/2,cw/2,.06f,cd/2,2);
         // Coloured stock boxes make the unlimited catalogue cabinet visible without extra textures.
         for(int i=0;i<6;i++)floor.Box(cx/2+.05f+(i%3)*.22f,.12f+(i/3)*.48f,cz/2+.07f,.15f,.25f,.18f,i%2==0?13:10);
-        ShopLayout.Bounds(ShopLayout.Counter,out cx,out cz,out cw,out cd,out ch);floor.Box(cx/2,0,cz/2,cw/2,ch,cd/2,2);floor.Box(cx/2-.02f,ch,cz/2-.02f,cw/2+.04f,.06f,cd/2+.04f,7);
-        floor.Box(2.6f,ch+.06f,.12f,.3f,.22f,.2f,1);floor.Box(2.62f,ch+.28f,.12f,.26f,.05f,.13f,8);
+        // The solid fixture includes the staff lane. Only its front edge is the counter.
+        ShopLayout.Bounds(ShopLayout.Counter,out cx,out cz,out cw,out cd,out ch);
+        const float depth=.36f;
+        float back=(cz+cd-depth)/2;
+        floor.Box(cx/2,0,back,cw/2,ch,depth/2,2);
+        floor.Box(cx/2-.02f,ch,back-.02f,cw/2+.04f,.06f,depth/2+.04f,7);
+        floor.Box(2.92f,ch+.06f,back,.23f,.22f,.18f,1);
+        floor.Box(2.94f,ch+.28f,back,.19f,.05f,.13f,8);
         Write(Path.Combine(interior,"floor.glb"),floor,png);
         for(int wall=0;wall<4;wall++){
             var mesh=new MeshData();if(wall==0){mesh.Box(0,0,-.12f,4,2.8f,.12f,7);mesh.Box(0,1.95f,.005f,4,.22f,.04f,1);}

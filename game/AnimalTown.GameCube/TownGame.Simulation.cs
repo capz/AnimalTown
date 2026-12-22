@@ -14,6 +14,7 @@ internal sealed partial class TownGame
     private readonly KobanDuty kobanDuty=new KobanDuty();
     private bool officerLoaded=false;
     partial void AnimateKobanOfficer();
+    partial void StepShopkeeper();
     partial void RetireSnowResources();
     partial void RecordFallFootstep(float beforeX,float beforeZ);
 
@@ -82,6 +83,7 @@ internal sealed partial class TownGame
             int oldRoom=room;villagers.Tick(state);
             kobanDuty.Tick(state,screen=="lost",villagers.Doors.Owner(KobanSite.Building)>=0);
             AnimateKobanOfficer();
+            StepShopkeeper();
             FrameProfile.SlowUpdate("villagers",updateAt,tick);
             if(room!=oldRoom){walkingTicks=0;facingYaw=state.Facing;faceX=0;faceZ=room==0?1:-1;indoorCamera.Reset();}
         }

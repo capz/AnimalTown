@@ -22,7 +22,7 @@ internal sealed class VillagerShadows
     private VillagerShadowPatch job;
     internal VillagerShadows(int onlineActors=0)
     {
-        if(onlineActors<0||onlineActors>2)throw new System.ArgumentOutOfRangeException(nameof(onlineActors));
+        if(onlineActors<0||onlineActors>3)throw new System.ArgumentOutOfRangeException(nameof(onlineActors));
         entries=new Entry[BuildingWorld.Actors+onlineActors];
         for(int i=0;i<entries.Length;i++)entries[i]=new Entry();
     }

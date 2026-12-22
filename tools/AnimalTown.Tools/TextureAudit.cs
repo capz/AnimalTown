@@ -233,7 +233,7 @@ internal static class TextureAudit
         records.Add(new{source="generated:tree-detail-noise-v1",sourceSha=Convert.ToHexString(SHA256.HashData(treeDetail)),width=TexturePixels.Width(treeDetail),height=TexturePixels.Height(treeDetail),format=TexturePixels.Int(treeDetail,8),levels=TexturePixels.Int(treeDetail,24),residentBytes=treeDetail.Length-32,policy="shared-all-tree-species-seasons-repeat-trilinear"});
         byte[] uiGrain=LowPolyTree.DetailTexture(UiNoiseSettings.DefaultPercent,uniform:true);
         records.Add(new{source="generated:ui-bubble-noise-v2",sourceSha=Convert.ToHexString(SHA256.HashData(uiGrain)),width=TexturePixels.Width(uiGrain),height=TexturePixels.Height(uiGrain),format=TexturePixels.Int(uiGrain,8),levels=TexturePixels.Int(uiGrain,24),residentBytes=uiGrain.Length-32,policy="shared-ui-uniform-position-repeat-rgb-only-session-intensity"});
-        int expected=VillagerAppearance.Count*2+VillagerAuthoredModels.Count*(VillagerAuthoredModels.LodCount-1)+ModelLodCooker.Species.Length+2*2+BuildingCatalog.Count*8*2;
+        int expected=VillagerAppearance.Count*2+VillagerAuthoredModels.TotalLevels-VillagerAuthoredModels.AppearanceCount+ModelLodCooker.Species.Length+2*2+BuildingCatalog.Count*8*2;
         if(models!=expected)throw new InvalidDataException("Expected all appearance texture variants, the original species' geometric LODs and two resolutions for other models");
         if(buildingVertexColorModels!=BuildingCatalog.Count*7)throw new InvalidDataException("Expected texture-free models for all building parts");
         string originals=Path.Combine(root,"out/floor-sources.json");if(File.Exists(originals))records.Add(new{floorSourceProvenance=JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(originals))});

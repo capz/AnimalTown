@@ -10,6 +10,22 @@ All appearances use [progressive villager textures](model-texture-streaming.md).
 The sizes below describe import limits. Gameplay starts with a sampled 32×32
 atlas and reads the two higher levels on demand.
 
+## Hearth, the duck shopkeeper
+
+The four supplied files live under `assets/models/villagers/authored/duck-shopkeeper/`
+as `villager_duck_shopkeeper_LOD0.dndmodel` through `villager_duck_shopkeeper_LOD3.dndmodel`.
+Keep the source bytes intact. The cooker normalizes the Scene scale and native
+winding, then validates the common rig, animation clips and ATEY trailer.
+The 128, 128, 64 and 32 pixel maps have six, six, five and four mip levels.
+Each level stays paired with its own UVs. The exports contain no tint mask.
+
+Hearth is a service actor with a separate eye binding for the authored style 21.
+The horse keeps its own face and joints. The shop loads one whole model at a time
+and holds the existing model during a swap. The shop's shorter viewing distances
+use boundaries at 2.5, 4.25 and 6 metres with the standard half-metre return guard.
+Leaving the shop releases the model. The actor never takes a resident slot or
+writes a species ID to the memory card.
+
 ## Playable additions supplied on 2026-12-01
 
 | Villager | Input | Prepared source |

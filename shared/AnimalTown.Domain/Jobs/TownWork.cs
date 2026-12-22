@@ -64,7 +64,7 @@ public sealed partial class VillagerJobService
     public WorkProgress Progress=>!WorkAvailable||ledger.Work==null?default:ledger.Work.Workers[state.ActiveProfile];
     public int ProjectTotal=>ledger.Work==null?0:ledger.Work.Total;
     public bool BeachDay=>((state.Town.Day^state.Town.Seed)&1)==0;
-    private bool AtCounter=>state.Space==TownShop.Room&&ShopLayout.Near(state,state.X,state.Z)==ShopLayout.Counter;
+    private bool AtCounter=>state.Shopkeeper.InReach(state);
     private int Rotation(int count,int offset=0)=>(int)(((uint)state.Town.Seed+(long)state.Town.Day+state.ActiveProfile+offset)%count);
 
     private void SaveProgress(WorkProgress progress)

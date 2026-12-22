@@ -110,7 +110,11 @@ internal static class NeighbourFavorChecks
         state.Space=TownShop.Room;
         ShopLayout.Approach(ShopLayout.Cabinet,out state.X,out state.Z);
         Require(!service.TryCollectMedicine(out _),"Cabinet cannot give medicine");
+        state.X=4;state.Z=7;
+        for(int i=0;i<200;i++)state.Shopkeeper.Tick(state,false);
         ShopLayout.Approach(ShopLayout.Counter,out state.X,out state.Z);
+        Require(!service.TryCollectMedicine(out _),"The empty counter cannot dispense medicine");
+        state.X=state.Shopkeeper.X;
         var pockets=state.Pockets.ToArray();int wallet=state.Wallet;
         Require(service.TryCollectMedicine(out var patient)&&patient==Job(state).Requester&&!service.TryCollectMedicine(out _)
             &&wallet==state.Wallet&&pockets.SequenceEqual(state.Pockets),"One free dose per patient without a pocket item");

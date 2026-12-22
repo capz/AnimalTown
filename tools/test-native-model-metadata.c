@@ -1,6 +1,6 @@
 /* Test the production metadata reader without a console SDK or GPU. Texture
  * entry points are linked only so the complete production include is compiled;
- * reaching one is a fixture error. Pass the six authored replacement models. */
+ * reaching one is a fixture error. Pass the authored models with or without tint. */
 #include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -79,18 +79,19 @@ static void check_package(const char *path,DndArray *eyes){
     unsigned offset=dnd_model_u32(bytes+100),size=dnd_model_u32(bytes+104);
     assert(offset<=length&&size<=length-offset);
     unsigned end=(offset+size+31u)&~31u;
-    assert(end<=length&&length-end==224);
-    unsigned char saved[224];memcpy(saved,bytes+end,sizeof(saved));
+    assert(end<=length&&(length-end==224||length-end==96));
+    unsigned trailer=length-end;
+    unsigned char saved[224];memcpy(saved,bytes+end,trailer);
     fixture=(DndModel){.ready=true,.length=length,.nodes=dnd_model_u32(bytes+dnd_model_u32(bytes+20)),.package=bytes};
     expect(eyes,saved,true);
 
     /* No corruption in either independent record may leak an eye profile. */
-    for(unsigned i=0;i<224;i++){
+    for(unsigned i=0;i<trailer;i++){
         bytes[end+i]^=1;expect(eyes,saved,false);bytes[end+i]^=1;
     }
     /* ATEY-only legacy files remain supported; every other partial suffix
      * fails, even when it happens to contain a complete ATEY prefix. */
-    for(unsigned suffix=0;suffix<=224;suffix++){
+    for(unsigned suffix=0;suffix<=trailer;suffix++){
         fixture.length=end+suffix;put(bytes+8,fixture.length);
         expect(eyes,saved,suffix==96||suffix==224);
     }
@@ -106,19 +107,21 @@ static void check_package(const char *path,DndArray *eyes){
     eye[40]=0x7f;eye[41]=0xff;rehash(eye,96);expect(eyes,saved,false);memcpy(eye,saved,96);
     eye[34]=1;eye[32]=0xff;eye[33]=0xff;rehash(eye,96);expect(eyes,saved,false);memcpy(eye,saved,96);
 
-    /* Recompute checksums so these cases exercise the format contract, not
-     * merely rejection of bad hashes. The seven slots have stable IDs. */
-    const unsigned bad_tint_fields[]={7,8,9,116};
-    const unsigned char bad_tint_values[]={0,0,31,1};
-    for(unsigned i=0;i<sizeof(bad_tint_fields)/sizeof(*bad_tint_fields);i++){
-        tint[bad_tint_fields[i]]=bad_tint_values[i];rehash(tint,128);expect(eyes,saved,false);
-        memcpy(tint,saved+96,128);
+    if(trailer==224){
+        /* Recompute checksums so these cases exercise the format contract, not
+         * merely rejection of bad hashes. The seven slots have stable IDs. */
+        const unsigned bad_tint_fields[]={7,8,9,116};
+        const unsigned char bad_tint_values[]={0,0,31,1};
+        for(unsigned i=0;i<sizeof(bad_tint_fields)/sizeof(*bad_tint_fields);i++){
+            tint[bad_tint_fields[i]]=bad_tint_values[i];rehash(tint,128);expect(eyes,saved,false);
+            memcpy(tint,saved+96,128);
+        }
+        tint[9]=0;tint[10]='x';rehash(tint,128);expect(eyes,saved,false);memcpy(tint,saved+96,128);
+        memset(tint+4,0,4);rehash(tint,128);expect(eyes,saved,false);memcpy(tint,saved+96,128);
+        memset(tint+4,0,120);rehash(tint,128);expect(eyes,saved,true);
+        memcpy(tint+4+6*16,(unsigned char[]){0,0,0,1,'S','e','v','e','n'},9);
+        rehash(tint,128);expect(eyes,saved,true);memcpy(tint,saved+96,128);
     }
-    tint[9]=0;tint[10]='x';rehash(tint,128);expect(eyes,saved,false);memcpy(tint,saved+96,128);
-    memset(tint+4,0,4);rehash(tint,128);expect(eyes,saved,false);memcpy(tint,saved+96,128);
-    memset(tint+4,0,120);rehash(tint,128);expect(eyes,saved,true);
-    memcpy(tint+4+6*16,(unsigned char[]){0,0,0,1,'S','e','v','e','n'},9);
-    rehash(tint,128);expect(eyes,saved,true);memcpy(tint,saved+96,128);
 
     /* Reject invalid directory ranges before dereferencing trailer data. */
     put(bytes+100,UINT32_MAX);expect(eyes,saved,false);put(bytes+100,offset);
@@ -137,7 +140,7 @@ static void check_package(const char *path,DndArray *eyes){
     eyes->elements_are_references=true;expect(eyes,saved,false);eyes->elements_are_references=false;
     assert(!animaltown_model_eyes(0,eyes)&&!animaltown_model_eyes(7,NULL));
     expect(eyes,saved,true);
-    assert(!memcmp(saved,bytes+end,sizeof(saved)));
+    assert(!memcmp(saved,bytes+end,trailer));
     free(bytes);
 }
 int main(int argc,char **argv){

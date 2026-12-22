@@ -25,15 +25,16 @@ internal static class AuthoredVillagerModels
         if(!File.Exists(path))throw new InvalidDataException("Missing authored villager model: "+file);
         return File.ReadAllBytes(path);
     }
-    private static int Appearance(string name)=>VillagerAuthoredModels.AppearanceIds[Array.IndexOf(VillagerAuthoredModels.Names,name)];
-    private static int Edge(string name,int lod)=>name=="axolotl"?256>>lod:lod==2?64:128;
-    private static int Levels(string name)=>name=="raccoon"?3:2;
+    private static bool Duck(string name)=>name==VillagerAuthoredModels.Shopkeeper;
+    private static int Profile(string name)=>Duck(name)?VillagerAuthoredModels.ShopkeeperProfile:VillagerAuthoredModels.AppearanceIds[Array.IndexOf(VillagerAuthoredModels.Names,name)];
+    private static int Edge(string name,int lod)=>Duck(name)?128>>Math.Max(0,lod-1):name=="axolotl"?256>>lod:lod==2?64:128;
+    private static int Mips(string name,int lod)=>Duck(name)?6-Math.Max(0,lod-1):name=="raccoon"?3:2;
 
     internal static bool TryFile(string file,out string name,out int lod)
     {
         foreach(string candidate in VillagerAuthoredModels.Names){
-            if(file==candidate+".dndmodel"){name=candidate;lod=0;return true;}
-            for(int level=0;level<VillagerAuthoredModels.LodCount;level++)if(file==VillagerAuthoredModels.ModelFile(candidate,level)){
+            if(!Duck(candidate)&&file==candidate+".dndmodel"){name=candidate;lod=0;return true;}
+            for(int level=0;level<VillagerAuthoredModels.Levels(candidate);level++)if(file==VillagerAuthoredModels.ModelFile(candidate,level)){
                 name=candidate;lod=level;return true;
             }
         }
@@ -43,19 +44,19 @@ internal static class AuthoredVillagerModels
     internal static IEnumerable<string> Files()
     {
         foreach(string name in VillagerAuthoredModels.Names){
-            yield return name+".dndmodel";
-            for(int lod=0;lod<VillagerAuthoredModels.LodCount;lod++)yield return VillagerAuthoredModels.ModelFile(name,lod);
+            if(!Duck(name))yield return name+".dndmodel";
+            for(int lod=0;lod<VillagerAuthoredModels.Levels(name);lod++)yield return VillagerAuthoredModels.ModelFile(name,lod);
         }
     }
 
     internal static PackageInfo Inspect(byte[] package,string name,int lod,bool normalized=true)
     {
-        if(!VillagerAuthoredModels.Contains(name)||(uint)lod>=VillagerAuthoredModels.LodCount)throw new ArgumentOutOfRangeException(nameof(name));
+        if(!VillagerAuthoredModels.Contains(name)||(uint)lod>=VillagerAuthoredModels.Levels(name))throw new ArgumentOutOfRangeException(nameof(name));
         byte[][] sections=ModelLodCooker.Sections(package);
         if(Int(package,4)!=2||package.AsSpan(112,48).IndexOfAnyExcept((byte)0)>=0)
             throw new InvalidDataException("Authored models must retain their v2 package without streamed-atlas metadata: "+name);
         byte[] trailer=ModelEyes.Trailer(package);
-        if(trailer.Length!=EyeRecord.Length+ModelEyes.TintLength||trailer[5]!=Appearance(name))
+        if(trailer.Length!=EyeRecord.Length+(Duck(name)?0:ModelEyes.TintLength)||trailer[5]!=Profile(name))
             throw new InvalidDataException("Missing or mismatched authored eye/tint records: "+name);
 
         byte[] nodes=sections[0];int count=Int(nodes,0);
@@ -69,7 +70,7 @@ internal static class AuthoredVillagerModels
             if(Float(nodes,72+i*4)!=expected)throw new InvalidDataException("Unexpected authored Scene transform.");
         }
 
-        byte[] textures=sections[3];int edge=Edge(name,lod),levels=Levels(name),at=4;
+        byte[] textures=sections[3];int edge=Edge(name,lod),levels=Mips(name,lod),at=4;
         if(Int(textures,0)!=2)throw new InvalidDataException("Authored model must retain both material textures.");
         var maps=new TextureInfo[2];
         for(int i=0;i<maps.Length;i++){
@@ -105,9 +106,19 @@ internal static class AuthoredVillagerModels
         }
         if(at!=meshes.Length||vertices==0||Int(sections[4],0)==0||Int(sections[5],0)==0)throw new InvalidDataException("Incomplete authored geometry/rig/animations.");
         ValidateAnimationRoot(sections[5],count);
+        if(Duck(name)){
+            byte[] animations=sections[5];
+            var clips=new HashSet<string>();
+            for(int i=0,pos=4;i<Int(animations,0);i++){
+                clips.Add(Encoding.ASCII.GetString(animations,pos,64).TrimEnd('\0'));
+                pos+=72+Int(animations,pos+68);
+            }
+            if(!clips.Contains(ShopkeeperDuty.Idle)||!clips.Contains(ShopkeeperDuty.Walk))
+                throw new InvalidDataException("Duck shopkeeper requires idle and walking animations.");
+        }
         var bounds=ModelLodCooker.BindBounds(package);float multiplier=normalized?1:2;
         if(Math.Abs(bounds.Minimum.Y)>.00001f||Math.Abs((bounds.Maximum.Y-bounds.Minimum.Y)*multiplier-1)>.00001f||
-           Math.Abs((bounds.Maximum.X-bounds.Minimum.X)*multiplier-VillagerCollision.ModelWidth(Appearance(name)))>.00001f)
+           Math.Abs((bounds.Maximum.X-bounds.Minimum.X)*multiplier-(Duck(name)?ShopkeeperDuty.ModelWidth:VillagerCollision.ModelWidth(Profile(name))))>.00001f)
             throw new InvalidDataException("Authored model dimensions differ from the existing villager cylinder: "+name);
         var plan=ModelMemoryPlan.Estimate(package);
         if(plan.SharedBytes>ModelMemoryPlan.MaximumSharedBytes||plan.InstanceBytes>ModelMemoryPlan.MaximumInstanceBytes)
@@ -147,7 +158,7 @@ internal static class AuthoredVillagerModels
     private static void Cohort(string name,byte[][] packages,bool normalized)
     {
         byte[][] first=ModelLodCooker.Sections(packages[0]);byte[] trailer=ModelEyes.Trailer(packages[0]);
-        for(int lod=0;lod<VillagerAuthoredModels.LodCount;lod++){
+        for(int lod=0;lod<VillagerAuthoredModels.Levels(name);lod++){
             Inspect(packages[lod],name,lod,normalized);
             byte[][] sections=ModelLodCooker.Sections(packages[lod]);
             foreach(int section in new[]{4,5})if(!sections[section].SequenceEqual(first[section]))
@@ -197,35 +208,35 @@ internal static class AuthoredVillagerModels
     {
         string directory=Path.Combine(root,"out/disc");var staged=new Dictionary<string,byte[]>(StringComparer.Ordinal);var reports=new List<object>();
         foreach(string name in VillagerAuthoredModels.Names){
-            byte[][] source=Enumerable.Range(0,VillagerAuthoredModels.LodCount).Select(lod=>ReadRequired(root,VillagerAuthoredModels.SourceFile(name,lod))).ToArray();
+            byte[][] source=Enumerable.Range(0,VillagerAuthoredModels.Levels(name)).Select(lod=>ReadRequired(root,VillagerAuthoredModels.SourceFile(name,lod))).ToArray();
             Cohort(name,source,false);
             for(int lod=0;lod<source.Length;lod++){
                 byte[] package=Normalize(source[lod],name,lod,out int flipped);
                 staged.Add(VillagerAuthoredModels.ModelFile(name,lod),package);
-                if(lod==0)staged.Add(name+".dndmodel",package);
+                if(lod==0&&!Duck(name))staged.Add(name+".dndmodel",package);
                 var info=Inspect(package,name,lod);var plan=ModelMemoryPlan.Estimate(package);
-                reports.Add(new{appearance=Appearance(name),name,lod,source=VillagerAuthoredModels.SourceFile(name,lod),runtime=VillagerAuthoredModels.ModelFile(name,lod),sourceSha256=Hash(source[lod]),packageSha256=Hash(package),packageBytes=package.Length,info.Vertices,info.Triangles,rootScale=2,flippedTriangles=flipped,textures=info.Textures,plan.SharedBytes,plan.InstanceBytes,plan.OneInstancePeak});
+                reports.Add(new{eyeProfile=Profile(name),name,lod,source=VillagerAuthoredModels.SourceFile(name,lod),runtime=VillagerAuthoredModels.ModelFile(name,lod),sourceSha256=Hash(source[lod]),packageSha256=Hash(package),packageBytes=package.Length,info.Vertices,info.Triangles,rootScale=2,flippedTriangles=flipped,textures=info.Textures,plan.SharedBytes,plan.InstanceBytes,plan.OneInstancePeak});
             }
         }
         Directory.CreateDirectory(directory);RemoveLegacy(directory);
         foreach(var file in staged)File.WriteAllBytes(Path.Combine(directory,file.Key),file.Value);
         Validate(directory);ValidateSources(root);
         File.WriteAllText(Path.Combine(root,"out/authored-model-audit.json"),JsonSerializer.Serialize(new{schema=1,models=reports},new JsonSerializerOptions{WriteIndented=true})+"\n");
-        Console.WriteLine("Staged 6 authored villager LOD packages with normalized Scene roots, native winding and preserved UV/material/texture/eye/tint data.");
+        Console.WriteLine($"Staged {reports.Count} authored villager LOD packages with normalized Scene roots, native winding and preserved UV/material/texture/eye/tint data.");
     }
 
     internal static void Validate(string directory)
     {
         foreach(string name in VillagerAuthoredModels.Names){
-            byte[][] packages=Enumerable.Range(0,VillagerAuthoredModels.LodCount).Select(lod=>ReadRequired(directory,VillagerAuthoredModels.ModelFile(name,lod))).ToArray();
+            byte[][] packages=Enumerable.Range(0,VillagerAuthoredModels.Levels(name)).Select(lod=>ReadRequired(directory,VillagerAuthoredModels.ModelFile(name,lod))).ToArray();
             Cohort(name,packages,true);
-            if(!ReadRequired(directory,name+".dndmodel").SequenceEqual(packages[0]))throw new InvalidDataException("Authored LOD0 compatibility alias differs: "+name);
+            if(!Duck(name)&&!ReadRequired(directory,name+".dndmodel").SequenceEqual(packages[0]))throw new InvalidDataException("Authored LOD0 compatibility alias differs: "+name);
         }
     }
 
     internal static void ValidateSources(string root)
     {
-        foreach(string name in VillagerAuthoredModels.Names)for(int lod=0;lod<VillagerAuthoredModels.LodCount;lod++){
+        foreach(string name in VillagerAuthoredModels.Names)for(int lod=0;lod<VillagerAuthoredModels.Levels(name);lod++){
             byte[] expected=Normalize(ReadRequired(root,VillagerAuthoredModels.SourceFile(name,lod)),name,lod,out _);
             if(!ReadRequired(Path.Combine(root,"out/disc"),VillagerAuthoredModels.ModelFile(name,lod)).SequenceEqual(expected))
                 throw new InvalidDataException("Staged authored model differs from its source: "+name+"/"+lod);
@@ -245,7 +256,7 @@ internal static class AuthoredVillagerModels
         void Check(bool value,string message){checks++;if(!value)throw new InvalidDataException("Authored model check: "+message);}
         void Reject(Action action,string message){bool refused=false;try{action();}catch(InvalidDataException){refused=true;}Check(refused,message);}
         try{
-            foreach(string name in VillagerAuthoredModels.Names)for(int lod=0;lod<VillagerAuthoredModels.LodCount;lod++){
+            foreach(string name in VillagerAuthoredModels.Names)for(int lod=0;lod<VillagerAuthoredModels.Levels(name);lod++){
                 string source=VillagerAuthoredModels.SourceFile(name,lod),destination=Path.Combine(temporary,source);Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 File.Copy(Path.Combine(root,source),destination);
             }
@@ -255,7 +266,7 @@ internal static class AuthoredVillagerModels
             Cook(temporary);foreach(string file in stale)Check(!File.Exists(Path.Combine(disc,file)),"stale generated output survived staging: "+file);
             var first=Files().ToDictionary(file=>file,file=>File.ReadAllBytes(Path.Combine(disc,file)),StringComparer.Ordinal);
             Cook(temporary);foreach(var file in first)Check(File.ReadAllBytes(Path.Combine(disc,file.Key)).SequenceEqual(file.Value),"staging is not deterministic");
-            foreach(string name in VillagerAuthoredModels.Names)for(int lod=0;lod<VillagerAuthoredModels.LodCount;lod++){
+            foreach(string name in VillagerAuthoredModels.Names)for(int lod=0;lod<VillagerAuthoredModels.Levels(name);lod++){
                 string sourcePath=VillagerAuthoredModels.SourceFile(name,lod);byte[] source=File.ReadAllBytes(Path.Combine(root,sourcePath)),cooked=first[VillagerAuthoredModels.ModelFile(name,lod)];
                 Check(source.SequenceEqual(File.ReadAllBytes(Path.Combine(temporary,sourcePath))),"source export changed");
                 byte[][] original=ModelLodCooker.Sections(source),result=ModelLodCooker.Sections(cooked);
@@ -274,15 +285,15 @@ internal static class AuthoredVillagerModels
                 Check(ModelEyes.Trailer(source).SequenceEqual(ModelEyes.Trailer(cooked)),"authored eye or TNT1 bytes changed");
                 byte[] rebuilt=ModelEyes.Preserve(cooked,ModelLodCooker.Package(result,2));
                 Check(ModelEyes.Trailer(rebuilt).SequenceEqual(ModelEyes.Trailer(cooked)),"package rebuild lost TNT1");
-                byte[] imported=ModelEyes.Import(cooked,ModelEyes.Read(cooked)!,Appearance(name));
-                Check(ModelEyes.Tint(imported)!.SequenceEqual(ModelEyes.Tint(cooked)!),"eye override lost TNT1");
+                byte[] imported=ModelEyes.Import(cooked,ModelEyes.Read(cooked)!,Profile(name));
+                Check(ModelEyes.Trailer(imported).SequenceEqual(ModelEyes.Trailer(cooked)),"eye reimport changed authored metadata");
                 byte[] corrupt=cooked.ToArray();corrupt[^1]^=1;
-                Reject(()=>Inspect(corrupt,name,lod),"damaged tint checksum accepted");
+                Reject(()=>Inspect(corrupt,name,lod),"damaged metadata checksum accepted");
                 corrupt=cooked.ToArray();corrupt[Int(corrupt,68)+32]^=1;
                 Reject(()=>Inspect(corrupt,name,lod),"damaged material texture accepted");
             }
             // Exercise the real incremental postprocessing order with compact
-            // generated fixtures alongside the six complete authored exports.
+            // generated fixtures alongside the complete authored exports.
             foreach(string name in VillagerAppearance.Models.Where(name=>!VillagerAuthoredModels.Contains(name))){
                 byte[] fixture=ModelTextureMipChecks.Fixture();File.WriteAllBytes(Path.Combine(disc,name+".dndmodel"),fixture);
             }
@@ -290,7 +301,7 @@ internal static class AuthoredVillagerModels
             ModelTextureMips.Validate(disc);ModelMemoryCooker.Cook(temporary);ModelMemoryCooker.Validate(temporary);
             foreach(var file in first)Check(File.ReadAllBytes(Path.Combine(disc,file.Key)).SequenceEqual(file.Value),"legacy postprocessing changed an authored LOD");
             foreach(string name in VillagerAuthoredModels.Names)foreach(int edge in new[]{64,128})Check(!File.Exists(Path.Combine(disc,ModelTextureMips.PageName(name,edge))),"authored package gained an atlas companion");
-            string missing=Path.Combine(disc,VillagerAuthoredModels.ModelFile("raccoon",2));File.Delete(missing);
+            string missing=Path.Combine(disc,VillagerAuthoredModels.ModelFile(VillagerAuthoredModels.Shopkeeper,3));File.Delete(missing);
             Reject(()=>Validate(disc),"missing authored LOD accepted");
             Console.WriteLine($"Authored villager checks passed: {checks} preservation, staging, trailer, whole-LOD payload and memory assertions.");
         }finally{if(Directory.Exists(temporary))Directory.Delete(temporary,true);}

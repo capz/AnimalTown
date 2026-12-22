@@ -375,7 +375,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         buildings=new BuildingRenderer(worldRoot,actorVisibility.Occlusion){InteriorView=indoorCamera};
         buildings.SetTextureFree(config.TextureFreeBuildings);
         trees=new LowPolyTrees(worldRoot);terrain=new TerrainRenderer{GroundTexture64=UserOptionsStorage.Current.GroundTexture64,CliffVisibilityRequested=config.EnableCliffVisibility};
-        villagerShadows=new VillagerShadows(state.IsOnlineProjection?2:1);
+        villagerShadows=new VillagerShadows(state.IsOnlineProjection?3:1);
         trees.SetTextureFree(config.TextureFreeTrees);
         buildings.Memory=visualMemory.Pressure;modelResidency.Memory=visualMemory.Pressure;
         trees.Memory=visualMemory.Pressure;droppedItems.Memory=visualMemory.Pressure;
@@ -474,6 +474,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
 #endif
         for(int i=0;i<actors.Length;i++){actors[i]?.Dispose();actors[i]=null;}
         ReleaseKobanOfficer();
+        ReleaseShopkeeper();
         visualSwap?.Dispose();visualSwap=null;
         if(unadopted!=null&&Array.IndexOf(models,unadopted)<0)unadopted.Dispose();
         for(int i=0;i<models.Length;i++){models[i]?.Dispose();models[i]=null!;}
@@ -669,6 +670,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(!afterDraw){
             RefreshResidencyDemand(at);
             PrepareKobanOfficer(at);
+            PrepareShopkeeper(at);
         }
         // Draw publishes one final camera mask; both residency opportunities
         // consume it instead of repeating visibility collection.
@@ -1370,6 +1372,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
 #if ANIMALTOWN_ONLINE_PLAY
         if(session.Online!=null)PrepareOnlineActorShadows(size,mat);
 #endif
+        if(ShopkeeperPresent&&Visible(state.Shopkeeper.X,ShopkeeperDuty.Back,VillagerCollision.ModelScale))
+            villagerShadows.Set(BuildingWorld.Actors+(state.IsOnlineProjection?2:0),room,state.Shopkeeper.X,ShopkeeperDuty.Back,size,mat);
         if(OfficerPresent){
             var v=kobanDuty.Officer;
             if(Visible(v.PosX,v.PosZ,VillagerCollision.ModelScale))
@@ -1640,6 +1644,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
 #endif
         FrameProfile.End(7,phase);phase=FrameProfile.Start();
         DrawKobanOfficer();
+        DrawShopkeeper();
         ModelAt(0);
         if(batchedDrawing)DrawActors();
 #if ANIMALTOWN_ONLINE_PLAY

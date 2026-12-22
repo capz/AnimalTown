@@ -43,7 +43,7 @@ if($plan.tooling.Count){
     if('authored-model' -in $plan.tooling -or 'depot' -in $plan.tooling){Run dotnet @('run','--project','tools/AnimalTown.AuthoredRuntimeChecks','-c','Release')}
 }
 $commands=@{
-    'model-metadata'='cc -std=c11 -O2 -Wall -Wextra -Werror tools/test-native-model-metadata.c -o /tmp/animaltown-model-metadata && /tmp/animaltown-model-metadata assets/models/villagers/authored/raccoon/LOD0.dndmodel assets/models/villagers/authored/raccoon/LOD1.dndmodel assets/models/villagers/authored/raccoon/LOD2.dndmodel assets/models/villagers/authored/axolotl/LOD0.dndmodel assets/models/villagers/authored/axolotl/LOD1.dndmodel assets/models/villagers/authored/axolotl/LOD2.dndmodel'
+    'model-metadata'='cc -std=c11 -O2 -Wall -Wextra -Werror tools/test-native-model-metadata.c -o /tmp/animaltown-model-metadata && /tmp/animaltown-model-metadata assets/models/villagers/authored/raccoon/LOD0.dndmodel assets/models/villagers/authored/raccoon/LOD1.dndmodel assets/models/villagers/authored/raccoon/LOD2.dndmodel assets/models/villagers/authored/axolotl/LOD0.dndmodel assets/models/villagers/authored/axolotl/LOD1.dndmodel assets/models/villagers/authored/axolotl/LOD2.dndmodel assets/models/villagers/authored/duck-shopkeeper/villager_duck_shopkeeper_LOD*.dndmodel'
     helipad='python3 tools/helipad-vector.py --check'
     online='python3 tests/native-online.py'
     jobs='cc -std=c11 -D_DEFAULT_SOURCE -Wall -Wextra -Werror tests/native-job-calendar.c -o /tmp/animaltown-job-calendar && /tmp/animaltown-job-calendar && python3 tests/native-jobs.py'

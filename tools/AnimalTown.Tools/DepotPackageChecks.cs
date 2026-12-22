@@ -58,7 +58,7 @@ internal static class DepotPackageChecks
                 File.WriteAllBytes(Path.Combine(disc,species+"-tex128.dndmodel"),fixture);
                 File.WriteAllBytes(Path.Combine(disc,species+".dndmodel"),fixture);
             }
-            foreach(string species in VillagerAuthoredModels.Names)for(int lod=0;lod<VillagerAuthoredModels.LodCount;lod++){
+            foreach(string species in VillagerAuthoredModels.Names)for(int lod=0;lod<VillagerAuthoredModels.Levels(species);lod++){
                 string source=VillagerAuthoredModels.SourceFile(species,lod),destination=Path.Combine(root,source);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);File.Copy(Path.Combine(sourceRoot,source),destination);
             }
@@ -112,7 +112,7 @@ internal static class DepotPackageChecks
                     Check(archive.GetEntry("apps/animaltown/"+species+"-lod1-tex128.dndmodel")!=null,"coarse villager package is included: "+species);
                 }
                 foreach(string species in VillagerAuthoredModels.Names){
-                    for(int lod=0;lod<VillagerAuthoredModels.LodCount;lod++){
+                    for(int lod=0;lod<VillagerAuthoredModels.Levels(species);lod++){
                         string name=VillagerAuthoredModels.ModelFile(species,lod);var entry=archive.GetEntry("apps/animaltown/"+name);
                         Check(entry!=null,"authored LOD is included: "+name);
                         using var input=entry!.Open();using var bytes=new MemoryStream();input.CopyTo(bytes);
@@ -122,7 +122,7 @@ internal static class DepotPackageChecks
                 }
                 Check(!archive.Entries.Any(e=>ModelVariants.Oversized(e.FullName)),"all oversized world/model variants are excluded from the standalone package");
                 var memoryEntry=archive.GetEntry("apps/animaltown/"+ModelMemoryCooker.DiscName);Check(memoryEntry!=null&&memoryEntry.Length==16+ModelMemoryCatalog.Count*ModelMemoryCatalog.Stride,"package-bound startup memory catalog is included");
-                Check(archive.GetEntry("apps/animaltown/"+ModelMemoryCooker.AuthoredDiscName)?.Length==8+8*VillagerAuthoredModels.Count*VillagerAuthoredModels.LodCount,"all authored LOD memory plans are included");
+                Check(archive.GetEntry("apps/animaltown/"+ModelMemoryCooker.AuthoredDiscName)?.Length==8+8*VillagerAuthoredModels.TotalLevels,"all authored LOD memory plans are included");
             }
             File.WriteAllText(Path.Combine(disc,"mbedTLS-LICENSE.txt"),"mbedTLS fixture");
             Reject(()=>DepotPackage.Payload(disc),"reject a partial set of networking notices");

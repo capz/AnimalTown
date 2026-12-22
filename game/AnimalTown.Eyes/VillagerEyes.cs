@@ -6,18 +6,21 @@ internal static partial class VillagerEyes
 {
     private static readonly PolygonEyes eyes=new PolygonEyes();
     private static readonly float[] matrix=new float[16];
-    private static readonly EyeJoint[] bind=new EyeJoint[EyeSurface.All.Length];
-    private static readonly EyeJoint[] second=new EyeJoint[EyeSurface.All.Length];
+    // A service model can reuse a style ID without sharing its joint binding
+    // or face dimensions with a selectable villager wearing that style.
+    internal const int ServiceFit=EyeRecord.Count;
+    private static readonly EyeJoint[] bind=new EyeJoint[ServiceFit+1];
+    private static readonly EyeJoint[] second=new EyeJoint[ServiceFit+1];
     private static int prepared,bound;
     private static readonly byte[] scratch=new byte[EyeRecord.Length];
-    private static readonly byte[]?[] profiles=new byte[EyeRecord.Count][];
-    private static readonly EyeSurface[] surfaces=new EyeSurface[EyeRecord.Count];
+    private static readonly byte[]?[] profiles=new byte[ServiceFit+1][];
+    private static readonly EyeSurface[] surfaces=new EyeSurface[ServiceFit+1];
     static partial void ReadProfile(Model model,byte[] buffer);
 
     internal static int Style(int appearance,int requested=-1)
     {
         var b=profiles[appearance];
-        return b==null?appearance:EyeRecord.Resolve(b,requested);
+        return b==null?(appearance==ServiceFit?0:appearance):EyeRecord.Resolve(b,requested);
     }
 
     private static Face Fit(byte[] b,int at)=>new(EyeRecord.U16(b,at),EyeRecord.U16(b,at+2),
@@ -26,13 +29,14 @@ internal static partial class VillagerEyes
 
     // The pinned player sheds its DNMD header, textures and optional trailer
     // before its first instance exists. Capture the fit separately from bind.
-    internal static void Prepare(int appearance,Model model)
+    internal static void Prepare(int appearance,Model model,int profile=-1)
     {
         if((prepared&(1<<appearance))!=0)return;
+        if(profile<0)profile=appearance;
         scratch[0]=0;
-        surfaces[appearance]=EyeSurface.All[appearance];
+        surfaces[appearance]=EyeSurface.All[profile];
         ReadProfile(model,scratch);
-        if(EyeRecord.Valid(scratch,model.NodeCount)&&scratch[5]==appearance){
+        if(EyeRecord.Valid(scratch,model.NodeCount)&&scratch[5]==profile){
             var b=new byte[EyeRecord.Length];
             Array.Copy(scratch,b,b.Length);
             profiles[appearance]=b;
@@ -43,10 +47,19 @@ internal static partial class VillagerEyes
         prepared|=1<<appearance;
     }
 
+    internal static void BindService(int profile,ModelInstance actor)
+    {
+        prepared&=~(1<<ServiceFit);bound&=~(1<<ServiceFit);
+        profiles[ServiceFit]=null;
+        Prepare(ServiceFit,actor.Model,profile);
+        Register(ServiceFit,actor);
+    }
+
     internal static void Register(int appearance,ModelInstance actor)
     {
         if((bound&(1<<appearance))!=0)return;
         Prepare(appearance,actor.Model);
+        if(appearance==ServiceFit&&profiles[appearance]==null)return;
         var surface=surfaces[appearance];
         if(surface.Node>=actor.Model.NodeCount||(surface.OtherPercent>0&&surface.Other>=actor.Model.NodeCount))return;
         actor.GetNodeTransform(surface.Node,matrix);
@@ -86,6 +99,6 @@ internal static partial class VillagerEyes
         if(b!=null)eyes.Fit(Fit(b,36),Fit(b,44),EyeRecord.I16(b,48));
         int look=Style(appearance);
         var iris=IrisColor.Palette[EyeCatalog.Styles[look].Swatch];
-        eyes.Draw(renderer,pose,appearance,look,iris,gaze,0,opening);
+        eyes.Draw(renderer,pose,b==null?appearance:b[5],look,iris,gaze,0,opening);
     }
 }
