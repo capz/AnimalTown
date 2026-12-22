@@ -13,7 +13,6 @@ internal sealed partial class TownGame
     private int[]? shopkeeperPlans;
     private int shopkeeperTicket,shopkeeperLoading,shopkeeperLod=-1,shopkeeperWanted=-1;
     private long shopkeeperRetry;
-    private bool shopkeeperWalking;
 
     private bool ShopkeeperPresent=>room==TownShop.Room&&shopkeeperActor!=null;
     private bool ShopkeeperInReach=>ShopkeeperPresent&&state.Shopkeeper.InReach(state);
@@ -22,13 +21,8 @@ internal sealed partial class TownGame
     {
         if(room!=TownShop.Room)return;
         indoorCamera.TickShopConversation(screen!="world");
-        state.Shopkeeper.Tick(state,screen!="world");
-        if(shopkeeperActor==null)return;
-        if(shopkeeperWalking!=state.Shopkeeper.Walking){
-            shopkeeperWalking=state.Shopkeeper.Walking;
-            shopkeeperActor.Animator.Play(shopkeeperWalking?ShopkeeperDuty.Walk:ShopkeeperDuty.Idle,true);
-        }
-        shopkeeperActor.Update(1f/30);
+        state.Shopkeeper.Tick(state);
+        shopkeeperActor?.Update(1f/30);
     }
 
     // Only the shop needs this actor. A pending whole-package swap never
@@ -69,8 +63,7 @@ internal sealed partial class TownGame
             }
             instance=model.CreateInstance(ModelMemoryPlan.MaximumInstanceBytes);
             VillagerEyes.BindService(VillagerAuthoredModels.ShopkeeperProfile,instance);
-            shopkeeperWalking=duty.Walking;
-            instance.Animator.Play(shopkeeperWalking?ShopkeeperDuty.Walk:ShopkeeperDuty.Idle,true);
+            instance.Animator.Play(ShopkeeperDuty.Idle,true);
             shopkeeperPose.Parent=worldRoot;
             const float size=VillagerCollision.ModelScale;
             shopkeeperPose.LocalScale=new Vector3(size,size,size);
@@ -103,7 +96,7 @@ internal sealed partial class TownGame
         visualMemory.Pressure.Cancel(shopkeeperTicket);shopkeeperTicket=0;
         DisposeShopkeeperActor();
         shopkeeperWanted=-1;shopkeeperRetry=0;
-        state.Shopkeeper.Tick(state,false);
+        state.Shopkeeper.Tick(state);
     }
 
     private void DrawShopkeeper()
