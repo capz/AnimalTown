@@ -664,6 +664,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     {
         if(!resourcesReady)return;
         long at=Clock.Timestamp;
+        bool exiting=villagers.Doors.PlayerExiting;
+        // Reclaim before sampling headroom and admitting outdoor scenery.
+        if(exiting&&!AuditSceneryOnly)modelTextures.ResetForExit(at);
 #if ANIMALTOWN_ONLINE_PLAY
         if(!afterDraw)PrepareOnlineActors(at,false);
 #endif
@@ -678,7 +681,6 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(terrain.ReclaimWaterOptics())visualMemory.Sample(Clock.Timestamp,true);
         long deadline=residencyBudget.Begin(afterDraw);
         var crossing=villagers.Doors.Actors[0];
-        bool exiting=villagers.Doors.Busy(0)&&crossing.Destination.Space.IsTown;
         snowExitReady=false;
         visualMemory.Prepare(state,villagers.Doors,room==0||exiting||outdoorModelLookahead,
             trees,droppedItems,buildings,at,deadline);
@@ -728,7 +730,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         PrepareOnlineActors(Clock.Timestamp,true);
 #endif
         for(int actor=1;actor<actors.Length;actor++)if((changedActors&(1<<actor))!=0){restartClips[actor]=true;appliedClips[actor]=-2;if(actors[actor]!=null)attention.Register(actor-1,actors[actor]!);}
-        if(!AuditSceneryOnly)PumpVillagerTextures(deadline,NeededVillagersReady&&loadingModel==null&&
+        if(!AuditSceneryOnly&&!exiting)PumpVillagerTextures(deadline,NeededVillagersReady&&loadingModel==null&&
             modelResidency.PendingSpecies<0&&modelLod.PendingSpecies<0&&!(visualSwap?.Loading??false)&&!buildings.RequiredWorkPending&&
             (room!=0||terrainExitReady)&&!villagers.Doors.Busy(0)&&uvDebug==0&&requestedUv<0);
         residencyBudget.End();

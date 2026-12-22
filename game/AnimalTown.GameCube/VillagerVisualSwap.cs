@@ -114,14 +114,20 @@ internal sealed class VillagerVisualSwap : IDisposable
 
     internal void Require(GameState state,ActorFrameVisibility visibility,bool pinFull=false,PortalSystem? doors=null)
     {
+        bool exiting=doors?.PlayerExiting==true;
         for(int actor=0;actor<owned.Length;actor++){
             live[actor]=owned[actor]!=null&&VillagerAppearanceSelection.Present(state,actor)&&actors[actor]?.Model==owned[actor];
             if(!live[actor])continue;
             int id=state.ActorAppearance(actor);
             if(!VillagerAuthoredModels.Contains(id)||lodLengths==null)continue;
-            essential[actor]=actor==0||pinFull||NeedsFullIndoor(state,doors,actor);
-            int next=essential[actor]?0:current[actor];
-            if(!essential[actor]&&visibility.Visible[actor]){
+            essential[actor]=actor==0||pinFull||(!exiting&&NeedsFullIndoor(state,doors,actor));
+            // A hidden resident may still be waiting for its turn on the
+            // single reader after the player has finished the crossing.
+            const int lowest=VillagerAuthoredModels.LodCount-1;
+            int next=current[actor];
+            if(essential[actor])next=0;
+            else if(exiting||wanted[actor]==lowest)next=lowest;
+            if(!essential[actor]&&!exiting&&visibility.Visible[actor]){
                 var location=visibility.Locations[actor];
                 next=VillagerLod.SelectAuthored(location.X-state.X,location.Z-state.Z,wanted[actor]);
             }
@@ -149,7 +155,7 @@ internal sealed class VillagerVisualSwap : IDisposable
     }
     internal bool FullForSpace(GameState state,PortalSystem doors,int space)
     {
-        if(space==0)return true;
+        if(space==0||doors.PlayerExiting)return true;
         for(int actor=0;actor<owned.Length;actor++)if(owned[actor]!=null&&current[actor]!=0&&
             actors[actor]?.Model==owned[actor]&&VillagerAppearanceSelection.Present(state,actor)&&UsesSpace(state,doors,actor,space))return false;
         return true;

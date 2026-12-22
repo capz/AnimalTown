@@ -61,6 +61,13 @@ internal sealed class ModelTextureResidency : IDisposable
         }
         Memory.RequestObservation();
     }
+    internal void ResetForExit(long now)
+    {
+        // Include hidden species, appearance overrides and the officer. Zero
+        // drops both extra chains and requires a fresh base draw on return.
+        Array.Clear(edges,0,edges.Length);
+        Pump(now,now,false);
+    }
     private int State(int slot)
     {
         float target=reclaim&&edges[slot]>0?32:edges[slot];
