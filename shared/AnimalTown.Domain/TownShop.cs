@@ -152,13 +152,12 @@ public static class ShopLayout
         }
         else if(fixture==Cabinet){x=.2f;z=.1f;w=1.5f;d=.6f;height=1.6f;}
         // Block the entire staff lane so visitors cannot slip behind the desk.
-        else{x=3;z=.1f;w=3.5f;d=1.1f;height=.9f;}
+        else{x=3;z=.1f;w=3.5f;d=.7f;height=.9f;}
     }
     public static void Approach(int fixture,out float x,out float z)
     {
         Bounds(fixture,out x,out z,out float w,out float d,out _);
         if(fixture==Cabinet){x=1.25f;z=1.1f;}
-        else if(fixture==Counter){x=ShopkeeperDuty.Center;z=1.55f;}
         else if(fixture<4){x+=w*.5f;z=1.85f;}
         else if(fixture<8){x+=w*.5f;z=6.15f;}
         else if(fixture<12){x=fixture<10?1.65f:6.35f;z+=d*.5f;}

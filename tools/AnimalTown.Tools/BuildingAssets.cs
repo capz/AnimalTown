@@ -52,15 +52,26 @@ internal static class BuildingAssets
         for(int i=0;i<6;i++)floor.Box(cx/2+.05f+(i%3)*.22f,.12f+(i/3)*.48f,cz/2+.07f,.15f,.25f,.18f,i%2==0?13:10);
         // The solid fixture includes the staff lane. Only its front edge is the counter.
         ShopLayout.Bounds(ShopLayout.Counter,out cx,out cz,out cw,out cd,out ch);
-        const float depth=.36f;
-        float back=(cz+cd-depth)/2;
+        // Recess the north wall into a serving alcove. The original front edge
+        // and walkable floor stay in place for saved positions and guest routes.
+        const float depth=.36f,recess=.26f;
+        float back=(cz+cd-depth)/2,left=cx/2,right=(cx+cw)/2;
+        floor.Quad(new(left,0,-recess),new(left,0,0),new(right,0,0),new(right,0,-recess),5);
         floor.Box(cx/2,0,back,cw/2,ch,depth/2,2);
         floor.Box(cx/2-.02f,ch,back-.02f,cw/2+.04f,.06f,depth/2+.04f,7);
         floor.Box(2.92f,ch+.06f,back,.23f,.22f,.18f,1);
         floor.Box(2.94f,ch+.28f,back,.19f,.05f,.13f,8);
         Write(Path.Combine(interior,"floor.glb"),floor,png);
         for(int wall=0;wall<4;wall++){
-            var mesh=new MeshData();if(wall==0){mesh.Box(0,0,-.12f,4,2.8f,.12f,7);mesh.Box(0,1.95f,.005f,4,.22f,.04f,1);}
+            var mesh=new MeshData();
+            if(wall==0){
+                mesh.Box(0,0,-.12f,left,2.8f,.12f,7);
+                mesh.Box(right,0,-.12f,4-right,2.8f,.12f,7);
+                mesh.Box(left,0,-recess-.03f,right-left,2.8f,.03f,7);
+                mesh.Quad(new(left,0,-recess),new(left,2.8f,-recess),new(left,2.8f,-.12f),new(left,0,-.12f),7);
+                mesh.Quad(new(right,0,-recess),new(right,0,-.12f),new(right,2.8f,-.12f),new(right,2.8f,-recess),7);
+                mesh.Box(0,1.95f,.005f,4,.22f,.04f,1);
+            }
             if(wall==1)mesh.Box(4,0,0,.12f,2.8f,4,7);if(wall==3)mesh.Box(-.12f,0,0,.12f,2.8f,4,7);
             if(wall==2){mesh.Box(0,0,4,1.45f,2.8f,.12f,7);mesh.Box(2.55f,0,4,1.45f,2.8f,.12f,7);mesh.Box(1.45f,2.15f,4,1.1f,.65f,.12f,7);}
             Write(Path.Combine(interior,new[]{"north","east","south","west"}[wall]+".glb"),mesh,png);

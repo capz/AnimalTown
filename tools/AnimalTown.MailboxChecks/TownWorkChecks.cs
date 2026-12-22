@@ -159,6 +159,8 @@ internal static class TownWorkChecks
     {
         var state=new GameState(209){Space=TownShop.Room,X=4,Z=7};
         state.Rollover(100,100);
+        Require(BuildingWorld.Segment(state,TownShop.Room,1.5f,1.35f,3.25f,1.35f)&&
+            BuildingWorld.CanStand(state,TownShop.Room,4.75f,1.3f),"Guest aisle and previous counter saves remain walkable");
         var duty=state.Shopkeeper;
         Require(duty.X==ShopkeeperDuty.Center&&!duty.Walking&&!duty.InReach(state),"Hearth starts behind the counter");
         bool walked=false;

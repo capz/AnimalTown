@@ -375,7 +375,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         buildings=new BuildingRenderer(worldRoot,actorVisibility.Occlusion){InteriorView=indoorCamera};
         buildings.SetTextureFree(config.TextureFreeBuildings);
         trees=new LowPolyTrees(worldRoot);terrain=new TerrainRenderer{GroundTexture64=UserOptionsStorage.Current.GroundTexture64,CliffVisibilityRequested=config.EnableCliffVisibility};
-        villagerShadows=new VillagerShadows(state.IsOnlineProjection?3:1);
+        villagerShadows=new VillagerShadows(state.IsOnlineProjection?2:1);
         trees.SetTextureFree(config.TextureFreeTrees);
         buildings.Memory=visualMemory.Pressure;modelResidency.Memory=visualMemory.Pressure;
         trees.Memory=visualMemory.Pressure;droppedItems.Memory=visualMemory.Pressure;
@@ -1373,7 +1373,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(session.Online!=null)PrepareOnlineActorShadows(size,mat);
 #endif
         if(ShopkeeperPresent&&Visible(state.Shopkeeper.X,ShopkeeperDuty.Back,VillagerCollision.ModelScale))
-            villagerShadows.Set(BuildingWorld.Actors+(state.IsOnlineProjection?2:0),room,state.Shopkeeper.X,ShopkeeperDuty.Back,size,mat);
+            villagerShadows.SetAttendant(room,state.Shopkeeper.X,ShopkeeperDuty.Back,size,mat);
         if(OfficerPresent){
             var v=kobanDuty.Officer;
             if(Visible(v.PosX,v.PosZ,VillagerCollision.ModelScale))

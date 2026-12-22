@@ -5,7 +5,7 @@ namespace AnimalTown;
 public sealed class ShopkeeperDuty
 {
     public const float ModelWidth=.77797356f;
-    public const float Center=4.75f,Back=.56f;
+    public const float Center=4.75f,Back=.16f;
     public const string Idle="human_000090",Walk="human_000089";
     public float X {get;private set;}=Center;
     public float Yaw {get;private set;}
@@ -18,7 +18,7 @@ public sealed class ShopkeeperDuty
     {
         if(state.Space!=TownShop.Room)return false;
         float dx=state.X-X,dz=state.Z-Back;
-        return dz>0&&Math.Abs(dx)<.9f&&dx*dx+dz*dz<1.7f*1.7f;
+        return dz>0&&Math.Abs(dx)<.9f&&dx*dx+dz*dz<1.9f*1.9f;
     }
 
     // A customer in the shared aisle can turn around to inspect the island.

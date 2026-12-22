@@ -22,7 +22,7 @@ internal sealed class VillagerShadows
     private VillagerShadowPatch job;
     internal VillagerShadows(int onlineActors=0)
     {
-        if(onlineActors<0||onlineActors>3)throw new System.ArgumentOutOfRangeException(nameof(onlineActors));
+        if(onlineActors<0||onlineActors>2)throw new System.ArgumentOutOfRangeException(nameof(onlineActors));
         entries=new Entry[BuildingWorld.Actors+onlineActors];
         for(int i=0;i<entries.Length;i++)entries[i]=new Entry();
     }
@@ -37,6 +37,16 @@ internal sealed class VillagerShadows
         if(!e.Wanted.SameRegion(p)||e.Revision==0)e.Revision++;
         e.Wanted=p;e.Active=true;
         e.Center[0]=x;e.Center[1]=z;
+    }
+    // Native coverage has ten actor slots. Give customers priority when
+    // both remote players and every local villager are visible in the shop.
+    internal void SetAttendant(int space,float x,float z,int size,bool entryMat)
+    {
+        for(int i=entries.Length-1;i>0;i--){
+            if(entries[i].Active)continue;
+            Set(i,space,x,z,size,entryMat);
+            return;
+        }
     }
     private bool Dirty(int i)=>entries[i].Active&&(!entries[i].Ready||!entries[i].Built.SameRegion(entries[i].Wanted));
     internal bool Advance()
