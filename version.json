@@ -1937,6 +1937,15 @@
         "Homes show their owner's name below the time.",
         "Step outside to see the date and weekday again."
       ]
+    },
+    {
+      "id": "building-memory-recovery",
+      "lines": [
+        "Buildings can load with less free memory while you explore town.",
+        "The game frees unused terrain cache space and can load a simpler building part.",
+        "Memory messages show what the waiting building part needs.",
+        "If a doorway cannot load, you stay on the original side."
+      ]
     }
   ]
 }

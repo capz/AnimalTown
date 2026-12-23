@@ -120,3 +120,30 @@ public sealed class ModelMemoryCatalog
         if(species<0||species>=Count||lengths[species]!=length)throw new InvalidOperationException("Villager package does not match its cooked memory plan");
     }
 }
+
+// Two records per part in building catalog order, textured then vertex color.
+// Retention copies the mesh before releasing the DNMD, so include the extra
+// package charge in OneInstancePeak even for a direct file load.
+public sealed class BuildingMemoryCatalog
+{
+    public const string FileName="building-memory.bin";
+    public const int Magic=0x424d5031,Parts=7,RecordBytes=8;
+    private readonly byte[] data;
+    private int Read(int i)=>data[i]|data[i+1]<<8|data[i+2]<<16|data[i+3]<<24;
+    public BuildingMemoryCatalog(byte[] bytes)
+    {
+        data=bytes;
+        if(bytes.Length!=8+BuildingCatalog.Count*Parts*2*RecordBytes||Read(0)!=Magic||Read(4)!=BuildingCatalog.Count)
+            throw new InvalidOperationException("Invalid building memory catalog");
+        for(int i=8;i<bytes.Length;i+=RecordBytes){
+            int length=Read(i),peak=Read(i+4);
+            if(length<160||length>256*1024||peak<2*length+ModelMemoryPlan.LoadGuardBytes||peak>1024*1024)
+                throw new InvalidOperationException("Invalid building memory estimate");
+        }
+    }
+    public static string Name(BuildingDefinition d,int part)
+        =>part==0?d.Exterior:part==1?d.Door:part==2?d.Floor:part==3?d.North:part==4?d.East:part==5?d.South:d.West;
+    private static int Offset(int slot,bool plain)=>8+(slot*2+(plain?1:0))*RecordBytes;
+    public int Peak(int slot,bool plain)=>Read(Offset(slot,plain)+4);
+    public int Length(int slot,bool plain)=>Read(Offset(slot,plain));
+}

@@ -26,6 +26,15 @@ internal sealed partial class TerrainRenderer : IDisposable
         return true;
     }
     private TerrainArchive? archive;
+    internal bool ReclaimGrowth()
+    {
+        if(legacy||archive==null||!archive.Ready||NativeTerrain.Stat(8)<=512*1024)return false;
+        if(NativeTerrain.Trim()==1)return true;
+        // A prefetched section can pin the last chunk. Drop at most one
+        // per opportunity and retry after the next completed frame.
+        archive.RetireGuard();
+        return false;
+    }
     private bool legacy=false; // The rolling stream supplies non-ring geometry on classic floors.
     internal bool SuspendForSave(){waterBump.Suspend();return !legacy&&archive!=null&&archive.SuspendForSave();}
     internal void ResumeAfterSave(){archive?.ResumeAfterSave();}

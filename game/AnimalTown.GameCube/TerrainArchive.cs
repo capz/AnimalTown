@@ -370,6 +370,12 @@ internal sealed partial class TerrainArchive
             selection.Sections[at]=section;prefetchPriority[at]=priority;
         }
     }
+    internal void RetireGuard()
+    {
+        if(pendingView>=0||!presentable)return;
+        prefetchBlocked=true;
+        EvictPrefetched();
+    }
     private bool EvictPrefetched()
     {
         int section=-1;float farthest=-1;

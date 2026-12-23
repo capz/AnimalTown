@@ -16,13 +16,13 @@ public sealed class VisualMemoryPressure
     private readonly int[] tickets=new int[32],reservations=new int[32];
     private readonly bool[] completed=new bool[32];
     private int nextTicket=1;
-    private int waitingPeak;
-    private long waitingUntil;
+    private int waitingPeak,foregroundPeak;
+    private long waitingUntil,foregroundUntil;
     public int ReservedBytes {get;private set;}
     public int WaitingPeakBytes=>waitingPeak;
     public int SpendableBytes=>Math.Max(0,FreeBytes-SafetyBytes-ReservedBytes);
     // A low watermark alone is normal on console and does not imply a stall.
-    public int BlockedBytes(long now)=>waitingPeak>SpendableBytes?waitingPeak:now<RetryAt?FailedRequestBytes:0;
+    public int BlockedBytes(long now)=>now<foregroundUntil&&foregroundPeak>SpendableBytes?foregroundPeak:now<RetryAt?FailedRequestBytes:0;
     public bool RequiresObservation {get;private set;}=true;
     public void RequestObservation()=>RequiresObservation=true;
     public void Observe(int freeBytes,int failures,int failedRequestBytes,long now)
@@ -37,6 +37,7 @@ public sealed class VisualMemoryPressure
         if(failed||failedRequestBytes>0)FailedRequestBytes=Math.Max(0,failedRequestBytes);
         if(failed){RetryAt=now+FailureBackoffUs;UnderPressure=true;recoveredAt=-1;}
         if(now>=waitingUntil||(long)FreeBytes-SafetyBytes-ReservedBytes>=waitingPeak)waitingPeak=0;
+        if(now>=foregroundUntil||foregroundPeak<=SpendableBytes)foregroundPeak=0;
         if(FreeBytes<LowBytes){UnderPressure=true;recoveredAt=-1;}
         else if(UnderPressure&&FreeBytes>=HighBytes&&now>=RetryAt&&waitingPeak==0){
             if(recoveredAt<0)recoveredAt=now;
@@ -58,6 +59,14 @@ public sealed class VisualMemoryPressure
         if(requestedBytes<0)throw new ArgumentOutOfRangeException("requestedBytes");
         FailedRequestBytes=requestedBytes;RetryAt=now+FailureBackoffUs;UnderPressure=true;recoveredAt=-1;RequiresObservation=true;
     }
+    // Background package planning can request eviction, but its overlap
+    // estimate is neither a ticket nor the cost of the visible loading stage.
+    public void RequestReclamation(int bytes,long now)
+    {
+        if(bytes<=0||now<RetryAt||bytes<=SpendableBytes)return;
+        if(bytes>waitingPeak)RequiresObservation=true;
+        UnderPressure=true;recoveredAt=-1;waitingPeak=Math.Max(waitingPeak,bytes);waitingUntil=now+FailureBackoffUs;
+    }
     public bool TryReserve(int bytes,long now,bool essential,out int ticket)
     {
         ticket=0;if(!CanAdmit(bytes,now,essential)){
@@ -65,8 +74,8 @@ public sealed class VisualMemoryPressure
             // still above the ordinary low watermark. Do not invent a malloc
             // failure/backoff; let eligible owners retire immediately.
             if(essential&&bytes>0&&now>=RetryAt){
-                if(bytes>waitingPeak)RequiresObservation=true;
-                UnderPressure=true;recoveredAt=-1;waitingPeak=Math.Max(waitingPeak,bytes);waitingUntil=now+FailureBackoffUs;
+                RequestReclamation(bytes,now);
+                foregroundPeak=Math.Max(foregroundPeak,bytes);foregroundUntil=now+FailureBackoffUs;
             }
             return false;
         }

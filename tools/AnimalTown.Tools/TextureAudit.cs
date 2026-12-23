@@ -74,7 +74,7 @@ internal static class TextureAudit
     {
         ModelTextureMips.Validate(Path.Combine(root,"out/disc"));
         AuthoredVillagerModels.ValidateSources(root);
-        ModelMemoryCooker.Validate(root);
+        ModelMemoryCooker.Validate(root);ModelMemoryCooker.Buildings(root,true);
         var records=new List<object>();int models=0,buildingVertexColorModels=0;
         foreach(string path in Directory.GetFiles(Path.Combine(root,"out/disc"),"*.dndmodel").Order())
         {

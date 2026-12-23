@@ -35,6 +35,7 @@ static class Program
             else if(args[0]=="model-mips-restore")ModelTextureMips.Run(Root,true);
             else if(args[0]=="model-mips-check")ModelTextureMipChecks.Run();
             else if(args[0]=="model-memory")ModelMemoryCooker.Cook(Root);
+            else if(args[0]=="building-memory")ModelMemoryCooker.Buildings(Root,false);
             else if(args[0]=="model-memory-check")ModelMemoryCooker.Check();
             else if(args[0]=="model-body-audit")VillagerBodyAudit.Run(Root);
             else if(args[0]=="texture-audit")TextureAudit.Run(Root);
@@ -294,6 +295,7 @@ static class Program
         if(!seen.Contains("terrain.cfg"))throw new InvalidDataException("Missing terrain configuration");
         if(seen.Contains(NeutralFloorAssets.FullTexture)&&(!seen.Contains(FloorTexture.Outdoor32File)||!seen.Contains(FloorTexture.Outdoor64File)))
             throw new InvalidDataException("Missing selectable outdoor ground texture");
+        if(!seen.Contains(BuildingMemoryCatalog.FileName))throw new InvalidDataException("Missing building memory plan");
         if(!seen.Contains("buildings.bin"))throw new InvalidDataException("Missing building catalog");
         for(int type=0;type<AnimalTown.BuildingCatalog.Count;type++){
             var d=AnimalTown.BuildingCatalog.Get(type);foreach(string model in new[]{d.Exterior,d.Door,d.Floor,d.North,d.East,d.South,d.West}){

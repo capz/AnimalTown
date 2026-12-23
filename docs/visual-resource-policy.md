@@ -6,6 +6,21 @@ the player's doorway pinned.
 Waiting for visual restoration does not consume the doorway's traffic timeout;
 crowding and stale-location checks still cancel invalid crossings.
 
+## Building memory recovery
+
+The cooker writes package lengths and peak bytes for both versions of each
+building part to `building-memory.bin`. The peak includes a second package
+charge to cover the temporary geometry copy during retention. A blocked part
+reports its own peak. Background villager estimates can request eviction
+without appearing as foreground memory requirements.
+
+While a building waits, the terrain cache can return one unused 256 KiB
+growth chunk per pass, down to 512 KiB. Active transfers and published
+aliases prevent release. After 1.5 seconds the loader can use the smaller
+vertex-color version for that part until eviction. After six seconds an
+uncommitted doorway is cancelled. If the current view still cannot load,
+retries continue and B offers an exit with an unsaved-progress warning.
+
 ## System memory admission
 
 The [extended play measurements](performance/2026-12-18-memory-pressure/README.md)

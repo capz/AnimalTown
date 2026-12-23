@@ -372,7 +372,10 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         }
         if(room==0&&state.HousePlaced&&!state.CanWalk(state.X,state.Z,0))state.MoveToHouseEntrance();
         DebugOverlay.WriteLine("ANIMALTOWN WORLD RENDERERS BEGIN");
-        buildings=new BuildingRenderer(worldRoot,actorVisibility.Occlusion){InteriorView=indoorCamera};
+        buildings=new BuildingRenderer(worldRoot,actorVisibility.Occlusion){
+            InteriorView=indoorCamera,
+            Plans=new BuildingMemoryCatalog(File.ReadAllBytes(ContentPaths.Asset(BuildingMemoryCatalog.FileName)))
+        };
         buildings.SetTextureFree(config.TextureFreeBuildings);
         trees=new LowPolyTrees(worldRoot);terrain=new TerrainRenderer{GroundTexture64=UserOptionsStorage.Current.GroundTexture64,CliffVisibilityRequested=config.EnableCliffVisibility};
         villagerShadows=new VillagerShadows(state.IsOnlineProjection?2:1);
@@ -515,6 +518,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
                 // Admit the compact kit before large species packages occupy MEM1.
                 if(!loadingBuildingsStarted){loadingBuildingsStarted=true;DebugOverlay.WriteLine("ANIMALTOWN BUILDINGS LOAD BEGIN");}
                 ConfigureBuildingDemand();
+                ReclaimBuildingMemory();
                 bool complete=buildings.AdvanceLoading(state,villagers.Doors);loadingLabel=buildings.LoadingLabel;if(!complete)return;
                 buildings.Begin(villagers.Doors);
                 for(int actor=0;actor<BuildingWorld.Actors;actor++){
@@ -616,6 +620,13 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         finally{terrain.BakeWorkDeadline=0;}
         return terrain.Ready;
     }
+    private void ReclaimBuildingMemory()
+    {
+        if(buildings.BlockedBytes>0&&terrain.ReclaimGrowth())visualMemory.Sample(Clock.Timestamp,true);
+    }
+    private bool buildingRecovery;
+    private string? waitStage;
+    private int waitBytes;
     private long blockedSince=-1,lastBlocked,refreshWaitText;
     private string? waitText;
     private void DrawLoading(string? stage=null,bool landscape=false)
@@ -623,17 +634,33 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         FrameProfile.SceneState(landscape?2:1);
         var memory=visualMemory.Pressure;
         long now=Clock.Timestamp;
-        int blocked=memory.BlockedBytes(now);
+        bool buildingStage=stage=="Loading buildings"||stage==null&&loadingBuildingsStarted&&!loadingBuildingsReady;
+        buildingRecovery=buildingStage&&!loadingFailed&&!Saving&&buildings.TimedOut(now);
+        if(buildingRecovery){
+            string action="B: title (unsaved play lost)";
+#if ANIMALTOWN_ONLINE_PLAY
+            if(session.Online!=null)action="B: leave online play";
+#endif
+            if(waitText==null||waitBytes!=-1||waitStage!=buildings.LoadingLabel){
+                waitStage=buildings.LoadingLabel;waitBytes=-1;
+                waitText="Low memory. Retrying.\n"+waitStage+"\n"+action;
+            }
+            LoadingScreen.Draw(waitText,font);
+            return;
+        }
+        int blocked=buildingStage?buildings.BlockedBytes:memory.BlockedBytes(now);
+        string label=buildingStage?buildings.LoadingLabel:stage??loadingLabel;
         if(!loadingFailed&&blocked>0){
             // Brief gaps between allocator backoff and the next retry should
             // not restart the delay on every failed attempt.
             if(blockedSince<0||now-lastBlocked>500000)blockedSince=now;
             lastBlocked=now;
             if(now-blockedSince>=1500000){
-                if(waitText==null||now>=refreshWaitText){
+                if(waitText==null||now>=refreshWaitText||waitStage!=label||waitBytes!=blocked){
+                    waitStage=label;waitBytes=blocked;
                     refreshWaitText=now+1000000;
-                    waitText="Waiting for memory\n"+(stage??loadingLabel)+"\nNeed "+(1+(blocked-1)/1024)+" KiB / "+memory.SpendableBytes/1024+" KiB available";
-                    DebugOverlay.WriteLine("ANIMALTOWN MEMORY WAIT "+(stage??loadingLabel)+" need "+blocked+" available "+memory.SpendableBytes+" reserved "+memory.ReservedBytes);
+                    waitText="Waiting for memory\n"+label+"\nNeed "+(1+(blocked-1)/1024)+" KiB / "+memory.SpendableBytes/1024+" KiB available";
+                    DebugOverlay.WriteLine("ANIMALTOWN MEMORY WAIT "+label+" need "+blocked+" available "+memory.SpendableBytes+" reserved "+memory.ReservedBytes);
                 }
                 LoadingScreen.Draw(waitText,font);
                 return;
@@ -678,6 +705,15 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         // Draw publishes one final camera mask; both residency opportunities
         // consume it instead of repeating visibility collection.
         visualMemory.Sample(at);
+        if(!afterDraw){
+            ReclaimBuildingMemory();
+            if(buildings.TimedOut(at)&&villagers.Doors.Busy(0)&&!villagers.Doors.Actors[0].Committed){
+                villagers.Doors.Cancel(0);exiting=false;
+                ConfigureBuildingDemand();
+                buildings.PrepareDemand(state,villagers.Doors,at,true);
+                RefreshResidencyDemand(at);
+            }
+        }
         if(terrain.ReclaimWaterOptics())visualMemory.Sample(Clock.Timestamp,true);
         long deadline=residencyBudget.Begin(afterDraw);
         var crossing=villagers.Doors.Actors[0];
@@ -853,6 +889,16 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private void HandleInput(ControllerState p)
     {
         if(Saving){FinishSave();return;}
+        if(buildingRecovery&&buildings.TimedOut(Clock.Timestamp)){
+            if(p.B.WasPressed){
+#if ANIMALTOWN_ONLINE_PLAY
+                if(session.Online!=null){session.Online.ReturnRequested=true;return;}
+#endif
+                if(session.Flight.Active)session.Flight.Cancel();
+                ExitToTitle=true;
+            }
+            return;
+        }
         // Input can open and close a UI between 30 Hz movement ticks.
         if(screen!="world"&&screen!="plot"||p.L.IsHeld&&p.R.IsHeld||villagers.Doors.Busy(0))walkingTicks=0;
         if(FrameProfile.Controls(p))
@@ -1384,6 +1430,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     }
     internal void Draw()
     {
+        buildingRecovery=false;
         observedCamera=false;observedRoom=room;observedPlayerX=state.X;observedPlayerZ=state.Z;
         observedNpcDraw=observedPendingNpcDraw=observedRemoteDraw=0;rain.ResetDrawObservation();
         if(!resourcesReady||session.Flight.Phase==FlightPhase.Cruise){

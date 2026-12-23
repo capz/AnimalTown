@@ -9,29 +9,30 @@ internal static class TerrainStreamChecks
             foreach(bool wide in new[]{false,true}){
                 RenderView.SetWidescreen(wide);
                 var stream=new TerrainStream();
-                // Follow the failing diagonal, then cross the 254, 257 and
-                // 258 request rows in both directions. Use half-metre bucket centers.
+                int highWater=TerrainStream.InitialCapacity;
+                // Cross the diagonal and reverse at half-metre bucket centers.
+                // The one-row guard no longer fills all 256 slots.
                 foreach(var (x,z) in new[]{
                     (30.25f,42.25f),(31.75f,43.75f),(30.25f,42.25f),
                     (32.25f,38.75f),(32.25f,39.25f),(32.25f,39.75f),(32.25f,40.25f),
                     (32.25f,39.75f),(32.25f,39.25f),(32.25f,38.75f)}){
                     stream.Prepare(x,z);
-                    if(z==39.25f||z==39.75f||z==43.75f)
-                        Check((stream.WantedCount==TerrainStream.Capacity)==wide,"prefetch limit");
+                    highWater=Math.Max(highWater,stream.WantedCount);
+                    Check(stream.WantedCount>stream.VisibleCount&&stream.WantedCount<=(wide?180:144),"prefetch limit");
                     for(int i=0;stream.BuildSlot>=0;i++){
                         Check(i<TerrainStream.Capacity,"stream did not settle");
                         stream.Complete();
                         stream.Prepare(x,z);
                     }
                     Check(stream.Ready&&stream.Presentable&&stream.MissingWanted==0,"incomplete view");
+                    Check(stream.Count<=highWater,"cache grew beyond simultaneous demand");
                     CheckCoverage(stream,x,z);
                     if(wide&&z==39.75f){
-                        // The last two requests are nearer than the far corners
-                        // of the first row. Simply stopping at 256 loses both.
+                        // Keep the near guard on both passes through this row.
                         var slots=new HashSet<(int,int)>();
                         for(int i=0;i<stream.Count;i++)slots.Add((stream.X[i],stream.Z[i]));
-                        Check(slots.Count==TerrainStream.Capacity,"duplicate cache slot");
-                        Check(slots.Contains((40,60))&&slots.Contains((48,60)),"late prefetch discarded");
+                        Check(slots.Count==stream.Count,"duplicate cache slot");
+                        Check(slots.Contains((16,52))&&slots.Contains((40,52)),"late prefetch discarded");
                         Check(!slots.Contains((-48,-20))&&!slots.Contains((104,-20)),"distant prefetch retained");
                     }
                 }

@@ -49,6 +49,11 @@ internal static class DepotPackageChecks
                 if(name=="opening.bnr")bytes=DiscBannerFile.Create(new byte[6144],version);if(name=="runtime.cfg")bytes=new byte[]{3};
                 File.WriteAllBytes(Path.Combine(directory,name),bytes);
             }
+            for(int part=0;part<BuildingMemoryCatalog.Parts;part++)
+                foreach(bool plain in new[]{false,true})
+                    File.WriteAllBytes(Path.Combine(disc,TexturePolicy.BuildingModelFile(BuildingMemoryCatalog.Name(BuildingCatalog.Get(0),part),plain)),ModelTextureMipChecks.Fixture());
+            ModelMemoryCooker.Buildings(root,false);
+            ModelMemoryCooker.Buildings(root,true);
             // Startup admission is part of the real runtime payload. Generate
             // its catalog and coarse models from valid, checksum-bearing DNMD
             // fixtures rather than supplying a placeholder .bin or weakening
@@ -156,6 +161,7 @@ internal static class DepotPackageChecks
             }
             Mutated("../outside");Mutated("/apps/animaltown/default.dol");Mutated("Apps/animaltown/extra.txt");Mutated("apps/animaltown/DEFAULT.DOL");
             Mutated("apps/animaltown/other.dol");Mutated("apps/animaltown/wordmark.dndtex");Mutated("apps/animaltown/version.md",Encoding.ASCII.GetBytes("1.2.4"));
+            Mutated("apps/animaltown/"+BuildingMemoryCatalog.FileName);
             Mutated("apps/animaltown/"+ModelMemoryCooker.DiscName);
             foreach(string species in ModelLodCooker.Species)Mutated("apps/animaltown/"+species+"-lod1-tex128.dndmodel");
             foreach(string file in AuthoredVillagerModels.Files())Mutated("apps/animaltown/"+file);
