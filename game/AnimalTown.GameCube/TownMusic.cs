@@ -47,12 +47,14 @@ internal static class TownMusic
         int offset=Word(page,0),length=Word(page,4);
         if(offset<8+8*count||length<32||(long)offset+length>file.Length)return false;
         file.Position=offset;
-        if(!Read(file,page,32)||Word(page,0)!=0x41544d31||Word(page,28)!=0)return false; // ATM1
+        if(!Read(file,page,32))return false;
+        int magic=Word(page,0),loopStart=Word(page,28);
+        if(magic!=0x41544d32&&(magic!=0x41544d31||loopStart!=0))return false;
         int mode=Word(page,4),rate=Word(page,8),channels=Word(page,12),frames=Word(page,16);
         int bytes=Word(page,20),expected=Word(page,24);
         if((mode!=1&&mode!=2)||(channels!=2&&!(mode==1&&channels==1))||
            (rate!=16000&&rate!=24000&&rate!=32000)||frames<1024||frames>Limit||
-           bytes<=0||bytes>Limit||length!=bytes+32)return false;
+           loopStart<0||loopStart>=frames||bytes<=0||bytes>Limit||length!=bytes+32)return false;
         int raw=mode==1?frames*channels*2:((frames+13)/14)*16;
         if(bytes!=((raw+31)&~31))return false;
 
@@ -61,6 +63,10 @@ internal static class TownMusic
            stats.AllocationCount>=248||!Aram.TryAllocate(bytes,out var buffer))return false;
         using(buffer){
             int hash=unchecked((int)2166136261u);
+            if(magic==0x41544d32){
+                for(int i=0;i<32;i++)
+                    if(i<24||i>=28)hash=unchecked((hash^page[i])*16777619);
+            }
             for(int at=0;at<bytes;at+=page.Length){
                 int n=Math.Min(page.Length,bytes-at);
                 if(!Read(file,page,n))return false;
@@ -74,7 +80,7 @@ internal static class TownMusic
             if(hash!=expected)return false;
             var format=mode==2?AramMusicFormat.StereoDspAdpcm:
                 channels==1?AramMusicFormat.Mono16:AramMusicFormat.Stereo16;
-            if(!AramMusic.TryPlay(buffer,format,frames,rate,0.375f))return false;
+            if(!AramMusic.TryPlayLoop(buffer,format,frames,rate,loopStart,frames,0.375f))return false;
             DebugOverlay.WriteLine(mode==1?"ANIMALTOWN MUSIC DIRECT DSP":"ANIMALTOWN MUSIC BUFFERED ADPCM");
             return true;
         }

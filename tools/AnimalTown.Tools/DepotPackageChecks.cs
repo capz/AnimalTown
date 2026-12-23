@@ -100,7 +100,12 @@ internal static class DepotPackageChecks
             Field(4,1);Field(8,32000);Field(12,1);Field(16,1024);Field(20,2048);
             File.WriteAllBytes(song,track);
             Reject(()=>MusicBank.Build(root),"reject damaged music before staging");
-            Field(24,MusicTrack.Checksum(track.AsSpan(MusicTrack.Header)));
+            Field(24,MusicTrack.Checksum(track));
+            File.WriteAllBytes(song,track);
+            MusicBank.Build(root);
+            "ATM2"u8.CopyTo(track);
+            Field(28,173);
+            Field(24,MusicTrack.Checksum(track));
             File.WriteAllBytes(song,track);
             MusicBank.Build(root);
             string zip=Path.Combine(root,"AnimalTown-1.2.3-depot.zip");DepotPackage.Build(root,zip);

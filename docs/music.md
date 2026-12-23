@@ -3,8 +3,8 @@
 Give the agent a recording and the name you want for it. The agent runs
 the .NET companion app with FFmpeg on the import machine. Only the resulting
 `assets/music/*.atm` files belong in Git. Keep originals outside the checkout
-or in ignored scratch space. Use an already trimmed loop with no trailing
-silence. Playback repeats the entire track.
+or in ignored scratch space. Without markers, playback repeats the entire
+track. With markers, the intro plays once and the chosen region repeats.
 
 With the compiled tools ZIP, install the .NET 8 runtime and FFmpeg, then
 run this from the extracted tools directory.
@@ -26,6 +26,43 @@ replacement. The second command validates and packs all tracks into
 `out/disc/town-music.bin`. The console build does this automatically, including
 incremental builds. Disc and SD use identical banks. No FFmpeg installation
 is needed to build or play previously imported music.
+
+## Importing a loop
+
+The converter reads embedded ADX v3/v4 loops without a sidecar. For other
+recordings, place an SDK loop file beside the input as `recording.flac.loops.json`,
+or pass `--loops` with an Audacity label export or SDK JSON file. In Audacity,
+select a **region** and add a name. Point labels have no duration and are ignored.
+
+```sh
+dotnet music/AnimalTown.Music.dll theme.adx theme.atm
+dotnet music/AnimalTown.Music.dll town.wav town.atm --loops labels.txt --loop morning
+```
+
+For example, this SDK file plays the first two seconds once and then
+repeats the next twelve seconds.
+
+```json
+{
+  "version": 1,
+  "defaultLoop": "morning",
+  "loops": [
+    { "name": "morning", "startSeconds": 2, "endSeconds": 14 }
+  ]
+}
+```
+
+`--loop` takes precedence over `defaultLoop`. A single region is selected
+automatically. For multiple regions without a default, specify the name.
+To override an embedded ADX loop, pass the original region definitions with
+`--loops`. Prefer the original recording and its markers when available to
+avoid encoding compressed audio twice.
+
+The importer reports the selected interval in frames per channel at the
+output rate. The start is inclusive and the end exclusive. It stores just
+the intro, the region and its restart position in one `.atm` file. The
+unused outro takes no ARAM. Keep source audio and label files out of Git.
+The game still accepts older whole-track ATM1 files.
 
 ## Choosing a playback mode
 

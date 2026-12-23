@@ -46,6 +46,53 @@ with tempfile.TemporaryDirectory() as temp:
     run(*convert, corrupt, direct, "--replace", reject=True)
     run(*pack, root)
     run(*convert, source, root / "mono.atm", "--mono", "--rate", "16000")
+
+    def marked(track, start, end):
+        data = track.read_bytes()
+        if (data[:4] != b"ATM2" or struct.unpack_from(">I", data, 28)[0] != start
+                or struct.unpack_from(">I", data, 16)[0] != end):
+            raise AssertionError("Unexpected loop interval")
+
+    # Named, sub-frame markers. The import drops the outro, never the intro.
+    labels = root / "labels.txt"
+    labels.write_text("0.5\t0.5\tpoint\n0.25\t1.5\tverse\n0.125125\t1.875375\tchorus\n")
+    for path, mode in [(direct, "direct"), (buffered, "buffered")]:
+        run(*convert, source, path, "--mode", mode, "--loops", labels, "--loop", "chorus", "--replace")
+        marked(path, 4004, 60012)
+    if direct.stat().st_size != 32 + ((60012 * 4 + 31) & ~31):
+        raise AssertionError("Outro retained")
+    run(*pack, root)
+    run(check, bank)
+    previous = direct.read_bytes()
+    for name in [[], ["--loop", "point"], ["--loop", "missing"]]:
+        run(*convert, source, direct, "--loops", labels, *name, "--replace", reject=True)
+    if direct.read_bytes() != previous:
+        raise AssertionError("Invalid loop replaced good output")
+    for start in [4005, 60012, 0xffffffff]:
+        data = bytearray(previous)
+        struct.pack_into(">I", data, 28, start)
+        direct.write_bytes(data)
+        run(*pack, root, reject=True)
+
+    sidecar = Path(str(source) + ".loops.json")
+    sidecar.write_text('{"version":1,"defaultLoop":"intro","loops":'
+                       '[{"name":"intro","startSeconds":0.25,"endSeconds":2}]}')
+    run(*convert, source, direct, "--rate", "16000", "--mono", "--replace")
+    marked(direct, 4000, 32000)
+    sidecar.unlink()
+    # Build an ADX v3 fixture with an embedded range, without a sidecar.
+    adx = root / "embedded.adx"
+    run("ffmpeg", "-v", "error", "-i", source, "-c:a", "adpcm_adx", adx)
+    raw = adx.read_bytes()
+    offset = struct.unpack_from(">H", raw, 2)[0] + 4
+    header = bytearray(raw[:20] + bytes(38) + b"(c)CRI")
+    struct.pack_into(">H", header, 2, 60)
+    struct.pack_into(">HIIIII", header, 22, 1, 1, 4004, 64 + 125 * 36, 60012, 64 + 1876 * 36)
+    adx.write_bytes(header + raw[offset:])
+    run(*convert, adx, buffered, "--mode", "buffered", "--rate", "16000", "--replace")
+    marked(buffered, 2002, 30006)
+    run(*pack, root)
+
     with wave.open(str(source), "wb") as file:
         file.setparams((2, 2, 32000, 0, "NONE", ""))
         file.writeframes(bytes(32000 * 4 * 60))

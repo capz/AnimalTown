@@ -23,7 +23,9 @@ $engineRoot=Join-Path $packageCache "capz.hypercube.gamecube/$engineVersion"
 $sdkVersion=[string]$sdkMetadata.package.metadata.version
 $assetVersion=(Get-Content (Join-Path (Split-Path $PSScriptRoot -Parent) '.config/dotnet-tools.json') -Raw|ConvertFrom-Json).tools.'dolphindotnet.assets'.version
 [xml]$toolsProject=Get-Content (Join-Path (Split-Path $PSScriptRoot -Parent) 'tools/AnimalTown.Tools/AnimalTown.Tools.csproj') -Raw
-if($assetVersion -ne $sdkVersion -or [string]$toolsProject.Project.PropertyGroup.DndAssetsVersion -ne $sdkVersion){throw 'Compiler, Assets tool and Imaging package must use the same DolphinDotNet version'}
+[xml]$musicProject=Get-Content (Join-Path $PSScriptRoot 'AnimalTown.Music/AnimalTown.Music.csproj') -Raw
+if($assetVersion -ne $sdkVersion -or [string]$toolsProject.Project.PropertyGroup.DndAssetsVersion -ne $sdkVersion -or
+   [string]$musicProject.Project.PropertyGroup.DndAssetsVersion -ne $sdkVersion){throw 'Compiler, Assets tool, Imaging and music converter must use the same DolphinDotNet version'}
 $runtimeDependency=$engineMetadata.package.metadata.dependencies.group.dependency|Where-Object id -eq 'DolphinDotNet.GameCube'
 if([string]$runtimeDependency.version -ne "[$sdkVersion]"){
     # Hypercube 28's SDK dependency is exact. SDK 326 retains the original
@@ -34,7 +36,7 @@ if([string]$runtimeDependency.version -ne "[$sdkVersion]"){
     # The reviewed SDK adds ARAM music playback while retaining
     # Hypercube 55's graphics entry points and the shared Font APIs.
     # Keep the compiler, assets and additive runtime override explicitly pinned.
-    $fontOverride=$engineVersion -eq '0.1.0-preview.55.1' -and [string]$runtimeDependency.version -eq '[0.1.0-preview.379.1]' -and $sdkVersion -eq '0.1.0-preview.424.1'
+    $fontOverride=$engineVersion -eq '0.1.0-preview.55.1' -and [string]$runtimeDependency.version -eq '[0.1.0-preview.379.1]' -and $sdkVersion -eq '0.1.0-preview.426.1'
     if((!$legacyOverride -and !$fontOverride) -or
        [string]$runtimeOverride.Version -ne "[$sdkVersion]"){
         throw 'Engine/runtime mismatch without a verified explicit override'

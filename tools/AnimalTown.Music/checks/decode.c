@@ -24,6 +24,7 @@ int main(int argc,char **argv) {
     assert(second==24+word(bank+12) && second+word(bank+20)==(unsigned)length);
     unsigned char *a=bank+24,*b=bank+second;
     assert(word(a+4)==1 && word(b+4)==2 && word(a+16)==word(b+16));
+    assert(!memcmp(a,"ATM2",4) && !memcmp(b,"ATM2",4) && word(a+28)==word(b+28));
     unsigned frames=word(a+16);
     DndAudioSpan span={.samples=frames,.interleave=8,.stride=16,.channel={0,8}};
     DndAudioSource source={.data=b+32,.size=word(b+20),.codec=1,.channels=2,.samples=frames,

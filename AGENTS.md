@@ -42,9 +42,13 @@ When the user supplies music, run the companion app for each source before
 committing. Read the attachment in place or use an ignored temporary path.
 Run `dotnet run -c Release --project tools/AnimalTown.Music -- INPUT assets/music/track-name.atm`
 with a descriptive lowercase name. Use `--replace` only for requested replacements.
+Preserve embedded ADX markers. For an Audacity region export or a separate
+JSON definition use `--loops PATH` and select the requested region with
+`--loop NAME`. If multiple regions have no default and the user hasn't
+chosen one, ask which to use. Check the printed frame interval before packing.
 Run `dotnet run -c Release --project tools/AnimalTown.Tools -- music .`
 to check the bank. Commit only the converted `.atm` tracks. Never commit original
-recordings, intermediate audio, test loops or the generated bank. See
+recordings, label files, loop sidecars, intermediate audio, test loops or the generated bank. See
 `docs/music.md` for rates, size limits and playback modes.
 
 # World art
