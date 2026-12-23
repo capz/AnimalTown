@@ -112,7 +112,7 @@ internal sealed class ModelResidency
         // owns this larger planning bound. The eventual ticket is only peak.
         // This leaves room for both sampled native growth and the still-live
         // reservation while required landscape work uses its small next grant.
-        if(Memory.TryReserve(headroom,now,true,out int probe))Memory.Cancel(probe);
+        Memory.RequestReclamation(headroom,now);
         return false;
     }
     // A cold file load overlaps package reading/parsing with its full peak

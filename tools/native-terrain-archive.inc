@@ -159,6 +159,18 @@ static void ta_cache_trim(int keep){
         ta_bytes-=ta_capacity-offset;ta_capacity=offset;
     }
 }
+/* Return one unused growth chunk. Published aliases, pending DMA and
+ * the original half-megabyte cache are never moved or released here. */
+int animaltown_terrain_trim(void){
+    if(dnd_device_active()||dnd_raw_depth()||!ta_sealed||ta_pending_view||ta_capacity<=TA_CACHE)return 0;
+    int offset=ta_capacity-TA_CACHE_CHUNK,token=ta_cache_token(offset);
+    Resource *cache=find(token,BUFFER);
+    if(!cache||cache->holds)return 0;
+    for(int i=offset/TA_BLOCK;i<ta_capacity/TA_BLOCK;i++)if(ta_used[i])return 0;
+    for(int i=0;i<SLOTS;i++)if(slots[i].terrain_parent==token)return 0;
+    ta_cache_trim(offset);
+    return 1;
+}
 /* Unlike reset, suspension preserves the immutable archive and its metadata.
  * Callers first drain pending binds and remove every published mesh alias. */
 int animaltown_terrain_suspend(void){

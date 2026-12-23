@@ -25,6 +25,32 @@ internal static class ModelMemoryCooker
         var catalog=new ModelMemoryCatalog(bytes);for(int species=0;species<ModelMemoryCatalog.Count;species++)catalog.ValidatePackage(species,BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(16+species*ModelMemoryCatalog.Stride,4)));
         return bytes;
     }
+    internal static void Buildings(string root,bool validate)
+    {
+        string disc=Path.Combine(root,"out/disc"),path=Path.Combine(disc,BuildingMemoryCatalog.FileName);
+        BuildingCatalog.Configure(File.ReadAllBytes(Path.Combine(disc,"buildings.bin")));
+        using var buffer=new MemoryStream();
+        using var output=new BinaryWriter(buffer);
+        output.Write(BuildingMemoryCatalog.Magic);
+        output.Write(BuildingCatalog.Count);
+        for(int type=0;type<BuildingCatalog.Count;type++)
+        for(int part=0;part<BuildingMemoryCatalog.Parts;part++){
+            string name=BuildingMemoryCatalog.Name(BuildingCatalog.Get(type),part);
+            foreach(bool plain in new[]{false,true}){
+                string file=TexturePolicy.BuildingModelFile(name,plain);
+                var plan=ModelMemoryPlan.Estimate(File.ReadAllBytes(Path.Combine(disc,file)));
+                if(plan.SharedBytes>256*1024||plan.InstanceBytes>16*1024)
+                    throw new InvalidDataException("Building exceeds loader limits: "+file);
+                output.Write(plan.PackageBytes);
+                output.Write(plan.OneInstancePeak);
+            }
+        }
+        byte[] bytes=buffer.ToArray();
+        _=new BuildingMemoryCatalog(bytes);
+        if(!validate)File.WriteAllBytes(path,bytes);
+        else if(!bytes.SequenceEqual(File.ReadAllBytes(path)))
+            throw new InvalidDataException("Building memory plan differs from packaged models");
+    }
     internal static void Cook(string root)
     {
         byte[] bytes=Create(root,out object[] records);File.WriteAllBytes(Path.Combine(root,"out/disc",DiscName),bytes);
@@ -80,6 +106,15 @@ internal static class ModelMemoryCooker
         if(catalog.FilePeak(0,1,false)!=plan.SharedBytes+plan.InstanceBytes+ModelMemoryPlan.LoadGuardBytes||
             catalog.FilePeak(0,2,true)!=plan.TwoInstancePeak)throw new InvalidDataException("Incorrect direct file or retained player peak");
         var memory=new VisualMemoryPressure();
+        memory.Observe(VisualMemoryPressure.SafetyBytes+217*1024,0,0,0);
+        memory.RequestReclamation(935*1024,0);
+        if(memory.WaitingPeakBytes!=935*1024||memory.BlockedBytes(0)!=0||memory.ReservedBytes!=0)
+            throw new InvalidDataException("A background estimate appeared as a foreground allocation");
+        if(memory.TryReserve(220*1024,0,true,out _)||memory.BlockedBytes(0)!=220*1024||
+            !memory.TryReserve(205*1024,0,true,out int compactTicket))
+            throw new InvalidDataException("Building fallback did not fit the available headroom");
+        memory.Cancel(compactTicket);
+        memory=new VisualMemoryPressure();
         memory.Observe(VisualMemoryPressure.SafetyBytes+4096,0,0,0);
         if(!memory.UnderPressure||memory.BlockedBytes(0)!=0||memory.SpendableBytes!=4096)throw new InvalidDataException("Low watermark reported as a stall");
         if(!memory.TryReserve(1024,0,true,out int ticket)||memory.TryReserve(4096,0,true,out _)||

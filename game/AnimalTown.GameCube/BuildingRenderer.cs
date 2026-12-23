@@ -7,7 +7,7 @@ using Dolphin.Timing;
 // A small exterior guard loads under spare grants without holding scene readiness.
 internal sealed class BuildingRenderer : IDisposable
 {
-    private const int PartsPerDefinition=7;
+    private const int PartsPerDefinition=BuildingMemoryCatalog.Parts;
     private readonly Model?[] models=new Model?[BuildingCatalog.MaximumDefinitions*PartsPerDefinition];
     private readonly ModelInstance?[] parts=new ModelInstance?[BuildingCatalog.MaximumDefinitions*PartsPerDefinition];
     private readonly Transform[] roots=new Transform[BuildingWorld.Count],poses=new Transform[32];
@@ -21,7 +21,21 @@ internal sealed class BuildingRenderer : IDisposable
     private const long IdleGraceUs=3000000,RetryDelayUs=1000000;
     private const int ModelBudgetBytes=256*1024,PartPeakBytes=ModelBudgetBytes+16*1024,ResidentLimitBytes=768*1024;
     private int residencySlot=-1,interiorTypes;
-    private int memoryTicket;
+    internal BuildingMemoryCatalog? Plans;
+    private int memoryTicket,pendingPeak,blockedSlot=-1;
+    private bool pendingPlain;
+    private long blockedAt;
+    internal int BlockedBytes {get;private set;}
+    internal bool TimedOut(long now)=>BlockedBytes>0&&now-blockedAt>=6000000;
+    private void ClearWait(){blockedSlot=-1;BlockedBytes=0;}
+    private void Block(int slot,int peak,long now)
+    {
+        if(blockedSlot!=slot){
+            blockedAt=now;blockedSlot=slot;
+            LoadingLabel="Loading "+BuildingMemoryCatalog.Name(BuildingCatalog.Get(slot/PartsPerDefinition),slot%PartsPerDefinition);
+        }
+        BlockedBytes=peak;
+    }
     private int pendingFailureCount;
     private long pendingAt;
     private bool tracedPending;
@@ -56,8 +70,6 @@ internal sealed class BuildingRenderer : IDisposable
         PrepareResidency(state,doors,Clock.Timestamp,Clock.Timestamp+1000,Memory?.UnderPressure==true,allowOptional:false);
         return !RequiredWorkPending;
     }
-    private static string PartName(BuildingDefinition d,int part)
-        =>part==0?d.Exterior:part==1?d.Door:part==2?d.Floor:part==3?d.North:part==4?d.East:part==5?d.South:d.West;
     private bool AllocationEvidence(Exception error,long now)
     {
         bool failed=error is OutOfMemoryException;
@@ -75,7 +87,7 @@ internal sealed class BuildingRenderer : IDisposable
     internal void SetTextureFree(bool enabled)
     {
         if(textureFree==enabled)return;
-        textureFree=enabled;interiorTypes=0;
+        textureFree=enabled;ClearWait();interiorTypes=0;
         for(int slot=0;slot<parts.Length;slot++)ReleasePart(slot);
         for(int type=0;type<BuildingCatalog.Count;type++)ready[type]=true;
         Array.Clear(retryAt,0,retryAt.Length);
@@ -88,6 +100,7 @@ internal sealed class BuildingRenderer : IDisposable
         Array.Clear(required,0,required.Length);Array.Clear(wanted,0,wanted.Length);
         int opaque=0;for(int type=0;type<BuildingCatalog.Count;type++)if(ExteriorReady(type))opaque|=1<<type;
         graphicsDemand.Prepare(state,doors,InteriorView,opaque,TerrainOcclusion,PreviewRequired);
+        if(blockedSlot>=0&&(graphicsDemand.Parts[blockedSlot/PartsPerDefinition]&(1<<(blockedSlot%PartsPerDefinition)))==0)ClearWait();
         for(int type=0;type<wanted.Length;type++){
             int mask=WantedParts(type);required[type]=graphicsDemand.Parts[type]!=0;wanted[type]=mask!=0;
             for(int part=0;part<PartsPerDefinition;part++)if((mask&(1<<part))!=0)lastRequired[type*PartsPerDefinition+part]=now;
@@ -165,41 +178,61 @@ internal sealed class BuildingRenderer : IDisposable
             try{
                 loaded=pending.GetAwaiter().GetResult();pending=null;
                 if(!stillWanted){loaded.Dispose();Memory?.Cancel(memoryTicket);memoryTicket=0;return;}
-                if(NativeBuildings.Retain(loaded)!=1)throw new InvalidOperationException("Static building geometry retention failed");
+                if(Plans!=null&&loaded.PackageBytes!=Plans.Length(slot,pendingPlain))
+                    throw new InvalidOperationException("Building package differs from memory plan");
+                int retained=NativeBuildings.Retain(loaded);
+                if(retained==-2)throw new OutOfMemoryException();
+                if(retained!=1)throw new InvalidOperationException("Static building geometry retention failed");
                 models[slot]=loaded;loaded=null;parts[slot]=models[slot]!.CreateInstance(16*1024);
                 ownedBytes[slot]=models[slot]!.NativeBytes+parts[slot]!.NativeBytes;ResidentBytes+=ownedBytes[slot];
                 if(ResidentBytes>ResidentLimitBytes)throw new InvalidOperationException("Building resident memory budget");
                 if(slot%PartsPerDefinition>=2)interiorTypes|=1<<type;
-                Memory?.Complete(memoryTicket);memoryTicket=0;
+                ClearWait();Memory?.Complete(memoryTicket);memoryTicket=0;
                 Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN BUILDING PART READY type "+type+" part "+slot%PartsPerDefinition+" required "+(required[type]?1:0)+" bytes "+ownedBytes[slot]);
             }catch(Exception error){
                 pending=null;loaded?.Dispose();ReleasePart(slot);
                 Memory?.Cancel(memoryTicket);memoryTicket=0;
                 if(!stillWanted)return;
                 retryAt[type]=now+RetryDelayUs;
-                if(AllocationEvidence(error,now))Memory?.AllocationFailed(PartPeakBytes,now);else ready[type]=false;
+                if(AllocationEvidence(error,now)){
+                    Memory?.AllocationFailed(pendingPeak,now);
+                    if(required[type])Block(slot,pendingPeak,now);
+                }else{ClearWait();ready[type]=false;}
                 Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN BUILDING RESIDENCY RETRY "+type+": "+error.Message);
             }
             return;
         }
         if(retired||Clock.Timestamp>=deadline)return;
         for(int rank=0;rank<(allowOptional?2:1);rank++)for(int type=0;type<ready.Length;type++)if(ready[type]&&wanted[type]&&required[type]==(rank==0)&&now>=retryAt[type]){
-            if(!required[type]&&(RequiredWorkPending||ResidentBytes>ResidentLimitBytes-PartPeakBytes||
-                Memory!=null&&(!Memory.Available||Memory.WaitingPeakBytes>0||!Memory.CanAdmit(PartPeakBytes,now,true))))continue;
             for(int part=0;part<PartsPerDefinition;part++)if((WantedParts(type)&(1<<part))!=0&&parts[type*PartsPerDefinition+part]==null){
-                // Guard starts are optional CPU work, but their small imminent
-                // view cannot wait for pressure hysteresis. Preflight above
-                // preserves physical safety and never requests reclamation.
-                if(Memory!=null&&!Memory.TryReserve(PartPeakBytes,now,true,out memoryTicket))return;
+                int slot=type*PartsPerDefinition+part;
+                bool essential=(graphicsDemand.Parts[type]&(1<<part))!=0;
+                if(!essential&&!allowOptional)continue;
+                bool plain=textureFree;
+                int peak=Plans?.Peak(slot,plain)??PartPeakBytes;
+                // Prefer the authored textured part. Only degrade the denied
+                // part, leaving every other live model and the setting intact.
+                if(essential&&!plain&&Plans!=null&&blockedSlot==slot&&now-blockedAt>=1500000&&
+                   Memory!=null&&!Memory.CanAdmit(peak,now,true)&&Plans.Peak(slot,true)<peak){
+                    plain=true;peak=Plans.Peak(slot,true);
+                }
+                if(!essential&&(RequiredWorkPending||ResidentBytes>ResidentLimitBytes-peak||
+                    Memory!=null&&(!Memory.Available||Memory.WaitingPeakBytes>0||!Memory.CanAdmit(peak,now,true))))continue;
+                if(Memory!=null&&!Memory.TryReserve(peak,now,true,out memoryTicket)){
+                    if(essential)Block(slot,peak,now);
+                    return;
+                }
+                pendingPeak=peak;pendingPlain=plain;BlockedBytes=0;
                 try{
-                    LoadingLabel="Loading "+PartName(BuildingCatalog.Get(type),part);
+                    string name=BuildingMemoryCatalog.Name(BuildingCatalog.Get(type),part);
+                    LoadingLabel="Loading "+name;
                     pendingFailureCount=Memory?.FailureCount??0;
-                    pending=Model.LoadAsync(ContentPaths.Root+TexturePolicy.BuildingModelFile(PartName(BuildingCatalog.Get(type),part),textureFree),default,ModelBudgetBytes);
+                    pending=Model.LoadAsync(ContentPaths.Root+TexturePolicy.BuildingModelFile(name,plain),default,ModelBudgetBytes);
                     pendingTextureFree=textureFree;
-                    residencySlot=type*PartsPerDefinition+part;
+                    residencySlot=slot;
                     pendingAt=Clock.Timestamp;tracedPending=false;
                     Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN BUILDING PART BEGIN type "+type+" part "+part+" required "+(required[type]?1:0));
-                }catch(Exception error){Memory?.Cancel(memoryTicket);memoryTicket=0;if(AllocationEvidence(error,now))Memory?.AllocationFailed(PartPeakBytes,now);retryAt[type]=now+RetryDelayUs;Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN BUILDING RESIDENCY ADMISSION "+type+": "+error.Message);}
+                }catch(Exception error){Memory?.Cancel(memoryTicket);memoryTicket=0;if(AllocationEvidence(error,now))Memory?.AllocationFailed(peak,now);if(essential)Block(slot,peak,now);retryAt[type]=now+RetryDelayUs;Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN BUILDING RESIDENCY ADMISSION "+type+": "+error.Message);}
                 return;
             }
         }
