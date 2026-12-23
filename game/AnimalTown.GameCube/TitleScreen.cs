@@ -10,7 +10,7 @@ using Dolphin.Timing;
 internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFrameScene
 {
     private readonly GraphicsDevice device=GraphicsDevice.Default;
-    private readonly Draw2D ui=new Draw2D(GraphicsDevice.Default,new Draw2DOptions{VertexCapacity=8192,SpriteCapacity=UiFont.BatchCapacity});
+    private readonly Draw2D ui=new Draw2D(GraphicsDevice.Default,new Draw2DOptions{VertexCapacity=4096,SpriteCapacity=UiFont.BatchCapacity});
     private readonly Camera2D composition=new Camera2D();
     private float canvasMargin;
     private readonly SaveIndicator saveIndicator=new SaveIndicator();
@@ -106,10 +106,36 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     }
     internal static bool Run(DevConfig config,UserOptions options,out StartupTown? selectedTown,out bool saveConfig)
     {
+        string launchError="";
+        while(true){
+            bool start=RunMenu(config,options,launchError,out selectedTown,out saveConfig,out bool update);
+            if(!update)return start;
+
+            // RunMenu has returned, so its title, network client and texture
+            // leases are gone before the native launcher stages the entire DOL.
+            AnimalTown.GameCube.NativeTexturePages.Collect();
+            try{
+                UpdaterLaunch.Request();
+                return false;
+            }catch(Exception error){
+                launchError=error.Message??"";
+                if(launchError.Length==0)launchError="Update failed: "+UpdaterLaunch.Operation+".";
+            }
+        }
+    }
+    private static bool RunMenu(DevConfig config,UserOptions options,string launchError,
+        out StartupTown? selectedTown,out bool saveConfig,out bool update)
+    {
+        update=false;
         LinkRequested=false;RestoreRequested=false;
         selectedTown=null;saveConfig=false;
         using var title=new TitleScreen(config,options);
         if(TownDataStorage.Status.Length>0){title.status=TownDataStorage.Status;TownDataStorage.Status="";}
+        if(launchError.Length>0){
+            title.status=launchError;
+            title.showUpdate=true;
+            title.selected=title.UpdateIndex;
+        }
         DebugOverlay.WriteLine("ANIMALTOWN TITLE READY (town assets deferred)");
         DebugOverlay.WriteLine("ANIMALTOWN TITLE LOGO "+title.logo.SourceWidth+"x"+title.logo.SourceHeight+" bytes "+title.logo.Bytes);
         while(true){
@@ -117,7 +143,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
 #if ANIMALTOWN_ONLINE_PAIRING
             if(!title.cardOpen){
                 title.onlineStatus.Update(title.onlineOrigin,Clock.Timestamp);
-                title.RefreshNetworkRows(title.onlineStatus.Reachable,title.onlineStatus.UpdateAvailable);
+                title.RefreshNetworkRows(title.onlineStatus.Reachable,title.onlineStatus.UpdateAvailable||launchError.Length>0);
             }
 #endif
             if(!title.cardOpen&&DebugMenuSettings.Read(p)){
@@ -169,13 +195,9 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
             }
             if(!title.showUpdate||title.selected!=title.UpdateIndex)continue;
             title.Save();
-            try{
-                title.status="Starting updater...";title.Draw();
-                UpdaterLaunch.Request();return false;
-            }catch(Exception error){
-                title.status=error.Message??"";
-                if(title.status.Length==0)title.status="Update failed: "+UpdaterLaunch.Operation+".";
-            }
+            title.PresentUpdater();
+            update=true;
+            return false;
         }
     }
     private bool StartTown(out StartupTown? selectedTown,out bool saveConfig)
@@ -208,15 +230,20 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         statusIcons.Prepare(serviceReachable?ClockPlayStatus.Online:ClockPlayStatus.Local,keyboard.Connected);
         UiNoise.Prepare();background.Prepare();Hypercube.GameCube.FrameRenderer.Draw(GraphicsDevice.Default,TitleBackdrop.Color,this);FrameProfile.PollMemory();
     }
+    private void BeginComposition()
+    {
+        var size=ui.LogicalSize;composition.Zoom=size.Y/480;canvasMargin=(size.X/composition.Zoom-640)*.5f;
+        composition.Position=new Vector2(-canvasMargin,0);ui.Begin(composition);
+    }
     public void SubmitFramePart()
     {
         DebugOverlay.TextVisible=false;DebugOverlay.PerformanceVisible=false;
+        if(presentingUpdater){DrawUpdater();return;}
         if(cardScene!=null)cardScene.Draw();
         else{ui.Begin();background.Draw(ui);ui.End();}
         // Reuse one batch for the full backdrop and centered composition. Scale
         // height as Fit would, while retaining the full display for modal shade.
-        var size=ui.LogicalSize;composition.Zoom=size.Y/480;canvasMargin=(size.X/composition.Zoom-640)*.5f;
-        composition.Position=new Vector2(-canvasMargin,0);ui.Begin(composition);
+        BeginComposition();
         if(cardOpen){DrawCards();if(saveIndicator.Busy)saveIndicator.Draw(ui,font,aboveControls:true);ui.End();return;}
         bool showStatus=status.Length>0&&!optionsOpen&&!debugOpen;
         int menuY=Math.Min(296,(showStatus?395:450)-TitleRowHeight-TitleRowStep*(MenuCount-1));
