@@ -424,6 +424,10 @@ if($PrepareOnly -or (!$resourceMode -and !$PublishOnly)){
     if(Test-Path -LiteralPath $toolsDirectory){Remove-Item -LiteralPath $toolsDirectory -Recurse -Force}
     & dotnet publish (Join-Path $Root 'tools/AnimalTown.Tools') -c Release --no-self-contained -o $toolsDirectory -v quiet
     if($LASTEXITCODE -ne 0){throw 'Offline tool publication failed'}
+    $musicDirectory=Join-Path $toolsDirectory 'music'
+    & dotnet publish (Join-Path $Root 'tools/AnimalTown.Music') -c Release --no-self-contained -p:UseAppHost=false -o $musicDirectory -v quiet
+    if($LASTEXITCODE -ne 0){throw 'Music converter publication failed'}
+    Copy-Item -LiteralPath (Join-Path $Root 'docs/music.md') -Destination (Join-Path $musicDirectory 'music.md') -Force
     Copy-Item -LiteralPath (Join-Path $Root 'docs/texture-repacker.md') -Destination (Join-Path $toolsDirectory 'texture-repacker.md') -Force
     Copy-Item -LiteralPath (Join-Path $Root 'docs/uv-editor-design.md') -Destination (Join-Path $toolsDirectory 'uv-editor-design.md') -Force
     # Rebuilding a draft can replace these generated archives. Disc images are uploaded directly.

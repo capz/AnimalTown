@@ -36,6 +36,7 @@ static class Program
             else if(args[0]=="model-mips-check")ModelTextureMipChecks.Run();
             else if(args[0]=="model-memory")ModelMemoryCooker.Cook(Root);
             else if(args[0]=="building-memory")ModelMemoryCooker.Buildings(Root,false);
+            else if(args[0]=="music")MusicBank.Build(Root);
             else if(args[0]=="model-memory-check")ModelMemoryCooker.Check();
             else if(args[0]=="model-body-audit")VillagerBodyAudit.Run(Root);
             else if(args[0]=="texture-audit")TextureAudit.Run(Root);

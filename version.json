@@ -1946,6 +1946,15 @@
         "Memory messages show what the waiting building part needs.",
         "If a doorway cannot load, you stay on the original side."
       ]
+    },
+    {
+      "id": "resident-town-music",
+      "lines": [
+        "AnimalTown is ready for future background music.",
+        "Songs can play an intro once and repeat a marked section.",
+        "Short tracks play directly from audio memory and longer ones can use compression.",
+        "This update includes no background tracks."
+      ]
     }
   ]
 }

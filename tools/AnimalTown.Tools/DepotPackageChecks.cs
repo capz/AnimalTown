@@ -88,7 +88,30 @@ internal static class DepotPackageChecks
             Check(File.Exists(Path.Combine(disc,"source.glb")),"pruning never deletes artist source files");
             foreach(string model in models)foreach(int edge in new[]{512,1024,2048})
                 Check(!File.Exists(Path.Combine(disc,model+"-tex"+edge+".dndmodel.deps.json")),"obsolete cooking receipts retire with their generated models");
+            string music=Path.Combine(root,"assets/music"),bank=Path.Combine(disc,MusicBank.Name);
+            Directory.CreateDirectory(music);
+            File.WriteAllText(bank,"stale");
+            MusicBank.Build(root);
+            Check(!File.Exists(bank)&&!DepotPackage.Payload(disc).Contains(MusicBank.Name),"no bank without tracks");
+            string song=Path.Combine(music,"fixture.atm");
+            byte[] track=new byte[MusicTrack.Header+2048];
+            "ATM1"u8.CopyTo(track);
+            void Field(int at,uint value)=>BinaryPrimitives.WriteUInt32BigEndian(track.AsSpan(at),value);
+            Field(4,1);Field(8,32000);Field(12,1);Field(16,1024);Field(20,2048);
+            File.WriteAllBytes(song,track);
+            Reject(()=>MusicBank.Build(root),"reject damaged music before staging");
+            Field(24,MusicTrack.Checksum(track));
+            File.WriteAllBytes(song,track);
+            MusicBank.Build(root);
+            "ATM2"u8.CopyTo(track);
+            Field(28,173);
+            Field(24,MusicTrack.Checksum(track));
+            File.WriteAllBytes(song,track);
+            MusicBank.Build(root);
             string zip=Path.Combine(root,"AnimalTown-1.2.3-depot.zip");DepotPackage.Build(root,zip);
+            File.Delete(bank);
+            Reject(()=>DepotPackage.Verify(root,zip),"reject a stale Depot bank");
+            MusicBank.Build(root);
             string splitCandidate=Path.Combine(disc,"fox-tex128.dndmodel");byte[] originalCandidate=File.ReadAllBytes(splitCandidate);
             try{
                 foreach(int marker in new[]{0x41544d31,0x41544d32}){
@@ -105,6 +128,7 @@ internal static class DepotPackageChecks
             string orphan=Path.Combine(disc,"orphan-tex128-mip0.bin");File.WriteAllBytes(orphan,pristine);
             Reject(()=>ModelTextureMips.Validate(disc),"reject orphan mip");File.Delete(orphan);
             using(var archive=ZipFile.OpenRead(zip)){
+                Check(archive.GetEntry("apps/animaltown/"+MusicBank.Name)?.Length==track.Length+16,"the music bank ships on SD");
                 foreach(int edge in new[]{64,128})Check(archive.GetEntry("apps/animaltown/"+ModelTextureMips.PageName("fox",edge))?.Length==edge*edge*4,"independent mip in Depot");
                 Check(archive.Entries.All(e=>e.FullName.StartsWith("apps/animaltown/",StringComparison.Ordinal)),"exact installed app directory");
                 Check(archive.Entries.Count(e=>e.FullName.EndsWith(".dol",StringComparison.OrdinalIgnoreCase))==1,"exactly one playable executable");

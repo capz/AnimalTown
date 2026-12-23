@@ -76,6 +76,7 @@ internal static class DepotPackage
         files.UnionWith(NetworkingNoticesIn(directory));
         foreach(string name in DroppedItemAssets.Names)files.Add(name+".dndtex");
         WaterTextureArt.AddPayload(directory,files);
+        if(File.Exists(At(directory,MusicBank.Name)))files.Add(MusicBank.Name);
         var models=new SortedSet<string>(new[]{"fox","bunny","giraffe","cat","hamster","spaniel","building","tent"},StringComparer.Ordinal);
         models.UnionWith(VillagerAppearance.Models);
         foreach(string model in VillagerAppearance.Models.Where(model=>!VillagerAuthoredModels.Contains(model)))foreach(int edge in new[]{64,128})files.Add(ModelTextureMips.PageName(model,edge));
@@ -151,6 +152,7 @@ internal static class DepotPackage
             // First copy only metadata needed to derive the closed whitelist.
             foreach(string name in new[]{"buildings.bin","floor-spring.bin","floor-summer.bin","floor-fall.bin","floor-winter.bin"})File.Copy(At(disc,name),At(stage,name));
             WaterTextureArt.CopyPayload(disc,stage);
+            if(File.Exists(At(disc,MusicBank.Name)))File.Copy(At(disc,MusicBank.Name),At(stage,MusicBank.Name));
             foreach(string name in NetworkingNoticesIn(disc))File.Copy(At(disc,name),At(stage,name));
             ModelTextureMips.Validate(disc);
             var files=Payload(stage);
@@ -192,6 +194,9 @@ internal static class DepotPackage
             }
             string app=At(stage,Prefix);var id=ReadIdentity(app);VerifyBuild(root,id);
             WaterTextureArt.VerifyMatchingPayload(At(root,"out/disc"),app);
+            string bank=At(root,"out/disc/"+MusicBank.Name),installed=At(app,MusicBank.Name);
+            if(File.Exists(bank)!=File.Exists(installed)||(File.Exists(bank)&&Hash(bank)!=Hash(installed)))
+                throw new InvalidDataException("Music differs between disc and SD app");
             if(!NetworkingNoticesIn(app).SequenceEqual(NetworkingNoticesIn(At(root,"out/disc"))))throw new InvalidDataException("Depot native networking notices differ from the disc build");
             var manifest=JsonSerializer.Deserialize<PackageManifest>(ReadSmall(At(app,Manifest),1024*1024))??throw new InvalidDataException("Missing package manifest");
             if(manifest.Schema!=1||manifest.Profile!="sd-app"||manifest.Commit!=id.Commit||manifest.Version!=id.Version||manifest.SourceDigest!=id.SourceDigest||manifest.RuntimeProfile!=id.RuntimeProfile||manifest.Files==null)throw new InvalidDataException("Depot manifest identity mismatch");

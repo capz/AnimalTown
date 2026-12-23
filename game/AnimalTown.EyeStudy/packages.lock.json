@@ -4,17 +4,17 @@
     "net8.0": {
       "DolphinDotNet.GameCube": {
         "type": "Direct",
-        "requested": "[0.1.0-preview.419.1, 0.1.0-preview.419.1]",
-        "resolved": "0.1.0-preview.419.1",
-        "contentHash": "+mfQa75yjg7fHyZvI7ga50z+FYVKL8qlIOUYJRPdoFBGpLNWSlmdyzSMeMs1dM+GppAhsTend0aptzAGTwNtsg==",
+        "requested": "[0.1.0-preview.426.1, 0.1.0-preview.426.1]",
+        "resolved": "0.1.0-preview.426.1",
+        "contentHash": "T8UUN3Fl99hb8MnIPi1PDo4ro6qCf2uHQSpsROnxUMqYwijA8uVl4/346kqeVR88u/x6e/bWjgXO5orqJq4/CA==",
         "dependencies": {
-          "DolphinDotNet.Core": "0.1.0-preview.419.1"
+          "DolphinDotNet.Core": "0.1.0-preview.426.1"
         }
       },
       "DolphinDotNet.Core": {
         "type": "Transitive",
-        "resolved": "0.1.0-preview.419.1",
-        "contentHash": "pXpb+N73oECYHBdoJhFV1cCJflSMFAEz+ondes6jFqMX0OpaX9Fws4+2/IFRlfGVvqzG50QvX12IyWQoZqSaIw=="
+        "resolved": "0.1.0-preview.426.1",
+        "contentHash": "CEpC1oV27VJaZs9g8IL8EThQ2TmzG55m+WBch2Tdc/uKns19UvBlfmV26g23bQUU3RJGe+2Zw2bd01lCU0BQjA=="
       }
     }
   }
