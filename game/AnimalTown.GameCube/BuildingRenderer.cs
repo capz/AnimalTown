@@ -20,7 +20,7 @@ internal sealed class BuildingRenderer : IDisposable
     private readonly int[] ownedBytes=new int[BuildingCatalog.MaximumDefinitions*PartsPerDefinition];
     private const long IdleGraceUs=3000000,RetryDelayUs=1000000;
     private const int ModelBudgetBytes=256*1024,PartPeakBytes=ModelBudgetBytes+16*1024,ResidentLimitBytes=768*1024;
-    private int residencySlot=-1;
+    private int residencySlot=-1,interiorTypes;
     private int memoryTicket;
     private int pendingFailureCount;
     private long pendingAt;
@@ -48,7 +48,7 @@ internal sealed class BuildingRenderer : IDisposable
         unadopted?.Dispose();
         for(int i=0;i<models.Length;i++){models[i]?.Dispose();models[i]=null;}
         Memory?.Cancel(memoryTicket);memoryTicket=0;
-        Array.Clear(ready,0,ready.Length);Array.Clear(ownedBytes,0,ownedBytes.Length);ResidentBytes=0;used=0;residencySlot=-1;
+        Array.Clear(ready,0,ready.Length);Array.Clear(ownedBytes,0,ownedBytes.Length);ResidentBytes=0;interiorTypes=0;used=0;residencySlot=-1;
     }
     internal bool AdvanceLoading(GameState state,PortalSystem? doors=null)
     {
@@ -75,7 +75,7 @@ internal sealed class BuildingRenderer : IDisposable
     internal void SetTextureFree(bool enabled)
     {
         if(textureFree==enabled)return;
-        textureFree=enabled;
+        textureFree=enabled;interiorTypes=0;
         for(int slot=0;slot<parts.Length;slot++)ReleasePart(slot);
         for(int type=0;type<BuildingCatalog.Count;type++)ready[type]=true;
         Array.Clear(retryAt,0,retryAt.Length);
@@ -124,8 +124,31 @@ internal sealed class BuildingRenderer : IDisposable
             }
         return false;
     }
+    private bool ReleaseUnusedInteriors()
+    {
+        // Every current or incoming room requests its floor, even when its
+        // camera hides walls. A type without floor demand can retire the
+        // entire interior together, leaving the shared exterior and door.
+        if(interiorTypes==0)return false;
+        int before=ResidentBytes;
+        for(int type=0;type<BuildingCatalog.Count;type++){
+            if((interiorTypes&(1<<type))==0||(graphicsDemand.Parts[type]&4)!=0)continue;
+            interiorTypes&=~(1<<type);
+            for(int part=2;part<PartsPerDefinition;part++){
+                int slot=type*PartsPerDefinition+part;
+                if(parts[slot]!=null)ReleasePart(slot);
+            }
+        }
+        if(ResidentBytes==before)return false;
+        Memory?.RequestObservation();
+        Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN BUILDING INTERIOR RELEASED owned bytes "+(before-ResidentBytes));
+        return true;
+    }
     internal void PrepareResidency(GameState state,PortalSystem? doors,long now,long deadline,bool pressure,bool allowOptional=true)
     {
+        // Do this between frames even with no remaining loading credit.
+        // Drain stale reads below, but sample reclaimed memory before new I/O.
+        bool retired=ReleaseUnusedInteriors();
         if(pending!=null){
             TracePending(deadline);
             if(!pending.IsCompleted)return;
@@ -146,19 +169,20 @@ internal sealed class BuildingRenderer : IDisposable
                 models[slot]=loaded;loaded=null;parts[slot]=models[slot]!.CreateInstance(16*1024);
                 ownedBytes[slot]=models[slot]!.NativeBytes+parts[slot]!.NativeBytes;ResidentBytes+=ownedBytes[slot];
                 if(ResidentBytes>ResidentLimitBytes)throw new InvalidOperationException("Building resident memory budget");
+                if(slot%PartsPerDefinition>=2)interiorTypes|=1<<type;
                 Memory?.Complete(memoryTicket);memoryTicket=0;
                 Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN BUILDING PART READY type "+type+" part "+slot%PartsPerDefinition+" required "+(required[type]?1:0)+" bytes "+ownedBytes[slot]);
             }catch(Exception error){
                 pending=null;loaded?.Dispose();ReleasePart(slot);
                 Memory?.Cancel(memoryTicket);memoryTicket=0;
-                if(!matchingMode)return;
+                if(!stillWanted)return;
                 retryAt[type]=now+RetryDelayUs;
                 if(AllocationEvidence(error,now))Memory?.AllocationFailed(PartPeakBytes,now);else ready[type]=false;
                 Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN BUILDING RESIDENCY RETRY "+type+": "+error.Message);
             }
             return;
         }
-        if(Clock.Timestamp>=deadline)return;
+        if(retired||Clock.Timestamp>=deadline)return;
         for(int rank=0;rank<(allowOptional?2:1);rank++)for(int type=0;type<ready.Length;type++)if(ready[type]&&wanted[type]&&required[type]==(rank==0)&&now>=retryAt[type]){
             if(!required[type]&&(RequiredWorkPending||ResidentBytes>ResidentLimitBytes-PartPeakBytes||
                 Memory!=null&&(!Memory.Available||Memory.WaitingPeakBytes>0||!Memory.CanAdmit(PartPeakBytes,now,true))))continue;

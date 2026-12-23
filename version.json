@@ -1919,6 +1919,15 @@
         "If the updater cannot start, the title returns with an error.",
         "You can retry Update without restarting the game."
       ]
+    },
+    {
+      "id": "release-departed-interiors",
+      "lines": [
+        "Leaving a building now frees room memory as soon as you step outside.",
+        "The floor and walls unload together while the door closes.",
+        "The building exterior stays visible during the transition.",
+        "Going back inside reloads the room before you enter."
+      ]
     }
   ]
 }
