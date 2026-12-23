@@ -1930,6 +1930,15 @@
       ]
     },
     {
+      "id": "indoor-clock-date-row",
+      "lines": [
+        "The clock and status icons are visible indoors again.",
+        "The building name replaces the date and weekday.",
+        "Homes show their owner's name below the time.",
+        "Step outside to see the date and weekday again."
+      ]
+    },
+    {
       "id": "building-memory-recovery",
       "lines": [
         "Buildings can load with less free memory while you explore town.",

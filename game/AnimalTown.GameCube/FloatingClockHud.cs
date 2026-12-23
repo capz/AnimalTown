@@ -28,22 +28,17 @@ internal sealed class FloatingClockHud : IDisposable
             rowY=Bottom-height;
             dateY=rowY+(height-dateBounds.Height)*.5f-dateBounds.Y;
         }
-        // Keep the date's baseline indoors without preparing a clock icon or weekday badge.
-        if(buildingName!=null){
-            if(location!=buildingName){
-                location=buildingName;
-                locationBounds=font.GlyphBounds(buildingName,DateScale);
-            }
-            return;
-        }
         int oldWidth=playIcon.Width;
         playIcon.Prepare(status,keyboard);
-        if(location==null&&!dateChanged&&oldWidth==playIcon.Width&&time==clock.Time)return;
-        location=null;
+        if(location==buildingName&&!dateChanged&&oldWidth==playIcon.Width&&time==clock.Time)return;
+        if(location!=buildingName){
+            location=buildingName;
+            if(location!=null)locationBounds=font.GlyphBounds(location,DateScale);
+        }
         time=clock.Time;
         timeBounds=font.GlyphBounds(time,TimeScale);
         float nextHeight=Bottom-rowY,nextWidth=dayBounds.Width+12;
-        if(badge==null||rowHeight!=nextHeight||badgeWidth!=nextWidth){
+        if(location==null&&(badge==null||rowHeight!=nextHeight||badgeWidth!=nextWidth)){
             var builder=new Geometry2DBuilder(216);
             Outline(builder,nextWidth,nextHeight,1,1,Shadow);
             Outline(builder,nextWidth,nextHeight,0,0,Color32.White);
@@ -51,7 +46,8 @@ internal sealed class FloatingClockHud : IDisposable
             rowHeight=nextHeight;badgeWidth=nextWidth;
         }
         badgeX=Left+dateBounds.Width+Gap;
-        width=Math.Max(timeBounds.Width+ClockPlayIcon.Gap+playIcon.Width,dateBounds.Width+Gap+badgeWidth);
+        float bottomWidth=location==null?dateBounds.Width+Gap+badgeWidth:locationBounds.Width;
+        width=Math.Max(timeBounds.Width+ClockPlayIcon.Gap+playIcon.Width,bottomWidth);
         ruleY=rowY-6;timeY=ruleY-5-timeBounds.Height;
     }
     private static void Outline(Geometry2DBuilder b,float width,float height,float x,float y,Color32 color)
@@ -82,14 +78,14 @@ internal sealed class FloatingClockHud : IDisposable
         var white=new Color32(255,255,255,opacity);
         var shadow=Shadow;
         shadow.A=(byte)(shadow.A*opacity/255);
-        if(location!=null){
-            Label(ui,location,Left-locationBounds.X,dateY,DateScale,white,shadow);
-            return;
-        }
         Label(ui,time,Left-timeBounds.X,timeY-timeBounds.Y,TimeScale,white,shadow,.6f);
         playIcon.Draw(ui,Left+timeBounds.Width+ClockPlayIcon.Gap,timeY+(timeBounds.Height-ClockPlayIcon.Size)*.5f,opacity,shadow);
         ui.FillRectangle(new RectF(Left+1,ruleY+1,width,1.5f),shadow);
         ui.FillRectangle(new RectF(Left,ruleY,width,1.5f),white);
+        if(location!=null){
+            Label(ui,location,Left-locationBounds.X,dateY,DateScale,white,shadow);
+            return;
+        }
         Label(ui,date,Left-dateBounds.X,dateY,DateScale,white,shadow);
         if(badge!=null)ui.DrawGeometry(badge,new Vector2(badgeX,rowY),white);
         Label(ui,day,badgeX+6-dayBounds.X,rowY+(rowHeight-dayBounds.Height)*.5f-dayBounds.Y,DateScale,white,shadow);
