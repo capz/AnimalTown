@@ -144,6 +144,7 @@ Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-bui
 if($testModels){Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-memory-check',$projectRoot)}
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-memory',$projectRoot)
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','building-memory',$projectRoot)
+Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','music',$projectRoot)
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-body-audit',$projectRoot)
 if($testBuildings){
     $buildingNativeParts=@((Get-Content out/building-assets.json -Raw|ConvertFrom-Json -AsHashtable).Keys|Sort-Object|ForEach-Object{"out/disc/$($_)-tex128.dndmodel"})

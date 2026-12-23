@@ -4,7 +4,7 @@
     <DndManagedHeapBytes>4194304</DndManagedHeapBytes>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="DolphinDotNet.GameCube" Version="[0.1.0-preview.419.1]" />
+    <PackageReference Include="DolphinDotNet.GameCube" Version="[0.1.0-preview.424.1]" />
     <Compile Include="../../out/eye-study/Roster.g.cs" />
     <Compile Include="../../game/AnimalTown.Eyes/*.cs" Link="Eyes/%(Filename)%(Extension)" />
   </ItemGroup>

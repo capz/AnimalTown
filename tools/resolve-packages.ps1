@@ -31,10 +31,10 @@ if([string]$runtimeDependency.version -ne "[$sdkVersion]"){
     # Require this explicit, reviewed override rather than accepting drift.
     $runtimeOverride=$gameProject.Project.ItemGroup.PackageReference|Where-Object Include -eq 'DolphinDotNet.GameCube'
     $legacyOverride=$engineVersion -eq '0.1.0-preview.28.1' -and [string]$runtimeDependency.version -eq '[0.1.0-preview.315.1]' -and $sdkVersion -eq '0.1.0-preview.326.1'
-    # The reviewed SDK corrects the native BBA receive ring while retaining
+    # The reviewed SDK adds ARAM music playback while retaining
     # Hypercube 55's graphics entry points and the shared Font APIs.
     # Keep the compiler, assets and additive runtime override explicitly pinned.
-    $fontOverride=$engineVersion -eq '0.1.0-preview.55.1' -and [string]$runtimeDependency.version -eq '[0.1.0-preview.379.1]' -and $sdkVersion -eq '0.1.0-preview.419.1'
+    $fontOverride=$engineVersion -eq '0.1.0-preview.55.1' -and [string]$runtimeDependency.version -eq '[0.1.0-preview.379.1]' -and $sdkVersion -eq '0.1.0-preview.424.1'
     if((!$legacyOverride -and !$fontOverride) -or
        [string]$runtimeOverride.Version -ne "[$sdkVersion]"){
         throw 'Engine/runtime mismatch without a verified explicit override'

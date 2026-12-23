@@ -117,8 +117,9 @@ internal static class Program
         FrameProfile.Checkpoint(3);using var game=new TownGame(config,session);FrameProfile.Checkpoint(4);
         DebugOverlay.WriteLine("ANIMALTOWN GAME CONSTRUCT READY");
         AnimalTown.GameCube.NativeTexturePages.Collect();
-        long previous=Clock.Timestamp;double accumulator=0;
         try{
+            TownMusic.Start(clock.TownDay);
+            long previous=Clock.Timestamp;double accumulator=0;
             while(true)
             {
 #if ANIMALTOWN_ONLINE_PLAY
@@ -171,7 +172,7 @@ internal static class Program
 #endif
             }
         }catch(Exception error){DebugOverlay.WriteLine("ANIMALTOWN SESSION FAILED "+error.Message);throw;}
-        finally{FrameProfile.CancelFrame();}
+        finally{TownMusic.Stop();FrameProfile.CancelFrame();}
     }
 }
 

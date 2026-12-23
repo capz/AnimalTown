@@ -1946,6 +1946,15 @@
         "Memory messages show what the waiting building part needs.",
         "If a doorway cannot load, you stay on the original side."
       ]
+    },
+    {
+      "id": "resident-town-music",
+      "lines": [
+        "AnimalTown is ready for future background music.",
+        "Short loops play directly from GameCube audio memory.",
+        "Longer tracks can use compressed audio with small playback buffers.",
+        "This update includes no background tracks."
+      ]
     }
   ]
 }

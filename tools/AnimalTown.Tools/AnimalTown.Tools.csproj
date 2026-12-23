@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><DndAssetsVersion>0.1.0-preview.419.1</DndAssetsVersion></PropertyGroup>
+  <PropertyGroup><OutputType>Exe</OutputType><DndAssetsVersion>0.1.0-preview.424.1</DndAssetsVersion></PropertyGroup>
   <ItemGroup>
+    <Compile Include="../AnimalTown.Music/MusicTrack.cs" Link="MusicTrack.cs" />
     <Compile Include="../../game/AnimalTown.Eyes/EyeRecord.cs" Link="EyeRecord.cs" />
     <ProjectReference Include="../../shared/AnimalTown.Domain/AnimalTown.Domain.csproj" />
     <!-- Imaging is shipped inside the published Assets tool, not a standalone

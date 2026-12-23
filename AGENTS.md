@@ -36,6 +36,17 @@ automatic GitHub source archives must remain README-only through export-ignore.
 Keep development
 builds marked as prereleases and report hardware validation honestly.
 
+# Importing music
+
+When the user supplies music, run the companion app for each source before
+committing. Read the attachment in place or use an ignored temporary path.
+Run `dotnet run -c Release --project tools/AnimalTown.Music -- INPUT assets/music/track-name.atm`
+with a descriptive lowercase name. Use `--replace` only for requested replacements.
+Run `dotnet run -c Release --project tools/AnimalTown.Tools -- music .`
+to check the bank. Commit only the converted `.atm` tracks. Never commit original
+recordings, intermediate audio, test loops or the generated bank. See
+`docs/music.md` for rates, size limits and playback modes.
+
 # World art
 
 The user has now explicitly authorized generated low-poly trees for performance,
