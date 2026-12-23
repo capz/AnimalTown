@@ -38,8 +38,14 @@ public sealed class BuildingGraphicsDemand
         }else DemandRoom(state,state.Space,doors,camera,false);
         if(preview)Parts[0]|=3;
         if(doors!=null&&doors.Busy(0)){
-            DemandRoom(state,doors.Actors[0].Source.Space.Value,doors,camera,true);
-            DemandRoom(state,doors.Actors[0].Destination.Space.Value,doors,camera,true);
+            var crossing=doors.Actors[0];
+            // Once the player is outside, only the shell and closing door
+            // remain visible. Keep them pinned through the last animation tick.
+            if(doors.PlayerExiting&&crossing.Committed){
+                int building=BuildingWorld.Building(crossing.Source.Space.Value);
+                if(building>=0&&BuildingWorld.Exists(state,building))Parts[state.BuildingTypes[building]]|=3;
+            }else DemandRoom(state,crossing.Source.Space.Value,doors,camera,true);
+            DemandRoom(state,crossing.Destination.Space.Value,doors,camera,true);
         }
     }
     private void DemandRoom(GameState state,int space,PortalSystem? doors,InteriorCamera? camera,bool crossing)
