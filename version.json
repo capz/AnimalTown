@@ -1928,6 +1928,15 @@
         "The building exterior stays visible during the transition.",
         "Going back inside reloads the room before you enter."
       ]
+    },
+    {
+      "id": "indoor-clock-date-row",
+      "lines": [
+        "The clock and status icons are visible indoors again.",
+        "The building name replaces the date and weekday.",
+        "Homes show their owner's name below the time.",
+        "Step outside to see the date and weekday again."
+      ]
     }
   ]
 }
