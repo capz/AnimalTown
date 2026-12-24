@@ -266,7 +266,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private readonly string[] modelNames=VillagerSpecies.Models;
     private readonly Mesh cube;
     private readonly byte[] banner,icon;
-    private readonly Sound syllable;
+    private readonly Sound? syllable;
     private readonly DialogueVoice dialogueVoice;
     private readonly SaveIndicator saveIndicator=new SaveIndicator();
     private MenuCardSave? pendingSave;
@@ -339,10 +339,6 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         transform.Parent=worldRoot;identity.Parent=worldRoot;
         banner=File.ReadAllBytes(ContentPaths.Asset("savebanner.rgb5a3"));icon=File.ReadAllBytes(ContentPaths.Asset("saveicon.rgb5a3"));
         DebugOverlay.WriteLine("ANIMALTOWN GAME UI READY");
-        var pcm=new byte[512];for(int i=0;i<pcm.Length;i++)pcm[i]=(byte)(128+(i%24<12?25:-25)*(pcm.Length-i)/pcm.Length);
-        DebugOverlay.WriteLine("ANIMALTOWN GAME AUDIO BEGIN");
-        syllable=Sound.FromPcm8(pcm,16000);syllable.Volume=.12f;dialogueVoice=new DialogueVoice(syllable);
-        DebugOverlay.WriteLine("ANIMALTOWN GAME AUDIO READY");
         sessionStart=Clock.Timestamp;
         state=session.State;
         ReadCalendar();
@@ -398,6 +394,24 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         renderDebug.ShowGroundMipBands=config.Values[DevConfig.GroundMipBandsIndex]!=0;
         ApplySnowSettings();
         terrain.FreezeMotion=config.Values[24]!=0;terrain.RecreateMeshes=config.Values[25]!=0;
+        DebugOverlay.WriteLine("ANIMALTOWN GAME AUDIO BEGIN");
+        syllable=LoadSyllable();
+        dialogueVoice=new DialogueVoice(syllable);
+        DebugOverlay.WriteLine("ANIMALTOWN GAME AUDIO READY");
+    }
+    private static Sound? LoadSyllable()
+    {
+        var pcm=new byte[512];
+        for(int i=0;i<pcm.Length;i++)pcm[i]=(byte)(128+(i%24<12?25:-25)*(pcm.Length-i)/pcm.Length);
+        try{
+            var clip=AramSound.TryCreatePcm8(pcm,16000);
+            if(clip!=null){
+                clip.Volume=.12f;
+                DebugOverlay.WriteLine("ANIMALTOWN DIALOGUE DIRECT DSP bytes "+clip.LengthBytes+" native "+clip.NativeBytes);
+            }
+            return clip;
+        }catch(System.IO.IOException){return null;}
+        catch(InvalidOperationException){return null;}
     }
     private void FindStartingPlot()
     {
@@ -458,7 +472,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(session.Online!=null)NativeFrame.OnlineProbe(50);
 #endif
         LoadingScreen.Finish();ReleaseChatEntry();ReleaseLetterEntry();CloseMailbox();ClearChatPresentation();
-        dialogueVoice.Stop();syllable.Dispose();
+        dialogueVoice.Stop();syllable?.Dispose();
         Model? unadopted=null;
         loadingCancellation?.Cancel();
         while(loadingModel!=null&&!loadingModel.IsCompleted)NativeFrame.Service();

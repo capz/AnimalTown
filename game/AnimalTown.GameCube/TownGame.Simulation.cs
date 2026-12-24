@@ -160,6 +160,7 @@ internal sealed partial class TownGame
     {
         // Town rollover is still 06:00, independent of sunrise and of UTC.
         day=townClock.TownDay;
+        TownMusic.SelectDay(day);
         month=townClock.CalendarMonth;
     }
     private void ReadCalendar(){ReadWeatherClock();ReadCalendarDate();}

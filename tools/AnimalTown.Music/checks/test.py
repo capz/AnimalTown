@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory() as temp:
         run(*convert, source, buffered, "--mode", "buffered", "--replace")
         run(*convert, source, direct, "--replace")
         run(*pack, root)
-        run(check, bank)
+        run(check, bank, buffered)
     corrupt.write_bytes(b"Invalid source")
     run(*convert, source, direct, reject=True)
     run(*convert, corrupt, direct, "--replace", reject=True)
@@ -62,7 +62,7 @@ with tempfile.TemporaryDirectory() as temp:
     if direct.stat().st_size != 32 + ((60012 * 4 + 31) & ~31):
         raise AssertionError("Outro retained")
     run(*pack, root)
-    run(check, bank)
+    run(check, bank, buffered)
     previous = direct.read_bytes()
     for name in [[], ["--loop", "point"], ["--loop", "missing"]]:
         run(*convert, source, direct, "--loops", labels, *name, "--replace", reject=True)
@@ -96,10 +96,18 @@ with tempfile.TemporaryDirectory() as temp:
     with wave.open(str(source), "wb") as file:
         file.setparams((2, 2, 32000, 0, "NONE", ""))
         file.writeframes(bytes(32000 * 4 * 60))
-    run(*convert, source, direct, "--replace")
-    if direct.read_bytes()[4:8] != struct.pack(">I", 2):
-        raise AssertionError("Expected automatic ADPCM selection for one minute at 32 kHz")
+    run(*convert, source, direct, "--replace", reject=True)
     run(*convert, source, direct, "--replace", "--mode", "direct", reject=True)
+    run(*convert, source, direct, "--replace", "--mode", "buffered", reject=True)
+    run(*convert, source, direct, "--replace", "--mono")
+    run(*pack, root)
+    previous_bank = bank.read_bytes()
+    # Each file fits on its own. The full direct-play bank must fit as well.
+    buffered.write_bytes(direct.read_bytes())
+    run(*pack, root, reject=True)
+    assert bank.read_bytes() == previous_bank
+    run(*convert, source, buffered, "--replace", "--rate", "16000", "--mono")
+    run(*pack, root)
     data = bytearray(direct.read_bytes())
     data[64] ^= 1
     direct.write_bytes(data)

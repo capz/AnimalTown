@@ -4,7 +4,7 @@
     <DefineConstants>$(DefineConstants);ANIMALTOWN_ONLINE_PAIRING;ANIMALTOWN_ONLINE_PLAY</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="DolphinDotNet.Core" Version="[0.1.0-preview.426.1]" />
+    <PackageReference Include="DolphinDotNet.Core" Version="[0.1.0-preview.433.1]" />
     <Compile Include="../../game/AnimalTown.GameCube/OnlineJson.cs" Link="OnlineJson.cs" />
     <Compile Include="../../game/AnimalTown.GameCube/OnlineUpdateFeed.cs" Link="OnlineUpdateFeed.cs" />
   </ItemGroup>

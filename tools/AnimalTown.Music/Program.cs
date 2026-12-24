@@ -35,19 +35,18 @@ try
     if (!replace && File.Exists(output)) throw new IOException("Track exists. Use --replace to replace it.");
     if (channels == 1 && mode == Buffered) throw new ArgumentException("Buffered music requires stereo.");
 
-    int maxFrames = mode == Direct || channels == 1 ? Limit / (2 * channels) : Limit / 16 * 14;
+    int maxFrames = Limit / (2 * channels);
     byte[] pcm = Decode(input, rate, channels, maxFrames);
     int frames = pcm.Length / (channels * 2);
     var loop = SelectLoop(input, sidecar, selection, rate, frames);
-    // Nothing beyond the exclusive end is audible. Omit it before choosing
-    // the playback mode so an unused outro cannot force buffered playback.
+    // Only the intro and loop count against the resident PCM budget.
     frames = loop?.EndSample ?? frames;
     if (frames < 1024 || frames > pcm.Length / (channels * 2))
         throw new InvalidDataException("Loop end must be at least 1024 frames and within the decoded source.");
     if (frames > maxFrames)
-        throw new InvalidDataException("Track exceeds 7 MiB in ARAM. Use a lower rate, shorter loop or buffered stereo.");
+        throw new InvalidDataException("Direct playback exceeds 7 MiB in ARAM. Use a lower rate, shorter loop or --mono.");
     Array.Resize(ref pcm, frames * channels * 2);
-    if (mode == 0) mode = pcm.Length <= Limit ? Direct : Buffered;
+    if (mode == 0) mode = Direct;
     byte[] track = Encode(pcm, frames, rate, channels, mode, loop?.StartSample ?? 0);
     Validate(track);
     Directory.CreateDirectory(Path.GetDirectoryName(output)!);
@@ -58,8 +57,8 @@ try
         File.Move(temp, output, replace);
     }
     finally { File.Delete(temp); }
-    Console.WriteLine($"{Path.GetFileName(output)}  {(mode == Direct ? "direct PCM16" : "buffered DSP ADPCM")}  " +
-                      $"{rate} Hz  {channels} ch  {(double)frames / rate:F2} s  {track.Length - Header:N0} ARAM bytes");
+    Console.WriteLine($"{Path.GetFileName(output)}  {(mode == Direct ? "PCM16" : "DSP ADPCM import")}  " +
+                      $"{rate} Hz  {channels} ch  {(double)frames / rate:F2} s  {Size(Direct, frames, channels):N0} direct ARAM bytes");
     if (loop != null) Console.WriteLine($"Loop {loop.Name}  [{loop.StartSample}, {loop.EndSample}) frames");
     return 0;
 }
