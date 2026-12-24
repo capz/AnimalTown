@@ -168,7 +168,10 @@ internal sealed class ModelResidency
         playerSpecies=state.Species;
         outdoors=state.Space==0;
         bool urgent=waitingForStartupHeadroom||Memory?.WaitingPeakBytes>0;
-        demand.Prepare(state,doors,pinAll||!Enabled,targetSpace,Memory?.UnderPressure==true,urgent,VisibleActors,ImminentActors,LookaheadActors);
+        // During ordinary walks the 12 m mask is enough to start restoring.
+        // Keep the 24 m mask for eviction order, without pinning its packages.
+        bool nearOnly=Memory?.UnderPressure==true||outdoors&&BackgroundNpcRestores&&VisibleActors>=0;
+        demand.Prepare(state,doors,pinAll||!Enabled,targetSpace,nearOnly,urgent,VisibleActors,ImminentActors,LookaheadActors);
         for(int i=0;i<models.Length;i++)if((OnlineSpeciesMask&(1<<i))!=0)demand.Required[i]=true;
         byte otherPriority=3;
         for(int i=0;i<models.Length;i++){
@@ -297,8 +300,8 @@ internal sealed class ModelResidency
     {
         int candidate=-1,nearby=-1;
         bool pressure=Memory?.UnderPressure==true,urgent=Memory?.WaitingPeakBytes>0;
-        long idleDelay=pressure?PressureIdleDelayUs:outdoors?0:IdleDelayUs;
-        int guard=pressure&&outdoors&&!startup?demand.LookaheadSpecies:0;
+        long idleDelay=pressure||outdoors&&BackgroundNpcRestores?PressureIdleDelayUs:outdoors?0:IdleDelayUs;
+        int guard=outdoors&&!startup?demand.LookaheadSpecies:0;
         // A low watermark alone must not churn models as the camera reverses
         // at its smaller guard. Only an actual waiting essential reservation
         // may reclaim a freshly restored or recently required optional model.

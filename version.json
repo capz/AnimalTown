@@ -1964,6 +1964,15 @@
         "Music can change at 6 AM without reading the disc or SD card again.",
         "This update adds no new songs."
       ]
+    },
+    {
+      "id": "outdoor-villager-headroom",
+      "lines": [
+        "Distant villagers now leave more memory free while you walk around town.",
+        "Nearby villagers start loading before they come into view.",
+        "Offscreen buildings can give up memory when a required load is waiting.",
+        "Memory waits reuse unchanged text and log which villagers are needed."
+      ]
     }
   ]
 }
