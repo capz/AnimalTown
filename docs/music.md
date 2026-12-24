@@ -64,25 +64,40 @@ the intro, the region and its restart position in one `.atm` file. The
 unused outro takes no ARAM. Keep source audio and label files out of Git.
 The game still accepts older whole-track ATM1 files.
 
-## Choosing a playback mode
+## Fitting the bank in audio memory
 
-| Option | Format | Approximate limit at 32 kHz |
-| --- | --- | --- |
-| `--mode auto` (default) | Direct stereo PCM16 when it fits, then buffered stereo DSP ADPCM | 200 seconds |
-| `--mode direct` | Big-endian stereo PCM16, played by the DSP from ARAM | 57 seconds |
-| `--mono` | Direct mono PCM16 | 114 seconds |
-| `--mode buffered` | Stereo DSP ADPCM, decoded by the CPU in small blocks and mixed by the DSP | 200 seconds |
+The **whole bank** shares 7 MiB of ARAM. The packer checks the total after
+expanding compressed imports, including 32-byte alignment per track. A bank
+can contain up to 256 songs. These are approximate combined durations.
 
-Use `--rate 24000` or `--rate 16000` to fit longer tracks at reduced bandwidth.
-The default is 32000 Hz. Oversized tracks fail the import without truncation.
-Each track has a 7 MiB ARAM budget. The bank holds up to 256 tracks, subject
-to available disc and SD space.
+| Rate | Stereo PCM16 | Mono PCM16 |
+| --- | ---: | ---: |
+| 32 kHz (default) | 57 s | 114 s |
+| 24 kHz | 76 s | 152 s |
+| 16 kHz | 114 s | 229 s |
 
-At town entry the game selects one track by town day in ordinal filename
-order. It checks free space, uploads it through a 4 KiB scratch buffer and
-closes the file before gameplay. The SDK pins the loop until the session
-ends. When the bank is absent, invalid or cannot fit, gameplay continues
-without background music. Dialogue and other sounds keep their own voices.
+Use `--mono`, `--rate 24000`, `--rate 16000` or shorter loops to save space.
+Both `--mode auto` and `--mode direct` write big-endian PCM16. Existing
+compressed ATM1/ATM2 imports and `--mode buffered` remain supported. The
+packer decodes these into PCM16 on the build machine, preserving the loop
+start. Compression only saves space in the source repository. If the combined
+tracks exceed the budget, packing fails and leaves the previous bank intact.
+
+## Playback in town
+
+Before gameplay, AnimalTown reads every track through one temporary 4 KiB
+buffer, checks each checksum and uploads all PCM to one ARAM allocation.
+The file closes before playback. The DSP reads selected ranges directly from
+ARAM. A small track index stays in main memory. The game selects tracks in
+ordinal filename order by town day and switches at 06:00 without reopening
+the bank. Exiting town stops the voice before releasing the allocation.
+
+The loader leaves room for 4 MiB of model data and 512 KiB of headroom.
+If the bank is absent, damaged or cannot fit, gameplay continues without
+background music. The 512-byte dialogue sound has its own ARAM allocation
+with 32 bytes of trailing silence and a separate DSP voice. A failed sound
+upload leaves dialogue text usable. No sample data needs to stay in main
+memory after loading. Voice state and the mixer's working buffers still do.
 
 ## Validation
 

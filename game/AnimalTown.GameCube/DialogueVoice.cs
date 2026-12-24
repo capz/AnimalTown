@@ -5,14 +5,14 @@ using Dolphin.Audio;
 // Explicit retirement also works when a backend misses its end callback.
 internal sealed class DialogueVoice
 {
-    private readonly Sound clip;
+    private readonly Sound? clip;
     private SoundChannel? active;
-    internal bool Available {get;private set;}=true;
-    internal DialogueVoice(Sound clip){this.clip=clip;}
-    internal void Begin(){Stop();Available=true;}
+    internal bool Available {get;private set;}
+    internal DialogueVoice(Sound? clip){this.clip=clip;Available=clip!=null;}
+    internal void Begin(){Stop();Available=clip!=null;}
     internal bool Pulse()
     {
-        if(!Available)return false;
+        if(!Available||clip==null)return false;
         Stop();
         try{active=clip.Play();return true;}
         catch(InvalidOperationException){Available=false;return false;}

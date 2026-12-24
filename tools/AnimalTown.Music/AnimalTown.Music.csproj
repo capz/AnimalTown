@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><DndAssetsVersion>0.1.0-preview.426.1</DndAssetsVersion></PropertyGroup>
+  <PropertyGroup><OutputType>Exe</OutputType><DndAssetsVersion>0.1.0-preview.433.1</DndAssetsVersion></PropertyGroup>
   <ItemGroup>
     <PackageDownload Include="DolphinDotNet.Assets" Version="[$(DndAssetsVersion)]" />
     <Reference Include="DolphinDotNet.Assets">

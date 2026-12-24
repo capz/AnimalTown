@@ -1955,6 +1955,15 @@
         "Short tracks play directly from audio memory and longer ones can use compression.",
         "This update includes no background tracks."
       ]
+    },
+    {
+      "id": "resident-town-audio-bank",
+      "lines": [
+        "Villager voices now play directly from GameCube audio memory.",
+        "The town loads all its songs together before play begins.",
+        "Music can change at 6 AM without reading the disc or SD card again.",
+        "This update adds no new songs."
+      ]
     }
   ]
 }

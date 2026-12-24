@@ -11,7 +11,7 @@ static unsigned word(const unsigned char *p) {
 }
 
 int main(int argc,char **argv) {
-    assert(argc==2);
+    assert(argc==3);
     FILE *f=fopen(argv[1],"rb");
     assert(f && !fseek(f,0,SEEK_END));
     long length=ftell(f);
@@ -22,8 +22,17 @@ int main(int argc,char **argv) {
     assert(!memcmp(bank,"ATB1",4) && word(bank+4)==2 && word(bank+8)==24);
     unsigned second=word(bank+16);
     assert(second==24+word(bank+12) && second+word(bank+20)==(unsigned)length);
-    unsigned char *a=bank+24,*b=bank+second;
-    assert(word(a+4)==1 && word(b+4)==2 && word(a+16)==word(b+16));
+    unsigned char *a=bank+24,*resident=bank+second;
+    assert(word(a+4)==1 && word(resident+4)==1 && word(a+16)==word(resident+16));
+    assert(word(a+28)==word(resident+28) && word(a+20)==word(resident+20));
+    f=fopen(argv[2],"rb");
+    assert(f && !fseek(f,0,SEEK_END));
+    long encoded=ftell(f);
+    rewind(f);
+    unsigned char *b=malloc(encoded);
+    assert(encoded>32 && fread(b,1,encoded,f)==(size_t)encoded);
+    fclose(f);
+    assert(word(b+4)==2 && word(a+16)==word(b+16));
     assert(!memcmp(a,"ATM2",4) && !memcmp(b,"ATM2",4) && word(a+28)==word(b+28));
     unsigned frames=word(a+16);
     DndAudioSpan span={.samples=frames,.interleave=8,.stride=16,.channel={0,8}};
@@ -35,6 +44,7 @@ int main(int argc,char **argv) {
     dnd_audio_decoder_init(&decoder,&source,false);
     unsigned char *decoded=malloc(frames*4);
     assert(dnd_audio_decode(&decoder,decoded,frames)==frames);
+    assert(!memcmp(resident+32,decoded,frames*4));
     double signal=0,noise=0;
     for(unsigned i=0;i<frames*4;i+=2){
         double x=(int16_t)(a[32+i]*256+a[33+i]);
@@ -44,5 +54,6 @@ int main(int argc,char **argv) {
     }
     assert(signal>1000*noise);
     free(decoded);
+    free(b);
     free(bank);
 }

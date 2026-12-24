@@ -10,6 +10,28 @@ internal static class DspAdpcm
         (3072,-1024), (1536,0), (3840,-1824), (1856,-896)
     ];
 
+    // Expand existing compressed imports during cooking, never on the console.
+    // Match the SDK's signed Q11 predictor, rounding and saturation exactly.
+    public static void Decode(ReadOnlySpan<byte> data, Span<byte> stereo)
+    {
+        for (int channel = 0; channel < 2; channel++)
+        {
+            int h1 = 0, h2 = 0;
+            for (int i = 0; i < stereo.Length / 4; i++)
+            {
+                var frame = data.Slice(i / 14 * 16 + channel * 8, 8);
+                var (a, b) = Predictors[frame[0] >> 4];
+                int pair = frame[1 + i % 14 / 2];
+                int n = (i & 1) == 0 ? pair >> 4 : pair & 15;
+                if (n >= 8) n -= 16;
+                int value = (n << (frame[0] & 15)) + ((a * h1 + b * h2 + 1024) >> 11);
+                h2 = h1;
+                h1 = Math.Clamp(value, short.MinValue, short.MaxValue);
+                BinaryPrimitives.WriteInt16BigEndian(stereo.Slice(i * 4 + channel * 2), (short)h1);
+            }
+        }
+    }
+
     public static void Encode(ReadOnlySpan<byte> stereo, Span<byte> data)
     {
         Span<int> samples = stackalloc int[14];
