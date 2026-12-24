@@ -641,7 +641,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     }
     private bool buildingRecovery;
     private string? waitStage;
-    private int waitBytes;
+    private int waitBytes,waitAvailableKiB;
     private long blockedSince=-1,lastBlocked,refreshWaitText;
     private string? waitText;
     private void DrawLoading(string? stage=null,bool landscape=false)
@@ -671,11 +671,19 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             if(blockedSince<0||now-lastBlocked>500000)blockedSince=now;
             lastBlocked=now;
             if(now-blockedSince>=1500000){
-                if(waitText==null||now>=refreshWaitText||waitStage!=label||waitBytes!=blocked){
+                int availableKiB=memory.SpendableBytes/1024;
+                if(waitText==null||waitStage!=label||waitBytes!=blocked||now>=refreshWaitText&&waitAvailableKiB!=availableKiB){
+                    waitAvailableKiB=availableKiB;
                     waitStage=label;waitBytes=blocked;
                     refreshWaitText=now+1000000;
-                    waitText="Waiting for memory\n"+label+"\nNeed "+(1+(blocked-1)/1024)+" KiB / "+memory.SpendableBytes/1024+" KiB available";
+                    waitText="Waiting for memory\n"+label+"\nNeed "+(1+(blocked-1)/1024)+" KiB / "+availableKiB+" KiB available";
                     DebugOverlay.WriteLine("ANIMALTOWN MEMORY WAIT "+label+" need "+blocked+" available "+memory.SpendableBytes+" reserved "+memory.ReservedBytes);
+                    if(stage=="Loading villagers"){
+                        DebugOverlay.WriteLine("ANIMALTOWN VILLAGER WAIT room "+room+" crossing "+villagers.Doors.Busy(0)+
+                            " playerReady "+ActorAssetsReady(0)+" file "+loadingSpecies+" transfer "+modelResidency.PendingSpecies+" required "+modelResidency.RequiredActors);
+                        for(int i=0;i<models.Length;i++)if(modelResidency.Required(i)&&!modelResidency.Ready(i))
+                            DebugOverlay.WriteLine("ANIMALTOWN MISSING MODEL "+modelNames[i]+" rank "+modelResidency.Priority(i)+" restore peak "+modelResidency.RestorePeak(i));
+                    }
                 }
                 LoadingScreen.Draw(waitText,font);
                 return;
@@ -761,7 +769,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             terrainExitReady=terrain.SuspendOutdoorCache()&&!terrain.CacheSuspended;
         }
         if(afterDraw&&room!=0&&state.Town.Traffic.Winter&&!villagers.Doors.Busy(0))terrain.ReleaseSnowMask(state.Town);
-        bool allowDemotion=session.Draft==null&&(terrain.ArchiveReady||visualMemory.Pressure.UnderPressure)&&(room==0||at-playerStillSince>=ModelResidency.IdleDelayUs)&&
+        // The rolling outdoor renderer can present a complete view without an archive.
+        bool terrainReady=terrain.ArchiveReady||(room==0&&terrain.Ready);
+        bool allowDemotion=session.Draft==null&&(terrainReady||visualMemory.Pressure.UnderPressure)&&(room==0||at-playerStillSince>=ModelResidency.IdleDelayUs)&&
             !villagers.Doors.Busy(0)&&requestedUv<0&&uvDebug==0;
         // Required scenery wins over an NPC that may appear after restoration.
         // Share the same grant, but offer exterior guards their opportunity

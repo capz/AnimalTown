@@ -94,7 +94,10 @@ internal sealed class BuildingRenderer : IDisposable
         Memory?.RequestObservation();
         Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN BUILDING VERTEX COLORS "+(enabled?1:0));
     }
-    private int WantedParts(int type)=>graphicsDemand.Parts[type]|((graphicsDemand.LookaheadTypes&(1<<type))!=0?3:0);
+    // Ordinary low memory keeps nearby shells warm. An actual headroom
+    // request can reclaim guard-only shells and doors, never drawable parts.
+    private int WantedParts(int type)=>graphicsDemand.Parts[type]|
+        ((graphicsDemand.LookaheadTypes&(1<<type))!=0&&!(Memory?.WaitingPeakBytes>0)?3:0);
     internal void PrepareDemand(GameState state,PortalSystem? doors,long now,bool pressure)
     {
         Array.Clear(required,0,required.Length);Array.Clear(wanted,0,wanted.Length);
