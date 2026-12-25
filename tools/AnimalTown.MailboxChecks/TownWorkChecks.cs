@@ -110,6 +110,10 @@ internal static class TownWorkChecks
         bool placed=false;
         for(int z=20;z<Town.Height-13&&!placed;z++)for(int x=4;x<20&&!placed;x++)placed=s.PlaceHouse(x,z,false);
         Require(placed,"Showroom plot");
+        int home=BuildingWorld.PlayerBuilding(s.ActiveProfile);
+        Require(s.BuildingTypes[home]==BuildingCatalog.StarterTentType&&
+            Reload(s).BuildingTypes[home]==BuildingCatalog.StarterTentType,"First home saves as a tent");
+        Require(s.BuildingTypes[1]==0&&BuildingWorld.Size(s,1)==4,"Resident cottages and starter room stay unchanged");
         s.Space=1;s.X=2;s.Z=2;
         var service=s.ResidentJobs;
         s.Pockets[0]=service.DecorItem;s.Pockets[1]=service.DecorItem==10?12:10;

@@ -30,7 +30,10 @@ public static class BuildingCatalog
     public static readonly BuildingDefinition Cottage=new BuildingDefinition("cottage_small",4,"cottage-exterior","cottage-door","cottage-floor","cottage-north","cottage-east","cottage-south","cottage-west");
     public static readonly BuildingDefinition Shop=new BuildingDefinition("town_shop",8,"shop-exterior","shop-door","shop-floor","shop-north","shop-east","shop-south","shop-west",fixtures:ShopLayout.Fixtures(),activities:new float[]{4,6.8f});
     public static readonly BuildingDefinition Koban=new BuildingDefinition("koban",6,"koban-exterior","koban-door","koban-floor","koban-north","koban-east","koban-south","koban-west",fixtures:new float[]{.35f,1.45f,2.2f,.95f,1.12f,0,3.65f,.3f,2,.8f,2.35f,0,.35f,.3f,.75f,.75f,1.35f,0,4.9f,3.35f,.7f,1.25f,.65f,0},activities:new float[]{1.45f,2.95f,4.65f,1.65f});
-    private static BuildingDefinition[] definitions={Cottage,Shop,Koban};
+    // Persisted in the existing per-building type byte. Never renumber old homes.
+    public const int StarterTentType=3;
+    public static readonly BuildingDefinition StarterTent=new BuildingDefinition("indigo_tent",4,"tent-exterior","tent-door","tent-floor","tent-north","tent-east","tent-south","tent-west");
+    private static BuildingDefinition[] definitions={Cottage,Shop,Koban,StarterTent};
     public static int Count=>definitions.Length;
     public static BuildingDefinition Get(int id)=>id>=0&&id<definitions.Length?definitions[id]:Cottage;
     public static bool Available(int id)=>id>=0&&id<definitions.Length;
@@ -78,7 +81,7 @@ public static class BuildingWorld
     {
         int b=Building(space);if(b<0)return 0;
         int profile=RoomProfile(space),room=PersonalRoom(space);
-        if(profile>=0&&room==1&&s.BuildingTypes[PlayerBuilding(profile)]==0){int tier=s.HomeTier(profile);return tier==0?4:tier==1?6:8;}
+        if(profile>=0&&room==1&&(s.BuildingTypes[b]==0||s.BuildingTypes[b]==BuildingCatalog.StarterTentType)){int tier=s.HomeTier(profile);return tier==0?4:tier==1?6:8;}
         if(profile>=0&&room>=2)return room==3?8:6;
         return Definition(s,b).InteriorSize;
     }

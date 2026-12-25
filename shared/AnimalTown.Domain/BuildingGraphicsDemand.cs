@@ -36,7 +36,7 @@ public sealed class BuildingGraphicsDemand
                 }
             }
         }else DemandRoom(state,state.Space,doors,camera,false);
-        if(preview)Parts[0]|=3;
+        if(preview)Parts[state.BuildingTypes[BuildingWorld.PlayerBuilding(state.ActiveProfile)]]|=3;
         if(doors!=null&&doors.Busy(0)){
             var crossing=doors.Actors[0];
             // Once the player is outside, only the shell and closing door

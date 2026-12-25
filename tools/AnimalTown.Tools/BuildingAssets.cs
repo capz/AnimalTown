@@ -138,6 +138,12 @@ internal static class BuildingAssets
             // Derived output only: preserve supplied source art and the seven-name
             // catalog/save schema. The closed form is an optional eighth runtime part.
             string closed="out/derived-buildings/"+prefix+"-exterior-closed.glb";
+            if(b.GetProperty("type").GetInt32()==BuildingCatalog.StarterTentType){
+                // No hinged exterior door. Both exterior variants use the open tent.
+                IndexStatic(Path.Combine(root,b.GetProperty("exterior").GetString()!),Path.Combine(root,closed));
+                imports.Add(prefix+"-exterior-closed",closed);
+                continue;
+            }
             MergeClosed(Path.Combine(root,b.GetProperty("exterior").GetString()!),Path.Combine(root,b.GetProperty("door").GetString()!),Path.Combine(root,closed),b.GetProperty("hinge")[0].GetSingle(),b.GetProperty("hinge")[2].GetSingle());
             IndexStatic(Path.Combine(root,closed),Path.Combine(root,closed));
             imports.Add(prefix+"-exterior-closed",closed);
