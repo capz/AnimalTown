@@ -2000,6 +2000,15 @@
         "Step inside to use the usual rooms and furnishings.",
         "Existing homes keep their appearance when you move them."
       ]
+    },
+    {
+      "id": "indigo-tent-camp-furnishings",
+      "lines": [
+        "Step into your indigo tent and arrange four camping items.",
+        "Pick up the bedroll, rug, crate and lantern with A.",
+        "Use Place in your pockets to put them back or set the lantern on the crate.",
+        "Expanded homes keep their usual rooms."
+      ]
     }
   ]
 }

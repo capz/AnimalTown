@@ -77,6 +77,14 @@ public static class BuildingWorld
     public static bool Exists(GameState s,int building)=>building>=0&&building<Count&&(building!=KobanSite.Building||s.Town.Koban.Enabled)&&(BuildingProfile(building)<0||s.HomePlaced(BuildingProfile(building)));
     public static bool Available(GameState s,int space)=>space==0||Exists(s,Building(space))&&BuildingCatalog.Available(s.BuildingTypes[Building(space)]);
     public static BuildingDefinition Definition(GameState s,int building)=>BuildingCatalog.Get(s.BuildingTypes[building]);
+    // The persistent type selects the outdoor shell. Only a starter main room
+    // uses the tent walls; the cottage kit still serves every larger room.
+    public static int InteriorType(GameState s,int space)
+    {
+        int type=s.BuildingTypes[Building(space)];
+        if(type!=BuildingCatalog.StarterTentType)return type;
+        return PersonalRoom(space)==1&&Size(s,space)==4?type:0;
+    }
     public static int Size(GameState s,int space)
     {
         int b=Building(space);if(b<0)return 0;
@@ -117,7 +125,7 @@ public static class BuildingWorld
             if(space==TownShop.Room&&Overlaps(x,z,ShopLayout.CounterCenter-ShopLayout.StaffWidth/2,0,
                 ShopLayout.StaffWidth,ShopLayout.CounterFront-ShopLayout.CounterDepth))return false;
             int fixtures=FixtureCount(s,space);for(int i=0;i<fixtures;i++)if(Fixture(s,space,i,out float fx,out float fz,out float fw,out float fd,out float _)&&Overlaps(x,z,fx,fz,fw,fd))return false;
-            for(int i=0;i<s.Town.PlacedCount;i++){var p=s.Town.Placed[i];if(p.Room!=space)continue;Footprint(p,out int w,out int d);if(Overlaps(x,z,p.X,p.Z,w,d))return false;}
+            for(int i=0;i<s.Town.PlacedCount;i++){var p=s.Town.Placed[i];if(p.Room!=space||p.Item==Catalog.BraidedRug)continue;Footprint(p,out int w,out int d);if(Overlaps(x,z,p.X,p.Z,w,d))return false;}
         }
         if(people)for(int i=0;i<Actors;i++)if(i!=actor&&(i==0||s.NpcPresent(i-1))&&VillagerCollision.Overlap(s,actor,i,space,x,z))return false;
         return true;
