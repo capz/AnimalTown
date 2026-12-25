@@ -29,6 +29,8 @@ public sealed class OnboardingDraft : IDisposable
         state=SaveCodec.ValidateDraft(baseline,source.Town);
         state.HostedCommerceLocked=hostedCommerceLocked;
         state.SelectProfile(profile);state.Space=0;
+        // Only the draft owns the preview. Cancelling restores the untouched baseline.
+        state.BuildingTypes[BuildingWorld.PlayerBuilding(profile)]=BuildingCatalog.StarterTentType;
         if(!state.CanWalk(state.X,state.Z,0))for(int cell=0;cell<Town.Cells;cell++){
             float x=cell%Town.Width+.5f,z=cell/Town.Width+.5f;
             if(state.CanWalk(x,z,0)){state.X=x;state.Z=z;break;}

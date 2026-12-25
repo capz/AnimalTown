@@ -1991,6 +1991,15 @@
         "If the drive or DOL is missing, it checks Games/AnimalTown on supported devices.",
         "Keep all files from the same build together in that folder."
       ]
+    },
+    {
+      "id": "indigo-tent-first-home",
+      "lines": [
+        "New players start in an indigo tent.",
+        "Preview the tent while choosing your home plot.",
+        "Step inside to use the usual rooms and furnishings.",
+        "Existing homes keep their appearance when you move them."
+      ]
     }
   ]
 }

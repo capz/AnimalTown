@@ -262,6 +262,8 @@ internal sealed class BuildingRenderer : IDisposable
         // a third combined copy resident costs scarce MEM1 for one saved draw.
         int type=state.BuildingTypes[building];var definition=BuildingWorld.Definition(state,building);
         Part(renderer,type,0,root,Vector3.Zero,new Vector3(1,1,1));
+        // The tied-back flap is part of the tent mesh. The interior still uses its door.
+        if(type==BuildingCatalog.StarterTentType)return;
         Part(renderer,type,1,root,new Vector3(definition.HingeX,0,definition.HingeZ),new Vector3(1,1,1),-openness*1.4f);
     }
     internal void Exterior(Renderer renderer,GameState state,int building,PortalSystem doors)
@@ -272,7 +274,7 @@ internal sealed class BuildingRenderer : IDisposable
         var root=roots[building];root.LocalPosition=new Vector3(x,p.Y,p.Z);float a=(z-state.Z)/CylinderWorld.Radius*.5f;root.LocalRotation=new Quaternion((float)Math.Sin(a),0,0,(float)Math.Cos(a));root.LocalScale=new Vector3(1,1,1);
         ExteriorParts(renderer,state,building,root,doors.Openness(building));
     }
-    // Uses the already resident cottage and door. The ghost never places a
+    // Uses the active profile’s resident exterior. The ghost never places a
     // building, changes collision or allocates a second model/texture set.
     internal void PreviewHome(Renderer renderer,GameState state,int plotX,int plotZ)
     {

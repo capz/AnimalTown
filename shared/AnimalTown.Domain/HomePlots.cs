@@ -170,6 +170,7 @@ public sealed partial class GameState
         removedCount=ClearConstructionTrees(ActiveProfile,x,z,GardenTier,GardenTier,false,removedTrees);
         int dx=x-Town.HouseX,dz=z-Town.HouseZ;
         for(int i=0;i<Town.PlacedCount;i++)if(Town.Placed[i].Room==0&&Town.Placed[i].Owner==PlayerOwner){Town.Placed[i].X+=dx;Town.Placed[i].Z+=dz;}
+        if(!HousePlaced&&!relocate)BuildingTypes[BuildingWorld.PlayerBuilding(ActiveProfile)]=BuildingCatalog.StarterTentType;
         Town.HouseX=x;Town.HouseZ=z;HousePlaced=true;
         var definition=BuildingWorld.Definition(this,BuildingWorld.PlayerBuilding(ActiveProfile));
         X=x+2+definition.DoorX;Z=z+1+definition.DoorZ;
