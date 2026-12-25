@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Keep release metadata/evidence inside the Depot ZIP, outside its installed app.
 
-The app payload stays immutable; the Depot registry moves only apps/animaltown/.
+The app payload stays immutable; the Depot registry moves only Games/AnimalTown/.
 No source files or authoring kits are accepted in the supplementary payload.
 """
 from pathlib import Path
@@ -15,7 +15,7 @@ import subprocess
 import tempfile
 import zipfile
 
-APP='apps/animaltown/'
+APP='Games/AnimalTown/'
 REPORT='release/'
 MANIFEST=REPORT+'manifest.json'
 RESOURCE_SUMMARY=REPORT+'scenarios/online/resource-capture-summary.json'

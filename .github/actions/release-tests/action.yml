@@ -33,7 +33,7 @@ runs:
             for name in ('online-roots.pem', 'online-roots.txt', 'mbedTLS-LICENSE.txt', 'Jitterentropy-LICENSE.txt'):
                 disc_file = root / 'disc' / name
                 assert disc_file.stat().st_size > 0, f'Missing networking file on disc: {name}'
-                assert app.read('apps/animaltown/' + name) == disc_file.read_bytes(), f'Depot networking file differs: {name}'
+                assert app.read('Games/AnimalTown/' + name) == disc_file.read_bytes(), f'Depot networking file differs: {name}'
         assert not any((root/'disc-work').rglob('*.iso')), 'Temporary source ISO was not removed'
         assert not any((root/'nkit-work').rglob('*.iso')), 'Temporary round-trip ISO was not removed'
         PY

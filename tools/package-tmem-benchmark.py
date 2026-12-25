@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 import struct
 from zipfile import ZipFile, ZIP_DEFLATED
 
-SOURCE="apps/animaltown/"
+SOURCE="Games/AnimalTown/"
 TARGET="apps/animaltown-tmem-benchmark/"
 CONFIGS=("world 0","world 128","world 256","world 512",
          "texture 0","texture 128","texture 256","texture 512")
@@ -72,7 +72,7 @@ def package(depot,dol,output):
             "\n".join(CONFIGS)+"\n\n"
             "world: fixed AnimalTown scene, gameplay/saves/network disabled. texture: fixed real asset grid.\n"
             "Wait for 120 warm frames + 360 measured presentations. CSV is written beside the DOL after timing.\n"
-            "Keep the app separate from apps/animaltown. Never mix content or DOLs across builds.\n"
+            "Keep the app separate from Games/AnimalTown. Never mix content or DOLs across builds.\n"
             "This is experimental GX code. Visual correctness and physical performance must be checked on hardware.\n")
     with ZipFile(output) as check:
         assert check.testzip() is None

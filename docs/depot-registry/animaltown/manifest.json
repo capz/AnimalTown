@@ -39,8 +39,8 @@
         {
             "treatment": "contents.move",
             "arguments": [
-                "extracted/apps/animaltown/",
-                "apps/animaltown/"
+                "extracted/Games/AnimalTown/",
+                "Games/AnimalTown/"
             ]
         }
     ]
