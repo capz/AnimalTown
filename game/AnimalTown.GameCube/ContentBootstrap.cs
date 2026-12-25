@@ -27,7 +27,7 @@ internal static class ContentBootstrap
 #if ANIMALTOWN_TMEM_BENCHMARK
         const string appFolder="apps/animaltown-tmem-benchmark";
 #else
-        const string appFolder="apps/animaltown";
+        const string appFolder="Games/AnimalTown";
 #endif
         options.Fallbacks=new[]{
             new LaunchContentLocation(MountConfiguration.BlockVolume(StorageDevice.SdSerialPort2),appFolder),
@@ -46,7 +46,7 @@ internal static class ContentBootstrap
                 DebugOverlay.WriteLine("ANIMALTOWN CONTENT REJECTED "+attempt.RootPath+" failure="+(int)attempt.Failure+" mount="+(int)attempt.MountFailure);
             throw new InvalidOperationException(DiscInstallation
                 ?"The mounted disc is not a complete copy of this AnimalTown build."
-                :"AnimalTown app assets not found or rejected (failure "+(int)result.Failure+"). Keep the complete app beside its DOL; without a launcher path install apps/animaltown on SD2SP2, Slot B SD Gecko or GC Loader.");
+                :"AnimalTown app assets not found or rejected (failure "+(int)result.Failure+"). Keep the complete app beside its DOL; without a launcher path install Games/AnimalTown on SD2SP2, Slot B SD Gecko or GC Loader.");
         }
         var selected=result.Content!;
         try{ContentPaths.Select(selected.RootPath);}

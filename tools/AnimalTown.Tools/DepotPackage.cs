@@ -10,7 +10,7 @@ using AnimalTown;
 // enter a Depot installation even if a previous build left them in out/disc.
 internal static class DepotPackage
 {
-    private const string Prefix="apps/animaltown/",Manifest="depot-package.json";
+    private const string Prefix="Games/AnimalTown/",Manifest="depot-package.json";
     private static readonly JsonSerializerOptions Json=new(){WriteIndented=true};
     private sealed record Identity(string Commit,string Version,string SourceDigest,int RuntimeProfile)
     {

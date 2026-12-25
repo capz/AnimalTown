@@ -9,7 +9,7 @@ The display name and approved banner artwork follow main's Smalltown Forest
 branding. The AnimalTown repository, package filenames, install slug and save
 identity remain unchanged.
 
-The additional ZIP installs directly as `apps/animaltown/`, with the real game
+The additional ZIP installs directly as `Games/AnimalTown/`, with the real game
 at `default.dol`, `opening.bnr`, save artwork, cooked content, notices,
 `BUILD.txt`, `version.md`, `version.json`, `content.id` and
 `depot-package.json`. There is no extra wrapper directory. The latter records
@@ -23,7 +23,7 @@ ZIP, the compiled-tools ZIP and the compact `update.json` feed. All supplementar
 updater notices and captures are stored under `release/` inside this ZIP.
 The updater executable is retained only in the ISO.
 `release/manifest.json` binds each supplementary file's SHA-256 to the app's
-source commit and version; these files are never moved into `apps/animaltown/`.
+source commit and version; these files are never moved into `Games/AnimalTown/`.
 `release/SHA256SUMS.txt` covers the ISO, server/tools ZIPs and primary reports.
 It excludes itself and the containing Depot ZIP to avoid circular hashes.
 Use GitHub's asset digest for the containing ZIP. `tools/release-bundle.py`
@@ -83,7 +83,7 @@ Paths containing traversal, controls or repeated separators fail before mount
 discovery. A recognized path with missing/wrong assets fails without trying
 another copy. In particular, `sd:/` now authoritatively means SD2SP2; it no
 longer falls through to a Slot B installation. Missing, relative or unsupported
-launcher metadata only probes `apps/animaltown/` in this fixed order: SD2SP2,
+launcher metadata only probes `Games/AnimalTown/` in this fixed order: SD2SP2,
 Slot B SD Gecko, GC Loader. A different build is skipped and its newly acquired
 mount released; a matching but incomplete package throws immediately. Slot A
 is supported when explicitly identified, but is not added to fallback probing.
@@ -185,6 +185,6 @@ of standalone app boot.
 
 The entire Depot ZIP excludes `animal-town-updater.dol`, including its optional
 `release/` reports. Both validators reject that report entry. Its only DOL is
-`apps/animaltown/default.dol`. The ISO embeds the updater and retains Update; the
+`Games/AnimalTown/default.dol`. The ISO embeds the updater and retains Update; the
 current updater discovers ISO assets through bounded GitHub release metadata,
 so it does not need a helper copy in the app ZIP.

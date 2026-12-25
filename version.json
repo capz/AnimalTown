@@ -1973,6 +1973,15 @@
         "Offscreen buildings can give up memory when a required load is waiting.",
         "Memory waits reuse unchanged text and log which villagers are needed."
       ]
+    },
+    {
+      "id": "depot-games-directory",
+      "lines": [
+        "Depot now installs AnimalTown in Games/AnimalTown on your SD card.",
+        "For a manual install, extract the Games folder to the card root.",
+        "Launch Games/AnimalTown/default.dol with its accompanying files.",
+        "Without a launcher path, the game looks in the new folder."
+      ]
     }
   ]
 }

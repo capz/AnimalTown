@@ -128,30 +128,30 @@ internal static class DepotPackageChecks
             string orphan=Path.Combine(disc,"orphan-tex128-mip0.bin");File.WriteAllBytes(orphan,pristine);
             Reject(()=>ModelTextureMips.Validate(disc),"reject orphan mip");File.Delete(orphan);
             using(var archive=ZipFile.OpenRead(zip)){
-                Check(archive.GetEntry("apps/animaltown/"+MusicBank.Name)?.Length==track.Length+16,"the music bank ships on SD");
-                foreach(int edge in new[]{64,128})Check(archive.GetEntry("apps/animaltown/"+ModelTextureMips.PageName("fox",edge))?.Length==edge*edge*4,"independent mip in Depot");
-                Check(archive.Entries.All(e=>e.FullName.StartsWith("apps/animaltown/",StringComparison.Ordinal)),"exact installed app directory");
+                Check(archive.GetEntry("Games/AnimalTown/"+MusicBank.Name)?.Length==track.Length+16,"the music bank ships on SD");
+                foreach(int edge in new[]{64,128})Check(archive.GetEntry("Games/AnimalTown/"+ModelTextureMips.PageName("fox",edge))?.Length==edge*edge*4,"independent mip in Depot");
+                Check(archive.Entries.All(e=>e.FullName.StartsWith("Games/AnimalTown/",StringComparison.Ordinal)),"exact installed app directory");
                 Check(archive.Entries.Count(e=>e.FullName.EndsWith(".dol",StringComparison.OrdinalIgnoreCase))==1,"exactly one playable executable");
-                Check(archive.GetEntry("apps/animaltown/mbedTLS-LICENSE.txt")==null&&
-                      archive.GetEntry("apps/animaltown/Jitterentropy-LICENSE.txt")==null,"standard packages omit the optional networking notices");
+                Check(archive.GetEntry("Games/AnimalTown/mbedTLS-LICENSE.txt")==null&&
+                      archive.GetEntry("Games/AnimalTown/Jitterentropy-LICENSE.txt")==null,"standard packages omit the optional networking notices");
                 Check(!archive.Entries.Any(e=>e.FullName.Contains("updater",StringComparison.Ordinal)||e.FullName.Contains("sunshine",StringComparison.Ordinal)||e.FullName.EndsWith(".pem",StringComparison.Ordinal)),"credentials, updater and retired assets are excluded");
-                Check(archive.GetEntry("apps/animaltown/"+WaterTextureCatalog.DiscName(1))!=null&&archive.GetEntry("apps/animaltown/water-unknown.dndtex")==null,"only declared optional water maps ship in the real Depot archive");
+                Check(archive.GetEntry("Games/AnimalTown/"+WaterTextureCatalog.DiscName(1))!=null&&archive.GetEntry("Games/AnimalTown/water-unknown.dndtex")==null,"only declared optional water maps ship in the real Depot archive");
                 foreach(string species in new[]{"fox","bunny","giraffe","cat","hamster","spaniel"}){
-                    Check(archive.GetEntry("apps/animaltown/"+species+"-tex128.dndmodel")!=null,"gameplay villager package is included: "+species);
-                    Check(archive.GetEntry("apps/animaltown/"+species+"-lod1-tex128.dndmodel")!=null,"coarse villager package is included: "+species);
+                    Check(archive.GetEntry("Games/AnimalTown/"+species+"-tex128.dndmodel")!=null,"gameplay villager package is included: "+species);
+                    Check(archive.GetEntry("Games/AnimalTown/"+species+"-lod1-tex128.dndmodel")!=null,"coarse villager package is included: "+species);
                 }
                 foreach(string species in VillagerAuthoredModels.Names){
                     for(int lod=0;lod<VillagerAuthoredModels.Levels(species);lod++){
-                        string name=VillagerAuthoredModels.ModelFile(species,lod);var entry=archive.GetEntry("apps/animaltown/"+name);
+                        string name=VillagerAuthoredModels.ModelFile(species,lod);var entry=archive.GetEntry("Games/AnimalTown/"+name);
                         Check(entry!=null,"authored LOD is included: "+name);
                         using var input=entry!.Open();using var bytes=new MemoryStream();input.CopyTo(bytes);
                         Check(bytes.ToArray().SequenceEqual(File.ReadAllBytes(Path.Combine(disc,name))),"authored LOD bytes match the disc: "+name);
                     }
-                    foreach(int edge in new[]{64,128})Check(archive.GetEntry("apps/animaltown/"+ModelTextureMips.PageName(species,edge))==null,"authored LOD has no interchangeable atlas page");
+                    foreach(int edge in new[]{64,128})Check(archive.GetEntry("Games/AnimalTown/"+ModelTextureMips.PageName(species,edge))==null,"authored LOD has no interchangeable atlas page");
                 }
                 Check(!archive.Entries.Any(e=>ModelVariants.Oversized(e.FullName)),"all oversized world/model variants are excluded from the standalone package");
-                var memoryEntry=archive.GetEntry("apps/animaltown/"+ModelMemoryCooker.DiscName);Check(memoryEntry!=null&&memoryEntry.Length==16+ModelMemoryCatalog.Count*ModelMemoryCatalog.Stride,"package-bound startup memory catalog is included");
-                Check(archive.GetEntry("apps/animaltown/"+ModelMemoryCooker.AuthoredDiscName)?.Length==8+8*VillagerAuthoredModels.TotalLevels,"all authored LOD memory plans are included");
+                var memoryEntry=archive.GetEntry("Games/AnimalTown/"+ModelMemoryCooker.DiscName);Check(memoryEntry!=null&&memoryEntry.Length==16+ModelMemoryCatalog.Count*ModelMemoryCatalog.Stride,"package-bound startup memory catalog is included");
+                Check(archive.GetEntry("Games/AnimalTown/"+ModelMemoryCooker.AuthoredDiscName)?.Length==8+8*VillagerAuthoredModels.TotalLevels,"all authored LOD memory plans are included");
             }
             File.WriteAllText(Path.Combine(disc,"mbedTLS-LICENSE.txt"),"mbedTLS fixture");
             Reject(()=>DepotPackage.Payload(disc),"reject a partial set of networking notices");
@@ -163,7 +163,7 @@ internal static class DepotPackageChecks
             string pairingZip=Path.Combine(root,"pairing-depot.zip");
             DepotPackage.Build(root,pairingZip);
             using(var archive=ZipFile.OpenRead(pairingZip)){
-                Check(networkingNotices.All(name=>archive.GetEntry("apps/animaltown/"+name)!=null),"pairing packages include both native networking notices");
+                Check(networkingNotices.All(name=>archive.GetEntry("Games/AnimalTown/"+name)!=null),"pairing packages include both native networking notices");
             }
             Reject(()=>DepotPackage.Verify(root,zip),"pairing disc requires pairing notices in its Depot package");
             foreach(string name in networkingNotices)File.Delete(Path.Combine(disc,name));
@@ -183,21 +183,21 @@ internal static class DepotPackageChecks
                 }
                 Reject(()=>DepotPackage.Verify(root,changed),"reject malformed package: "+entry);
             }
-            Mutated("../outside");Mutated("/apps/animaltown/default.dol");Mutated("Apps/animaltown/extra.txt");Mutated("apps/animaltown/DEFAULT.DOL");
-            Mutated("apps/animaltown/other.dol");Mutated("apps/animaltown/wordmark.dndtex");Mutated("apps/animaltown/version.md",Encoding.ASCII.GetBytes("1.2.4"));
-            Mutated("apps/animaltown/"+BuildingMemoryCatalog.FileName);
-            Mutated("apps/animaltown/"+ModelMemoryCooker.DiscName);
-            foreach(string species in ModelLodCooker.Species)Mutated("apps/animaltown/"+species+"-lod1-tex128.dndmodel");
-            foreach(string file in AuthoredVillagerModels.Files())Mutated("apps/animaltown/"+file);
-            Mutated("apps/animaltown/"+ModelMemoryCooker.AuthoredDiscName);
+            Mutated("../outside");Mutated("/Games/AnimalTown/default.dol");Mutated("games/animaltown/extra.txt");Mutated("Games/AnimalTown/DEFAULT.DOL");
+            Mutated("Games/AnimalTown/other.dol");Mutated("Games/AnimalTown/wordmark.dndtex");Mutated("Games/AnimalTown/version.md",Encoding.ASCII.GetBytes("1.2.4"));
+            Mutated("Games/AnimalTown/"+BuildingMemoryCatalog.FileName);
+            Mutated("Games/AnimalTown/"+ModelMemoryCooker.DiscName);
+            foreach(string species in ModelLodCooker.Species)Mutated("Games/AnimalTown/"+species+"-lod1-tex128.dndmodel");
+            foreach(string file in AuthoredVillagerModels.Files())Mutated("Games/AnimalTown/"+file);
+            Mutated("Games/AnimalTown/"+ModelMemoryCooker.AuthoredDiscName);
             // An attacker or stale packaging step can recompute the ZIP's own
             // manifest. It still cannot remove an authored LOD or replace its
             // UVs while claiming the same disc/source identity.
             foreach(bool remove in new[]{true,false}){
                 string changed=Path.Combine(root,"bad-authored.zip"),name=VillagerAuthoredModels.ModelFile("raccoon",1);File.Copy(zip,changed,true);
                 using(var archive=ZipFile.Open(changed,ZipArchiveMode.Update)){
-                    archive.GetEntry("apps/animaltown/"+name)!.Delete();
-                    var entry=archive.GetEntry("apps/animaltown/depot-package.json")!;
+                    archive.GetEntry("Games/AnimalTown/"+name)!.Delete();
+                    var entry=archive.GetEntry("Games/AnimalTown/depot-package.json")!;
                     System.Text.Json.Nodes.JsonNode manifest;
                     using(var input=entry.Open())manifest=System.Text.Json.Nodes.JsonNode.Parse(input)!;
                     if(remove)manifest["Files"]!.AsObject().Remove(name);
@@ -206,10 +206,10 @@ internal static class DepotPackageChecks
                         int mesh=BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(36)),size=BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(40));
                         bytes[mesh+48+24]^=1;
                         BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(44),ModelMemoryPlan.Hash(bytes,mesh,size));
-                        using(var output=archive.CreateEntry("apps/animaltown/"+name).Open())output.Write(bytes);
+                        using(var output=archive.CreateEntry("Games/AnimalTown/"+name).Open())output.Write(bytes);
                         manifest["Files"]![name]=Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
                     }
-                    entry.Delete();using var metadata=archive.CreateEntry("apps/animaltown/depot-package.json").Open();metadata.Write(Encoding.UTF8.GetBytes(manifest.ToJsonString()));
+                    entry.Delete();using var metadata=archive.CreateEntry("Games/AnimalTown/depot-package.json").Open();metadata.Write(Encoding.UTF8.GetBytes(manifest.ToJsonString()));
                 }
                 Reject(()=>DepotPackage.Verify(root,changed),remove?"self-consistent manifest cannot omit an authored LOD":"self-consistent manifest cannot substitute authored UVs");
             }
@@ -218,31 +218,31 @@ internal static class DepotPackageChecks
                 string name=ModelMemoryCooker.AuthoredDiscName;byte[] bytes=File.ReadAllBytes(Path.Combine(disc,name));
                 int peak=BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(12));
                 BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(12),peak-ModelMemoryPlan.LoadGuardBytes);
-                archive.GetEntry("apps/animaltown/"+name)!.Delete();
-                using(var output=archive.CreateEntry("apps/animaltown/"+name).Open())output.Write(bytes);
-                var entry=archive.GetEntry("apps/animaltown/depot-package.json")!;
+                archive.GetEntry("Games/AnimalTown/"+name)!.Delete();
+                using(var output=archive.CreateEntry("Games/AnimalTown/"+name).Open())output.Write(bytes);
+                var entry=archive.GetEntry("Games/AnimalTown/depot-package.json")!;
                 System.Text.Json.Nodes.JsonNode manifest;
                 using(var input=entry.Open())manifest=System.Text.Json.Nodes.JsonNode.Parse(input)!;
                 manifest["Files"]![name]=Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-                entry.Delete();using var metadata=archive.CreateEntry("apps/animaltown/depot-package.json").Open();metadata.Write(Encoding.UTF8.GetBytes(manifest.ToJsonString()));
+                entry.Delete();using var metadata=archive.CreateEntry("Games/AnimalTown/depot-package.json").Open();metadata.Write(Encoding.UTF8.GetBytes(manifest.ToJsonString()));
             }
             Reject(()=>DepotPackage.Verify(root,understatedCatalog),"self-consistent manifest cannot understate authored LOD memory admission");
-            Mutated("apps/animaltown/"+WaterTextureCatalog.DiscName(1));Mutated("apps/animaltown/water-unknown.dndtex");
+            Mutated("Games/AnimalTown/"+WaterTextureCatalog.DiscName(1));Mutated("Games/AnimalTown/water-unknown.dndtex");
             // Even a self-consistent manifest must retain the same optional art
             // as the ISO; removing it cannot silently select a different look.
             string withoutWater=Path.Combine(root,"without-water.zip");File.Copy(zip,withoutWater);
             using(var archive=ZipFile.Open(withoutWater,ZipArchiveMode.Update)){
-                string name=WaterTextureCatalog.DiscName(1);archive.GetEntry("apps/animaltown/"+name)!.Delete();
-                var entry=archive.GetEntry("apps/animaltown/depot-package.json")!;
+                string name=WaterTextureCatalog.DiscName(1);archive.GetEntry("Games/AnimalTown/"+name)!.Delete();
+                var entry=archive.GetEntry("Games/AnimalTown/depot-package.json")!;
                 System.Text.Json.Nodes.JsonNode manifest;
                 using(var input=entry.Open())manifest=System.Text.Json.Nodes.JsonNode.Parse(input)!;
                 manifest["Files"]!.AsObject().Remove(name);entry.Delete();
-                using var output=archive.CreateEntry("apps/animaltown/depot-package.json").Open();output.Write(Encoding.UTF8.GetBytes(manifest.ToJsonString()));
+                using var output=archive.CreateEntry("Games/AnimalTown/depot-package.json").Open();output.Write(Encoding.UTF8.GetBytes(manifest.ToJsonString()));
             }
             Reject(()=>DepotPackage.Verify(root,withoutWater),"manifested missing optional art still rejects ISO/Depot mismatch");
-            foreach(string model in models)foreach(int edge in new[]{512,1024,2048})Mutated("apps/animaltown/"+model+"-tex"+edge+".dndmodel");
-            Mutated("apps/animaltown/link",attributes:unchecked((int)0xa1ff0000));
-            Mutated("apps/animaltown/opening.bnr",new byte[6496]);Mutated("apps/animaltown/depot-package.json",Encoding.ASCII.GetBytes("{}"));
+            foreach(string model in models)foreach(int edge in new[]{512,1024,2048})Mutated("Games/AnimalTown/"+model+"-tex"+edge+".dndmodel");
+            Mutated("Games/AnimalTown/link",attributes:unchecked((int)0xa1ff0000));
+            Mutated("Games/AnimalTown/opening.bnr",new byte[6496]);Mutated("Games/AnimalTown/depot-package.json",Encoding.ASCII.GetBytes("{}"));
             string runtimeZip=zip;zip=Path.Combine(root,"with-reports.zip");File.Copy(runtimeZip,zip);
             var reportFiles=new Dictionary<string,byte[]>{
                 {"BUILD.txt",Encoding.UTF8.GetBytes("release build report")},
@@ -278,7 +278,7 @@ internal static class DepotPackageChecks
             }
             DepotPackage.Verify(root,zip);Check(true,"terrain PNGs and exact build/report JSON names pass the release report whitelist");
             using(var original=ZipFile.OpenRead(runtimeZip))using(var bundled=ZipFile.OpenRead(zip)){
-                Check(original.Entries.Select(e=>e.FullName).Order(StringComparer.Ordinal).SequenceEqual(bundled.Entries.Where(e=>e.FullName.StartsWith("apps/animaltown/",StringComparison.Ordinal)).Select(e=>e.FullName).Order(StringComparer.Ordinal)),"release evidence does not add installed app files");
+                Check(original.Entries.Select(e=>e.FullName).Order(StringComparer.Ordinal).SequenceEqual(bundled.Entries.Where(e=>e.FullName.StartsWith("Games/AnimalTown/",StringComparison.Ordinal)).Select(e=>e.FullName).Order(StringComparer.Ordinal)),"release evidence does not add installed app files");
                 foreach(var entry in original.Entries){
                     using var before=entry.Open();using var after=bundled.GetEntry(entry.FullName)!.Open();
                     Check(SHA256.HashData(before).SequenceEqual(SHA256.HashData(after)),"release evidence preserves runtime entry bytes: "+entry.FullName);

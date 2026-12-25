@@ -23,7 +23,7 @@ Every console build must deliver the compact bootable NKit ISO and the
 standalone `AnimalTown-VERSION-depot.zip` SD app, built from the same source,
 version and cooked assets. Both retain title, commit identity, launcher/disc
 banner and memory-card save artwork. The app ZIP must contain the real
-`apps/animaltown/default.dol` and a validated, explicit runtime payload; it must
+`Games/AnimalTown/default.dol` and a validated, explicit runtime payload; it must
 boot without an AnimalTown disc. See `docs/depot-release.md`. Full-size source and
 round-trip ISOs are temporary conversion files and must be deleted after
 verification, including on failure. Publish the NKit ISO directly, without a ZIP
@@ -31,7 +31,7 @@ wrapper, alongside the app, backend and compiled-tools ZIPs and the compact
 `update.json` release feed. Other assets must be ZIP or ISO files. Put revision
 manifests, SHA-256 checksums, banners, updater documentation
 and validation captures under `release/` inside the single `-depot.zip`, outside
-the installed `apps/animaltown/` payload. Do not publish source or authoring kits;
+the installed `Games/AnimalTown/` payload. Do not publish source or authoring kits;
 automatic GitHub source archives must remain README-only through export-ignore.
 Keep development
 builds marked as prereleases and report hardware validation honestly.

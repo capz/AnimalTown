@@ -44,5 +44,5 @@ These renderer captures precede the packaging-only integration of
 [#112](https://github.com/capz/AnimalTown/pull/112); rendering files are unchanged
 by that integration. The final integration candidate reruns the full scenario.
 Its new captures, build manifest and report ship under `release/` inside the
-Depot ZIP, outside the installed `apps/animaltown/` payload. The images and JSON
+Depot ZIP, outside the installed `Games/AnimalTown/` payload. The images and JSON
 in this directory retain their explicit `388d8677dede` provenance.

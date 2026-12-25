@@ -12,7 +12,7 @@ Get the [latest stable release](https://github.com/capz/AnimalTown/releases/late
 | Download | How to use it |
 | --- | --- |
 | `AnimalTown-VERSION.nkit.iso` | Boot the image in Dolphin or load it with Swiss or GC Loader. |
-| `AnimalTown-VERSION-depot.zip` | Extract `apps/` to the root of your SD device and launch `apps/animaltown/default.dol`. Keep the app files together. |
+| `AnimalTown-VERSION-depot.zip` | Extract `Games/` to the root of your SD device and launch `Games/AnimalTown/default.dol`. Keep the app files together. |
 
 Documented standalone setups use SD2SP2 with a memory card in either slot, or a Slot B SD
 Gecko with a memory card in Slot A. Physical device and launcher qualification is still
