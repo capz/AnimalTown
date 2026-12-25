@@ -52,8 +52,7 @@ Both executables embed the expected commit/version/source-digest/profile
 identity. `content.id` must match before configuration, splash or other assets
 are read. This is a build-mixing check, not a cryptographic trust mechanism.
 
-The app uses `Dolphin.IO.LaunchContent` from DolphinDotNet SDK
-`0.1.0-preview.379.1`. The SDK captures the launcher path, resolves its device,
+The app uses `Dolphin.IO.LaunchContent` from the pinned DolphinDotNet SDK. The SDK captures the launcher path, resolves its device,
 preserves the directory containing the DOL, and owns any mounts it acquires.
 AnimalTown supplies its identity/payload validator and explicit fallback
 locations; it no longer maintains a second device-alias parser or mount loop.
@@ -80,11 +79,13 @@ The Depot profile requires a DOL hint and loose sibling assets; it does not
 enable the SDK's optional companion-image mounting mode.
 
 Paths containing traversal, controls or repeated separators fail before mount
-discovery. A recognized path with missing/wrong assets fails without trying
-another copy. In particular, `sd:/` now authoritatively means SD2SP2; it no
-longer falls through to a Slot B installation. Missing, relative or unsupported
-launcher metadata only probes `Games/AnimalTown/` in this fixed order: SD2SP2,
-Slot B SD Gecko, GC Loader. A different build is skipped and its newly acquired
+discovery. A recognized DOL path takes priority, with `sd:/` identifying SD2SP2.
+If the volume cannot be mounted or the directory or DOL is absent, the game
+uses the same search as for missing, relative or unsupported launcher metadata.
+It checks `Games/AnimalTown/` once in this order: SD2SP2, Slot B SD Gecko,
+GC Loader. If the launcher DOL exists but its identity is missing or wrong,
+startup fails without switching copies. During fallback discovery, a different
+build is skipped and its newly acquired
 mount released; a matching but incomplete package throws immediately. Slot A
 is supported when explicitly identified, but is not added to fallback probing.
 No working-directory assumptions, folder scans or per-load discovery occur.

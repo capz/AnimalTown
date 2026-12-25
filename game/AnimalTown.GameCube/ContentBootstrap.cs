@@ -29,12 +29,22 @@ internal static class ContentBootstrap
 #else
         const string appFolder="Games/AnimalTown";
 #endif
-        options.Fallbacks=new[]{
-            new LaunchContentLocation(MountConfiguration.BlockVolume(StorageDevice.SdSerialPort2),appFolder),
-            new LaunchContentLocation(MountConfiguration.BlockVolume(StorageDevice.SdSlotB),appFolder),
-            new LaunchContentLocation(MountConfiguration.BlockVolume(StorageDevice.GcLoader),appFolder)
-        };
+        // Resolve argv[0] alone so a failed fallback search is never repeated.
         var result=LaunchContent.Mount(options);
+        if(result.Failure==LaunchContentFailure.MissingLaunchPath||
+           result.Failure==LaunchContentFailure.UnsupportedDevice||
+           result.Failure==LaunchContentFailure.MountFailed||
+           result.Failure==LaunchContentFailure.ContentNotFound){
+            // A reachable installation that fails validation stays authoritative.
+            foreach(var attempt in result.Attempts)
+                DebugOverlay.WriteLine("ANIMALTOWN LAUNCH PATH UNAVAILABLE "+attempt.RootPath+" failure="+(int)attempt.Failure+" mount="+(int)attempt.MountFailure);
+            options.Fallbacks=new[]{
+                new LaunchContentLocation(MountConfiguration.BlockVolume(StorageDevice.SdSerialPort2),appFolder),
+                new LaunchContentLocation(MountConfiguration.BlockVolume(StorageDevice.SdSlotB),appFolder),
+                new LaunchContentLocation(MountConfiguration.BlockVolume(StorageDevice.GcLoader),appFolder)
+            };
+            result=LaunchContent.Mount("",options);
+        }
 #else
         // A disc executable reads its FST root, not a Swiss ISO filename or
         // the directory containing that image on an adapter.
@@ -46,7 +56,7 @@ internal static class ContentBootstrap
                 DebugOverlay.WriteLine("ANIMALTOWN CONTENT REJECTED "+attempt.RootPath+" failure="+(int)attempt.Failure+" mount="+(int)attempt.MountFailure);
             throw new InvalidOperationException(DiscInstallation
                 ?"The mounted disc is not a complete copy of this AnimalTown build."
-                :"AnimalTown app assets not found or rejected (failure "+(int)result.Failure+"). Keep the complete app beside its DOL; without a launcher path install Games/AnimalTown on SD2SP2, Slot B SD Gecko or GC Loader.");
+                :"AnimalTown app assets not found or rejected (failure "+(int)result.Failure+"). Keep the complete app beside its DOL; for fallback discovery install Games/AnimalTown on SD2SP2, Slot B SD Gecko or GC Loader.");
         }
         var selected=result.Content!;
         try{ContentPaths.Select(selected.RootPath);}

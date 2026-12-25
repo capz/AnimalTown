@@ -1982,6 +1982,15 @@
         "Launch Games/AnimalTown/default.dol with its accompanying files.",
         "Without a launcher path, the game looks in the new folder."
       ]
+    },
+    {
+      "id": "depot-launch-volume-fallback",
+      "lines": [
+        "AnimalTown can still start if your launcher points to an unavailable drive.",
+        "The game looks beside the launched DOL first.",
+        "If the drive or DOL is missing, it checks Games/AnimalTown on supported devices.",
+        "Keep all files from the same build together in that folder."
+      ]
     }
   ]
 }
