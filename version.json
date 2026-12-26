@@ -2018,6 +2018,15 @@
         "Find villager listings on a separate resale shelf.",
         "Use the department store stairs to see five more displays."
       ]
+    },
+    {
+      "id": "shop-authored-rooms",
+      "lines": [
+        "Explore four newly furnished shop floors as your town grows.",
+        "Look for candy jars and handwritten tags in the first shop.",
+        "Browse the convenience store beside its blue drinks cases.",
+        "Find five daily displays upstairs by the department store windows."
+      ]
     }
   ]
 }
