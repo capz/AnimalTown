@@ -112,7 +112,7 @@ internal sealed class BuildingRenderer : IDisposable
     internal bool ReadyForSpace(GameState state,int space)
     {
         int building=BuildingWorld.Building(space);if(building<0)return space==0;
-        int type=state.BuildingTypes[building];if(!Ready(type))return false;
+        int type=BuildingWorld.InteriorType(state,space);if(!Ready(type))return false;
         int mask=graphicsDemand.Parts[type];if((mask&4)==0)return false;
         for(int part=0;part<PartsPerDefinition;part++)if((mask&(1<<part))!=0&&parts[type*PartsPerDefinition+part]==null)return false;
         return true;
@@ -290,10 +290,11 @@ internal sealed class BuildingRenderer : IDisposable
     }
     internal void Interior(Renderer renderer,GameState state,Transform world,InteriorCamera camera,PortalSystem doors)
     {
-        int building=BuildingWorld.Building(state.Space),type=state.BuildingTypes[building];float size=BuildingWorld.Size(state,state.Space),scale=size/4;
+        int building=BuildingWorld.Building(state.Space),type=BuildingWorld.InteriorType(state,state.Space);float size=BuildingWorld.Size(state,state.Space),scale=size/4;
         NativeShadows.Scope(2);
         try{Part(renderer,type,2,world,Vector3.Zero,new Vector3(scale,1,scale));}finally{NativeShadows.Scope(0);}
         for(int wall=0;wall<4;wall++)if(camera.WallVisible(wall))Part(renderer,type,3+wall,world,Vector3.Zero,new Vector3(scale,1,scale));
+        if(type==BuildingCatalog.StarterTentType)return;
         // Keep the doorway legible even when the front wall is cut away.
         if(camera.WallVisible(2)||doors.Openness(building)>0)Part(renderer,type,1,world,new Vector3(size*.5f-.55f*scale,0,size+.01f),new Vector3(scale,1,1),doors.Openness(building)*1.4f);
     }

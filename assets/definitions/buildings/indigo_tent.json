@@ -3,7 +3,7 @@
   "type": 3,
   "id": "indigo_tent",
   "prefix": "tent",
-  "interior": "cottage_small",
+  "interior": "indigo_tent",
   "footprint": [
     3,
     3

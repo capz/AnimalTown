@@ -68,7 +68,7 @@ internal static class DepotPackage
     internal static string[] Payload(string directory)
     {
         var files=new SortedSet<string>(StringComparer.Ordinal){
-            "default.dol","opening.bnr","BUILD.txt","version.md","version.json","content.id","runtime.cfg","terrain.cfg","buildings.bin",BuildingMemoryCatalog.FileName,ModelMemoryCooker.DiscName,"villager-appearance-memory.bin",ModelMemoryCooker.AuthoredDiscName,AnimalTown.TintPalette.FileName,
+            "default.dol","opening.bnr","BUILD.txt","version.md","version.json","content.id","runtime.cfg","terrain.cfg","buildings.bin","tent-items.bin",BuildingMemoryCatalog.FileName,ModelMemoryCooker.DiscName,"villager-appearance-memory.bin",ModelMemoryCooker.AuthoredDiscName,AnimalTown.TintPalette.FileName,
             "savebanner.rgb5a3","saveicon.rgb5a3","saving-card.dndtex","gorditas-bold.dndtex","gorditas-bold.metrics","Gorditas-OFL.txt","wordmark.dndtex","item-icons.dndtex",
             "splash-dolphindotnet.dndtex","splash-hypercube-engine.dndtex","cliff-soil.dndtex",PathAssets.DiscName,
             "THIRD-PARTY-NOTICES.txt","DolphinDotNet-LICENSE.txt","Hypercube-LICENSE.txt","Ryu-LICENSE.txt","ufbx-LICENSE.txt","Unicode-LICENSE.txt","DEPOT-README.txt"

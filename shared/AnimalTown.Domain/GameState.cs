@@ -140,12 +140,12 @@ public sealed partial class GameState
             else
             {
                 if(tx<0||tz<0||tx>=size||tz>=size)return "The whole item needs to fit inside the room.";
-                if(!existing&&BuildingWorld.DoorClearance(size,tx,tz,1,1))return "Keep the doorway clear.";
+                if(!existing&&id!=Catalog.BraidedRug&&BuildingWorld.DoorClearance(size,tx,tz,1,1))return "Keep the doorway clear.";
             }
             for(int p=0;p<Town.PlacedCount;p++)
             {
                 if(p==ignoredPlacement)continue;
-                var q=Town.Placed[p];if(q.Room!=room)continue;
+                var q=Town.Placed[p];if(q.Room!=room||Catalog.CampStack(id,q.Item))continue;
                 BuildingWorld.Footprint(q,out int qw,out int qh);
                 if(tx>=q.X&&tx<q.X+qw&&tz>=q.Z&&tz<q.Z+qh)return "There's already furniture in that spot.";
             }
@@ -190,6 +190,48 @@ public sealed partial class GameState
         else return false;
         Pockets[slot]=0;return true;
     }
+    // Owned is per-profile and survives pickup, replacement and saving. Older
+    // tents get their kit on first entry without displacing existing furniture.
+    public void FurnishStarterTent()
+    {
+        int room=BuildingWorld.PlayerRoom(ActiveProfile);
+        if(Space!=room||!HousePlaced||Visiting||BuildingWorld.InteriorType(this,room)!=BuildingCatalog.StarterTentType||
+           !TownItemActor.ForActivePlayer(this).CanClaim(this,this))return;
+        for(int item=Catalog.Bedroll;item<=Catalog.CampLantern;item++){
+            if(Owned[item]!=0)continue;
+            int x=item==Catalog.Bedroll?0:item==Catalog.BraidedRug?1:3;
+            int z=item==Catalog.BraidedRug?1:0;
+            if(Town.PlacedCount==Town.Placed.Length||!CanPlace(item,x,z,0,room,0)||
+               (item!=Catalog.BraidedRug&&X>=x&&X<x+1&&Z>=z&&Z<z+Catalog.Items[item].Height)){
+                Receive(item);continue;
+            }
+            var p=Town.Placed[Town.PlacedCount++];
+            p.Item=item;p.Owner=PlayerOwner;p.Room=room;p.X=x;p.Z=z;p.Rotation=0;
+            Owned[item]=1;Town.NotifyObjectsChanged();Town.NotifyCastersChanged();
+        }
+    }
+
+    public bool PickupCampItem(int x,int z,out bool full)
+    {
+        full=false;
+        if(Space==0||BuildingWorld.RoomProfile(Space)!=ActiveProfile||
+           !TownItemActor.ForActivePlayer(this).CanClaim(this,this))return false;
+        int found=-1;
+        for(int i=0;i<Town.PlacedCount;i++){
+            var p=Town.Placed[i];
+            if(p.Room!=Space||p.Owner!=PlayerOwner||!Catalog.CampItem(p.Item))continue;
+            BuildingWorld.Footprint(p,out int w,out int d);
+            if(x<p.X||x>=p.X+w||z<p.Z||z>=p.Z+d)continue;
+            found=i;
+            if(p.Item==Catalog.CampLantern)break;
+        }
+        if(found<0)return false;
+        var item=Town.Placed[found];
+        if(!Receive(item.Item)){full=true;return false;}
+        Town.Placed[found]=Town.Placed[--Town.PlacedCount];Town.Placed[Town.PlacedCount]=item;
+        Town.NotifyObjectsChanged();Town.NotifyCastersChanged();return true;
+    }
+
     public bool Pickup(int x,int z)
     {
         int index=Town.FindGround(x,z,0);

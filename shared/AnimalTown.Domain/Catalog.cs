@@ -15,6 +15,9 @@ public static class Catalog
     public const int Version=2;
     public static bool SupportsVersion(int version)=>version>=1&&version<=Version;
     public const int WorkShirt=4;
+    public const int Bedroll=45,BraidedRug=46,CampCrate=47,CampLantern=48;
+    public static bool CampItem(int id)=>id>=Bedroll&&id<=CampLantern;
+    public static bool CampStack(int a,int b)=>(a==CampCrate&&b==CampLantern)||(a==CampLantern&&b==CampCrate);
     public const int Pear=27,Apple=28,StripedShirt=29,LeafShirt=30,Notebook=31,PocketCamera=32,HandheldGame=33,WritingPaper=34,OakFloor=35,MeadowFloor=36,LeafWallpaper=37,SunsetWallpaper=38,LinenShirt=39,Orange=40,BerryShirt=41,PlainWritingPaper=42,SkyShirt=43,GlassesCase=44;
     public const int PineSapling=3,CherrySapling=26;
     public const int Acorns1000=22,Acorns10000=23,LegacyAcorns50000=24;
@@ -68,7 +71,11 @@ public static class Catalog
         new ItemDef(BerryShirt,"Berry shirt",320,80,ItemFlags.Sell|ItemFlags.Gift|ItemFlags.Wear),
         new ItemDef(PlainWritingPaper,"Plain writing paper",160,40,ItemFlags.Sell|ItemFlags.Gift|ItemFlags.Stationery),
         new ItemDef(SkyShirt,"Sky shirt",320,80,ItemFlags.Sell|ItemFlags.Gift|ItemFlags.Wear),
-        new ItemDef(GlassesCase,"Glasses case",480,120,ItemFlags.Sell|ItemFlags.Gift|ItemFlags.Property)
+        new ItemDef(GlassesCase,"Glasses case",480,120,ItemFlags.Sell|ItemFlags.Gift|ItemFlags.Property),
+        new ItemDef(Bedroll,"Camp bedroll",0,0,ItemFlags.Place,1,3),
+        new ItemDef(BraidedRug,"Braided rug",0,0,ItemFlags.Place,2,2),
+        new ItemDef(CampCrate,"Camp crate",0,0,ItemFlags.Place),
+        new ItemDef(CampLantern,"Camp lantern",0,0,ItemFlags.Place)
     };
     public static int ToolAt(int index)=>index>=0&&index<ToolCount?tools[index]:0;
     public static int MoneyValue(int id)=>Has(id,ItemFlags.Money)?Items[id].MoneyValue:0;
@@ -80,6 +87,7 @@ public static class Catalog
     public static bool Valid(int id)=>id>0&&id<Items.Length;
     public static int IconId(int id)
     {
+        if(CampItem(id))return id==CampLantern?25:10;
         if(id==CherrySapling)return PineSapling;if(id<=25)return id;if(Has(id,ItemFlags.Wear))return WorkShirt;if(Has(id,ItemFlags.Fruit))return 1;if(Has(id,ItemFlags.Stationery))return 19;if(Has(id,ItemFlags.Flooring)||Has(id,ItemFlags.Wallpaper))return 10;return 18;}
     public static bool Has(int id,ItemFlags flags)=>Valid(id)&&(Items[id].Flags&flags)==flags;
 }

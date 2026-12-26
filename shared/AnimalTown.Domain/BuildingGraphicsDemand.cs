@@ -52,12 +52,13 @@ public sealed class BuildingGraphicsDemand
     {
         int building=BuildingWorld.Building(space);
         if(building<0||!BuildingWorld.Exists(state,building))return;
-        int type=state.BuildingTypes[building];
+        int type=BuildingWorld.InteriorType(state,space);
         camera?.Configure(BuildingWorld.Definition(state,building));
         int mask=4;
         for(int wall=0;wall<4;wall++)if(camera==null||camera.WallVisible(wall))mask|=1<<(wall+3);
         if(camera==null||camera.WallVisible(2)||doors!=null&&doors.Openness(building)>0)mask|=2;
-        if(crossing)mask|=3;
+        if(type==BuildingCatalog.StarterTentType)mask&=~2;
+        if(crossing)Parts[state.BuildingTypes[building]]|=3;
         Parts[type]|=(byte)mask;
     }
 }

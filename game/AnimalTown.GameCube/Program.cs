@@ -217,6 +217,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private readonly InteriorCamera indoorCamera=new InteriorCamera();
     private readonly Camera indoorView=new Camera(CylinderWorld.CameraFieldOfView,0,.1f,64);
     private readonly BuildingRenderer buildings;
+    private readonly CampFurnishings campFurnishings=new CampFurnishings();
     private int room {get=>state.Space;set=>state.Space=value;}
     private readonly bool[] villagersMoving=new bool[Town.NpcActorCount];
     private readonly GraphicsDevice device=GraphicsDevice.Default;
@@ -497,7 +498,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(unadopted!=null&&Array.IndexOf(models,unadopted)<0)unadopted.Dispose();
         for(int i=0;i<models.Length;i++){models[i]?.Dispose();models[i]=null!;}
         startupAdmission.Cancel();
-        jobScene.Dispose();attention.Dispose();rain.Dispose();foliage.Dispose();trees.Dispose();droppedItems.Dispose();buildings.Dispose();terrain.Dispose();fences.Dispose();helipad.Dispose();
+        jobScene.Dispose();attention.Dispose();rain.Dispose();foliage.Dispose();trees.Dispose();droppedItems.Dispose();campFurnishings.Dispose();buildings.Dispose();terrain.Dispose();fences.Dispose();helipad.Dispose();
         saveIndicator.Dispose();clockHud.Dispose();uiShapes.Dispose();mapBackground.Dispose();cube.Dispose();ui.Dispose();
         font.Release();
         headingFont?.Release();
@@ -947,6 +948,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
 #endif
         if(session.Flight.Active){if(loadingFailed&&p.B.WasPressed){session.Flight.Cancel();ExitToTitle=true;}return;}
         if(!resourcesReady||!modelSceneReady||room==0&&!terrain.Ready){walkingTicks=0;if(loadingFailed&&session.Draft!=null&&p.B.WasPressed)ExitToTitle=true;return;}
+        if(room!=0&&screen=="world"&&!villagers.Doors.Busy(0)&&
+           (state.Owned[Catalog.Bedroll]==0||state.Owned[Catalog.BraidedRug]==0||
+            state.Owned[Catalog.CampCrate]==0||state.Owned[Catalog.CampLantern]==0))state.FurnishStarterTent();
         if(DebugMenuSettings.Read(p)){
             if(!DebugMenuSettings.Visible){
                 if(screen==VillagerVisualScreen){screen="menu";menuTab=SettingsTab;selected=0;}
@@ -1298,7 +1302,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             if(TalkToOfficer())return;
             if(TalkNearby())return;
             if(room==25){screen="post";selected=0;return;}
-            // No nearby villager or usable doorway: A does nothing.
+            if(state.PickupCampItem(tx,tz,out bool pocketsFull))return;
+            if(pocketsFull)Say("Backpack","Make room in your pockets first.");
             return;
         }
         if(HelipadSite.AtGate(x,z)&&JobsLive){OpenTravel();return;}
@@ -1517,6 +1522,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         visitEdges.Prepare(renderDebug.ShowVisitEdges);
         // Only a drawable scene may evaluate native poses. Shadow receivers
         // use logical positions and can prepare while the landscape loads.
+        campFurnishings.Prepare(state,room);
         objectCandidates.Prepare(state,state.X,state.Z,cachedPlayerHeight,room);
         if(room==0){
             if(!trees.Prepare(terrain.RenderSeason,townClock.CherryBlossomsBloom,objectCandidates.TreeKinds)){DrawLoading("Loading trees");return;}
@@ -1715,6 +1721,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             if(reviewUi!=null&&!ShowReviewPlacement(index))continue;
 #endif
             var q=state.Town.Placed[index];if(q.Room!=room)continue;
+            if(room!=0&&Catalog.CampItem(q.Item)){campFurnishings.Draw(renderer,worldRoot,q);continue;}
             Box(q.X,0,q.Z,.7f,.7f,.7f,new Color32(176,119,81));
         }
         if(batchedDrawing)boxes.Flush();
