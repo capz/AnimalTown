@@ -37,7 +37,7 @@ public sealed class PortalSystem
             BuildingWorld.InsideDoor(s,destination,out float x,out float z);
             t.Destination=new ActorLocation(destination,x,z-.7f,(float)Math.PI);
         }
-        else{if(BuildingWorld.Building(p.Space.Value)!=building)return false;BuildingWorld.InsideDoor(s,p.Space.Value,out float x,out float z);if(Distance(p.X,p.Z,x,z)>DoorRadius)return false;BuildingWorld.Entrance(s,building,out x,out z);t.Destination=new ActorLocation(0,x,z+1f,0);}
+        else{if(p.Space.Value==TownShop.Upstairs||BuildingWorld.Building(p.Space.Value)!=building)return false;BuildingWorld.InsideDoor(s,p.Space.Value,out float x,out float z);if(Distance(p.X,p.Z,x,z)>DoorRadius)return false;BuildingWorld.Entrance(s,building,out x,out z);t.Destination=new ActorLocation(0,x,z+1f,0);}
         t.Source=new ActorLocation(p.Space.Value,p.X,p.Z,p.Space.IsTown?(float)Math.PI:0);BuildingWorld.SetLocation(s,actor,t.Source);t.Building=building;BuildingWorld.Origin(s,building,out t.OriginX,out t.OriginZ);t.Type=s.BuildingTypes[building];t.Tick=t.Wait=0;t.Committed=false;t.Phase=DoorPhase.Waiting;return true;
     }
     internal bool EnterUnobservedHome(GameState s,int actor,int space)
@@ -69,7 +69,7 @@ public sealed class PortalSystem
     public int Nearby(GameState s,int actor,float facing)
     {
         if(actor>0&&!s.NpcPresent(actor-1))return -1;
-        var p=BuildingWorld.Location(s,actor);if(!p.Space.IsTown){BuildingWorld.InsideDoor(s,p.Space.Value,out float x,out float z);return Distance(p.X,p.Z,x,z)<=DoorRadius?BuildingWorld.Building(p.Space.Value):-1;}
+        var p=BuildingWorld.Location(s,actor);if(p.Space.Value==TownShop.Upstairs)return -1;if(!p.Space.IsTown){BuildingWorld.InsideDoor(s,p.Space.Value,out float x,out float z);return Distance(p.X,p.Z,x,z)<=DoorRadius?BuildingWorld.Building(p.Space.Value):-1;}
         int best=-1;float distance=float.MaxValue;
         for(int b=0;b<BuildingWorld.Count;b++)if(BuildingWorld.Exists(s,b)&&ExteriorReach(s,actor,b,p,out float d)){
             BuildingWorld.Entrance(s,b,out float x,out float z);

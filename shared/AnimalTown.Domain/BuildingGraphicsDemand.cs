@@ -54,6 +54,10 @@ public sealed class BuildingGraphicsDemand
         if(building<0||!BuildingWorld.Exists(state,building))return;
         int type=BuildingWorld.InteriorType(state,space);
         camera?.Configure(BuildingWorld.Definition(state,building));
+        if(TownShop.IsShop(space)){
+            if(crossing)Parts[type]|=3;
+            return;
+        }
         int mask=4;
         for(int wall=0;wall<4;wall++)if(camera==null||camera.WallVisible(wall))mask|=1<<(wall+3);
         if(camera==null||camera.WallVisible(2)||doors!=null&&doors.Openness(building)>0)mask|=2;

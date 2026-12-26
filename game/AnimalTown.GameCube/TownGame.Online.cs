@@ -335,7 +335,10 @@ internal sealed partial class TownGame
             else OnlineNotice("Clear the grass in front of the helipad before boarding.");
             return;
         }
-        if(room==TownShop.Room){
+        if(TownShop.IsShop(room)){
+            if(ShopLayout.Stairs(state,room,state.X,state.Z,out _,out _,out _)){
+                OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.EnterRoom,A=7});return;
+            }
             // Hosted purchases stay on the server-authorized catalogue path.
             if(TalkingToShopkeeper){indoorCamera.BeginShopConversation(state);OpenOnlineShop(ShopLayout.Cabinet);return;}
             int fixture=ShopLayout.NearStock(state,state.X,state.Z);

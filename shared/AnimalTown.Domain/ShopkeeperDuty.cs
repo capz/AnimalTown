@@ -5,7 +5,7 @@ namespace AnimalTown;
 public sealed class ShopkeeperDuty
 {
     public const float ModelWidth=.77797356f;
-    public const float Center=ShopLayout.CounterCenter,Back=.16f;
+    public const float Center=ShopLayout.CounterCenter,Back=.56f;
     public const string Idle="human_000090",Walk="human_000089";
     public float X=>Center;
     public float Yaw {get;private set;}

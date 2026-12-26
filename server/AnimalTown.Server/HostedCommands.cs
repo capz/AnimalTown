@@ -172,12 +172,14 @@ sealed partial class GameDatabase
             case OnlineCommandKind.CancelListing:
             case OnlineCommandKind.Reprice:
                 await RequireOnlineInventory(c, t, authority.Device, authority.Host, authority.Visit);
-                if (seat.Room != TownShop.Room) throw new GameError(409, "enter-shop-first");
+                if (!TownShop.IsShop(seat.Room)) throw new GameError(409, "enter-shop-first");
                 if (command.Revision != town.Town.Shop.Revision) throw new GameError(409, "shop-changed");
                 if (command.Kind != OnlineCommandKind.Buy && authority.Player != authority.Host) throw new GameError(403, "only-local-villagers-may-stock-shop");
                 if (command.A < 0 || command.A > 2) throw new GameError(400, "invalid-shop-source");
                 if (command.Kind == OnlineCommandKind.List) await RequireUnboundOnlinePocket(c, t, authority.Player, command.C);
                 var source = (ShopSource)command.A;
+                if (!ShopLayout.OnFloor(seat.Room, source == ShopSource.Display ? command.B : ShopLayout.Cabinet))
+                    throw new GameError(409, "wrong-shop-floor");
                 bool bought = command.Kind switch
                 {
                     OnlineCommandKind.Buy => town.Town.Shop.Buy(town, player, source, command.B, checked((int)command.Revision)),
@@ -288,7 +290,9 @@ sealed partial class GameDatabase
             if (!BuildingWorld.CanStand(town, room, x, z)) throw new GameError(409, "door-blocked");
             return actor with { Room = room, X = x, Z = z };
         }
-        if (BuildingWorld.Building(actor.Room) != building) throw new GameError(409, "wrong-room-door");
+        if (building == 7 && ShopLayout.Stairs(town, actor.Room, actor.X, actor.Z, out int floor, out x, out z))
+            return actor with { Room = floor, X = x, Z = z };
+        if (actor.Room == TownShop.Upstairs || BuildingWorld.Building(actor.Room) != building) throw new GameError(409, "wrong-room-door");
         BuildingWorld.InsideDoor(town, actor.Room, out x, out z); dx = actor.X - x; dz = actor.Z - z;
         if (dx * dx + dz * dz > PortalSystem.DoorRadius * PortalSystem.DoorRadius) throw new GameError(409, "door-out-of-reach");
         BuildingWorld.Entrance(town, building, out x, out z); z += 1;

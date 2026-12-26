@@ -2,46 +2,39 @@
 
 > The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
 
-The town's existing shop entrance now opens a dedicated 8 × 8 metre interior.
-The original low-poly kit has a striped canopy, shop windows, an acorn sign,
-a central stock island, wall sale stands, an essentials cabinet and a service counter. C-stick
-turns the cutaway camera; L recentres it. Walk up to a fixture and press A when
-its prompt appears. Doorway cues and entry/exit use the existing portal system.
+Shops upgrade overnight. Use the C-stick to rotate the cutaway view and L to recenter.
+Walk up to a fixture and press A to interact. In the department store, press A at
+the foot of the stairs to go up or at the upper landing to return. The exit,
+resale shelf, register and essentials are all downstairs.
 
-* **Daily displays:** six, nine or twelve stocked positions around one central
-  island, following the existing shop spending tiers. Furniture/decor is a physical one-item purchase. Buying
+* **Daily displays:** Each stand holds one item. Furniture/decor is a physical one-item purchase. Buying
   removes the object, leaves a sold placard and prevents a second purchase.
   Displays replenish at the existing daily rollover.
 * **Essentials cabinet:** a list of peaches, wildflowers, pine saplings, the
   starter work shirt, fishing rod, bug net, shovel and axe. These remain in stock
   after every purchase. Furniture, money bags, quest objects and the retired
   watering can are excluded. Each purchase requires payment and pocket space.
-* **Villager sales:** three, five or seven green wall stands shared by the four local playable
+* **Villager sales:** three, five or seven slots on the left resale shelf shared by the four local playable
   villagers. An empty stand opens pocket selection and a 1–99,999 acorn price
   editor. Left/right chooses the price increment, up/down adjusts it, A confirms
   and B backs out. Sellers can change their price or take an unsold item back.
   Other buyers can purchase it once. Proceeds go to the exact seller's savings;
   if their character card is absent, the town keeps a bounded earnings ledger
   until that character returns. Deleting a character also deletes their listings.
-  New stands appear with the existing overnight shop upgrades. Slots keep their
-  positions: the first three are on the left, right and back walls; upgrades add
-  paired left/right stands farther down the room. Inactive stands are neither
-  drawn nor collidable. Existing excess listings are retained off sale; their
+  New slots extend the shelf toward the entrance. Existing excess listings are retained off sale; their
   owner can use **Reclaim stored sale items** at the counter to take them back.
 * **Counter:** existing selling, tutorial, daily jobs, backpack and expansion
   services remain available. No ordinary NPC-stock revenue is awarded to a
   playable villager.
 
-| Shop tier | Daily island stock | Villager sale slots |
+| Shop tier | Daily items | Villager sale slots |
 | --- | ---: | ---: |
-| Small | 6 | 3 |
-| Middle (25,000 total shop spending) | 9 | 5 |
-| Large (100,000 total shop spending) | 12 | 7 |
+| Candy shop (5 × 5) | 1 | 3 |
+| Convenience store (7 × 7, 25,000 Acorns) | 3 | 5 |
+| Department store (9 × 9 per floor, 100,000 Acorns) | 3 below + 5 above | 7 |
 
-The island has one solid collision footprint and a clear aisle around all four
-sides. Every stock position has a reachable approach on its nearest edge; actors
-cannot walk through the island to reach a product. The cabinet and service
-counter remain against the back wall.
+The existing 6/9/12 stock counts identify the saved tier. Only the first
+1/3/8 entries are available to shoppers. Resident shoppers browse downstairs.
 
 NPCs include shop visits in their existing home/neighbour journeys. They walk
 to an affordable stocked display, browse, pay, retain the purchase and leave.
@@ -69,17 +62,10 @@ under `assets/models/interiors/town_shop`; the shared 128px authoring palette is
 under `assets/textures/buildings/town_shop`. Regenerate this original prototype
 with `dotnet run --project tools/AnimalTown.Tools -- shop-generate ROOT`.
 
-`ShopLayout` supplies model island/stand positions, fixture collision, interaction
-approaches and NPC destinations. Host tools cook the same bounded definition
-used by other buildings. Static parts share the existing indexed retention path,
-64px cottage / 32px flat shop palette policy and 768 KiB combined building ceiling. Products are
-small batched instances of the existing cube mesh, with category placeholders
-for non-furniture consignment; there is no model/texture allocation per product.
-Room meshes stay within the existing 600-triangle per-part and 800-triangle
-exterior limits. Actors/stock outside the indoor camera are culled. The island
-is baked once into the floor model; active wall stands reuse the native box
-batch, without allocating another mesh or material per tier or per stand.
-The host native fixture enforces the unchanged 786,432-byte combined-kit ceiling
+`ShopLayout` supplies display positions, collision bounds and NPC destinations.
+The console builds the active floor and four walls as indexed vertex-color meshes
+and releases them on floor changes or exit. The original cooked kit remains for
+exterior assets and compatibility. The host native fixture enforces the unchanged 786,432-byte combined-kit ceiling
 (host pointers are wider than the console's) and 256 KiB per-part load/compaction budget. The
 independent unpatched SDK loader check validates packages separately; the
 retained check enforces the actual aggregate runtime ceiling.

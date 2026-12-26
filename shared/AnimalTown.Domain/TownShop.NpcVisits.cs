@@ -25,7 +25,7 @@ public sealed partial class TownShop
         if (visit.Bought || visit.ItemCount >= NpcCapacity ||
             OfflineJobLedger.VisitDraw(visit.Id.Town, visit.Id.Serial, 23) % 4 == 0) return -1;
         int best = -1, score = 0;
-        for (int slot = 0; slot < town.Town.StockCount; slot++)
+        for (int slot = 0; slot < Math.Min(3,TownShop.DailySlots(town)); slot++)
         {
             int item = Item(town, ShopSource.Display, slot), price = Price(town, ShopSource.Display, slot);
             if (!VisitGift(item) || price <= 0 || price > visit.Bells) continue;

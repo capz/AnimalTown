@@ -36,7 +36,7 @@ internal static class TownWorkChecks
         s.Pockets[0]=original;
         Require(service.DoWork(WorkKind.Order)==WorkResult.WrongPlace,"Real counter required");
         s.Space=TownShop.Room;
-        ShopLayout.Approach(ShopLayout.Counter,out s.X,out s.Z);
+        ShopLayout.Approach(s,ShopLayout.Counter,out s.X,out s.Z);
         s.X+=1;
         Require(service.DoWork(WorkKind.Order)==WorkResult.WrongPlace&&
             service.ServeCoffee(s.Town.Day,0,0)==WorkResult.WrongPlace,"Orders and coffee require reaching Hearth");
@@ -159,34 +159,34 @@ internal static class TownWorkChecks
 
     private static void Shopkeeper()
     {
-        var state=new GameState(209){Space=TownShop.Room,X=4,Z=7};
+        var state=new GameState(209){Space=TownShop.Room,X=4,Z=3.7f};
         state.Rollover(100,100);
-        Require(BuildingWorld.Segment(state,TownShop.Room,1.5f,1.35f,3.25f,1.35f)&&
+        Require(BuildingWorld.Segment(state,TownShop.Room,1.5f,1.95f,3.25f,1.95f)&&
             BuildingWorld.CanStand(state,TownShop.Room,4.75f,1.3f),"Guest aisle and previous counter saves remain walkable");
         var duty=state.Shopkeeper;
-        ShopLayout.Bounds(ShopLayout.Counter,out float left,out float back,out float width,out float depth,out float height);
-        Require(Math.Abs(width-3.5f*3/5)<.0001f&&Math.Abs(height-.9f*2/3)<.0001f&&
-            Math.Abs(left+width/2-4.75f)<.0001f&&Math.Abs(back+depth-.8f)<.0001f,"Counter proportions, center and front edge");
-        foreach(float side in new[]{left-.4f,left+width+.4f})
-            Require(BuildingWorld.CanStand(state,TownShop.Room,side,.8f)&&!BuildingWorld.CanStand(state,TownShop.Room,side,.35f),
+        ShopLayout.Bounds(state,ShopLayout.Counter,out float left,out float back,out float width,out float depth,out float height);
+        Require(Math.Abs(width-2)<.0001f&&Math.Abs(height-.9f*2/3)<.0001f&&
+            Math.Abs(left+width/2-1.5f)<.0001f&&Math.Abs(back+depth-1.55f)<.0001f,"Counter proportions, center and front edge");
+        foreach(float side in new[]{left,left+width})
+            Require(BuildingWorld.CanStand(state,TownShop.Room,side,1.9f)&&!BuildingWorld.CanStand(state,TownShop.Room,side,.35f),
                 "The space beside the counter is open up to the staff lane");
         Require(!duty.InReach(state)&&!BuildingWorld.CanStand(state,TownShop.Room,duty.X,ShopkeeperDuty.Back),"Service lane stays reserved");
         for(int tick=0;tick<1800;tick++){
             duty.Tick(state);
             Require(duty.X==ShopLayout.CounterCenter&&duty.Yaw==0,"Hearth stays idle at the center when the counter is empty");
         }
-        ShopLayout.Approach(ShopLayout.Counter,out state.X,out state.Z);
+        ShopLayout.Approach(state,ShopLayout.Counter,out state.X,out state.Z);
         foreach(float side in new[]{-.7f,0,.7f}){
             state.X=ShopLayout.CounterCenter+side;
             duty.Tick(state);
             Require(duty.CanTalk(state,MathF.PI)&&BuildingWorld.CanStand(state,state.Space,state.X,state.Z),"Hearth can be approached from either side");
             Require(duty.X==ShopLayout.CounterCenter&&Math.Sign(duty.Yaw)==Math.Sign(side),"Hearth turns toward customers in place");
         }
-        state.X=left;
+        state.X=left+width+.7f;state.Z=1.65f;
         duty.Tick(state);
         Require(!duty.InReach(state)&&duty.Yaw==0&&ShopLayout.NearStock(state,state.X,state.Z)<0,"The empty end of the counter cannot open a menu");
         state.X=duty.X;
-        state.Z=1.85f;
+        state.Z=2.2f;
         Require(!duty.CanTalk(state,0)&&duty.CanTalk(state,MathF.PI),"Facing separates displays from conversation");
         state.Space=0;duty.Tick(state);
         Require(!duty.InReach(state)&&duty.X==ShopkeeperDuty.Center,"Leaving the shop resets the attendant");
@@ -224,8 +224,8 @@ internal static class TownWorkChecks
 
     private static void ShopCamera()
     {
-        var state=new GameState(209){Space=TownShop.Room,Z=1.3f};
-        const float size=8;
+        var state=new GameState(209){Space=TownShop.Room,Z=2};
+        const float size=5;
         var camera=new InteriorCamera();
         camera.Configure(BuildingCatalog.Shop);
         foreach(bool wide in new[]{true,false}){
@@ -250,7 +250,7 @@ internal static class TownWorkChecks
                     }
                     float dx=camera.EyeX(size)-camera.TargetX(size),dz=camera.EyeZ(size)-camera.TargetZ(size);
                     float back=MathF.Sqrt(dx*dx+dz*dz),drop=previous-InteriorCamera.TargetY;
-                    Require(Math.Abs(previous-5.6f)<.001f&&Math.Abs(back-5.6f)<.001f,"Hearth keeps the original close-up after the room zoom");
+                    Require(Math.Abs(previous-4.2f)<.001f&&Math.Abs(back-3.8f)<.001f,"Hearth keeps the original close-up after the room zoom");
                     float sx=state.Shopkeeper.X-camera.EyeX(size),sz=ShopkeeperDuty.Back-camera.EyeZ(size);
                     float depth=(-sx*dx-sz*dz+(previous-1.35f)*drop)/MathF.Sqrt(back*back+drop*drop);
                     float screenX=.5f+.5f*(sx*dz-sz*dx)/(back*depth*RenderView.TanX);

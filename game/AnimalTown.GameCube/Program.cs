@@ -217,6 +217,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private readonly InteriorCamera indoorCamera=new InteriorCamera();
     private readonly Camera indoorView=new Camera(CylinderWorld.CameraFieldOfView,0,.1f,64);
     private readonly BuildingRenderer buildings;
+    private readonly ShopInterior shopInterior=new ShopInterior();
     private readonly CampFurnishings campFurnishings=new CampFurnishings();
     private int room {get=>state.Space;set=>state.Space=value;}
     private readonly bool[] villagersMoving=new bool[Town.NpcActorCount];
@@ -498,7 +499,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(unadopted!=null&&Array.IndexOf(models,unadopted)<0)unadopted.Dispose();
         for(int i=0;i<models.Length;i++){models[i]?.Dispose();models[i]=null!;}
         startupAdmission.Cancel();
-        jobScene.Dispose();attention.Dispose();rain.Dispose();foliage.Dispose();trees.Dispose();droppedItems.Dispose();campFurnishings.Dispose();buildings.Dispose();terrain.Dispose();fences.Dispose();helipad.Dispose();
+        jobScene.Dispose();attention.Dispose();rain.Dispose();foliage.Dispose();trees.Dispose();droppedItems.Dispose();shopInterior.Dispose();campFurnishings.Dispose();buildings.Dispose();terrain.Dispose();fences.Dispose();helipad.Dispose();
         saveIndicator.Dispose();clockHud.Dispose();uiShapes.Dispose();mapBackground.Dispose();cube.Dispose();ui.Dispose();
         font.Release();
         headingFont?.Release();
@@ -1298,7 +1299,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         int door=villagers.Doors.Nearby(state,0,facingYaw);
         if(door>=0){if(TryReadOvernightNotice(door))return;if(!buildings.Ready(state.BuildingTypes[door])){Say("Home","This home is unavailable right now.");return;}if(!villagers.Doors.Request(state,0,door))Say("Door","Please wait for the doorway to clear.");return;}
         if(room!=0){
-            if(room==TownShop.Room&&OpenShopFixture())return;
+            if(TownShop.IsShop(room)&&OpenShopFixture())return;
             if(TalkToOfficer())return;
             if(TalkNearby())return;
             if(room==25){screen="post";selected=0;return;}
@@ -1523,6 +1524,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         // Only a drawable scene may evaluate native poses. Shadow receivers
         // use logical positions and can prepare while the landscape loads.
         campFurnishings.Prepare(state,room);
+        shopInterior.Prepare(state,room);
         objectCandidates.Prepare(state,state.X,state.Z,cachedPlayerHeight,room);
         if(room==0){
             if(!trees.Prepare(terrain.RenderSeason,townClock.CherryBlossomsBloom,objectCandidates.TreeKinds)){DrawLoading("Loading trees");return;}
@@ -1667,7 +1669,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
 #endif
         observedRoom=room;observedEyeX=eyeX;observedEyeY=eyeY;observedEyeZ=eyeZ;observedTargetX=targetX;observedTargetY=targetY;observedTargetZ=targetZ;observedCamera=true;
         buildings.Begin(villagers.Doors);FrameProfile.End(4,phase);
-        phase=FrameProfile.Start();int submissionAt=FrameProfile.SubmissionStart();if(room==0){terrain.Draw(renderer,terrain.ScrollTransform,room,NormalCliffView(state.X,state.Z,eyeHeight));}else buildings.Interior(renderer,state,worldRoot,indoorCamera,villagers.Doors);
+        phase=FrameProfile.Start();int submissionAt=FrameProfile.SubmissionStart();if(room==0){terrain.Draw(renderer,terrain.ScrollTransform,room,NormalCliffView(state.X,state.Z,eyeHeight));}else if(TownShop.IsShop(room))shopInterior.Draw(renderer,worldRoot,indoorCamera);else buildings.Interior(renderer,state,worldRoot,indoorCamera,villagers.Doors);
         FrameProfile.SubmissionEnd(0,submissionAt);FrameProfile.End(4,phase);phase=FrameProfile.Start();
         if(renderDebug.ShowObstructedEdges)NativeWorldDiagnostics.EdgePass(1);
         if(room==0)
@@ -1700,7 +1702,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(room!=0){
             DrawJobRoomCoverings();
             DrawPostcardPinboard();
-            if(!indoorCamera.WallVisible(2)){
+            if(room!=TownShop.Upstairs&&!indoorCamera.WallVisible(2)){
                 float size=BuildingWorld.Size(state,room),scale=size/4;
                 Box(size*.5f-.63f*scale,0,size,.08f,2.23f,.08f,new Color32(133,80,48));
                 Box(size*.5f+.55f*scale,0,size,.08f,2.23f,.08f,new Color32(133,80,48));
@@ -1712,7 +1714,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
                 Box(fx,0,fz,fw,fh,fd,kind==1?new Color32(176,119,81):new Color32(127,85,58));
                 if(kind==1){Box(fx+.06f,fh,fz+.06f,fw-.12f,.12f,fd-.12f,new Color32(106,155,144));Box(fx+.1f,fh+.12f,fz+.1f,fw-.2f,.1f,.35f,new Color32(245,231,199));}
             }
-            if(room==TownShop.Room)DrawShopStock();
+            if(TownShop.IsShop(room))DrawShopStock();
         }
         for(int n=0;n<objectCandidates.PlacementCount;n++)
         {
@@ -1965,7 +1967,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             Text(profileNativeLabel,420,408,ink,.55f);
             Text(profileShadowLabel,420,419,ink,.55f);
         }
-        if(screen=="world"&&room!=0&&room!=TownShop.Room){
+        if(screen=="world"&&room!=0&&!TownShop.IsShop(room)){
             Panel(430,399,185,34);
             Text("C-stick turn view / L recenter",445,406,ink,.95f);
         }
@@ -1986,7 +1988,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
 #if ANIMALTOWN_ONLINE_PLAY
         if(DrawOnlineUi(ink))return;
 #endif
-        if(room==TownShop.Room&&screen=="world")DrawShopHint(ink);
+        if(TownShop.IsShop(room)&&screen=="world")DrawShopHint(ink);
         if(DrawShopPanel(ink))return;
         if(DrawTravelUi(ink)||DrawMailUi(ink)||DrawJobUi(ink))return;
         if(screen=="dialogue")
