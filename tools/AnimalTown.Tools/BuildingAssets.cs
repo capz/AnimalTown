@@ -154,6 +154,8 @@ internal static class BuildingAssets
             if(actual.InteriorSize!=8||actual.Fixtures.Length!=expected.Length||actual.Fixtures.Where((f,i)=>Math.Abs(f-expected[i])>1f/1024).Any())throw new InvalidDataException("Shop fixtures must match shared model/collision/interaction layout");
         }
         File.Copy(Path.Combine(root,"assets/models/interiors/indigo_tent/tent-items.bin"),Path.Combine(root,"out/disc/tent-items.bin"),true);
+        foreach(string shopFile in new[]{"shop0.bin","shop1.bin","shop2.bin","shop3.bin","shops.rgb"})
+            File.Copy(Path.Combine(root,"assets/models/interiors/shops",shopFile),Path.Combine(root,"out/disc",shopFile),true);
         File.WriteAllBytes(Path.Combine(root,"out/disc/buildings.bin"),bytes);File.WriteAllText(Path.Combine(root,"out/building-assets.json"),JsonSerializer.Serialize(imports,JsonOptions));Console.WriteLine($"Building catalog: {files.Length} definitions, {imports.Count} shared model parts, {bytes.Length} descriptor bytes");
         void Text(string value){ValidateName(value);byte[] data=Encoding.ASCII.GetBytes(value);writer.Write(data.Length);writer.Write(data);}
     }

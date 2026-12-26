@@ -1702,7 +1702,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(room!=0){
             DrawJobRoomCoverings();
             DrawPostcardPinboard();
-            if(room!=TownShop.Upstairs&&!indoorCamera.WallVisible(2)){
+            if(!TownShop.IsShop(room)&&!indoorCamera.WallVisible(2)){
                 float size=BuildingWorld.Size(state,room),scale=size/4;
                 Box(size*.5f-.63f*scale,0,size,.08f,2.23f,.08f,new Color32(133,80,48));
                 Box(size*.5f+.55f*scale,0,size,.08f,2.23f,.08f,new Color32(133,80,48));
