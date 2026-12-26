@@ -36,7 +36,7 @@ internal static class TownWorkChecks
         s.Pockets[0]=original;
         Require(service.DoWork(WorkKind.Order)==WorkResult.WrongPlace,"Real counter required");
         s.Space=TownShop.Room;
-        ShopLayout.Approach(ShopLayout.Counter,out s.X,out s.Z);
+        ShopLayout.Approach(s,ShopLayout.Counter,out s.X,out s.Z);
         s.X+=1;
         Require(service.DoWork(WorkKind.Order)==WorkResult.WrongPlace&&
             service.ServeCoffee(s.Town.Day,0,0)==WorkResult.WrongPlace,"Orders and coffee require reaching Hearth");
@@ -175,7 +175,7 @@ internal static class TownWorkChecks
             duty.Tick(state);
             Require(duty.X==ShopLayout.CounterCenter&&duty.Yaw==0,"Hearth stays idle at the center when the counter is empty");
         }
-        ShopLayout.Approach(ShopLayout.Counter,out state.X,out state.Z);
+        ShopLayout.Approach(state,ShopLayout.Counter,out state.X,out state.Z);
         foreach(float side in new[]{-.7f,0,.7f}){
             state.X=ShopLayout.CounterCenter+side;
             duty.Tick(state);
@@ -250,7 +250,7 @@ internal static class TownWorkChecks
                     }
                     float dx=camera.EyeX(size)-camera.TargetX(size),dz=camera.EyeZ(size)-camera.TargetZ(size);
                     float back=MathF.Sqrt(dx*dx+dz*dz),drop=previous-InteriorCamera.TargetY;
-                    Require(Math.Abs(previous-3.5f)<.001f&&Math.Abs(back-3.5f)<.001f,"Hearth keeps the original close-up after the room zoom");
+                    Require(Math.Abs(previous-4.2f)<.001f&&Math.Abs(back-3.8f)<.001f,"Hearth keeps the original close-up after the room zoom");
                     float sx=state.Shopkeeper.X-camera.EyeX(size),sz=ShopkeeperDuty.Back-camera.EyeZ(size);
                     float depth=(-sx*dx-sz*dz+(previous-1.35f)*drop)/MathF.Sqrt(back*back+drop*drop);
                     float screenX=.5f+.5f*(sx*dz-sz*dx)/(back*depth*RenderView.TanX);

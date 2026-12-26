@@ -108,9 +108,9 @@ internal static class NeighbourFavorChecks
         Require(npc.Space==BuildingWorld.Space(1)&&Handoff(state,0)==JobResult.NotReady,"Patient stays home awaiting medicine");
         service.EndConversation();
         state.Space=TownShop.Room;
-        ShopLayout.Approach(ShopLayout.Cabinet,out state.X,out state.Z);
+        ShopLayout.Approach(state,ShopLayout.Cabinet,out state.X,out state.Z);
         Require(!service.TryCollectMedicine(out _),"Cabinet cannot give medicine");
-        ShopLayout.Approach(ShopLayout.Counter,out state.X,out state.Z);
+        ShopLayout.Approach(state,ShopLayout.Counter,out state.X,out state.Z);
         state.X-=1;
         Require(!service.TryCollectMedicine(out _),"The empty end of the counter cannot dispense medicine");
         state.X=state.Shopkeeper.X;

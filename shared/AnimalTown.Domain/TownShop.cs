@@ -163,11 +163,6 @@ public static class ShopLayout
         else if(i==0&&Size(s)==5){x+=w+.5f;z+=d/2;}
         else{x+=w/2;z+=d+.5f;}
     }
-    public static void Approach(int fixture,out float x,out float z)
-    {
-        if(fixture!=Counter)throw new ArgumentOutOfRangeException(nameof(fixture));
-        x=CounterCenter;z=CounterFront+.5f;
-    }
     public static int Near(GameState s,float x,float z)=>Nearest(s,x,z,FixtureCount);
     public static int NearStock(GameState s,float x,float z)=>Nearest(s,x,z,Counter);
     private static int Nearest(GameState s,float x,float z,int end)

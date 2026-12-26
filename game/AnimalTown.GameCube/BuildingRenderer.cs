@@ -112,6 +112,8 @@ internal sealed class BuildingRenderer : IDisposable
     internal bool ReadyForSpace(GameState state,int space)
     {
         int building=BuildingWorld.Building(space);if(building<0)return space==0;
+        // ShopInterior owns its room meshes. Door transitions still request exterior parts.
+        if(TownShop.IsShop(space))return BuildingWorld.Available(state,space);
         int type=BuildingWorld.InteriorType(state,space);if(!Ready(type))return false;
         int mask=graphicsDemand.Parts[type];if((mask&4)==0)return false;
         for(int part=0;part<PartsPerDefinition;part++)if((mask&(1<<part))!=0&&parts[type*PartsPerDefinition+part]==null)return false;
