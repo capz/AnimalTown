@@ -28,7 +28,7 @@ public static class BuildingCatalog
 {
     public const int MaximumDefinitions=4,MaximumFixtures=32;
     public static readonly BuildingDefinition Cottage=new BuildingDefinition("cottage_small",4,"cottage-exterior","cottage-door","cottage-floor","cottage-north","cottage-east","cottage-south","cottage-west");
-    public static readonly BuildingDefinition Shop=new BuildingDefinition("town_shop",8,"shop-exterior","shop-door","shop-floor","shop-north","shop-east","shop-south","shop-west",fixtures:ShopLayout.Fixtures(),activities:new float[]{4,6.8f});
+    public static readonly BuildingDefinition Shop=new BuildingDefinition("town_shop",8,"shop-exterior","shop-door","shop-floor","shop-north","shop-east","shop-south","shop-west",fixtures:ShopKit.Fixtures(),activities:new float[]{4,6.8f});
     public static readonly BuildingDefinition Koban=new BuildingDefinition("koban",6,"koban-exterior","koban-door","koban-floor","koban-north","koban-east","koban-south","koban-west",fixtures:new float[]{.35f,1.45f,2.2f,.95f,1.12f,0,3.65f,.3f,2,.8f,2.35f,0,.35f,.3f,.75f,.75f,1.35f,0,4.9f,3.35f,.7f,1.25f,.65f,0},activities:new float[]{1.45f,2.95f,4.65f,1.65f});
     // Persisted in the existing per-building type byte. Never renumber old homes.
     public const int StarterTentType=3;
@@ -71,11 +71,11 @@ public static class BuildingWorld
     public static int BuildingProfile(int building)=>building==0?0:building>=9&&building<12?building-8:-1;
     public const float Radius=.22f;
     public static int Space(int building)=>building==0?1:building<=6?15+building:building<=8?17+building:building==KobanSite.Building?KobanSite.Room:PlayerRoom(building-8);
-    public static int Building(int space)=>space>=1&&space<=4?0:space>=16&&space<=21?space-15:space==24?7:space==25?8:space==KobanSite.Room?KobanSite.Building:space>=32&&space<=43?PlayerBuilding(RoomProfile(space)):-1;
+    public static int Building(int space)=>space>=1&&space<=4?0:space>=16&&space<=21?space-15:TownShop.IsShop(space)?7:space==25?8:space==KobanSite.Room?KobanSite.Building:space>=32&&space<=43?PlayerBuilding(RoomProfile(space)):-1;
     public static bool ValidSpace(int space)=>space==0||Building(space)>=0;
     public static bool CanVisitPublicSpace(int space)=>space==0||Building(space) is 7 or 8;
     public static bool Exists(GameState s,int building)=>building>=0&&building<Count&&(building!=KobanSite.Building||s.Town.Koban.Enabled)&&(BuildingProfile(building)<0||s.HomePlaced(BuildingProfile(building)));
-    public static bool Available(GameState s,int space)=>space==0||Exists(s,Building(space))&&BuildingCatalog.Available(s.BuildingTypes[Building(space)]);
+    public static bool Available(GameState s,int space)=>space==0||(space!=TownShop.Upstairs||ShopLayout.Size(s)==9)&&Exists(s,Building(space))&&BuildingCatalog.Available(s.BuildingTypes[Building(space)]);
     public static BuildingDefinition Definition(GameState s,int building)=>BuildingCatalog.Get(s.BuildingTypes[building]);
     // The persistent type selects the outdoor shell. Only a starter main room
     // uses the tent walls; the cottage kit still serves every larger room.
@@ -87,6 +87,7 @@ public static class BuildingWorld
     }
     public static int Size(GameState s,int space)
     {
+        if(TownShop.IsShop(space))return ShopLayout.Size(s);
         int b=Building(space);if(b<0)return 0;
         int profile=RoomProfile(space),room=PersonalRoom(space);
         if(profile>=0&&room==1&&(s.BuildingTypes[b]==0||s.BuildingTypes[b]==BuildingCatalog.StarterTentType)){int tier=s.HomeTier(profile);return tier==0?4:tier==1?6:8;}
@@ -109,12 +110,17 @@ public static class BuildingWorld
     // rooms preserve legacy furnishing; neighbours have a bed and writing desk.
     public static bool Fixture(GameState s,int space,int index,out float x,out float z,out float w,out float d,out float height)
     {
-        x=z=w=d=height=0;if((space<16||space>21)&&space!=TownShop.Room&&space!=KobanSite.Room)return false;
+        x=z=w=d=height=0;
+        if(TownShop.IsShop(space)){
+            if((uint)index>=ShopLayout.Count(s,space))return false;
+            ShopLayout.Bounds(s,ShopLayout.FixtureId(s,space,index),out x,out z,out w,out d,out height);return true;
+        }
+        if((space<16||space>21)&&space!=TownShop.Room&&space!=KobanSite.Room)return false;
         var data=Definition(s,Building(space)).Fixtures;int at=index*6;if(at<0||at+5>=data.Length)return false;
         x=data[at];z=data[at+1];w=data[at+2];d=data[at+3];height=data[at+4];return true;
     }
-    public static int FixtureKind(GameState s,int space,int index)=>(int)Definition(s,Building(space)).Fixtures[index*6+5];
-    public static int FixtureCount(GameState s,int space)=>space==TownShop.Room?3+TownShop.SaleSlots(s):space>=16&&space<=21||space==KobanSite.Room?Definition(s,Building(space)).Fixtures.Length/6:0;
+    public static int FixtureKind(GameState s,int space,int index)=>TownShop.IsShop(space)?0:(int)Definition(s,Building(space)).Fixtures[index*6+5];
+    public static int FixtureCount(GameState s,int space)=>TownShop.IsShop(space)?ShopLayout.Count(s,space):space>=16&&space<=21||space==KobanSite.Room?Definition(s,Building(space)).Fixtures.Length/6:0;
     public static bool CanStand(GameState s,int space,float x,float z,int actor=-1,bool people=false)
     {
         if(!Available(s,space))return false;

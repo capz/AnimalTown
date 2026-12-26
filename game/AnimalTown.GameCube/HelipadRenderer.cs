@@ -115,7 +115,7 @@ internal sealed partial class HelipadRenderer : IDisposable
         pad?.Dispose();body?.Dispose();door?.Dispose();rotor?.Dispose();tailRotor?.Dispose();cloud?.Dispose();
     }
 
-    private sealed class Geometry
+    internal sealed class Geometry
     {
         private readonly List<VertexPositionColor> vertices=new List<VertexPositionColor>();
         private readonly List<ushort> indices=new List<ushort>();

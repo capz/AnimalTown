@@ -27,9 +27,10 @@ internal sealed partial class TownGame
     {
         if(villagers.Doors.Busy(0))return;
         if(room==0){BuildingWorld.Entrance(state,7,out state.X,out state.Z);facingYaw=(float)Math.PI;shopInspection=0;}
-        else if(room==TownShop.Room){
+        else if(TownShop.IsShop(room)){
             int fixture=ShopLayout.Inspect(state,shopInspection++);
-            ShopLayout.Approach(fixture,out state.X,out state.Z);
+            room=ShopLayout.OnFloor(TownShop.Room,fixture)?TownShop.Room:TownShop.Upstairs;
+            ShopLayout.Approach(state,fixture,out state.X,out state.Z);
             if(fixture==ShopLayout.Counter)state.X=state.Shopkeeper.X;
             facingYaw=fixture<4?0:(float)Math.PI;
         }
@@ -38,6 +39,9 @@ internal sealed partial class TownGame
     private bool TalkingToShopkeeper=>ShopkeeperPresent&&state.Shopkeeper.CanTalk(state,facingYaw);
     private bool OpenShopFixture()
     {
+        if(ShopLayout.Stairs(state,room,state.X,state.Z,out int floor,out float x,out float z)){
+            room=floor;state.X=x;state.Z=z;indoorCamera.Reset();return true;
+        }
         if(TalkingToShopkeeper){
             indoorCamera.BeginShopConversation(state);
             selected=0;
@@ -145,7 +149,7 @@ internal sealed partial class TownGame
             DrawShopFooter(ink,"back","choose");return true;
         }
         int id=state.Town.Shop.Item(state,ShopKind,ShopSlot),price=state.Town.Shop.Price(state,ShopKind,ShopSlot);
-        bool growing=shopFixture<12&&shopFixture>=state.Town.StockCount;
+        bool growing=shopFixture<12&&shopFixture>=TownShop.DailySlots(state);
         bool own=OwnListing;
         DrawShopFrame(shopFixture<12?"Today's display":"Villager sale / "+(ShopSlot+1),ink,98,own?286:246);
         string labelText=id!=0?Catalog.Items[id].Name:growing?"More stands open as the shop grows":shopFixture<12?"Sold out for today":"This stand is available";
@@ -243,6 +247,9 @@ internal sealed partial class TownGame
             return;
         }
         int fixture=ShopLayout.NearStock(state,state.X,state.Z);
+        if(ShopLayout.Stairs(state,room,state.X,state.Z,out _,out _,out _)){
+            Panel(38,26,564,48);Strong(room==TownShop.Room?"A  Go upstairs":"A  Go downstairs",57,39,ink,1.4f);return;
+        }
         if(fixture<0)return;
         if(fixture!=shopHintFixture){shopHintFixture=fixture;shopHint="A  "+(fixture==ShopLayout.Cabinet?"Essentials / unlimited stock":fixture<12?"Daily display "+(fixture+1):"Villager sale "+(fixture-11));}
         Panel(38,26,564,48);Strong(shopHint,57,39,ink,1.4f);
@@ -250,13 +257,10 @@ internal sealed partial class TownGame
     private void DrawShopStock()
     {
         for(int i=0;i<TownShop.DisplayCount+TownShop.SaleCount;i++){
-            if(!ShopLayout.Active(state,i))continue;
-            ShopLayout.Bounds(i,out float x,out float z,out float w,out float d,out float h);x+=w*.5f;z+=d*.5f;
-            if(!indoorCamera.Sphere(x,h*.5f+.35f,z,.9f,8))continue;
-            if(i>=TownShop.DisplayCount){
-                Box(x-w*.5f,0,z-d*.5f,w,h-.05f,d,new Color32(52,124,107));
-                Box(x-w*.5f,h-.05f,z-d*.5f,w,.05f,d,new Color32(246,236,204));
-            }
+            if(!ShopLayout.Active(state,i)||!ShopLayout.OnFloor(room,i))continue;
+            ShopLayout.Bounds(state,i,out float x,out float z,out float w,out float d,out float h);x+=w*.5f;z+=d*.5f;
+            if(!indoorCamera.Sphere(x,h*.5f+.35f,z,.9f,ShopLayout.Size(state)))continue;
+
             int id=state.Town.Shop.Item(state,i<12?ShopSource.Display:ShopSource.Consignment,i<12?i:i-12);
             if(id==0){Box(x-.13f,h+.01f,z-.08f,.26f,.03f,.16f,i<12?new Color32(174,72,56):new Color32(90,147,111));continue;}
             var wood=new Color32(163,111,65);var cream=new Color32(243,219,158);

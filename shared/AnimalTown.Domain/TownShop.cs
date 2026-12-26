@@ -8,6 +8,9 @@ public sealed partial class TownShop
     public const int DisplayCount=12,SaleCount=7,NpcCapacity=16,Room=24;
     // Keep the original eight serialized cells so older listings can be reclaimed.
     public const int StoredSaleCount=8;
+    public const int Upstairs=27;
+    public static bool IsShop(int space)=>space==Room||space==Upstairs;
+    public static int DailySlots(GameState host)=>host.Town.StockCount>=12?8:host.Town.StockCount>=9?3:1;
     public static int SaleSlots(GameState host)=>host.Town.StockCount>=12?7:host.Town.StockCount>=9?5:3;
     private static readonly int[] essentials={1,2,Catalog.PineSapling,4,5,6,7,9,Catalog.CherrySapling,Catalog.WritingPaper};
     public static int CabinetCount=>essentials.Length;
@@ -17,7 +20,7 @@ public sealed partial class TownShop
     public readonly int[] NpcWallet=new int[6],NpcCount=new int[6],NpcDay=new int[6],NpcTarget=new int[6],NpcItems=new int[6*NpcCapacity];
     public int Revision;
     public TownShop(){for(int i=0;i<6;i++){NpcWallet[i]=6000;NpcDay[i]=NpcTarget[i]=-1;}}
-    public int Item(GameState host,ShopSource source,int slot)=>source==ShopSource.Cabinet?CabinetItem(slot):source==ShopSource.Display?(uint)slot<host.Town.StockCount?host.Town.Stock[slot]:0:source==ShopSource.Consignment&&(uint)slot<SaleSlots(host)?SaleItems[slot]:0;
+    public int Item(GameState host,ShopSource source,int slot)=>source==ShopSource.Cabinet?CabinetItem(slot):source==ShopSource.Display?(uint)slot<DailySlots(host)?host.Town.Stock[slot]:0:source==ShopSource.Consignment&&(uint)slot<SaleSlots(host)?SaleItems[slot]:0;
     public int Price(GameState host,ShopSource source,int slot)
     {int item=Item(host,source,slot);return !Catalog.Valid(item)?0:source==ShopSource.Consignment?SalePrices[slot]:Catalog.Items[item].Buy;}
     public static bool Sellable(int item)=>Catalog.Has(item,ItemFlags.Sell)&&!Catalog.Has(item,ItemFlags.Money)&&Catalog.Items[item].Sell>0;
@@ -86,6 +89,7 @@ public sealed partial class TownShop
         for(int n=0;n<count;n++){
             int index=(n+npc+Math.Max(host.Town.Day,0)%count)%count;
             var source=index<DisplayCount?ShopSource.Display:ShopSource.Consignment;int slot=index<DisplayCount?index:index-DisplayCount;
+            if(index>=3&&index<DisplayCount)continue;
             int price=Price(host,source,slot);if(price>0&&price<=NpcWallet[npc])return index;
         }
         return -1;
@@ -115,17 +119,85 @@ public sealed partial class TownShop
 // One source for model pedestals, interaction hit tests, collision and NPC targets.
 public static class ShopLayout
 {
+    public const int Cabinet=19,Counter=20,FixtureCount=21,Stair=21;
+    public const float CounterCenter=1.5f,CounterWidth=2,CounterFront=1.55f,CounterDepth=.45f,StaffWidth=2.2f,Aisle=2.15f;
+    public static int Size(GameState s)=>TownShop.SaleSlots(s)+2;
+    public static bool OnFloor(int space,int i)=>(i>=3&&i<12)==(space==TownShop.Upstairs);
+    public static bool Active(GameState s,int i)=>i>=0&&i<FixtureCount&&(i<12?i<TownShop.DailySlots(s):i>=Cabinet||i-12<TownShop.SaleSlots(s));
+    public static int Inspect(GameState s,int index)
+    {
+        int daily=TownShop.DailySlots(s),sales=TownShop.SaleSlots(s);
+        index%=daily+sales+2;
+        return index<daily?index:index<daily+sales?12+index-daily:Cabinet+index-daily-sales;
+    }
+    public static int Count(GameState s,int space)=>space==TownShop.Upstairs?6:
+        Math.Min(3,TownShop.DailySlots(s))+TownShop.SaleSlots(s)+2+(Size(s)==9?1:0);
+    public static int FixtureId(GameState s,int space,int index)
+    {
+        if(space==TownShop.Upstairs)return index==5?Stair:index+3;
+        int daily=Math.Min(3,TownShop.DailySlots(s));
+        if(index<daily)return index;
+        index-=daily;
+        return index<TownShop.SaleSlots(s)?12+index:Cabinet+index-TownShop.SaleSlots(s);
+    }
+    public static void Bounds(GameState s,int i,out float x,out float z,out float w,out float d,out float h)
+    {
+        int size=Size(s);
+        w=d=.82f;h=.5f;
+        if(i==Stair){x=7.1f;z=1.75f;w=1.6f;d=4.55f;h=2.4f;}
+        else if(i==Counter){x=CounterCenter-CounterWidth/2;z=CounterFront-CounterDepth;w=CounterWidth;d=CounterDepth;h=.6f;}
+        else if(i==Cabinet){x=2.85f;z=.06f;w=size==9?3.8f:size-3.1f;d=.54f;h=1.65f;}
+        else if(i>=12){x=.08f;z=2.4f+(i-12)*.8f;w=.56f;d=.8f;}
+        else{
+            if(size==5){x=2.65f;z=2.78f;}
+            else if(i<3){x=i==0?2:i==1?5:3.5f;z=i==2?(size==7?4.6f:5.65f):(size==7?3.1f:3.45f);}
+            else if(i<6){x=1.5f+2.2f*(i-3);z=2.55f;}
+            else{x=i==6?2.5f:5;z=5.6f;}
+            x-=w/2;z-=d/2;
+        }
+    }
+    public static void Approach(GameState s,int i,out float x,out float z)
+    {
+        Bounds(s,i,out x,out z,out float w,out float d,out _);
+        if(i>=12&&i<Cabinet){x+=w+.4f;z+=d/2;}
+        else if(i==0&&Size(s)==5){x+=w+.5f;z+=d/2;}
+        else{x+=w/2;z+=d+.5f;}
+    }
+    public static void Approach(int fixture,out float x,out float z)
+    {
+        if(fixture!=Counter)throw new ArgumentOutOfRangeException(nameof(fixture));
+        x=CounterCenter;z=CounterFront+.5f;
+    }
+    public static int Near(GameState s,float x,float z)=>Nearest(s,x,z,FixtureCount);
+    public static int NearStock(GameState s,float x,float z)=>Nearest(s,x,z,Counter);
+    private static int Nearest(GameState s,float x,float z,int end)
+    {
+        float best=.71f*.71f;int result=-1;
+        for(int i=0;i<end;i++){
+            if(!Active(s,i)||!OnFloor(s.Space,i))continue;
+            Bounds(s,i,out float a,out float b,out float w,out float d,out _);
+            float dx=x-Math.Clamp(x,a,a+w),dz=z-Math.Clamp(z,b,b+d);
+            float distance=dx*dx+dz*dz;
+            if(distance<best){best=distance;result=i;}
+        }
+        return result;
+    }
+    public static bool Stairs(GameState s,int space,float x,float z,out int floor,out float tx,out float tz)
+    {
+        bool up=space==TownShop.Upstairs;
+        floor=up?TownShop.Room:TownShop.Upstairs;tx=7.8f;tz=up?7:1;
+        return TownShop.IsShop(space)&&Size(s)==9&&Math.Abs(x-tx)<.94f&&Math.Abs(z-(up?1:7))<.65f&&BuildingWorld.CanStand(s,floor,tx,tz);
+    }
+}
+
+// Original fixed building kit, retained for the asset cooker.
+public static class ShopKit
+{
     public const int Cabinet=TownShop.DisplayCount+TownShop.SaleCount,Counter=Cabinet+1,FixtureCount=Counter+1;
     public const int CollisionCount=3+TownShop.SaleCount;
     public const float Aisle=1.7f;
     public const float CounterCenter=4.75f,CounterWidth=2.1f,CounterFront=.8f,CounterDepth=.36f;
     public const float StaffWidth=3.5f;
-    public static bool Active(GameState host,int fixture)=>fixture>=0&&fixture<FixtureCount&&(fixture<TownShop.DisplayCount?fixture<host.Town.StockCount:fixture<Cabinet?fixture-TownShop.DisplayCount<TownShop.SaleSlots(host):true);
-    public static int Inspect(GameState host,int index)
-    {
-        int displays=host.Town.StockCount,sales=TownShop.SaleSlots(host);index%=displays+sales+2;
-        return index<displays?index:index<displays+sales?TownShop.DisplayCount+index-displays:Cabinet+index-displays-sales;
-    }
     public static void Island(out float x,out float z,out float w,out float d,out float height)
     {x=2.1f;z=2.35f;w=3.8f;d=3.3f;height=.5f;}
     public static void CollisionBounds(int fixture,out float x,out float z,out float w,out float d,out float height)
@@ -154,30 +226,5 @@ public static class ShopLayout
         }
         else if(fixture==Cabinet){x=.2f;z=.1f;w=1.5f;d=.6f;height=1.6f;}
         else{x=CounterCenter-CounterWidth/2;z=CounterFront-CounterDepth;w=CounterWidth;d=CounterDepth;height=.6f;}
-    }
-    public static void Approach(int fixture,out float x,out float z)
-    {
-        Bounds(fixture,out x,out z,out float w,out float d,out _);
-        if(fixture==Cabinet){x=1.25f;z=1.1f;}
-        else if(fixture<4){x+=w*.5f;z=1.85f;}
-        else if(fixture<8){x+=w*.5f;z=6.15f;}
-        else if(fixture<12){x=fixture<10?1.65f:6.35f;z+=d*.5f;}
-        else if(fixture<Cabinet&&fixture!=14){x=x<4?1.3f:6.7f;z+=d*.5f;}
-        else{x+=w*.5f;z+=d+.5f;}
-    }
-    // Navigation includes the counter. Only stock and the cabinet are
-    // interactive fixtures. Service depends on Hearth's actual position.
-    public static int Near(GameState host,float x,float z)=>Nearest(host,x,z,FixtureCount);
-    public static int NearStock(GameState host,float x,float z)=>Nearest(host,x,z,Counter);
-    private static int Nearest(GameState host,float x,float z,int end)
-    {
-        int result=-1;float nearest=.85f*.85f;
-        for(int i=0;i<end;i++){
-            if(!Active(host,i)||i<4&&z<Aisle)continue;
-            Approach(i,out float ax,out float az);
-            float d=(x-ax)*(x-ax)+(z-az)*(z-az);
-            if(d<nearest){nearest=d;result=i;}
-        }
-        return result;
     }
 }

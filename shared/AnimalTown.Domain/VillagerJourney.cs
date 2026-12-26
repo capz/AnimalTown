@@ -52,7 +52,7 @@ public sealed class VillagerJourney
                         }
                         int target=visit==null?s.Town.Shop.NpcTarget[i]:visit.DisplaySlot;
                         if(target<0||target>=TownShop.DisplayCount+TownShop.SaleCount||!ShopLayout.Active(s,target)){v.JourneyPhase=4;Indoors.Reset(actor);continue;}
-                        ShopLayout.Approach(target,out gx,out gz);
+                        ShopLayout.Approach(s,target,out gx,out gz);
                     }
                     if(!BuildingWorld.CanStand(s,v.Space,gx,gz)){gx=BuildingWorld.Size(s,v.Space)*.5f;gz=2;}
                     if(++v.Dwell>600||!BuildingWorld.CanStand(s,v.Space,gx,gz)){v.JourneyPhase=4;v.Dwell=0;Indoors.Reset(actor);continue;}

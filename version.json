@@ -2009,6 +2009,15 @@
         "Use Place in your pockets to put them back or set the lantern on the crate.",
         "Expanded homes keep their usual rooms."
       ]
+    },
+    {
+      "id": "town-shop-three-interiors",
+      "lines": [
+        "Watch the candy shop grow into a convenience store and a two-floor department store.",
+        "Browse one, three or eight daily items as the shop grows.",
+        "Find villager listings on a separate resale shelf.",
+        "Use the department store stairs to see five more displays."
+      ]
     }
   ]
 }

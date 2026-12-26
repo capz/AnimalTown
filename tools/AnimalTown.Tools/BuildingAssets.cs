@@ -42,18 +42,18 @@ internal static class BuildingAssets
         // One shared island replaces twelve separate pedestals. Tiered wall
         // stands use the existing native box batch, so smaller shops have no
         // invisible colliders or unused stands baked into their floor model.
-        ShopLayout.Island(out float ix,out float iz,out float iw,out float id,out float ih);
+        ShopKit.Island(out float ix,out float iz,out float iw,out float id,out float ih);
         floor.Box(ix/2,0,iz/2,iw/2,ih-.05f,id/2,2);
         floor.Box(ix/2,ih-.05f,iz/2,iw/2,.05f,id/2,7);
-        ShopLayout.Bounds(ShopLayout.Cabinet,out float cx,out float cz,out float cw,out float cd,out float ch);
+        ShopKit.Bounds(ShopKit.Cabinet,out float cx,out float cz,out float cw,out float cd,out float ch);
         floor.Box(cx/2,0,cz/2,cw/2,ch,.06f,1);
         for(int i=0;i<4;i++)floor.Box(cx/2,i*.48f,cz/2,cw/2,.06f,cd/2,2);
         // Coloured stock boxes make the unlimited catalogue cabinet visible without extra textures.
         for(int i=0;i<6;i++)floor.Box(cx/2+.05f+(i%3)*.22f,.12f+(i/3)*.48f,cz/2+.07f,.15f,.25f,.18f,i%2==0?13:10);
-        ShopLayout.Bounds(ShopLayout.Counter,out cx,out cz,out cw,out cd,out ch);
+        ShopKit.Bounds(ShopKit.Counter,out cx,out cz,out cw,out cd,out ch);
         // Keep the alcove wide enough for Hearth to turn at either end.
         const float recess=.26f,lip=.012f,top=.04f;
-        float left=(ShopLayout.CounterCenter-ShopLayout.StaffWidth/2)/2,right=left+ShopLayout.StaffWidth/2;
+        float left=(ShopKit.CounterCenter-ShopKit.StaffWidth/2)/2,right=left+ShopKit.StaffWidth/2;
         floor.Quad(new(left,0,-recess),new(left,0,0),new(right,0,0),new(right,0,-recess),5);
         floor.Box(cx/2,0,cz/2,cw/2,ch,cd/2,2);
         floor.Box(cx/2-lip,ch,cz/2-.02f,cw/2+2*lip,top,cd/2+.04f,7);
@@ -76,7 +76,7 @@ internal static class BuildingAssets
             Write(Path.Combine(interior,new[]{"north","east","south","west"}[wall]+".glb"),mesh,png);
         }
         File.WriteAllText(Path.Combine(root,"assets/definitions/buildings/town_shop.json"),JsonSerializer.Serialize(new{version=1,type=1,id="town_shop",prefix="shop",interior="town_shop",footprint=new[]{3,3},hinge=new[]{.95,0,3.02},approach=new[]{1.5,0,3.5},exterior="assets/models/buildings/town_shop/exterior.glb",door="assets/models/buildings/town_shop/door.glb"},JsonOptions));
-        var fixtures=Enumerable.Range(0,ShopLayout.CollisionCount).Select(i=>{ShopLayout.CollisionBounds(i,out float x,out float z,out float w,out float d,out float h);return new{x,z,width=w,depth=d,height=h,kind=0};}).ToArray();
+        var fixtures=Enumerable.Range(0,ShopKit.CollisionCount).Select(i=>{ShopKit.CollisionBounds(i,out float x,out float z,out float w,out float d,out float h);return new{x,z,width=w,depth=d,height=h,kind=0};}).ToArray();
         File.WriteAllText(Path.Combine(root,"assets/definitions/interiors/town_shop.json"),JsonSerializer.Serialize(new{version=1,id="town_shop",size=8,units="metres",up="+Y",walls=new[]{"north","east","south","west"},door=new{center=new[]{4,0,8},arrival=new[]{4,0,7.35}},camera=new{pitch="fixed",quarterTurns=true,heightScale=.7,heightOffset=2.8,backScale=.9,backOffset=1.2},activities=new[]{new[]{4.0,6.8}},fixtures,floor="assets/models/interiors/town_shop/floor.glb",north="assets/models/interiors/town_shop/north.glb",east="assets/models/interiors/town_shop/east.glb",south="assets/models/interiors/town_shop/south.glb",west="assets/models/interiors/town_shop/west.glb"},JsonOptions));
         Cook(root);
     }
@@ -150,7 +150,7 @@ internal static class BuildingAssets
         }
         Directory.CreateDirectory(Path.Combine(root,"out/disc"));byte[] bytes=stream.ToArray();BuildingCatalog.Configure(bytes);
         if(BuildingCatalog.Count>1&&BuildingCatalog.Get(1).Id=="town_shop"){
-            var actual=BuildingCatalog.Get(1);var expected=ShopLayout.Fixtures();
+            var actual=BuildingCatalog.Get(1);var expected=ShopKit.Fixtures();
             if(actual.InteriorSize!=8||actual.Fixtures.Length!=expected.Length||actual.Fixtures.Where((f,i)=>Math.Abs(f-expected[i])>1f/1024).Any())throw new InvalidDataException("Shop fixtures must match shared model/collision/interaction layout");
         }
         File.Copy(Path.Combine(root,"assets/models/interiors/indigo_tent/tent-items.bin"),Path.Combine(root,"out/disc/tent-items.bin"),true);
