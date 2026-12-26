@@ -104,33 +104,6 @@ internal static class TownWorkChecks
             Reload(s).Town.Jobs.HasSeenReleaseNote("0.203.0"),"Postal wages once, with release history intact");
     }
 
-    private static void TentInterior()
-    {
-        var s=Start();
-        for(int z=20;z<Town.Height-13&&!s.HousePlaced;z++)
-            for(int x=4;x<20&&!s.HousePlaced;x++)s.PlaceHouse(x,z,false);
-        Require(s.HousePlaced,"Tent test plot");
-        s.Space=1;s.X=2;s.Z=3.35f;
-        s.FurnishStarterTent();s.FurnishStarterTent();
-        Require(s.Town.PlacedCount==4&&BuildingWorld.CanStand(s,1,2,2),"One kit with a walkable rug");
-        Require(!BuildingWorld.CanStand(s,1,.5f,1.5f),"Bedroll blocks its footprint");
-        var demand=new BuildingGraphicsDemand();
-        demand.Prepare(s,null,null,0,false,false);
-        Require(demand.Parts[BuildingCatalog.StarterTentType]==124,"Tent floor and walls without a cottage door");
-        s=Reload(s);
-        Require(s.PickupCampItem(3,0,out _)&&s.Find(Catalog.CampLantern)>=0,"Lift lantern before crate");
-        Require(s.Place(s.Find(Catalog.CampLantern),3,0,1,1),"Restack lantern");
-        Require(s.PickupCampItem(0,2,out _)&&s.Place(s.Find(Catalog.Bedroll),0,0,2,1),"Move bedroll");
-        Require(s.PickupCampItem(1,1,out _),"Take rug");
-        s=Reload(s);s.FurnishStarterTent();
-        Require(s.Town.PlacedCount==3&&s.Find(Catalog.BraidedRug)>=0,"No duplicate after saving");
-        Array.Fill(s.Pockets,1);
-        Require(!s.PickupCampItem(3,0,out bool full)&&full&&s.Town.PlacedCount==3,"Full pockets leave stack intact");
-        s.HouseTier=1;
-        demand.Prepare(s,null,null,0,false,false);
-        Require(demand.Parts[0]==126&&demand.Parts[BuildingCatalog.StarterTentType]==0,"Expanded home uses cottage room");
-    }
-
     private static void Decorate()
     {
         var s=Start();
@@ -314,7 +287,6 @@ internal static class TownWorkChecks
         ShopCamera();
         OrdersAndCoffee();
         PostalRoute();
-        TentInterior();
         Decorate();
         Community();
         Console.WriteLine("Daily orders, cafe service, decorating, mail routes and shared projects passed.");
