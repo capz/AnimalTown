@@ -157,6 +157,22 @@ internal static class TownWorkChecks
         throw new Exception("No generated shells");
     }
 
+    private static void ShopScenery()
+    {
+        var state=new GameState(209);
+        state.Town.Spending=25000;
+        state.Rollover(100,100);
+        Require(!BuildingWorld.CanStand(state,TownShop.Room,6.7f,3)&&
+            BuildingWorld.CanStand(state,TownShop.Room,6,3),"The drinks cases leave a customer aisle");
+        state.Town.Spending=100000;
+        state.Rollover(101,100);
+        Require(!BuildingWorld.CanStand(state,TownShop.Upstairs,.56f,.87f)&&
+            !BuildingWorld.CanStand(state,TownShop.Upstairs,8.44f,.87f),"Both window planters block movement");
+        Require(ShopLayout.Stairs(state,TownShop.Room,7.8f,7,out int floor,out float x,out float z)&&
+            floor==TownShop.Upstairs&&BuildingWorld.Segment(state,floor,x,z,6.7f,1),
+            "The player can leave the landing beside the right planter");
+    }
+
     private static void Shopkeeper()
     {
         var state=new GameState(209){Space=TownShop.Room,X=4,Z=3.7f};
@@ -282,6 +298,7 @@ internal static class TownWorkChecks
 
     internal static void Run()
     {
+        ShopScenery();
         Shopkeeper();
         RoomCamera();
         ShopCamera();
