@@ -76,6 +76,17 @@ def convert(name, size, number):
                 remap.append(vertices.setdefault(key,len(vertices)))
             indices.extend(remap[i] for i, in array(prim['indices']))
 
+    # Cap the exposed edges beneath the cutaway so oblique cameras cannot see
+    # through to the background between the upper slab and the descending treads.
+    if number == 3:
+        vertices, indices = sections[0]
+        rim = [(7100,1750),(8700,1750),(8700,6300),(7100,6300)]
+        for (x,z),(xx,zz) in zip(rim,rim[1:]+rim[:1]):
+            corners = [(x,-2500,z),(xx,-2500,zz),(xx,-20,zz),(x,-20,z)]
+            for i in (0,1,2,0,2,3):
+                key = struct.pack('<hhhHHB', *corners[i], 53248, 45056, 184)
+                indices.append(vertices.setdefault(key,len(vertices)))
+
     assert displays == [[(2.65,2.78)], [(2,3.1),(5,3.1),(3.5,4.6)],
                         [(2,3.45),(5,3.45),(3.5,5.65)],
                         [(1.5,2.55),(3.7,2.55),(5.9,2.55),(2.5,5.6),(5,5.6)]][number]
