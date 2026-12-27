@@ -254,6 +254,30 @@ internal sealed partial class TownGame
         if(fixture!=shopHintFixture){shopHintFixture=fixture;shopHint="A  "+(fixture==ShopLayout.Cabinet?"Essentials / unlimited stock":fixture<12?"Daily display "+(fixture+1):"Villager sale "+(fixture-11));}
         Panel(38,26,564,48);Strong(shopHint,57,39,ink,1.4f);
     }
+    // Reuse the collision layout so every counter and display remains usable
+    // even if the authored room could not acquire graphics resources.
+    private void DrawSimpleShop()
+    {
+        int n=ShopLayout.Size(state);
+        var wood=new Color32(173,112,65);
+        var wall=new Color32(255,235,195);
+        Box(0,-.1f,0,n,.1f,n,new Color32(222,181,125));
+        if(indoorCamera.WallVisible(0))Box(0,0,-.1f,n,2.7f,.1f,wall);
+        if(indoorCamera.WallVisible(1))Box(n,0,0,.1f,2.7f,n,wall);
+        if(indoorCamera.WallVisible(3))Box(-.1f,0,0,.1f,2.7f,n,wall);
+        if(indoorCamera.WallVisible(2)){
+            Box(0,0,n,n,2.7f,.1f,wall);
+            if(room==TownShop.Room)Box(n*.5f-.55f,0,n-.02f,1.1f,2.1f,.02f,wood);
+        }
+        for(int i=0;i<ShopLayout.Count(state,room);i++){
+            int id=ShopLayout.FixtureId(state,room,i);
+            ShopLayout.Bounds(state,id,out float x,out float z,out float w,out float d,out float h);
+            if(id==ShopLayout.Stair){
+                for(int j=0;j<8;j++)Box(x,0,z+j*d/8,w,h*(8-j)/8,d/8,wood);
+            }else Box(x,0,z,w,h,d,id==ShopLayout.Counter?new Color32(106,155,144):wood);
+        }
+    }
+
     private void DrawShopStock()
     {
         for(int i=0;i<TownShop.DisplayCount+TownShop.SaleCount;i++){

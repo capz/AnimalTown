@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using AnimalTown;
 using Dolphin.Graphics;
+using Dolphin.Diagnostics;
+using Dolphin.Timing;
 
 // The authored cutaways share one GX atlas. Keep only the current floor resident.
 internal sealed class ShopInterior : IDisposable
@@ -14,7 +16,10 @@ internal sealed class ShopInterior : IDisposable
     private Texture2D? atlas;
     private int current=-1;
 
-    internal void Prepare(GameState state,int room)
+    internal bool Simplified=>current>=0&&atlas==null;
+    private const int AtlasBytes=256*256*2;
+
+    internal void Prepare(GameState state,int room,VisualMemoryPressure memory)
     {
         if(!TownShop.IsShop(room)){if(current>=0)Dispose();return;}
         int size=ShopLayout.Size(state);
@@ -24,7 +29,7 @@ internal sealed class ShopInterior : IDisposable
         try{
             if(atlas==null){
                 byte[] pixels=File.ReadAllBytes(ContentPaths.Asset("shops.rgb"));
-                if(pixels.Length!=256*256*2)throw new InvalidOperationException("Invalid shop atlas");
+                if(pixels.Length!=AtlasBytes)throw new InvalidOperationException("Invalid shop atlas");
                 atlas=Texture2D.CreateNative(256,256,NativeTextureFormat.Rgb565,true);
                 atlas.ReplaceNative(pixels);
                 material.Texture=atlas;
@@ -32,6 +37,15 @@ internal sealed class ShopInterior : IDisposable
             Load(File.ReadAllBytes(ContentPaths.Asset(files[next])));
             front=FrontWall(size,next==3);
             current=next;
+        }catch(ArgumentException error){
+            // The SDK can reject either the atlas or a mesh even when total free
+            // memory looks sufficient. Retire partial uploads before drawing
+            // with the existing cube batch. Retry only on the next floor/visit.
+            int bytes=atlas==null?AtlasBytes:0;
+            Dispose();
+            current=next;
+            memory.AllocationFailed(bytes,Clock.Timestamp);
+            DebugOverlay.WriteLine("ANIMALTOWN SHOP simplified floor "+next+" "+error.Message);
         }catch{Dispose();throw;}
     }
 
@@ -98,7 +112,7 @@ internal sealed class ShopInterior : IDisposable
 
     internal void Draw(Renderer renderer,Transform world,InteriorCamera camera)
     {
-        if(current<0)return;
+        if(current<0||Simplified)return;
         renderer.DrawMesh(parts[0]!,material,world);
         if(camera.WallVisible(0))renderer.DrawMesh(parts[1]!,material,world);
         if(camera.WallVisible(1))renderer.DrawMesh(parts[2]!,material,world);
