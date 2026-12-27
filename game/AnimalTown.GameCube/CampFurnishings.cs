@@ -10,12 +10,10 @@ internal sealed class CampFurnishings : IDisposable
     private readonly Material material=new Material{Cull=CullMode.None,Lighting=LightingMode.Unlit};
     private readonly Transform pose=new Transform();
     private readonly Mesh?[] meshes=new Mesh?[4];
-    private int crateX,crateZ;
     private bool loaded,starter;
 
     internal void Prepare(GameState state,int room)
     {
-        crateX=crateZ=-1;
         if(room==0){if(loaded)Dispose();return;}
         if(BuildingWorld.RoomProfile(room)<0)return;
         starter=BuildingWorld.InteriorType(state,room)==BuildingCatalog.StarterTentType;
@@ -23,7 +21,7 @@ internal sealed class CampFurnishings : IDisposable
             var p=state.Town.Placed[i];
             if(p.Room!=room||!Catalog.CampItem(p.Item))continue;
             if(!loaded)Load();
-            if(p.Item==Catalog.CampCrate){crateX=p.X;crateZ=p.Z;}
+            break;
         }
     }
 
@@ -64,21 +62,19 @@ internal sealed class CampFurnishings : IDisposable
         }catch{Dispose();throw;}
     }
 
-    internal void Draw(Renderer renderer,Transform world,Placement p)
+    internal void Draw(Renderer renderer,Transform world,Placement p,float x,float y,float z)
     {
-        BuildingWorld.Footprint(p,out int width,out int depth);
-        bool raised=p.Item==Catalog.CampLantern&&p.X==crateX&&p.Z==crateZ;
-        float half=p.Rotation*.78539816f;
+        float half=-p.Rotation*.78539816f;
         pose.Parent=world;
         // Keep tall props just inside the curved ribs, including a lantern
         // sitting on the crate. Both use the same inset and grid anchor.
-        float x=p.X+width*.5f,z=p.Z+depth*.5f;
-        if(starter){
+        if(starter&&y<.77f){
+            BuildingWorld.Footprint(p,out int width,out int depth);
             float inset=p.Item==Catalog.Bedroll ? .15f:.30f;
             if(p.X==0)x+=inset;else if(p.X+width==4)x-=inset;
             if(p.Z==0)z+=inset;else if(p.Z+depth==4)z-=inset;
         }
-        pose.LocalPosition=new Vector3(x,raised ? .677f:0,z);
+        pose.LocalPosition=new Vector3(x,y,z);
         pose.LocalRotation=new Quaternion(0,(float)Math.Sin(half),0,(float)Math.Cos(half));
         float fit=p.Item==Catalog.CampCrate ? .80f:p.Item==Catalog.Bedroll ? .93f:1;
         pose.LocalScale=new Vector3(fit,1,fit);

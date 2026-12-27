@@ -53,28 +53,28 @@ public static class TownItemActions
             host.ResidentJobs.RecordProjectAction(false);
         player.Pockets[pocket]=0;return true;
     }
-    private static int DestinationOwner(GameState host,TownItemActor actor,int item,int x,int z,int rotation,int room)
+    private static int DestinationOwner(GameState host,TownItemActor actor,int item,int x,int z,int rotation,int room,bool allowSurface)
     {
-        if(actor.Role==TownItemRole.LocalResident)return host.CanPlaceOwned(item,x,z,rotation,room,host.PlayerOwner)?host.PlayerOwner:-1;
+        if(actor.Role==TownItemRole.LocalResident)return host.CanPlaceOwned(item,x,z,rotation,room,host.PlayerOwner,allowSurface:allowSurface)?host.PlayerOwner:-1;
         for(int p=0;p<GameState.ProfileCount;p++){
             if(!host.Profiles[p].Created)continue;int owner=p==0?0:p+6;
             if(host.CanPlaceOwned(item,x,z,rotation,room,owner))return owner;
         }
         return -1;
     }
-    private static bool PlacementGroundClear(GameState host,int item,int x,int z,int rotation,int room)
+    internal static bool PlacementGroundClear(GameState host,int item,int x,int z,int rotation,int room)
     {
         if(room!=0)return true;
         int w=Catalog.Items[item].Width,h=Catalog.Items[item].Height;if((rotation&1)!=0){int swap=w;w=h;h=swap;}
         for(int i=0;i<host.Town.GroundCount;i++){var g=host.Town.Ground[i];if(g.Kind!=4&&g.X>=x&&g.X<x+w&&g.Z>=z&&g.Z<z+h)return false;}
         return true;
     }
-    public static bool Place(GameState host,GameState player,TownItemActor actor,int pocket,int x,int z,int rotation,int room)
+    public static bool Place(GameState host,GameState player,TownItemActor actor,int pocket,int x,int z,int rotation,int room,bool allowSurface=false)
     {
         if(!actor.CanModify(host,player)||!Pocket(player,pocket)||host.Town.PlacedCount==host.Town.Placed.Length)return false;
-        int item=player.Pockets[pocket],owner=DestinationOwner(host,actor,item,x,z,rotation,room);if(owner<0||!PlacementGroundClear(host,item,x,z,rotation,room))return false;
+        int item=player.Pockets[pocket],owner=DestinationOwner(host,actor,item,x,z,rotation,room,allowSurface);if(owner<0||!PlacementGroundClear(host,item,x,z,rotation,room))return false;
         var p=host.Town.Placed[host.Town.PlacedCount++];p.Item=item;p.X=x;p.Z=z;p.Rotation=rotation;p.Room=room;p.Owner=owner;
-        player.Pockets[pocket]=0;host.Town.NotifyCastersChanged();return true;
+        player.Pockets[pocket]=0;host.Town.NotifyObjectsChanged();host.Town.NotifyCastersChanged();return true;
     }
     public static bool MoveGround(GameState host,GameState player,TownItemActor actor,int index,int x,int z)
     {

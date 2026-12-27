@@ -356,9 +356,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             DebugOverlay.WriteLine("ANIMALTOWN INITIAL PLOT READY");
         }
         facingYaw=state.Facing;
-#if ANIMALTOWN_ONLINE_PLAY
-        if(session.Online!=null)PlayerMovement.Target((float)Math.Sin(facingYaw),(float)Math.Cos(facingYaw),out faceX,out faceZ);
-#endif
+        PlayerMovement.Target((float)Math.Sin(facingYaw),(float)Math.Cos(facingYaw),out faceX,out faceZ);
         if(TmemBenchmark.Active)villagerMipLimit=32;
         else InitializeJobs();
         currentRelease=new AnimalTown.Jobs.ReleasePost(BuildInfo.Version,BuildInfo.ReleaseSummary,BuildInfo.ReleaseNoticeMarkdown);
@@ -917,6 +915,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(!keyboard.Connected)physicalDraft=null;
         bool editing=EditingSettings;
         HandleInput(p);
+        if(!p.A.IsHeld||screen!="world")ReleaseFurniture();
         if(editing&&!EditingSettings&&!Saving)SaveMenuSettings();
     }
     private void HandleInput(ControllerState p)
@@ -1051,7 +1050,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(screen=="world")
         {
             if(p.Z.WasPressed){for(int i=0;i<state.Capacity;i++)if(Catalog.Has(state.Pockets[i],ItemFlags.Tool)){state.Use(i,4,0,0);break;}}
-            if(Press(p))Interact();return;
+            if(p.B.WasPressed&&PickUpFacingItem())return;
+            if(Press(p))Interact();
+            return;
         }
         if(screen=="item")
         {
@@ -1066,6 +1067,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
                 if(action==PocketAction.Read){Say("Letter","Thank you for being a part of our town!");return;}
                 if(action==PocketAction.Quit){screen="menu";menuTab=0;selected=slot;return;}
                 int tx=(int)state.X+faceX,tz=(int)state.Z+faceZ;
+                if(action==PocketAction.Place)Furniture.Ahead(state,item,rotation,faceX,faceZ,out tx,out tz);
                 bool ok=PocketMenu.Perform(state,slot,action,tx,tz,rotation,room,out string failureReason);
                 if(ok&&action==PocketAction.Wear&&state.Tutorial==0&&state.Shirt==Catalog.WorkShirt)state.CreditTutorial(0);
                 if(ok&&action==PocketAction.Plant&&state.Tutorial==1)state.CreditTutorial(1);
@@ -1080,7 +1082,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             if(down)selected=(selected+5)%state.Capacity;if(up)selected=(selected+state.Capacity-5)%state.Capacity;
             if(right)selected=(selected+1)%state.Capacity;if(left)selected=(selected+state.Capacity-1)%state.Capacity;
             if(screen=="menu"&&p.R.WasPressed){menuTab=1;selected=0;return;}if(screen=="menu"&&p.L.WasPressed){menuTab=MenuTabCount-1;selected=0;return;}
-            if(Press(p)&&state.Pockets[selected]!=0){if(screen=="sell"){if(CanSellFromPockets(selected))Say("Hearth",state.Sell(selected)?"Thank you! Acorns added to your wallet.":"Your wallet is full.");}else{slot=selected;screen="item";selected=0;}}return;
+            if(Press(p)&&state.Pockets[selected]!=0){if(screen=="sell"){if(CanSellFromPockets(selected))Say("Hearth",state.Sell(selected)?"Thank you! Acorns added to your wallet.":"Your wallet is full.");}else{slot=selected;screen="item";selected=rotation=0;}}return;
         }
         int count=screen=="shop"?TownShop.CabinetCount:screen=="post"?7:screen=="store"?StoreMenuCount:screen=="mail"?Math.Max(1,state.MailCount):screen=="lost"?Math.Max(1,LostCount()):TabCount();
         if(down)selected=(selected+1)%count;if(up)selected=(selected+count-1)%count;
@@ -1304,13 +1306,12 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(villagers.Doors.Busy(0)||TryOpenPostcardPinboard())return;
         int door=villagers.Doors.Nearby(state,0,facingYaw);
         if(door>=0){if(TryReadOvernightNotice(door))return;if(!buildings.Ready(state.BuildingTypes[door])){Say("Home","This home is unavailable right now.");return;}if(!villagers.Doors.Request(state,0,door))Say("Door","Please wait for the doorway to clear.");return;}
+        if(GrabFurniture())return;
         if(room!=0){
             if(TownShop.IsShop(room)&&OpenShopFixture())return;
             if(TalkToOfficer())return;
             if(TalkNearby())return;
             if(room==25){screen="post";selected=0;return;}
-            if(state.PickupCampItem(tx,tz,out bool pocketsFull))return;
-            if(pocketsFull)Say("Backpack","Make room in your pockets first.");
             return;
         }
         if(HelipadSite.AtGate(x,z)&&JobsLive){OpenTravel();return;}
@@ -1411,6 +1412,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(actor==0&&session.Flight.PlayerOnboard)return;
         if(!actorVisibility.Visible[actor]){FrameProfile.CulledObjects++;return;}
         var location=actorVisibility.Locations[actor];float x=location.X,z=location.Z,scale=VillagerCollision.ModelScale,facing=actor==0?facingYaw:location.Yaw,height=0;
+        if(actor==0&&slideTicks>0){x+=SlideX;z+=SlideZ;}
         if(actor==0&&session.Flight.PlayerWalking)session.Flight.PlayerPose(state.X,state.Z,out x,out z,out height,out facing);
         var pose=batchedDrawing?modelPoses[modelUsed++]:transform;pose.LocalPosition=SurfacePoint(x,z,height);pose.LocalScale=new Vector3(scale,scale,scale);pose.LocalRotation=SurfaceRotation(z,facing);
         if(batchedDrawing){
@@ -1451,6 +1453,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             if(BuildingWorld.Location(state,actor).Space.Value!=room||actor==0&&(waterInspection!=0||session.Flight.PlayerOnboard))continue;
             var p=villagers.Doors.VisualLocation(state,actor);
             float x=p.X,z=p.Z;
+            if(actor==0&&slideTicks>0){x+=SlideX;z+=SlideZ;}
             if(actor==0&&session.Flight.PlayerWalking)session.Flight.PlayerPose(state.X,state.Z,out x,out z,out _,out _);
             if(Visible(x,z,1.8f))villagerShadows.Set(actor,room,x,z,size,mat);
         }
@@ -1730,8 +1733,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             if(reviewUi!=null&&!ShowReviewPlacement(index))continue;
 #endif
             var q=state.Town.Placed[index];if(q.Room!=room)continue;
-            if(room!=0&&Catalog.CampItem(q.Item)){campFurnishings.Draw(renderer,worldRoot,q);continue;}
-            Box(q.X,0,q.Z,.7f,.7f,.7f,new Color32(176,119,81));
+            DrawFurniture(q);
         }
         if(batchedDrawing)boxes.Flush();
 #if ANIMALTOWN_ONLINE_PLAY

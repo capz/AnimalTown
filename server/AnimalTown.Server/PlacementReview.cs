@@ -195,13 +195,12 @@ sealed partial class GameDatabase
             placement.Project(host.Town.Placed[host.Town.PlacedCount++]);
     }
 
-    static void RequirePlacementReach(int poseRoom, float poseX, float poseZ, int room, int x, int z)
+    static void RequirePlacementReach(int poseRoom, float poseX, float poseZ, int room, int x, int z, int item, int rotation)
     {
         if (room != poseRoom || (uint)x >= Town.Width || (uint)z >= Town.Height ||
             !float.IsFinite(poseX) || !float.IsFinite(poseZ))
             throw new GameError(403, "placement-out-of-reach");
-        float dx = x + .5f - poseX, dz = z + .5f - poseZ;
-        if (dx * dx + dz * dz > 2.5f * 2.5f)
+        if (!Catalog.Has(item, ItemFlags.Place) || Furniture.DistanceSquared(item, rotation, x, z, poseX, poseZ) > 2.5f * 2.5f)
             throw new GameError(403, "placement-out-of-reach");
     }
 
@@ -266,8 +265,8 @@ sealed partial class GameDatabase
         if (op.Kind == "place")
         {
             if(authority is not null)await RequireUnboundOnlinePocket(c,t,guest,op.Pocket);
-            RequirePlacementReach(pose.Room, pose.X, pose.Z, op.Room, op.X, op.Z);
             if((uint)op.Pocket>=player.Capacity)throw new GameError(409,"placement-rejected");
+            RequirePlacementReach(pose.Room, pose.X, pose.Z, op.Room, op.X, op.Z, player.Pockets[op.Pocket], op.Rotation);
             RequireClearLivePlacement(host,player.Pockets[op.Pocket],op.X,op.Z,op.Rotation,op.Room);
             if (placements.Count >= PlacementLimit ||
                 !TownItemActions.Place(town, player, actor, op.Pocket, op.X, op.Z, op.Rotation, op.Room))
@@ -290,10 +289,10 @@ sealed partial class GameDatabase
                 throw new GameError(404, "guest-placement-not-found");
             placement = placements[index];
             if (placement.Version != op.Version) throw new GameError(409, "placement-changed");
-            RequirePlacementReach(pose.Room, pose.X, pose.Z, placement.Room, placement.X, placement.Z);
+            RequirePlacementReach(pose.Room, pose.X, pose.Z, placement.Room, placement.X, placement.Z, placement.Item, placement.Rotation);
             if (op.Kind == "move")
             {
-                RequirePlacementReach(pose.Room, pose.X, pose.Z, op.Room, op.X, op.Z);
+                RequirePlacementReach(pose.Room, pose.X, pose.Z, op.Room, op.X, op.Z, placement.Item, op.Rotation);
                 RequireClearLivePlacement(host,placement.Item,op.X,op.Z,op.Rotation,op.Room);
                 if (!TownItemActions.MovePlacement(town, player, actor, baseCount + index, op.X, op.Z, op.Rotation, op.Room))
                     throw new GameError(409, "placement-rejected");
