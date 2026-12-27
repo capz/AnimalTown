@@ -6,6 +6,7 @@ Set-Location (Split-Path $PSScriptRoot -Parent)
 . ./tools/validation-plan.ps1
 $plan=Get-ValidationPlan -Commit (git rev-parse HEAD).Trim() -ForceRelease
 $plan.managed=@('ui','menu','text','dialogue')
+$plan.resources=@('memory')
 $plan.tooling=@('authored-model')
 $plan.native=@('model-metadata')
 $plan.checks=$true
@@ -18,6 +19,7 @@ if($PlanOnly){return}
 
 & ./tools/restore-validation.ps1
 & ./tests/versioning.ps1
+& ./tests/release-publish.ps1
 
 function Invoke-DotNet {
     & dotnet @args
@@ -29,3 +31,5 @@ foreach($depot in 'false','true'){
 }
 Invoke-DotNet build server/AnimalTown.Server -c Release '-p:RestoreLockedMode=true'
 & ./tools/test-changes.ps1 -ValidationPlan $path -NativeInProcess
+# With no server argument the online suite exercises local fixtures and movement only.
+Invoke-DotNet run --project tests/AnimalTown.OnlineChecks -c Release

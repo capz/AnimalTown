@@ -2081,6 +2081,15 @@
         "Set a reading lamp on a table or a lantern on a camp crate.",
         "Arrange a bedroll, a rug, a clay chime and a market stall."
       ]
+    },
+    {
+      "id": "room-guest-and-depot-validation",
+      "lines": [
+        "Updates now get extra checks for room loading, shop visits and installation.",
+        "Check that homes load only the building parts they need.",
+        "Walk guests around displays in all three shop sizes.",
+        "Verify that the Depot package installs under Games/AnimalTown."
+      ]
     }
   ]
 }
