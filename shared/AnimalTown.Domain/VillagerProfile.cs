@@ -144,6 +144,7 @@ public sealed partial class GameState
             }
             var spare=Town.Placed[kept];Town.Placed[kept++]=p;Town.Placed[i]=spare;
         }
+        Town.DarkRooms&=~(15<<(4*profile));
         Town.PlacedCount=kept;Profiles[profile]=new VillagerProfile();BuildingTypes[building]=0;
         if(active==profile){active=0;for(int i=0;i<ProfileCount;i++)if(Profiles[i].Created){active=i;break;}}
         RestoreProfile(active);

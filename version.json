@@ -2045,6 +2045,24 @@
         "Place a lamp, chime or lantern on a table or camp crate.",
         "Move the table to carry everything on it. Rugs stay on the floor."
       ]
+    },
+    {
+      "id": "decorating-mode-half-tiles",
+      "lines": [
+        "Press D-pad down at home to decorate your room or garden.",
+        "Tap A to turn, hold A to move, or press R while carrying.",
+        "Use X to choose furniture, Y to pack it and B to cancel.",
+        "Switch grid size with left or right. Press up for the room light."
+      ]
+    },
+    {
+      "id": "decorating-furniture-models",
+      "lines": [
+        "All nine furniture items have new low-poly models.",
+        "Try a pine chair and a garden table in your room or garden.",
+        "Set a reading lamp on a table or a lantern on a camp crate.",
+        "Arrange a bedroll, a rug, a clay chime and a market stall."
+      ]
     }
   ]
 }

@@ -134,8 +134,8 @@ public sealed partial class VillagerJobService
                 var b=state.Town.Placed[k];
                 if(b.Room!=room||b.Item==a.Item)continue;
                 BuildingWorld.Footprint(b,out int bw,out int bh);
-                if((a.X+w==b.X||b.X+bw==a.X)&&a.Z<b.Z+bh&&b.Z<a.Z+h||
-                   (a.Z+h==b.Z||b.Z+bh==a.Z)&&a.X<b.X+bw&&b.X<a.X+w)return true;
+                if((a.Left+w==b.Left||b.Left+bw==a.Left)&&a.Back<b.Back+bh&&b.Back<a.Back+h||
+                   (a.Back+h==b.Back||b.Back+bh==a.Back)&&a.Left<b.Left+bw&&b.Left<a.Left+w)return true;
             }
         }
         return false;

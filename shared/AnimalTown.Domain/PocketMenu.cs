@@ -42,8 +42,7 @@ public static class PocketMenu
                 (action==PocketAction.WriteLetter?Catalog.Has(item,ItemFlags.Stationery):CanAttach(state,slot));
         if(!HasAction(item,room,action))return false;
         if(action==PocketAction.Apply)return state.Town.Jobs.Initialized&&!state.Visiting&&room==state.Space&&BuildingWorld.RoomProfile(room)==state.ActiveProfile;
-        if(action==PocketAction.Place)return !state.Visiting&&state.HomePlaced(state.ActiveProfile)&&
-            (room==0||BuildingWorld.RoomProfile(room)==state.ActiveProfile&&BuildingWorld.Available(state,room));
+        if(action==PocketAction.Place)return false; // Local placement belongs to decorating mode.
         return true;
     }
     public static bool CanAttach(GameState state,int slot,int paper=-1)=>

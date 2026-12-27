@@ -11,7 +11,38 @@ public sealed class Villager
 }
 public sealed class Placement
 {
-    public int Item,X,Z,Rotation,Room,Owner;
+    public int Item,Rotation,Room,Owner;
+    // The authoritative position is in half tiles. Integer callers (including
+    // old saves and pooled placement records) always set both halves to zero.
+    public int X2,Z2;
+    public int X {get=>X2>>1; set=>X2=value*2;}
+    public int Z {get=>Z2>>1; set=>Z2=value*2;}
+    public float Left=>X2*.5f;
+    public float Back=>Z2*.5f;
+    public int Width=>(Rotation&1)==0?Catalog.Items[Item].Width:Catalog.Items[Item].Height;
+    public int Depth=>(Rotation&1)==0?Catalog.Items[Item].Height:Catalog.Items[Item].Width;
+    public int CellsWide=>Width+(X2&1);
+    public int CellsDeep=>Depth+(Z2&1);
+    public bool Contains(int x2,int z2)=>x2>=X2&&x2<X2+2*Width&&z2>=Z2&&z2<Z2+2*Depth;
+    public void Copy(Placement other)
+    {
+        Item=other.Item;X2=other.X2;Z2=other.Z2;Rotation=other.Rotation;Room=other.Room;Owner=other.Owner;
+    }
+
+    // Preserve the six-word record and every old whole-tile byte. A tagged
+    // transform distinguishes half offsets from invalid old rotation values.
+    internal int TransformWord {
+        get {
+            int bits=(X2&1)*4+(Z2&1)*8;
+            return bits==0?Rotation:0x44430000|bits|Rotation;
+        }
+        set {
+            if((uint)value>3&&(value<0x44430004||value>0x4443000f))
+                throw new InvalidOperationException("Invalid furniture transform");
+            Rotation=value&3;
+            X2=(X2&~1)|((value>>2)&1);Z2=(Z2&~1)|((value>>3)&1);
+        }
+    }
 }
 public sealed class GroundItem
 {
@@ -67,6 +98,14 @@ public sealed partial class Town
     public readonly int[] Stock=new int[12];
     public readonly TownShop Shop=new TownShop();
     public readonly TownLostAndFound LostAndFound;
+    // Four personal rooms per local profile. A missing record means lights on.
+    internal int DarkRooms;
+    internal const int LightTag=0x4c540000;
+    internal void ReadLights(int word)
+    {
+        if((word&~65535)!=LightTag)throw new InvalidOperationException("Invalid room lights");
+        DarkRooms=word&65535;
+    }
     public int Seed,Day=-1,Month=-1,GroundCount,PlacedCount,Spending,StockCount=6;
     internal string ChosenName {get;private set;}="";
     public string Name=>ChosenName.Length==0?NameForSeed(Seed):ChosenName;

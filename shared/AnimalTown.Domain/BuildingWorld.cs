@@ -134,7 +134,7 @@ public static class BuildingWorld
             if(space==TownShop.Room&&size==7&&Overlaps(x,z,6.54f,.79f,.46f,5.28f))return false;
             if(space==TownShop.Upstairs&&(Overlaps(x,z,.23f,.54f,.66f,.66f)||Overlaps(x,z,8.11f,.54f,.66f,.66f)))return false;
             int fixtures=FixtureCount(s,space);for(int i=0;i<fixtures;i++)if(Fixture(s,space,i,out float fx,out float fz,out float fw,out float fd,out float _)&&Overlaps(x,z,fx,fz,fw,fd))return false;
-            for(int i=0;i<s.Town.PlacedCount;i++){var p=s.Town.Placed[i];if(p.Room!=space||p.Item==Catalog.BraidedRug)continue;Footprint(p,out int w,out int d);if(Overlaps(x,z,p.X,p.Z,w,d))return false;}
+            for(int i=0;i<s.Town.PlacedCount;i++){var p=s.Town.Placed[i];if(p.Room!=space||p.Item==Catalog.BraidedRug)continue;Footprint(p,out int w,out int d);if(Overlaps(x,z,p.Left,p.Back,w,d))return false;}
         }
         if(people)for(int i=0;i<Actors;i++)if(i!=actor&&(i==0||s.NpcPresent(i-1))&&VillagerCollision.Overlap(s,actor,i,space,x,z))return false;
         return true;

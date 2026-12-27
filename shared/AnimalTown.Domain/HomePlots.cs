@@ -90,7 +90,7 @@ public sealed partial class GameState
         }
         for(int i=0;i<Town.PlacedCount;i++){
             var item=Town.Placed[i];if(item.Room!=0)continue;
-            BuildingWorld.Footprint(item,out int iw,out int ih);
+            int iw=item.CellsWide,ih=item.CellsDeep;
             if(item.Owner!=owner){
                 if(Overlaps(x,z,w,h,item.X,item.Z,iw,ih)||Overlaps(ex,ez,ew,eh,item.X,item.Z,iw,ih)){
                     reason="Keep the home and garden clear of other furniture.";return false;
@@ -145,7 +145,7 @@ public sealed partial class GameState
     {
         for(int i=0;i<Town.PlacedCount;i++){
             var p=Town.Placed[i];if(p.Room!=0||p.Owner!=owner)continue;
-            BuildingWorld.Footprint(p,out int w,out int h);
+            int w=p.CellsWide,h=p.CellsDeep;
             if(Contains(p.X+dx,p.Z+dz,w,h,x,z))return true;
         }
         return false;
@@ -169,7 +169,7 @@ public sealed partial class GameState
         // Validation is complete before touching any tree, furnishing or money.
         removedCount=ClearConstructionTrees(ActiveProfile,x,z,GardenTier,GardenTier,false,removedTrees);
         int dx=x-Town.HouseX,dz=z-Town.HouseZ;
-        for(int i=0;i<Town.PlacedCount;i++)if(Town.Placed[i].Room==0&&Town.Placed[i].Owner==PlayerOwner){Town.Placed[i].X+=dx;Town.Placed[i].Z+=dz;}
+        for(int i=0;i<Town.PlacedCount;i++)if(Town.Placed[i].Room==0&&Town.Placed[i].Owner==PlayerOwner){Town.Placed[i].X2+=dx*2;Town.Placed[i].Z2+=dz*2;}
         if(!HousePlaced&&!relocate)BuildingTypes[BuildingWorld.PlayerBuilding(ActiveProfile)]=BuildingCatalog.StarterTentType;
         Town.HouseX=x;Town.HouseZ=z;HousePlaced=true;
         var definition=BuildingWorld.Definition(this,BuildingWorld.PlayerBuilding(ActiveProfile));

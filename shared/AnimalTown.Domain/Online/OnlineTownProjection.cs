@@ -68,7 +68,7 @@ public static class OnlineTownProjection
         {
             var p = town.Placed[i];
             if (sceneryOnly && p.Room != 0) continue;
-            w.Int(p.Item); w.Int(p.X); w.Int(p.Z); w.Int(p.Rotation); w.Int(p.Room); w.Int(p.Owner);
+            w.Int(p.Item); w.Int(p.X); w.Int(p.Z); w.Int(p.TransformWord); w.Int(p.Room); w.Int(p.Owner);
         }
         w.Int(sceneryOnly ? 0 : town.StockCount); w.Int(sceneryOnly ? 0 : town.Shop.Revision);
         if (!sceneryOnly) for (int i = 0; i < town.StockCount; i++) w.Int(town.Stock[i]);
@@ -149,7 +149,7 @@ public static class OnlineTownProjection
         { var g = town.Ground[i]; g.Item = Item(); g.X = Range(0, Town.Width - 1); g.Z = Range(0, Town.Height - 1); g.RestoreKind(Range(0, 12)); }
         town.PlacedCount = Range(0, town.Placed.Length);
         for (int i = 0; i < town.PlacedCount; i++)
-        { var p = town.Placed[i]; p.Item = Item(false); p.X = Range(0, Town.Width - 1); p.Z = Range(0, Town.Height - 1); p.Rotation = Range(0, 3); p.Room = r.Int(); p.Owner = Range(0, GameState.SharedPlacementOwner); if (!BuildingWorld.ValidSpace(p.Room)||p.Owner==GameState.SharedPlacementOwner&&p.Room!=0) throw new InvalidOperationException("Invalid public room."); }
+        { var p = town.Placed[i]; p.Item = Item(false); p.X = Range(0, Town.Width - 1); p.Z = Range(0, Town.Height - 1); p.TransformWord = r.Int(); p.Room = r.Int(); p.Owner = Range(0, GameState.SharedPlacementOwner); if (!BuildingWorld.ValidSpace(p.Room)||p.Owner==GameState.SharedPlacementOwner&&p.Room!=0) throw new InvalidOperationException("Invalid public room."); }
         town.StockCount = Range(0, town.Stock.Length); town.Shop.Revision = Range(0, int.MaxValue);
         for (int i = 0; i < town.StockCount; i++) town.Stock[i] = Item();
         for (int i = 0; i < TownShop.StoredSaleCount; i++) { town.Shop.SaleItems[i] = Item(); town.Shop.SalePrices[i] = Range(0, GameState.WalletLimit); town.Shop.SaleOwners[i] = Range(0, GameState.ProfileCount - 1); }
@@ -233,7 +233,7 @@ public static class OnlineTownProjection
         a.GroundCount=b.GroundCount;
         for(int i=0;i<b.GroundCount;i++){var p=a.Ground[i];var q=b.Ground[i];p.Item=q.Item;p.X=q.X;p.Z=q.Z;p.Kind=q.Kind;p.Wrapped=q.Wrapped;}
         a.PlacedCount=b.PlacedCount;
-        for(int i=0;i<b.PlacedCount;i++){var p=a.Placed[i];var q=b.Placed[i];p.Item=q.Item;p.X=q.X;p.Z=q.Z;p.Rotation=q.Rotation;p.Room=q.Room;p.Owner=q.Owner;}
+        for(int i=0;i<b.PlacedCount;i++)a.Placed[i].Copy(b.Placed[i]);
         a.StockCount=b.StockCount;Array.Copy(b.Stock,a.Stock,b.Stock.Length);a.Shop.Revision=b.Shop.Revision;
         Array.Copy(b.Shop.SaleItems,a.Shop.SaleItems,TownShop.StoredSaleCount);Array.Copy(b.Shop.SalePrices,a.Shop.SalePrices,TownShop.StoredSaleCount);Array.Copy(b.Shop.SaleOwners,a.Shop.SaleOwners,TownShop.StoredSaleCount);
         var visitors = new SavedVisitor[Town.VisitorCount];

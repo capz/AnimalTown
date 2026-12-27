@@ -1,27 +1,33 @@
-# Placing and moving furniture
+# Decorating your home
 
-Face a free space and open the backpack with **X**. Choose an item, press **R**
-to turn it if needed, then select **Place**. The nearest square of a long item
-lands in front of you, even when you face north or west. **Drop** leaves a
-portable item outdoors. Pick it up once to get it back.
+Press **D-pad down** in your tent, in an unlocked room of your house, or
+inside your garden fence. The camera pulls back and a hand shows which item
+you can edit. Press **down** again to finish. Confirm a
+move or cancel it with **B** before finishing.
 
-* **Hold A** facing any square of your furniture. Move the stick or D-pad
-  toward it to push, away to pull, or sideways to turn a quarter turn.
-  Return to neutral before another turn. Release A to let go.
-* **Tap B** to put the item in your pockets. Clear the top of a table before
-  taking the table itself. Full pockets leave the room unchanged. You can
-  still hold B to run.
-* In your home, place a reading lamp, clay chime or camp lantern on either
-  square of a garden table or on a camp crate. Each square holds one object.
-  Grab the support to move the whole group. A braided rug can go underneath
-  and stays on the floor. Walk onto it or face an exposed corner to pick it up.
+| Control | Action |
+| --- | --- |
+| Main stick | Move the hand or the item you are carrying. |
+| D-pad left or right | Switch between half-tile and whole-tile steps without shifting the item. |
+| D-pad up | Toggle the room light. Reading lamps and camp lanterns stay on. Each room remembers its own setting. |
+| X | Browse furniture in your backpack. The garden shows outdoor items only. |
+| A | Choose an item in the backpack, then press A again on green to place it. Tap A on placed furniture to turn it 90 degrees. |
+| Hold A | Lift the selected item. Release over green to place it. On red, adjust the position and press A to confirm. |
+| R | Turn the item you are carrying. |
+| B | Cancel the move or back out of the furniture list. |
+| Y | Pack an item. If the backpack is full the item stays in place. |
+| C-stick / L | Turn the indoor view / face forward again. |
 
-All nine furniture items use their catalogue footprints. Furniture must fit
-in an unlocked room of your home or, for outdoor items, inside your garden.
-You need space for the whole item and a clear step for your character.
-A solid item cannot block a doorway. During online play, A opens the existing
-pending-placement actions. B requests retrieval of your own pending placement.
-The server checks ownership, reach and revision before making the change.
+Place a reading lamp, clay chime or camp lantern on a garden table or camp
+crate indoors. Use half-tile steps to point at the back half of a small item
+to select it, or the front half to select its support. Moving or turning a
+support carries its contents. Pressing **Y** on a loaded support selects the
+top item to pack first. A braided rug stays on the floor when you move the furniture above it.
+
+Keep exits clear and leave space for other characters. Outdoors, **Drop**
+leaves a portable item on the ground. Pick it up with **B**. Hosted visits
+use the separate pending-placement actions. The server checks ownership,
+reach and revision before confirming an edit.
 
 ## GameCube reference
 
@@ -33,7 +39,25 @@ distinguish supporting surfaces from objects that fit on them.
 [Pickup](https://github.com/ACreTeam/ac-decomp/blob/master/src/game/m_player_main_pickup_furniture.c_inc)
 requires inventory space.
 
-AnimalTown uses those controls with its own item catalogue, garden permissions
-and starter tent. Its existing save records store the owner, room, square and
-orientation. A small object shares a square with its support, so reordering or
-compacting the list needs no additional saved links.
+AnimalTown keeps the supporting surfaces and inventory rules in decorating
+mode. Coordinates use half tiles. Existing whole-tile placements retain their
+original record layout. A small object fits when its full footprint lies on
+its support, so reordering or compacting the list needs no additional links.
+
+## Model files
+
+Run `python3 tools/furniture.py --check` to verify the committed mesh bank.
+Use `python3 tools/furniture.py --glb out/furniture` to rebuild it and export the
+nine individual GLBs and an example room arrangement. All share the same
+millimetre-quantized geometry, floor-centred pivot, and baked vertex colours.
+One tile equals one metre, +Y points up, and +Z faces the player at the default
+camera angle.
+
+The disc and Depot app both load `furniture.bin`. It starts with `ATF2` and
+holds the nine records in catalogue order. Each record starts with three
+little-endian unsigned 16-bit integers for item ID, vertex count and index
+count. Each vertex stores three signed 16-bit coordinates followed by three
+RGB bytes. Unsigned 16-bit indices form triangles. The renderer shares one
+mesh per item type in the current space, including the placement preview.
+The building checks compare every mesh to its catalogue footprint and both
+support heights to the gameplay values.

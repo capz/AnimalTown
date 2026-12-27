@@ -69,7 +69,7 @@ public static class SaveCodec
         for(int i=0;i<12;i++)Put(b,ref p,s.Town.Stock[i]);
         for(int i=0;i<6;i++){var v=s.Town.Residents[i];Put(b,ref p,v.X);Put(b,ref p,v.Z);Put(b,ref p,v.Friendship);Put(b,ref p,v.Request);Put(b,ref p,v.RequestDay);Put(b,ref p,v.Met);}
         Put(b,ref p,s.Town.GroundCount);for(int i=0;i<s.Town.GroundCount;i++){var g=s.Town.Ground[i];Put(b,ref p,g.Item);Put(b,ref p,g.X);Put(b,ref p,g.Z);Put(b,ref p,g.Owner);Put(b,ref p,g.Day);Put(b,ref p,g.PackedKind);}
-        Put(b,ref p,s.Town.PlacedCount);for(int i=0;i<s.Town.PlacedCount;i++){var q=s.Town.Placed[i];Put(b,ref p,q.Item);Put(b,ref p,q.X);Put(b,ref p,q.Z);Put(b,ref p,q.Rotation);Put(b,ref p,q.Room);Put(b,ref p,q.Owner);}
+        Put(b,ref p,s.Town.PlacedCount);for(int i=0;i<s.Town.PlacedCount;i++){var q=s.Town.Placed[i];Put(b,ref p,q.Item);Put(b,ref p,q.X);Put(b,ref p,q.Z);Put(b,ref p,q.TransformWord);Put(b,ref p,q.Room);Put(b,ref p,q.Owner);}
         Put(b,ref p,TownGenerator.Version);Put(b,ref p,elevationRuns);
         for(int i=0;i<Town.Cells;){byte mode=s.Town.Elevation[i];int length=1;while(i+length<Town.Cells&&s.Town.Elevation[i+length]==mode)length++;Put(b,ref p,(mode<<24)|length);i+=length;}
         for(int i=0;i<6;i++){var v=s.Town.Residents[i];Text(b,ref p,v.Name);Put(b,ref p,v.HomeX);Put(b,ref p,v.HomeZ);Put(b,ref p,(int)(v.PosX*1024));Put(b,ref p,(int)(v.PosZ*1024));}
@@ -87,6 +87,7 @@ public static class SaveCodec
             Put(b,ref p,recovery!.Length);for(int i=0;i<recovery.Length;i++)Put(b,ref p,recovery[i]);
         }
         if(version>=17)Text(b,ref p,s.Town.ChosenName);
+        if(profiles&&s.Town.DarkRooms!=0)Put(b,ref p,Town.LightTag|s.Town.DarkRooms);
         if(b!=null){int h=16;Put(b,ref h,p);Put(b,ref h,(int)Crc(b,24,p-24));}return p;
         }
     }
@@ -149,7 +150,7 @@ public static class SaveCodec
             s.Town.GroundCount++;
         }
         int count=Range(b,ref p,0,256);s.Town.PlacedCount=0;
-        for(int i=0;i<count;i++){var q=s.Town.Placed[i];q.Item=Range(b,ref p,1,Catalog.Items.Length-1);q.X=Get(b,ref p);q.Z=Get(b,ref p);q.Rotation=Range(b,ref p,0,3);q.Room=Range(b,ref p,0,version>=8?43:version>=7?25:4);q.Owner=Range(b,ref p,0,version>=8?GameState.SharedPlacementOwner:version>=7?6:0);s.Town.PlacedCount++;}
+        for(int i=0;i<count;i++){var q=s.Town.Placed[i];q.Item=Range(b,ref p,1,Catalog.Items.Length-1);q.X=Range(b,ref p,0,sourceWidth-1);q.Z=Range(b,ref p,0,sourceHeight-1);q.TransformWord=Get(b,ref p);q.Room=Range(b,ref p,0,version>=8?43:version>=7?25:4);q.Owner=Range(b,ref p,0,version>=8?GameState.SharedPlacementOwner:version>=7?6:0);s.Town.PlacedCount++;}
         if(version>=5){
             Range(b,ref p,1,TownGenerator.Version);int elevationRuns=Range(b,ref p,1,Town.Cells),cell=0;
             for(int i=0;i<elevationRuns;i++){int packed=Get(b,ref p),mode=(int)((uint)packed>>24),length=packed&0xffffff;if(mode>TerrainElevation.MaximumMode||length==0||length>Town.Cells-cell)throw new InvalidOperationException("Invalid saved elevation");for(int j=0;j<length;j++){if(snapshot!=null){if(s.Town.Elevation[cell]!=mode)throw new InvalidOperationException("Readback elevation differs from snapshot");}else s.Town.Elevation[cell]=(byte)mode;cell++;}}
@@ -204,8 +205,10 @@ public static class SaveCodec
             s.Town.Koban.Validate(s);
         }else s.Town.Koban.Migrate(s);
         if(version>=17)s.Town.RestoreName(Text(b,ref p,16));
+        s.Town.DarkRooms=0;
+        if(version>=16&&p<b.Length)s.Town.ReadLights(Get(b,ref p));
         int placedCount=s.Town.PlacedCount;s.Town.PlacedCount=0;
-        for(int i=0;i<placedCount;i++){var q=s.Town.Placed[i];if(!s.CanPlace(q.Item,q.X,q.Z,q.Rotation,q.Room,q.Owner,true))throw new InvalidOperationException("Invalid placement");s.Town.PlacedCount++;}
+        for(int i=0;i<placedCount;i++){var q=s.Town.Placed[i];if(!s.ValidPlacement(q))throw new InvalidOperationException("Invalid placement");s.Town.PlacedCount++;}
         if(p!=b.Length)throw new InvalidOperationException("Trailing save bytes");
         if(version<5)for(int i=0;i<6;i++){s.Town.Residents[i].PosX=s.Town.Residents[i].X+.5f;s.Town.Residents[i].PosZ=s.Town.Residents[i].Z+.5f;}
         if(version<6)WaterTerrain.Migrate(s.Town);

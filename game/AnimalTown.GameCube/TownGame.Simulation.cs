@@ -18,47 +18,6 @@ internal sealed partial class TownGame
     partial void RetireSnowResources();
     partial void RecordFallFootstep(float beforeX,float beforeZ);
 
-    private Placement? heldFurniture,slidingFurniture;
-    private const int SlideDuration=7;
-    private int slideTicks,slideX,slideZ,furnitureDelay;
-    private bool turnLatched;
-    private float SlideX=>slideX*(slideTicks/(float)SlideDuration);
-    private float SlideZ=>slideZ*(slideTicks/(float)SlideDuration);
-
-    private bool GrabFurniture()
-    {
-        int i=Furniture.Facing(state,faceX,faceZ,false);
-        if(i<0)return false;
-        heldFurniture=state.Town.Placed[i];
-        return true;
-    }
-
-    private void ReleaseFurniture()
-    {
-        heldFurniture=null;
-        furnitureDelay=0;
-        turnLatched=false;
-    }
-
-    private void HandleFurniture(float x,float z)
-    {
-        int i=Furniture.Facing(state,faceX,faceZ,false);
-        if(i<0||heldFurniture!=state.Town.Placed[i]){ReleaseFurniture();return;}
-        if(furnitureDelay>0)furnitureDelay--;
-        float forward=x*faceX+z*faceZ,right=z*faceX-x*faceZ;
-        if(Math.Max(Math.Abs(forward),Math.Abs(right))<.45f){
-            turnLatched=false;furnitureDelay=0;return;
-        }
-        if(turnLatched||furnitureDelay>0||slideTicks>0)return;
-        bool rotate=Math.Abs(right)>Math.Abs(forward);
-        int step=rotate?0:forward>0?1:-1;
-        turnLatched=rotate;
-        furnitureDelay=13;
-        if(!Furniture.Adjust(state,faceX,faceZ,step,rotate?(right>0?1:-1):0)||rotate)return;
-        slidingFurniture=heldFurniture;
-        slideX=-step*faceX;slideZ=-step*faceZ;slideTicks=SlideDuration;
-    }
-
     internal void Step(ControllerState pad)
     {
 #if ANIMALTOWN_ONLINE_PLAY
@@ -66,8 +25,6 @@ internal sealed partial class TownGame
 #endif
         if(resourcesReady)RefreshResidencyDemand(Clock.Timestamp);
         if(!resourcesReady||room==0&&!terrain.Ready){walkingTicks=0;playerRunning=false;runningMinimap.Update(Clock.Timestamp,false,false);return;}
-        if(slideTicks>0&&(--slideTicks==0||slidingFurniture?.Room!=room)){slideTicks=0;slidingFurniture=null;}
-        if(!pad.A.IsHeld||screen!="world"||villagers.Doors.Busy(0))ReleaseFurniture();
         bool running=false,movedByInput=false;float beforeX=state.X,beforeZ=state.Z;
         moveClip=-1; // UI focus must not leave the player walking in place.
         bool simulateWorld=session.Draft==null;
@@ -101,11 +58,13 @@ internal sealed partial class TownGame
         if(screen=="world"||screen=="plot")
         {
             float inputX=pad.Stick.X,inputY=pad.Stick.Y;
-            if((room!=0||heldFurniture!=null)&&inputX*inputX+inputY*inputY<PlayerMovement.DeadZone*PlayerMovement.DeadZone){int held=(int)pad.HeldButtons;inputX=((held&2)!=0?1:0)-((held&1)!=0?1:0);inputY=((held&8)!=0?1:0)-((held&4)!=0?1:0);}
+            if(!pad.DPadDown.IsHeld)leavingDecor=false;
+            int held=(int)pad.HeldButtons;
+            if(leavingDecor)held&=~MenuNavigation.Down;
+            if(room!=0&&inputX*inputX+inputY*inputY<PlayerMovement.DeadZone*PlayerMovement.DeadZone){inputX=((held&2)!=0?1:0)-((held&1)!=0?1:0);inputY=((held&8)!=0?1:0)-((held&4)!=0?1:0);}
             if(room!=0){indoorCamera.Configure(BuildingWorld.Definition(state,BuildingWorld.Building(room)));indoorCamera.Tick(pad.L.IsHeld&&pad.R.IsHeld?0:pad.CStick.X,pad.L.WasPressed&&!pad.R.IsHeld);indoorCamera.Movement(inputX,inputY,out inputX,out inputY);}
             bool run=pad.B.IsHeld||walkingTicks>=AutomaticRunTicks;
-            if(heldFurniture!=null&&!(pad.L.IsHeld&&pad.R.IsHeld))HandleFurniture(inputX,-inputY);
-            else if(slideTicks==0&&!villagers.Doors.Busy(0)&&!(pad.L.IsHeld&&pad.R.IsHeld)&&PlayerMovement.Move(state,room,inputX,inputY,room==0?(int)pad.HeldButtons:0,run,out float dx,out float dz,simulateWorld,officerLoaded?kobanDuty:null))
+            if(!villagers.Doors.Busy(0)&&!(pad.L.IsHeld&&pad.R.IsHeld)&&PlayerMovement.Move(state,room,inputX,inputY,room==0?held:0,run,out float dx,out float dz,simulateWorld,officerLoaded?kobanDuty:null))
             {
                 facingYaw=PlayerMovement.Yaw(dx,dz);PlayerMovement.Target(dx,dz,out faceX,out faceZ);
                 movedByInput=state.X!=beforeX||state.Z!=beforeZ;

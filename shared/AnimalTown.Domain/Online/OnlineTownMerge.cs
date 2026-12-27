@@ -133,7 +133,7 @@ public static class OnlineTownMerge
     {if(a.Length!=b.Length)return false;for(int i=0;i<a.Length;i++)if(a[i]!=b[i])return false;return true;}
     static bool SameShop(GameState a,GameState b)=>a.Town.StockCount==b.Town.StockCount&&a.Town.Spending==b.Town.Spending&&Equal(a.Town.Stock,b.Town.Stock)&&Equal(a.Town.Shop.Encode(),b.Town.Shop.Encode());
     static bool ShopChanged(GameState a,GameState b)=>!SameShop(a,b);
-    static bool Same(Placement a,Placement b)=>a.Item==b.Item&&a.X==b.X&&a.Z==b.Z&&a.Rotation==b.Rotation&&a.Room==b.Room&&a.Owner==b.Owner;
+    static bool Same(Placement a,Placement b)=>a.Item==b.Item&&a.X2==b.X2&&a.Z2==b.Z2&&a.Rotation==b.Rotation&&a.Room==b.Room&&a.Owner==b.Owner;
     static int Find(GameState state,Placement p)
     {for(int i=0;i<state.Town.PlacedCount;i++)if(Same(state.Town.Placed[i],p))return i;return -1;}
 
@@ -183,10 +183,10 @@ public static class OnlineTownMerge
             int held=matches[i];
             if(Find(hosted,placed)<0){if(held>=0)consumed[held]=true;continue;}
             if(placed.Room==0&&local.Town.PlacedCount<local.Town.Placed.Length&&!GroundOverlaps(local,placed)&&
-                local.CanPlace(placed.Item,placed.X,placed.Z,placed.Rotation,0,GameState.SharedPlacementOwner,existing:true))
+                local.ValidPlacement(placed,GameState.SharedPlacementOwner))
             {
                 var shared=local.Town.Placed[local.Town.PlacedCount++];
-                shared.Item=placed.Item;shared.X=placed.X;shared.Z=placed.Z;shared.Rotation=placed.Rotation;shared.Room=0;shared.Owner=GameState.SharedPlacementOwner;
+                shared.Copy(placed);shared.Owner=GameState.SharedPlacementOwner;
                 if(held>=0)consumed[held]=true;
             }
             else if(held<0)HoldPlacement(local,placed);
@@ -201,11 +201,10 @@ public static class OnlineTownMerge
 
     static bool GroundOverlaps(GameState local,Placement placement)
     {
-        BuildingWorld.Footprint(placement,out int width,out int depth);
         for(int i=0;i<local.Town.GroundCount;i++)
         {
             var item=local.Town.Ground[i];
-            if(item.Kind!=4&&item.X>=placement.X&&item.X<placement.X+width&&item.Z>=placement.Z&&item.Z<placement.Z+depth)return true;
+            if(item.Kind!=4&&Furniture.Covers(placement,item.X,item.Z))return true;
         }
         return false;
     }
@@ -218,7 +217,7 @@ public static class OnlineTownMerge
             if(OnlineResidentDecisions.IsNewProfile(local,baseline,GameState.OwnerProfile(item.Owner))&&Overlaps(item,placement))return true;
         }
         if(placement.Room!=0)return false;
-        BuildingWorld.Footprint(placement,out int width,out int depth);
+        int width=placement.CellsWide,depth=placement.CellsDeep;
         for(int z=placement.Z;z<placement.Z+depth;z++)for(int x=placement.X;x<placement.X+width;x++)
             if(NewResidentWinsGround(local,baseline,x,z))return true;
         return false;
@@ -240,8 +239,7 @@ public static class OnlineTownMerge
         {
             var item=local.Town.Placed[i];
             if(item.Room!=0||!OnlineResidentDecisions.IsNewProfile(local,baseline,GameState.OwnerProfile(item.Owner)))continue;
-            BuildingWorld.Footprint(item,out int width,out int depth);
-            if(x>=item.X&&x<item.X+width&&z>=item.Z&&z<item.Z+depth)return true;
+            if(Furniture.Covers(item,x,z))return true;
         }
         return false;
     }
@@ -257,7 +255,7 @@ public static class OnlineTownMerge
     {
         if(a.Room!=b.Room)return false;
         BuildingWorld.Footprint(a,out int aw,out int ah);BuildingWorld.Footprint(b,out int bw,out int bh);
-        return a.X<b.X+bw&&b.X<a.X+aw&&a.Z<b.Z+bh&&b.Z<a.Z+ah;
+        return a.Left<b.Left+bw&&b.Left<a.Left+aw&&a.Back<b.Back+bh&&b.Back<a.Back+ah;
     }
     public static void KeepPlacement(GameState local,Placement placed)
     {
@@ -267,17 +265,16 @@ public static class OnlineTownMerge
                 throw new InvalidOperationException("Make room in the koban before resolving this spot.");
         if(placed.Room==0)
         {
-            BuildingWorld.Footprint(placed,out int w,out int h);
             for(int i=local.Town.GroundCount-1;i>=0;i--)
             {
                 var ground=local.Town.Ground[i];
-                if(ground.Kind!=4&&ground.X>=placed.X&&ground.X<placed.X+w&&ground.Z>=placed.Z&&ground.Z<placed.Z+h&&
+                if(ground.Kind!=4&&Furniture.Covers(placed,ground.X,ground.Z)&&
                     !TownItemActions.RemoveGround(local,local,actor,i))
                     throw new InvalidOperationException("That spot cannot be cleared safely.");
             }
         }
-        if(local.Town.PlacedCount==local.Town.Placed.Length||!local.CanPlace(placed.Item,placed.X,placed.Z,placed.Rotation,placed.Room,placed.Owner,existing:true))
+        if(local.Town.PlacedCount==local.Town.Placed.Length||!local.ValidPlacement(placed))
             throw new InvalidOperationException("This placement does not fit. Keep the other placement or finish later.");
-        var p=local.Town.Placed[local.Town.PlacedCount++];p.Item=placed.Item;p.X=placed.X;p.Z=placed.Z;p.Rotation=placed.Rotation;p.Room=placed.Room;p.Owner=placed.Owner;
+        local.Town.Placed[local.Town.PlacedCount++].Copy(placed);
     }
 }
