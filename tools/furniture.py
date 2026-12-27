@@ -237,7 +237,11 @@ def bank(meshes):
             if abs(x)>500*m.tiles[0] or abs(z)>500*m.tiles[1] or y<0:
                 raise ValueError(f'{m.name} exceeds its footprint at {point}')
             data += pack('<hhhBBB',*point)
-        data += pack(f'<{len(m.indices)}H',*m.indices)
+        # GX uses the opposite front winding to glTF. AnimalTown always
+        # culls backfaces in 3D, even for materials marked double-sided.
+        for i in range(0,len(m.indices),3):
+            a,b,c=m.indices[i:i+3]
+            data += pack('<3H',a,c,b)
     return data
 
 
@@ -305,6 +309,8 @@ def check_bank(data, meshes):
             raise ValueError(f'Incorrect surface height for {m.name}')
         for i in range(0,length,3):
             a,b,c=(points[j] for j in unpack_from('<3H',data,at+2*i))
+            if [a,b,c]!=[points[m.indices[i+j]] for j in (0,2,1)]:
+                raise ValueError(f'Incorrect GX winding in {m.name}')
             u=[b[k]-a[k] for k in range(3)]
             v=[c[k]-a[k] for k in range(3)]
             if all(u[k]*v[k-1]==v[k]*u[k-1] for k in range(3)):

@@ -219,8 +219,10 @@ internal static class BuildingAssets
             if(id!=item.Id||vertices is <3 or >2048||indices is <3 or >3600||indices%3!=0)
                 throw new InvalidDataException("Missing or invalid furniture mesh for "+item.Name);
             int minY=int.MaxValue,maxY=int.MinValue;
+            var points=new (int X,int Y,int Z)[vertices];
             for(int i=0;i<vertices;i++){
                 int x=bank.ReadInt16(),y=bank.ReadInt16(),z=bank.ReadInt16();
+                points[i]=(x,y,z);
                 if(Math.Abs(x)>item.Width*500||Math.Abs(z)>item.Height*500)
                     throw new InvalidDataException(item.Name+" overhangs its footprint");
                 minY=Math.Min(minY,y);maxY=Math.Max(maxY,y);
@@ -234,8 +236,21 @@ internal static class BuildingAssets
                 if(Math.Abs(Furniture.SupportHeight(state.Town,lamp)*1000-maxY)>.01f)
                     throw new InvalidDataException(item.Name+" does not match the tabletop height");
             }
-            for(int i=0;i<indices;i++)if(bank.ReadUInt16()>=vertices)
-                throw new InvalidDataException(item.Name+" has an out-of-range index");
+            // GX culls backfaces even on double-sided materials. Check each
+            // top from above, including the market stall's sloped canopy.
+            bool visibleTop=false;
+            for(int i=0;i<indices;i+=3){
+                int ia=bank.ReadUInt16(),ib=bank.ReadUInt16(),ic=bank.ReadUInt16();
+                if(ia>=vertices||ib>=vertices||ic>=vertices)
+                    throw new InvalidDataException(item.Name+" has an out-of-range index");
+                var a=points[ia];var b=points[ib];var c=points[ic];
+                if(a.Y!=maxY&&b.Y!=maxY&&c.Y!=maxY)continue;
+                int area=(b.X-a.X)*(c.Z-a.Z)-(b.Z-a.Z)*(c.X-a.X);
+                if(area>0)visibleTop=true;
+                else if(a.Y==maxY&&b.Y==maxY&&c.Y==maxY)
+                    throw new InvalidDataException(item.Name+" has a reversed or degenerate top face");
+            }
+            if(!visibleTop)throw new InvalidDataException(item.Name+" has no visible top surface");
             models++;triangles+=indices/3;
         }
         if(bank.BaseStream.Position!=bank.BaseStream.Length)throw new InvalidDataException("Unmapped furniture meshes");
