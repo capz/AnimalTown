@@ -101,7 +101,10 @@ public sealed partial class GameState
         =>PlacementBlock(id,x,z,rotation,room,actor,existing,allowSurface:!Visiting&&!IsOnlineProjection)==null;
     internal bool CanPlaceOwned(int id,int x,int z,int rotation,int room,int owner,bool existing=false,int ignoredPlacement=-1,bool allowSurface=false)
         =>PlacementBlock(id,x,z,rotation,room,owner,existing,ignoredPlacement,true,allowSurface)==null;
-    private string? PlacementBlock(int id,int x,int z,int rotation,int room,int actor,bool existing,int ignoredPlacement=-1,bool exactOwner=false,bool allowSurface=false)
+    internal bool ValidPlacement(Placement p,int owner=-1)=>PlacementBlock(p.Item,p.X,p.Z,p.Rotation,p.Room,owner<0?p.Owner:owner,true,proposal:p)==null;
+    internal string? DecorationBlock(Placement p,int index)
+        =>PlacementBlock(p.Item,p.X,p.Z,p.Rotation,p.Room,p.Owner,false,index,true,true,p);
+    private string? PlacementBlock(int id,int x,int z,int rotation,int room,int actor,bool existing,int ignoredPlacement=-1,bool exactOwner=false,bool allowSurface=false,Placement? proposal=null)
     {
         if(rotation<0||rotation>3)return "Rotate the item before placing it.";
         if(!BuildingWorld.ValidSpace(room))return "You can't place furniture here.";
@@ -116,13 +119,16 @@ public sealed partial class GameState
         int personalRoom=BuildingWorld.PersonalRoom(room),homeTier=profile>=0?HomeTier(profile):0;
         if(ownPlayer&&((personalRoom==2&&homeTier<3)||(personalRoom==3&&homeTier<4)||(personalRoom==4&&homeTier<5)))return "This room isn't available yet.";
         int w=Catalog.Items[id].Width,h=Catalog.Items[id].Height;if((rotation&1)!=0){int swap=w;w=h;h=swap;}
+        float left=proposal==null?x:proposal.Left,back=proposal==null?z:proposal.Back;
+        int cellsW=proposal==null?w:proposal.CellsWide,cellsD=proposal==null?h:proposal.CellsDeep;
         if(room==0&&!existing){
             EntranceCells(profile,HomeX(profile),HomeZ(profile),out int ex,out int ez,out int ew,out int ed);
-            if(Overlaps(x,z,w,h,ex,ez,ew,ed))return "Keep the doorway clear.";
+            if(Overlaps(x,z,cellsW,cellsD,ex,ez,ew,ed))return "Keep the doorway clear.";
         }
         if(room!=0&&!existing&&!BuildingWorld.Available(this,room))return "This room isn't available yet.";
         int size=room==0?0:existing&&!BuildingCatalog.Available(BuildingTypes[BuildingWorld.Building(room)])?16:BuildingWorld.Size(this,room);
-        for(int j=0;j<h;j++)for(int i=0;i<w;i++)
+        if(room!=0&&!existing&&id!=Catalog.BraidedRug&&BuildingWorld.DoorClearance(size,left,back,w,h))return "Keep the doorway clear.";
+        for(int j=0;j<cellsD;j++)for(int i=0;i<cellsW;i++)
         {
             int tx=x+i,tz=z+j;
             if(room==0)
@@ -144,17 +150,15 @@ public sealed partial class GameState
             else
             {
                 if(tx<0||tz<0||tx>=size||tz>=size)return "The whole item needs to fit inside the room.";
-                if(!existing&&id!=Catalog.BraidedRug&&BuildingWorld.DoorClearance(size,tx,tz,1,1))return "Keep the doorway clear.";
             }
-            for(int p=0;p<Town.PlacedCount;p++)
-            {
-                if(p==ignoredPlacement)continue;
-                var q=Town.Placed[p];if(q.Room!=room)continue;
-                if(!Furniture.Covers(q,tx,tz))continue;
-                if(room!=0&&ownPlayer&&q.Owner==(existing||exactOwner?actor:PlayerOwner)&&(existing||allowSurface)&&
-                   Furniture.CanShare(id,q,existing,ignoredPlacement<0?null:Town.Placed[ignoredPlacement]))continue;
-                return "There's already furniture in that spot.";
-            }
+        }
+        for(int i=0;i<Town.PlacedCount;i++){
+            if(i==ignoredPlacement)continue;
+            var q=Town.Placed[i];
+            if(q.Room!=room||q.Left>=left+w||q.Left+q.Width<=left||q.Back>=back+h||q.Back+q.Depth<=back)continue;
+            if(room!=0&&ownPlayer&&q.Owner==(existing||exactOwner?actor:PlayerOwner)&&(existing||allowSurface)&&
+                Furniture.CanShare(id,left,back,w,h,q,existing,ignoredPlacement<0?null:Town.Placed[ignoredPlacement]))continue;
+            return "There's already furniture in that spot.";
         }
         return null;
     }
@@ -280,7 +284,7 @@ public sealed partial class GameState
         if(!Town.Walkable(tx,tz)||x<.2f||z<.2f)return false;
         if(HomeBlocks(tx,tz))return false;
         int g=Town.FindGround(tx,tz,3);if(g>=0)return false;
-        for(int i=0;i<Town.PlacedCount;i++){var p=Town.Placed[i];if(p.Room!=0)continue;BuildingWorld.Footprint(p,out int w,out int d);if(x>p.X-BuildingWorld.Radius&&x<p.X+w+BuildingWorld.Radius&&z>p.Z-BuildingWorld.Radius&&z<p.Z+d+BuildingWorld.Radius)return false;}
+        for(int i=0;i<Town.PlacedCount;i++){var p=Town.Placed[i];if(p.Room!=0)continue;BuildingWorld.Footprint(p,out int w,out int d);if(x>p.Left-BuildingWorld.Radius&&x<p.Left+w+BuildingWorld.Radius&&z>p.Back-BuildingWorld.Radius&&z<p.Back+d+BuildingWorld.Radius)return false;}
         return true;
     }
     public string Talk(int index)

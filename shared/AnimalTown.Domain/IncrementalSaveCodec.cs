@@ -168,6 +168,7 @@ internal static class IncrementalSaveCodec
             r.SkipText(32);
             if(r.Range(0,1)==1)r.SkipWords(2);
         }
+        if(r.Version>=11&&r.HasMore)r.Range(Town.LightTag,Town.LightTag+65535);
         r.End();return positions;
     }
     internal static byte[][] Restore(Manifest m,byte[][] wire,out bool hasRuntimeClock,out long runtimeClock,bool verified=false)

@@ -44,7 +44,7 @@ public sealed class VillagerNavigation
         tick++;LastExpansions=0;var town=game.Town;
         if(treeCount!=town.GroundCount||placedCount!=town.PlacedCount||plotStamp!=town.HouseZ*Town.Width+town.HouseX||tick%30==1){
             Array.Clear(trees,0,trees.Length);for(int i=0;i<town.GroundCount;i++){var g=town.Ground[i];if(g.Kind==3&&town.Inside(g.X,g.Z))trees[g.Z*Town.Width+g.X]=true;}
-            for(int i=0;i<town.PlacedCount;i++){var p=town.Placed[i];if(p.Room!=0)continue;int w=Catalog.Items[p.Item].Width,h=Catalog.Items[p.Item].Height;if((p.Rotation&1)!=0){int swap=w;w=h;h=swap;}for(int z=p.Z;z<p.Z+h;z++)for(int x=p.X;x<p.X+w;x++)if(town.Inside(x,z))trees[z*Town.Width+x]=true;}
+            for(int i=0;i<town.PlacedCount;i++){var p=town.Placed[i];if(p.Room!=0)continue;int w=p.CellsWide,h=p.CellsDeep;for(int z=p.Z;z<p.Z+h;z++)for(int x=p.X;x<p.X+w;x++)if(town.Inside(x,z))trees[z*Town.Width+x]=true;}
             treeCount=town.GroundCount;placedCount=town.PlacedCount;plotStamp=town.HouseZ*Town.Width+town.HouseX;
         }
         if(worker>=0&&(Paused[worker]||!game.NpcPresent(worker)||town.NpcAt(worker).Space!=0))worker=-1;

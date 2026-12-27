@@ -153,7 +153,7 @@ internal static class BuildingAssets
             var actual=BuildingCatalog.Get(1);var expected=ShopKit.Fixtures();
             if(actual.InteriorSize!=8||actual.Fixtures.Length!=expected.Length||actual.Fixtures.Where((f,i)=>Math.Abs(f-expected[i])>1f/1024).Any())throw new InvalidDataException("Shop fixtures must match shared model/collision/interaction layout");
         }
-        File.Copy(Path.Combine(root,"assets/models/interiors/indigo_tent/tent-items.bin"),Path.Combine(root,"out/disc/tent-items.bin"),true);
+        File.Copy(Path.Combine(root,"assets/models/furniture/furniture.bin"),Path.Combine(root,"out/disc/furniture.bin"),true);
         foreach(string shopFile in new[]{"shop0.bin","shop1.bin","shop2.bin","shop3.bin","shops.rgb"})
             File.Copy(Path.Combine(root,"assets/models/interiors/shops",shopFile),Path.Combine(root,"out/disc",shopFile),true);
         File.WriteAllBytes(Path.Combine(root,"out/disc/buildings.bin"),bytes);File.WriteAllText(Path.Combine(root,"out/building-assets.json"),JsonSerializer.Serialize(imports,JsonOptions));Console.WriteLine($"Building catalog: {files.Length} definitions, {imports.Count} shared model parts, {bytes.Length} descriptor bytes");
@@ -209,13 +209,61 @@ internal static class BuildingAssets
         }
         Require(outside&&returned,"complete the outdoor patrol and return to the desk");
     }
+    private static void CheckFurniture(string root)
+    {
+        using var bank=new BinaryReader(File.OpenRead(Path.Combine(root,"out/disc/furniture.bin")));
+        if(bank.ReadUInt32()!=0x32465441)throw new InvalidDataException("Expected ATF2 furniture bank");
+        int models=0,triangles=0;
+        foreach(var item in Catalog.Items.Where(i=>(i.Flags&ItemFlags.Place)!=0)){
+            int id=bank.ReadUInt16(),vertices=bank.ReadUInt16(),indices=bank.ReadUInt16();
+            if(id!=item.Id||vertices is <3 or >2048||indices is <3 or >3600||indices%3!=0)
+                throw new InvalidDataException("Missing or invalid furniture mesh for "+item.Name);
+            int minY=int.MaxValue,maxY=int.MinValue;
+            var points=new (int X,int Y,int Z)[vertices];
+            for(int i=0;i<vertices;i++){
+                int x=bank.ReadInt16(),y=bank.ReadInt16(),z=bank.ReadInt16();
+                points[i]=(x,y,z);
+                if(Math.Abs(x)>item.Width*500||Math.Abs(z)>item.Height*500)
+                    throw new InvalidDataException(item.Name+" overhangs its footprint");
+                minY=Math.Min(minY,y);maxY=Math.Max(maxY,y);
+                bank.ReadByte();bank.ReadByte();bank.ReadByte();
+            }
+            if(minY!=0||maxY<=0)throw new InvalidDataException(item.Name+" has an invalid floor anchor");
+            if(id==Furniture.Table||id==Catalog.CampCrate){
+                var state=new GameState(73);
+                var support=state.Town.Placed[0];support.Room=1;support.Item=id;state.Town.PlacedCount=1;
+                var lamp=new Placement{Room=1,Item=Furniture.Lamp};
+                if(Math.Abs(Furniture.SupportHeight(state.Town,lamp)*1000-maxY)>.01f)
+                    throw new InvalidDataException(item.Name+" does not match the tabletop height");
+            }
+            // GX culls backfaces even on double-sided materials. Check each
+            // top from above, including the market stall's sloped canopy.
+            bool visibleTop=false;
+            for(int i=0;i<indices;i+=3){
+                int ia=bank.ReadUInt16(),ib=bank.ReadUInt16(),ic=bank.ReadUInt16();
+                if(ia>=vertices||ib>=vertices||ic>=vertices)
+                    throw new InvalidDataException(item.Name+" has an out-of-range index");
+                var a=points[ia];var b=points[ib];var c=points[ic];
+                if(a.Y!=maxY&&b.Y!=maxY&&c.Y!=maxY)continue;
+                int area=(b.X-a.X)*(c.Z-a.Z)-(b.Z-a.Z)*(c.X-a.X);
+                if(area>0)visibleTop=true;
+                else if(a.Y==maxY&&b.Y==maxY&&c.Y==maxY)
+                    throw new InvalidDataException(item.Name+" has a reversed or degenerate top face");
+            }
+            if(!visibleTop)throw new InvalidDataException(item.Name+" has no visible top surface");
+            models++;triangles+=indices/3;
+        }
+        if(bank.BaseStream.Position!=bank.BaseStream.Length)throw new InvalidDataException("Unmapped furniture meshes");
+        Console.WriteLine($"Furniture: {models} catalogue meshes, {triangles} triangles. Footprints, floor anchors and surfaces passed.");
+    }
     internal static void Check(string root)
     {
         Cook(root);
+        CheckFurniture(root);
         CheckKobanDuty();
         string temp=Path.Combine(Path.GetTempPath(),"animaltown-building-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(temp);
         try{
-            foreach(string folder in new[]{"assets/definitions/buildings","assets/definitions/interiors","assets/models/buildings","assets/models/interiors"})
+            foreach(string folder in new[]{"assets/definitions/buildings","assets/definitions/interiors","assets/models/buildings","assets/models/interiors","assets/models/furniture"})
                 foreach(string source in Directory.GetFiles(Path.Combine(root,folder),"*",SearchOption.AllDirectories)){string target=Path.Combine(temp,Path.GetRelativePath(root,source));Directory.CreateDirectory(Path.GetDirectoryName(target)!);File.Copy(source,target);}
             string file=Path.Combine(temp,"assets/definitions/buildings/cottage_small.json"),inside=Path.Combine(temp,"assets/definitions/interiors/cottage_small.json");string original=File.ReadAllText(file),interior=File.ReadAllText(inside);
             void Reject(string label){bool failed=false;try{Cook(temp);}catch(Exception e)when(e is IOException||e is InvalidDataException||e is InvalidOperationException||e is KeyNotFoundException){failed=true;}if(!failed)throw new InvalidDataException(label+" accepted");File.WriteAllText(file,original);File.WriteAllText(inside,interior);}

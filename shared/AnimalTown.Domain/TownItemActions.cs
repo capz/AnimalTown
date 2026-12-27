@@ -37,8 +37,8 @@ public static class TownItemActions
         if(!host.Town.Walkable(x,z)||host.HomeBlocks(x,z)||kind==1&&host.Town.At(x,z)!=(int)Terrain.Grass||kind==2&&host.Town.At(x,z)!=(int)Terrain.Grass)return false;
         int other=host.Town.FindGround(x,z);if(other>=0&&other!=ignored)return false;
         for(int i=0;i<host.Town.PlacedCount;i++){
-            var p=host.Town.Placed[i];if(p.Room!=0)continue;BuildingWorld.Footprint(p,out int w,out int h);
-            if(x>=p.X&&x<p.X+w&&z>=p.Z&&z<p.Z+h)return false;
+            var p=host.Town.Placed[i];if(p.Room!=0)continue;
+            if(Furniture.Covers(p,x,z))return false;
         }
         return true;
     }

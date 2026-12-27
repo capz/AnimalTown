@@ -19,10 +19,12 @@ public sealed class InteriorCamera
     private BuildingDefinition? cachedDefinition;
     private float cachedAngle=float.NaN,cachedSize,cachedAspect;
     private readonly Hypercube.CameraFrustum frustum=new Hypercube.CameraFrustum(2,5.6f,6.8f,2,.7f,2,0,1,0,CylinderWorld.CameraFieldOfView,4f/3,.1f,64);
+    private bool decorating;
+    public void Decorate(bool enable){decorating=enable;cachedAngle=float.NaN;}
     public void Configure(BuildingDefinition value){definition=value;}
     public void Reset()
     {
-        Quarter=0;Angle=target=0;armed=true;
+        decorating=false;Quarter=0;Angle=target=0;armed=true;
         talking=false;conversationTick=0;blend=0;cachedAngle=float.NaN;
     }
 
@@ -73,9 +75,10 @@ public sealed class InteriorCamera
     // Move along the eye-to-target line to preserve the room pitch. Hearth's
     // close-up keeps its own framing relative to the authored building camera.
     private float Back(float size,float amount)
-        =>(size*definition.CameraBackScale+definition.CameraBackOffset)*(RoomDistance+(ConversationDistance-RoomDistance)*amount);
+        =>decorating?size*.62f:(size*definition.CameraBackScale+definition.CameraBackOffset)*(RoomDistance+(ConversationDistance-RoomDistance)*amount);
     private float Height(float size,float amount)
     {
+        if(decorating)return size*1.14f+TargetY;
         float authored=size*definition.CameraHeightScale+definition.CameraHeightOffset;
         float room=TargetY+(authored-TargetY)*RoomDistance;
         return room+(authored*ConversationDistance-room)*amount;

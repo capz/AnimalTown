@@ -47,7 +47,7 @@ public sealed class KobanSite
         }
         for(int i=0;i<t.PlacedCount;i++){
             var p=t.Placed[i];if(p.Room!=0||!Catalog.Valid(p.Item))continue;
-            BuildingWorld.Footprint(p,out int w,out int d);
+            int w=p.CellsWide,d=p.CellsDeep;
             if(p.X<x+Width&&p.X+w>x&&p.Z<z+depth&&p.Z+d>z)return false;
         }
         if(migrating){

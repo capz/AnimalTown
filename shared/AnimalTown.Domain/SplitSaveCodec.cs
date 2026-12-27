@@ -164,13 +164,13 @@ public static class SplitSaveCodec
         int names=0;for(int i=0;i<6;i++)names+=t.Residents[i].Name.Length;
         // Exact capacity keeps Finish from retaining a second terrain/snow
         // record beside both maximum towns during card return.
-        int capacity=400+(bound?152:0)+(named?8+4*t.ChosenName.Length:0)+(checkpoint?0:TownPaths.PackedBytes+TileTraffic.Bytes)+24*(t.GroundCount+t.PlacedCount)+
+        int capacity=400+(t.DarkRooms==0?0:4)+(bound?152:0)+(named?8+4*t.ChosenName.Length:0)+(checkpoint?0:TownPaths.PackedBytes+TileTraffic.Bytes)+24*(t.GroundCount+t.PlacedCount)+
             4*(s.BuildingTypes.Length+names+Runs(t.Tiles)+Runs(t.Elevation)+(snow?.Length??0)+Jobs.TownJobState.EncodedWordCount+recovery.Length);
         var w=new Writer(s,TownData,capacity,version);
         w.Int(Town.Width);w.Int(Town.Height);w.Int(TownGenerator.Version);w.Int(t.Day);w.Int(t.Month);w.Rle(t.Tiles);w.Rle(t.Elevation);
         for(int i=0;i<6;i++){var v=t.Residents[i];w.Int(v.X);w.Int(v.Z);w.Text(v.Name);w.Int((int)(v.PosX*1024));w.Int((int)(v.PosZ*1024));}
         w.Int(t.GroundCount);for(int i=0;i<t.GroundCount;i++){var g=t.Ground[i];w.Int(g.Item);w.Int(g.X);w.Int(g.Z);w.Int(g.Owner);w.Int(g.Day);w.Int(g.PackedKind);}
-        w.Int(t.PlacedCount);for(int i=0;i<t.PlacedCount;i++){var p=t.Placed[i];w.Int(p.Item);w.Int(p.X);w.Int(p.Z);w.Int(p.Rotation);w.Int(p.Room);w.Int(p.Owner);}
+        w.Int(t.PlacedCount);for(int i=0;i<t.PlacedCount;i++){var p=t.Placed[i];w.Int(p.Item);w.Int(p.X);w.Int(p.Z);w.Int(p.TransformWord);w.Int(p.Room);w.Int(p.Owner);}
         w.Int(ResidentSlot(s));for(int i=0;i<s.BuildingTypes.Length;i++)w.Int(s.BuildingTypes[i]);
         for(int i=0;i<6;i++){var v=t.Residents[i];w.Int(v.Space);w.Int(v.JourneyBuilding);w.Int(v.JourneyPhase);w.Int(v.Dwell);w.Int((int)(v.Yaw*1024));w.Int(v.JourneyNextX);w.Int(v.JourneyNextZ);}
         if(!checkpoint){
@@ -190,6 +190,7 @@ public static class SplitSaveCodec
             w.Int(t.OfflineCardContainerId.HasValue?1:0);
             if(t.OfflineCardContainerId.HasValue)WriteCardSerial(w,t.OfflineCardContainerId.Value);
         }
+        if(t.DarkRooms!=0)w.Int(Town.LightTag|t.DarkRooms);
         return w.Finish();
         }
         if(part==1){
@@ -226,7 +227,7 @@ public static class SplitSaveCodec
         for(int i=0;i<fields.Length;i++)w.Int(fields[i]);w.Text(s.Name);w.Text(s.Catchphrase);
         for(int i=0;i<GameState.MaximumPockets;i++)w.Int(s.Pockets[i]);for(int i=0;i<64;i++)w.Int(s.Owned[i]);for(int i=0;i<s.MailCount;i++)w.Int(s.Mail[i]);
         for(int i=0;i<6;i++){var v=t.Residents[i];w.Int(v.Friendship);w.Int(v.Request);w.Int(v.RequestDay);w.Int(v.Met);}
-        w.Int(t.PlacedCount);for(int i=0;i<t.PlacedCount;i++){var p=t.Placed[i];w.Int(p.Item);w.Int(p.X);w.Int(p.Z);w.Int(p.Rotation);w.Int(p.Room);w.Int(p.Owner);}var buildingFields=BuildingSave.EncodeLegacy(s);for(int i=0;i<buildingFields.Length;i++)w.Int(buildingFields[i]);records[3]=w.Finish();return records;
+        w.Int(t.PlacedCount);for(int i=0;i<t.PlacedCount;i++){var p=t.Placed[i];w.Int(p.Item);w.Int(p.X);w.Int(p.Z);w.Int(p.TransformWord);w.Int(p.Room);w.Int(p.Owner);}var buildingFields=BuildingSave.EncodeLegacy(s);for(int i=0;i<buildingFields.Length;i++)w.Int(buildingFields[i]);records[3]=w.Finish();return records;
     }
     public static GameState Decode(byte[][] records)
     {return Decode(records,null);}
@@ -244,7 +245,7 @@ public static class SplitSaveCodec
         s.Species=r.Int();s.Palette=r.Int();s.Tool=r.Int();s.Shirt=r.Int();s.HouseTier=r.Int();s.GardenTier=r.Int();s.PendingKind=r.Int();s.PendingTier=r.Int();s.PendingDay=r.Int();s.Tutorial=r.Int();s.MetMask=r.Int();s.Jobs=r.Int();s.JobDay=r.Int();s.MailCount=r.Range(0,128);s.Roof=r.Int();s.Wall=r.Int();s.Fence=r.Int();s.Mailbox=r.Int();s.Exterior=r.Int();s.BackpackTier=r.Int();s.X=r.Int()/1024f;s.Z=r.Int()/1024f;s.Name=r.Text(16);s.Catchphrase=r.Text(32);
         for(int i=0;i<GameState.MaximumPockets;i++)s.Pockets[i]=r.Int();for(int i=0;i<64;i++)s.Owned[i]=r.Int();for(int i=0;i<s.MailCount;i++)s.Mail[i]=r.Int();
         for(int i=0;i<6;i++){var v=t.Residents[i];v.Friendship=r.Int();v.Request=r.Int();v.RequestDay=r.Int();v.Met=r.Int();}
-        t.PlacedCount=r.Range(0,256);for(int i=0;i<t.PlacedCount;i++){var p=t.Placed[i];p.Item=r.Int();p.X=r.Int();p.Z=r.Int();p.Rotation=r.Int();p.Room=r.Int();p.Owner=r.Int();}if(root.Version>=3){var fields=new int[BuildingSave.LegacyFieldCount];for(int i=0;i<fields.Length;i++)fields[i]=r.Int();BuildingSave.Decode(s,fields);}r.End();
+        t.PlacedCount=r.Range(0,256);for(int i=0;i<t.PlacedCount;i++){var p=t.Placed[i];p.Item=r.Int();p.X=r.Range(0,Town.Width-1);p.Z=r.Range(0,Town.Height-1);p.TransformWord=r.Int();p.Room=r.Int();p.Owner=r.Int();}if(root.Version>=3){var fields=new int[BuildingSave.LegacyFieldCount];for(int i=0;i<fields.Length;i++)fields[i]=r.Int();BuildingSave.Decode(s,fields);}r.End();
         // Reuse all legacy range, placement and catalog validation before use.
         if(root.Version<2)WaterTerrain.Migrate(t);
         SaveCodec.UpgradeShop(s);
@@ -258,7 +259,7 @@ public static class SplitSaveCodec
         r.Range(Town.Width,Town.Width);r.Range(Town.Height,Town.Height);r.Range(1,TownGenerator.Version);t.Day=r.Int();t.Month=r.Int();r.Rle(t.Tiles,(int)Terrain.CoastWest,snapshot!=null);r.Rle(t.Elevation,TerrainElevation.MaximumMode,snapshot!=null);
         for(int i=0;i<6;i++){var v=t.Residents[i];v.X=r.Int();v.Z=r.Int();v.Name=r.Text(24);v.PosX=r.Int()/1024f;v.PosZ=r.Int()/1024f;}
         t.GroundCount=r.Range(0,512);for(int i=0;i<t.GroundCount;i++){var g=t.Ground[i];g.Item=r.Int();g.X=r.Int();g.Z=r.Int();g.Owner=r.Int();g.Day=r.Int();g.RestoreKind(r.Range(0,12));}
-        t.PlacedCount=r.Range(0,256);for(int i=0;i<t.PlacedCount;i++){var p=t.Placed[i];p.Item=r.Int();p.X=r.Int();p.Z=r.Int();p.Rotation=r.Int();p.Room=r.Int();p.Owner=r.Int();}
+        t.PlacedCount=r.Range(0,256);for(int i=0;i<t.PlacedCount;i++){var p=t.Placed[i];p.Item=r.Int();p.X=r.Range(0,Town.Width-1);p.Z=r.Range(0,Town.Height-1);p.TransformWord=r.Int();p.Room=r.Int();p.Owner=r.Int();}
         int active=r.Range(0,3);for(int i=0;i<(r.Version>=11?BuildingWorld.Count:BuildingSave.ProfileBuildingCount);i++)s.BuildingTypes[i]=(byte)r.Range(0,255);
         for(int i=0;i<6;i++){var v=t.Residents[i];v.Space=r.Range(0,43);v.JourneyBuilding=r.Range(-1,BuildingWorld.Count-1);v.JourneyPhase=r.Range(0,5);v.Dwell=r.Range(0,36000);v.Yaw=r.Range(-6434,6434)/1024f;v.JourneyNextX=r.Range(-1,Town.Width-1);v.JourneyNextZ=r.Range(-1,Town.Height-1);if(!BuildingWorld.ValidSpace(v.Space)||(v.JourneyNextX<0)!=(v.JourneyNextZ<0)||v.JourneyPhase==1&&v.JourneyBuilding<0)throw new InvalidOperationException("Invalid shared NPC journey");}
         int layout=r.TownLayout();
@@ -280,6 +281,8 @@ public static class SplitSaveCodec
             t.SetCardBinding(ReadCardSerial(r),r.Text(32));
             if(r.Range(0,1)==1)t.OfflineCardContainerId=ReadCardSerial(r);
         }
+        t.DarkRooms=0;
+        if(r.Version>=11&&r.HasMore)t.ReadLights(r.Int());
         r.End();
         for(int i=0;i<GameState.ProfileCount;i++)s.Profiles[i]=ProfileCodec.Decode(s,i,records[3+i]);
         r=new Reader(records[1],HousePositions);r.Match(root);
