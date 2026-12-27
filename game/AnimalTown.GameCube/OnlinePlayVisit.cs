@@ -37,7 +37,7 @@ internal sealed class OnlinePlayVisit:IDisposable
     int confirmedMuteCount;
     internal readonly byte[] Extra=new byte[512];internal int ExtraCount;
     readonly byte[] commandBytes=new byte[4096],replyBytes=new byte[512];
-    bool snapshotPending,queued,replayNeeded;uint lastAck;long poseAt,replayWatermark=-1;
+    bool snapshotPending,queued,replayNeeded;long replayWatermark=-1;
     OnlineCommand? retryAfterReplay;
     internal bool Reviewing=>Connection.Reviewing;
     internal byte Slot=>Connection.LocalSlot;
@@ -80,7 +80,7 @@ internal sealed class OnlinePlayVisit:IDisposable
     }
     internal void Reconnect(OnlineGameplayConnection connection)
     {
-        Connection.Dispose();Connection=connection;Connected=true;queued=false;snapshotPending=false;lastAck=0;poseAt=0;
+        Connection.Dispose();Connection=connection;Connected=true;queued=false;snapshotPending=false;State.Movement.Reset();
         if(Pending!=null&&Pending.Kind!=OnlineCommandKind.Snapshot&&Pending.Kind!=OnlineCommandKind.Replay&&Pending.Kind!=OnlineCommandKind.ToolStatus)
             retryAfterReplay=Pending;
         Pending=null;Recovering=true;replayNeeded=true;replayWatermark=-1;
@@ -131,19 +131,9 @@ internal sealed class OnlinePlayVisit:IDisposable
         world.Wallet=State.Wallet;world.Savings=State.Savings;world.Debt=State.Debt;world.Tool=ToolUnlocked(EquippedTool)?EquippedTool:0;
         Array.Copy(State.Pockets,world.Pockets,world.Pockets.Length);
         if(Connection.TryGetActor(Slot,out var pose))
-        {
-            long now=Clock.Timestamp;
-            if(poseAt==0||pose.Room!=world.Space||pose.AcknowledgedInput!=lastAck)
-            {
-                float x=pose.X/65536f,z=pose.Z/65536f,dx=x-world.X,dz=z-world.Z;
-                // Predict immediately, then correct new authoritative samples.
-                // A large error or a portal snaps; small drift blends quickly.
-                bool snap=poseAt==0||pose.Room!=world.Space||dx*dx+dz*dz>2.25f;
-                world.X=snap?x:world.X+dx*.35f;world.Z=snap?z:world.Z+dz*.35f;world.Space=pose.Room;
-                if(snap)world.Facing=pose.Facing*(6.2831853f/65536f);
-                lastAck=pose.AcknowledgedInput;poseAt=now;
-            }
-        }
+            State.Movement.Reconcile(world,pose,Clock.Timestamp);
+        // Rejoin with a fresh pose instead of overwriting unconfirmed history.
+        if(State.Movement.Full)Disconnect();
     }
     internal void Disconnect(){Connected=false;Connection?.Dispose();}
     public void Dispose(){Disconnect();State.Dispose();Array.Clear(commandBytes,0,commandBytes.Length);Array.Clear(replyBytes,0,replyBytes.Length);Array.Clear(Extra,0,Extra.Length);}

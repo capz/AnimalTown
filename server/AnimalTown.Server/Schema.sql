@@ -101,6 +101,19 @@ CREATE TABLE IF NOT EXISTS initial_town_imports (
 );
 ALTER TABLE initial_town_imports ADD COLUMN IF NOT EXISTS card_container text;
 ALTER TABLE initial_town_imports ADD COLUMN IF NOT EXISTS town_link_code text;
+-- Public helipad codes never expose the private restore credential.
+CREATE TABLE IF NOT EXISTS town_visit_codes (
+ town text PRIMARY KEY REFERENCES initial_town_imports(town_identity) ON DELETE CASCADE,
+ code varchar(8) NOT NULL UNIQUE CHECK(code ~ '^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$')
+);
+CREATE TABLE IF NOT EXISTS friendly_towns (
+ home text NOT NULL REFERENCES initial_town_imports(town_identity) ON DELETE CASCADE,
+ destination text NOT NULL REFERENCES initial_town_imports(town_identity) ON DELETE CASCADE,
+ slot smallint NOT NULL CHECK(slot BETWEEN 1 AND 20),
+ saved_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(home,destination), UNIQUE(home,slot), CHECK(home<>destination)
+);
+CREATE INDEX IF NOT EXISTS friendly_town_destination ON friendly_towns(destination);
 CREATE TABLE IF NOT EXISTS checkpoint_uploads (
  id uuid PRIMARY KEY,
  player uuid NOT NULL UNIQUE REFERENCES players(id),

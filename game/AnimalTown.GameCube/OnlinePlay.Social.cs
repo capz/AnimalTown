@@ -71,7 +71,7 @@ internal sealed partial class OnlinePlay
                 tags[i]=blocked?"Blocked":row.Field("sent").Flag?(row.Field("received").Flag?"Mutual":"Invitation sent"):"Invitation received";
             }
             labels[count]=more?(blocked?"More blocked players":"More friends"):page>0?"First page":"Back";
-            string subtitle=blocked?"Choose a blocked account to unblock":"Both players must add each other before visiting";
+            string subtitle=blocked?"Choose a blocked account to unblock":"Manage account friends here. Use Friendly towns for visits.";
             Ui.Set(title,subtitle,count==0?(blocked?"No blocked players.":"No friends yet."):"",labels,blocked?"A: unblock   B: back":"A: choose   B: back");
             Ui.RowDetails(tags);
             int choice=Ui.Choose();
@@ -113,7 +113,7 @@ internal sealed partial class OnlinePlay
                 continue;
             }
             string name=player.Field("name").Text,id=SocialId(player);
-            Ui.Set(name,"Add this player as a friend?","Both players must add each other before visiting.",new[]{"Add friend","Cancel"},"A: choose   B: back");
+            Ui.Set(name,"Add this player as a friend?","Use Friendly towns at the helipad for visits.",new[]{"Add friend","Cancel"},"A: choose   B: back");
             if(Ui.Choose()==0)SocialMutation("PUT","friends",id);
             return;
         }

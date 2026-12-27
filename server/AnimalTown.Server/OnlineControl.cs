@@ -7,6 +7,11 @@ static class OnlineControlRoutes
         DevicePrincipal Device(HttpContext c)=>(DevicePrincipal)c.Items["device"]!;
         app.MapGet("/v1/online/card",(Delegate)((HttpContext c)=>database.OnlineCardHead(Device(c)))).WithMetadata(ApiAccess.DeviceOnly);
         app.MapGet("/v1/online/friends",(HttpContext c,int? page)=>database.OpenOnlineFriends(Device(c),page??0)).WithMetadata(ApiAccess.DeviceOnly);
+        var towns=app.MapGroup("/v1/online/towns").WithMetadata(ApiAccess.DeviceOnly);
+        towns.MapGet("",(HttpContext c,int? page)=>database.FriendlyTowns(Device(c),page??0));
+        towns.MapPost("",(HttpContext c,FriendCodeLookup request)=>database.SaveFriendlyTown(Device(c),request.Code))
+            .RequireRateLimiting("friend-code-lookup");
+        towns.MapDelete("/{id:guid}",(HttpContext c,Guid id)=>database.RemoveFriendlyTown(Device(c),id));
         var social=app.MapGroup("/v1/online/social").WithMetadata(ApiAccess.DeviceOnly);
         social.MapGet("/code",(Delegate)((HttpContext c)=>database.OnlineFriendCode(Device(c))));
         social.MapPost("/lookup",(HttpContext c,FriendCodeLookup request)=>database.LookupOnlineFriend(Device(c),request.Code))
@@ -49,21 +54,23 @@ sealed partial class GameDatabase
         if(page<0||page>4095)throw new GameError(400,"invalid-friends-page");
         await using var c=await source.OpenConnectionAsync();await using var t=await c.BeginTransactionAsync();
         await RequireActiveDevice(c,t,device);
-        var towns=new List<(Guid Id,string Name,int Guests)>();
+        var towns=new List<(Guid Id,int Guests)>();
         await using(var read=Cmd(c,t,"""
-            SELECT p.id,p.name,
+            SELECT p.id,
                 ((SELECT count(*) FROM visits v WHERE v.host=p.id AND NOT v.ended AND v.expires>clock_timestamp())
                  +(SELECT count(*) FROM hosted_npc_visits n WHERE n.host=p.id AND n.gate=g.generation
                    AND n.ended_at IS NULL AND n.return_at>clock_timestamp()))::int
-            FROM friends f JOIN players p ON p.id=f.recipient JOIN gates g ON g.host=p.id
-            WHERE f.sender=$1 AND g.expires>clock_timestamp()
-              AND EXISTS(SELECT 1 FROM initial_town_imports i WHERE i.player=p.id)
-              AND EXISTS(SELECT 1 FROM friends r WHERE r.sender=p.id AND r.recipient=$1)
+            FROM initial_town_imports origin
+            JOIN friendly_towns f ON f.home=origin.town_identity
+            JOIN initial_town_imports dest ON dest.town_identity=f.destination
+            JOIN players p ON p.id=dest.player JOIN gates g ON g.host=p.id
+            WHERE origin.player=$1 AND origin.town_identity=$3 AND g.expires>clock_timestamp()
+              AND EXISTS(SELECT 1 FROM friendly_towns r WHERE r.home=f.destination AND r.destination=f.home)
               AND NOT EXISTS(SELECT 1 FROM blocks b WHERE b.blocker=$1 AND b.blocked=p.id OR b.blocker=p.id AND b.blocked=$1)
               AND NOT EXISTS(SELECT 1 FROM gate_removals x WHERE x.host=p.id AND x.guest=$1)
-            ORDER BY p.id LIMIT 17 OFFSET $2
-            """,device.Player,page*16))
-        await using(var rows=await read.ExecuteReaderAsync())while(await rows.ReadAsync())towns.Add((rows.GetGuid(0),rows.GetString(1),rows.GetInt32(2)));
+            ORDER BY f.saved_at DESC,p.id LIMIT 17 OFFSET $2
+            """,device.Player,page*16,device.Town))
+        await using(var rows=await read.ExecuteReaderAsync())while(await rows.ReadAsync())towns.Add((rows.GetGuid(0),rows.GetInt32(1)));
         bool more=towns.Count>16;
         if(more)towns.RemoveAt(16);
         var friends=new List<object>(towns.Count);
@@ -71,7 +78,7 @@ sealed partial class GameDatabase
         foreach(var town in towns)
         {
             var state=(await Load(c,t,town.Id,false)).State;
-            friends.Add(new{id=town.Id,name=town.Name,guests=town.Guests,capacity=state.NpcVisitSeatLimit(now)});
+            friends.Add(new{id=town.Id,name=state.Town.Name,guests=town.Guests,capacity=state.NpcVisitSeatLimit(now)});
         }
         await t.CommitAsync();return new{friends,more};
     }

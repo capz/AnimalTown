@@ -14,8 +14,9 @@ Networking update, 24 November 2026: use the
 the current server-authoritative architecture, audited SDK capability, remaining
 work and acceptance gates. It supersedes this document's owner-hosted simulation,
 mandatory companion, guest permission and snapshot-size assumptions. The online
-sections below retain historical context and are not the current implementation
-contract.
+transport and backend proposals below retain historical context. The
+[online movement section](#online-movement-and-reconciliation) describes the
+current hosted implementation.
 
 2026-11-03 implementation updates: [render-performance.md](render-performance.md)
 specifies the closer camera, configurable texture residency/cache and culling;
@@ -253,6 +254,70 @@ never write a save. Loading and legacy migration stay read-only until that actio
 missing/full/write failures; gameplay continues and player can retry. Unknown
 newer versions are read-only errors; migrations must preserve a backup.
 
+## Helipad and friendly towns
+
+The [helipad](online-play-poc.md#helipad-travel) selects local or online travel
+before checking a second card. Pending local trips go directly to recovery
+or return. Online travel uses the authenticated device’s bound town identity.
+`GET /v1/online/towns?page=0` returns the public code, total and three recent
+entries. POST a code to save or refresh an entry. DELETE the selected entry
+at `/v1/online/towns/{id}`. The server locks both participants in a consistent
+order and enforces 20 unique slots per home town in PostgreSQL. The reservation,
+heartbeat and live session checks require both directed entries, an open gate,
+and no block or gate removal.
+
+## Online movement and reconciliation
+
+Every console, including the town owner's, predicts its own movement at 30 Hz.
+The hosted server validates movement and interaction range. Only remote players
+use the 100 ms interpolation buffer. Offline movement is unchanged.
+
+**Sending and applying steps**
+
+- Record each camera-adjusted input after dead-zone handling and quantization.
+  Include neutral ticks for stops and menus. Both sides use
+  `OnlineMovementRules.Step` with the same axis order, collision checks and
+  Q16.16 position precision. The client never submits coordinates or elapsed time.
+- The authenticated WebSocket carries ordered `MovementBatch` frames (type 11)
+  at about 15 Hz. The payload is a room byte followed by one to six triples of
+  signed X, signed Z and run flag. The header sequence identifies the entire
+  batch. Commands share this counter, so gaps need no invented steps. Reliable
+  delivery handles loss. A partial write retains its original frame and sequence.
+- Each actor has a bounded server queue. Allow two steps initially, earn 30
+  steps per second of server time and cap accumulated credit at six. Consume
+  whole batches in order, ignoring duplicate sequences. Never extend the last
+  direction while waiting for input. A blocked step still consumes time.
+- Publish absolute poses about every 100 ms, including at rest. The acknowledged
+  sequence covers only finalized work. The server continues to support legacy
+  held-input consoles. Deploy the server first because older servers reject
+  the new frame type.
+
+**Reconciling the local player**
+
+Restore the confirmed pose and replay all later steps, including unsent input,
+before rendering. For example, a pose covering steps 1–40 leaves steps 41–46
+to replay if the console has already simulated 46. An identical path produces
+no correction regardless of packet age. Replay changes only position and facing.
+It never replays footsteps, interactions, traffic or world ticks.
+
+For real differences preserve the current display and decay its offset from
+the corrected simulation linearly over 100 ms. Apply this only while drawing
+the player and camera. Repeated confirmations never restart the decay. Snap
+for errors over one metre, unsafe segments and room changes. Ignore stale
+pose sequences and regressing acknowledgements. Drop old-room batches on the
+server. Clear prediction during review and on reconnect. After 60 outstanding
+steps, use the existing reconnect and state recovery flow to obtain a new
+baseline before predicting again.
+
+**Verification**
+
+Run `dotnet run -c Release --project tools/AnimalTown.MovementChecks` for
+delayed and duplicate snapshots, jitter, reversals, stops, collision changes,
+room resets and burst limits. On hardware, compare a straight run, reversal
+and stop at 0–200 ms round-trip latency with offline responsiveness. Check
+that both consoles agree after release, that the camera never pulls back on
+an unchanged path and that a doorway or reconnect discards the old route.
+
 ## Online transport and trust boundary
 
 Broadband Adapter is optional. No BBA means full offline game with gate UI
@@ -277,8 +342,9 @@ Header: magic/version/type/payload length/session/sequence, network byte order.
 Control payload <=4 KiB; snapshot chunks <=16 KiB, total <=512 KiB; max four
 players. Validate enum, tile, slot, text length, ownership and message rate before
 mutating state. Hello checks protocol/build/catalog versions. Host sim 30 Hz,
-movement 15 Hz, NPC replication 5 Hz, 100 ms interpolation; guests predict only
-their movement. Disconnect ends visits without host migration. Snapshots have
+movement replication 15 Hz, NPC replication 5 Hz. The 100 ms interpolation
+buffer applies only to remote actors. Disconnect ends visits without host
+migration. Snapshots have
 chunk index/count, CRC and deadline; no allocation from untrusted lengths.
 Reliable intents carry unique operation IDs; deltas carry monotonic revision.
 

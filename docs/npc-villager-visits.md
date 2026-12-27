@@ -79,11 +79,10 @@ console build and card travel checks before merging.
 
 ### Travel postcards
 
-Hosted villagers can randomly choose any open, eligible online town. Blocks,
+Hosted villagers can choose open towns on the mutual friendly town list. Blocks,
 gate removals, destination capacity and the usual resident commitments still
-apply. Human discovery happens through a postcard after a scheduled return.
-A postcard lets its recipient enter that town while its gate is available.
-Friends can continue to use the normal friend list.
+apply. A postcard offers another way to request a visit. Both towns must
+still [list each other as friendly](online-play-poc.md#helipad-travel).
 
 Every player house has a postcard pinboard. The mailbox and the pinboard
 have independent storage. Each villager's pinboard keeps four travel
@@ -109,4 +108,4 @@ until the next day even if a guest leaves early. Their closed doors display
 an **Out of town** notice. Each returning villager sends a travel postcard.
 When every other town is unavailable, the villager visits the guest's town
 and sends its outdoor scenery. The postcard can be used to visit once that
-town's gate is open.
+town's gate is open and both listings are in place.

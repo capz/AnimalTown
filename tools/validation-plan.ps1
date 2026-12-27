@@ -93,7 +93,7 @@ function Get-ValidationPlan {
         if($p -match '^shared/AnimalTown.Domain/Online/'){
             $backend=$true
             [void]$native.Add('online')
-            if($p -match '(OnlinePosePump|OnlineWire)\.cs$'){Add-Managed 'movement'}
+            if($p -match '(OnlinePosePump|OnlineWire|OnlineMovement[^/]*)\.cs$'){Add-Managed 'movement'}
             if($p -match '(OnlineCredentialStore|OnlineTravelStore|TownCheckpointExport)\.cs$'){Add-Managed 'saves'}
             continue
         }
