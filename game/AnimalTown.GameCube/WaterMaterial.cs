@@ -1,6 +1,8 @@
 using System;
 using AnimalTown;
 using Dolphin.Graphics;
+using Dolphin.Timing;
+using Dolphin.Diagnostics;
 using Hypercube.GameCube;
 
 // The inland floor and rocks are opaque; their water surface is drawn later
@@ -117,6 +119,7 @@ internal sealed class WaterMaterial : IDisposable
         new Color32(196,228,222),new Color32(229,245,237));
 
     // Called between frames; rough weather's additional 8 KiB is lazy.
+    private long stormRetryAt;
     internal void PrepareRoughOcean()
     {
         if(!RoughOcean){
@@ -124,7 +127,7 @@ internal sealed class WaterMaterial : IDisposable
             whitecaps?.Dispose();whitecaps=null;stormBase?.Dispose();stormBase=null;
             return;
         }
-        if(storm!=null)return;
+        if(storm!=null||Clock.Timestamp<stormRetryAt)return;
         Texture2D? first=null,second=null;TevMaterial? effect=null;
         try{
             first=Native(64,NativeTextureFormat.I8,WaterSurface.Texture(false));
@@ -133,8 +136,13 @@ internal sealed class WaterMaterial : IDisposable
             waves.AddStage(TevInput.Zero,TevInput.Raster,TevInput.Texture,TevInput.Zero);
             waves.AddStage(TevInput.Previous,TevInput.Constant,TevInput.SecondaryTexture,TevInput.Zero,colorSlot:0);
             effect=new TevMaterialDefinition(waves).Create(first,second);Configure(effect.Material,false);
-        }catch{effect?.Dispose();second?.Dispose();first?.Dispose();throw;}
-        stormBase=first;whitecaps=second;storm=effect;
+            stormBase=first;whitecaps=second;storm=effect;
+        }catch(ArgumentException error){
+            stormRetryAt=Clock.Timestamp+VisualMemoryPressure.FailureBackoffUs;
+            DebugOverlay.WriteLine("ANIMALTOWN WHITECAPS deferred "+error.Message);
+        }finally{
+            if(storm==null){effect?.Dispose();second?.Dispose();first?.Dispose();}
+        }
     }
     internal Color32 Tint(float depth)=>SurfaceTint(depth);
     internal Color32 SurfaceTint(float depth)

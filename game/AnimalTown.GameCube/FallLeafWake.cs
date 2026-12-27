@@ -1,6 +1,8 @@
 using System;
 using AnimalTown;
 using Dolphin.Graphics;
+using Dolphin.Timing;
+using Dolphin.Diagnostics;
 
 internal sealed class FallLeafWake : IDisposable
 {
@@ -164,6 +166,7 @@ internal sealed class FallLeafWake : IDisposable
         target[at+3]=new VertexPositionColorTexture(new Vector3(x+rx-ux,p.Y+.8f*(ru-uu),p.Z-.6f*(ru-uu)),color,new Vector2(u1,v1));
     }
 
+    private long retryAt;
     internal void Prepare(float focusZ,float seconds,int environmentTint)
     {
         live=0;
@@ -173,14 +176,22 @@ internal sealed class FallLeafWake : IDisposable
         if(live==0)return;
         material.Color=new Color32((byte)(environmentTint>>16),(byte)(environmentTint>>8),(byte)environmentTint);
         if(mesh==null){
+            if(Clock.Timestamp<retryAt)return;
             var indices=new ushort[Capacity*6];
             for(int i=0;i<Capacity;i++){
                 int at=i*6,v=i*4;
                 indices[at]=(ushort)v;indices[at+1]=(ushort)(v+1);indices[at+2]=(ushort)(v+2);
                 indices[at+3]=(ushort)v;indices[at+4]=(ushort)(v+2);indices[at+5]=(ushort)(v+3);
             }
-            material.Texture=petals?FallLeafAtlas.CreatePetal():FallLeafAtlas.Create();
-            mesh=DynamicMesh.Create(staging,indices);
+            try{
+                material.Texture=petals?FallLeafAtlas.CreatePetal():FallLeafAtlas.Create();
+                mesh=DynamicMesh.Create(staging,indices);
+            }catch(ArgumentException error){
+                Dispose();
+                retryAt=Clock.Timestamp+VisualMemoryPressure.FailureBackoffUs;
+                DebugOverlay.WriteLine("ANIMALTOWN FOLIAGE deferred "+error.Message);
+                return;
+            }
         }else{
             if(live<uploaded)Array.Clear(staging,live*4,(uploaded-live)*4);
             mesh.SetVertices(staging,count:Math.Max(live,uploaded)*4);

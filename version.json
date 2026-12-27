@@ -2027,6 +2027,15 @@
         "Browse the convenience store beside its blue drinks cases.",
         "Find five daily displays upstairs by the department store windows."
       ]
+    },
+    {
+      "id": "doorway-texture-recovery",
+      "lines": [
+        "Keep playing when graphics memory runs low at a doorway.",
+        "Shops can use simpler walls and displays until your next visit.",
+        "The minimap can wait for memory and return automatically.",
+        "The full map can still show terrain without its cached texture."
+      ]
     }
   ]
 }

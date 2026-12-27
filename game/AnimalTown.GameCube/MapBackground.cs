@@ -1,5 +1,7 @@
 using AnimalTown;
 using Dolphin.Graphics;
+using Dolphin.Diagnostics;
+using Dolphin.Timing;
 
 // Sampled terrain only; live markers/grid stay in their original overlay order.
 internal sealed class MapBackground : System.IDisposable
@@ -61,17 +63,27 @@ internal sealed class MapBackground : System.IDisposable
         minimapVertices[at++]=MinimapLeft+p.X;minimapVertices[at++]=MinimapTop+p.Y;
         at+=2; // UVs follow the player in DrawMinimap.
     }
-    internal void Prepare(Town current)
+    private long retryAt;
+    internal bool Ready=>texture!=null;
+    internal void Prepare(Town current,VisualMemoryPressure memory)
     {
         if(town==current&&version==current.TerrainVersion)return;
+        if(texture==null){
+            long now=Clock.Timestamp;
+            if(now<retryAt)return;
+            try{texture=Texture2D.CreateNative(TextureSize,TextureSize,NativeTextureFormat.Rgba8,false);}
+            catch(ArgumentException error){
+                memory.AllocationFailed(TextureSize*TextureSize*4,now);
+                retryAt=now+VisualMemoryPressure.FailureBackoffUs;
+                DebugOverlay.WriteLine("ANIMALTOWN MAP deferred "+error.Message);
+                return;
+            }
+            for(int i=0;i<MinimapQuads;i++)minimapTextures[i]=texture;
+        }
         // ReplaceRgba copies synchronously. Only retain the native texture between uploads.
         var rgba=new byte[TextureSize*TextureSize*4];
         for(int z=0;z<SampleRows;z++)for(int x=0;x<SampleColumns;x++){
             var c=TileColor(WaterSurface.IsWater(current,x*2+1,z*2+1)?(int)Terrain.Sea:current.At(x*2+1,z*2+1));int p=(z*TextureSize+x)*4;rgba[p]=c.R;rgba[p+1]=c.G;rgba[p+2]=c.B;rgba[p+3]=255;
-        }
-        if(texture==null){
-            texture=Texture2D.CreateNative(TextureSize,TextureSize,NativeTextureFormat.Rgba8,false);
-            for(int i=0;i<MinimapQuads;i++)minimapTextures[i]=texture;
         }
         texture.ReplaceRgba(rgba);
         town=current;version=current.TerrainVersion;

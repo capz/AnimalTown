@@ -807,7 +807,13 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     {
         if(state.X!=residencyX||state.Z!=residencyZ||room!=residencySpace){
             playerStillSince=now;residencyX=state.X;residencyZ=state.Z;
-            if(room!=residencySpace){spaceChangedAt=now;residencySpace=room;}
+            if(room!=residencySpace){
+                // Release the previous view before sampling headroom, even when
+                // the new scene still needs a loading frame before DrawScene.
+                if(TownShop.IsShop(residencySpace)&&!TownShop.IsShop(room))shopInterior.Dispose();
+                if(room!=0&&screen!="map")mapBackground.Dispose();
+                spaceChangedAt=now;residencySpace=room;
+            }
         }
         // Outdoor resources are requested by an explicit crossing, never proximity.
         outdoorModelLookahead=false;
@@ -1524,7 +1530,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         // Only a drawable scene may evaluate native poses. Shadow receivers
         // use logical positions and can prepare while the landscape loads.
         campFurnishings.Prepare(state,room);
-        shopInterior.Prepare(state,room);
+        shopInterior.Prepare(state,room,visualMemory.Pressure);
         objectCandidates.Prepare(state,state.X,state.Z,cachedPlayerHeight,room);
         if(room==0){
             if(!trees.Prepare(terrain.RenderSeason,townClock.CherryBlossomsBloom,objectCandidates.TreeKinds)){DrawLoading("Loading trees");return;}
@@ -1565,7 +1571,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         uiShapes.Prepare(screen,screen=="menu"?menuTab:-1,batchedDrawing&&!visualMemory.Pressure.UnderPressure);
         PrepareMenuTextures(Clock.Timestamp);
         if((batchedDrawing&&screen=="map")||(runningMinimap.Opacity>0&&screen=="world"&&room==0))
-            mapBackground.Prepare(state.Town);
+            mapBackground.Prepare(state.Town,visualMemory.Pressure);
         modelUsed=0;FrameProfile.End(8,phase);
         if(JobsLive||state.IsOnlineProjection)jobScene.Prepare();
         UiNoise.Prepare();preparedSubmitMicroseconds=0;preparedEnvironmentTint=environmentTint;preparedLampStrength=lampStrength;preparedShadowStrength=sunlight;
@@ -1700,6 +1706,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             DrawStreetLights(environmentTint,lampStrength);DrawJobObjects();
         }
         if(room!=0){
+            if(shopInterior.Simplified)DrawSimpleShop();
             DrawJobRoomCoverings();
             DrawPostcardPinboard();
             if(!TownShop.IsShop(room)&&!indoorCamera.WallVisible(2)){
@@ -2011,7 +2018,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         }
         if(screen==DaylightLocationMenu.Screen){daylightMenu.Draw(ui,font,headingFont,batchedDrawing?uiShapes:null);return;}
         if(screen==VillagerVisualScreen){DrawVillagerVisuals(ink);return;}
-        if(screen=="world"){if(room==0&&runningMinimap.Opacity>0)DrawMinimap();if(room==0&&renderDebug.ShowGroundMipBands)DrawGroundMipLegend(ink);return;}
+        if(screen=="world"){if(room==0&&runningMinimap.Opacity>0&&mapBackground.Ready)DrawMinimap();if(room==0&&renderDebug.ShowGroundMipBands)DrawGroundMipLegend(ink);return;}
         if((screen=="menu"&&menuTab==0)||screen=="item"){DrawBackpack();return;}
         Panel(45,75,550,350);string title=screen=="menu"?tabs[menuTab]:screen=="post"?"Town hall":screen=="mail"?"Mailbox":"Koban / Lost and Found";
         Heading(title,68,91,ink);
@@ -2170,7 +2177,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         var homeColor=new Color32(220,182,124,180);
         var villagerHouseColor=new Color32(94,64,48);
         var villagerColor=new Color32(153,76,103);
-        if(batchedDrawing)mapBackground.Draw(ui);
+        if(batchedDrawing&&mapBackground.Ready)mapBackground.Draw(ui);
         else for(int z=0;z<Town.Height;z+=5)for(int x=0;x<Town.Width;x+=5)
             ui.FillRectangle(new RectF(left+x*scale,top+z*scale,Math.Min(5,Town.Width-x)*scale,Math.Min(5,Town.Height-z)*scale),MapTileColor(Math.Min(x+2,Town.Width-1),Math.Min(z+2,Town.Height-1)));
         for(int i=0;i<=Town.ScreenColumns;i++)
