@@ -47,7 +47,7 @@ review on local entry after unattended visits and on exit after shared play;
 pause guest commands during active review; resume guests after interruption;
 retain committed decisions and review each remaining placement at its latest
 position. Confirmed purchases and earned rewards survive review and retries.
-Mutual-friend admission, blocks, removal, device revocation and selected-card
+Mutual town listing, blocks, removal, device revocation and selected-card
 ownership remain enforced.
 
 ## Existing foundation to reuse
@@ -154,6 +154,38 @@ not authorize taking pre-existing town possessions or undoing a reviewed koban
 transfer. Mail is text-only for this PoC; stationery still follows the existing
 letter rules.
 
+## Helipad travel
+
+Choose **Local** to read the other memory card. The game checks both cards
+before departure and uses the existing handoff for returning or recovering
+a trip. No online account or friendly listing is needed for local flights.
+
+Choose **Online → Friendly towns** to display the town’s eight-character
+public code. Each town must be synced on the same service. Keep the 32-character
+permanent restore code private. Account friend codes manage social connections
+separately and do not authorize a hosted visit.
+
+1. Exchange public codes. Choose **Enter town code**, type the other town’s
+   code and press **START**. A dash between the two groups is optional.
+2. Open **Recent towns**. A saved town shows **Waiting** until someone there
+   saves your code. All residents of the same town share one list.
+3. At the destination, choose **Open gate**. Select the open town in the
+   traveller’s list and choose **Visit**. Closed and full towns stay listed.
+4. To free a slot, select a town and confirm **Remove**. This ends visits
+   between the two towns. Each town can save 20 destinations. Saving a code
+   again or reserving a visit moves the town to the top without using a slot.
+
+The service stores codes and directed entries by imported town identity.
+Removing a hosted save removes its code and all links to it. Replacing the
+linked device for the same town preserves the list. The service rechecks
+both entries at reservation and during play, including postcard travel.
+Deploy the updated service before the console. Existing account friendships
+do not create entries automatically.
+
+For a disposable local server on port 5189 with its PostgreSQL connection
+selected in the psql environment, run `python3 tools/test-friendly-towns.py`.
+The check creates test accounts and town records, including a race for slot 20.
+
 ## Current implementation and qualification
 
 The original playable implementation came from [PR #176](https://github.com/capz/AnimalTown/pull/176).
@@ -162,7 +194,7 @@ review, jobs, shopping, chat, resident mail and verified card-return operations.
 Live and autonomous NPC guests share two places. Resident travel takes effect
 only after ordinary card sync publishes a verified delegation marker. The
 service can schedule departure while the home console is offline. The source
-and destination must be mutual friends, and the destination gate must be open.
+and destination must list each other as friendly towns, and the destination gate must be open.
 Online NPC visitors use public areas and have no home in the visited town.
 They sightsee, return on schedule, and recall on explicit gate closure. A live
 player's presence lets the service simulate purchases with the visitor's own

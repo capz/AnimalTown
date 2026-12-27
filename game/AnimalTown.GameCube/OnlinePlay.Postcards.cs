@@ -92,7 +92,7 @@ internal sealed partial class OnlinePlay
                 if (error.Message != "town-full" && error.Message != "postcard-unavailable" &&
                     error.Message != "postcard-destination-unavailable") throw;
                 status = error.Message == "town-full" ? "This town is full. Try again later." :
-                    "This town is unavailable. Try another postcard.";
+                    "Check both friendly town lists and the gate.";
                 continue;
             }
             return TravelTo(admission.Field("host").Text, admission.Field("id").Text);

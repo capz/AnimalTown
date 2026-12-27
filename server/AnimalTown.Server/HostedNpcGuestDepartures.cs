@@ -76,6 +76,9 @@ sealed partial class GameDatabase
             await using (var search = Cmd(connection, transaction, """
                 SELECT g.host,g.generation FROM gates g JOIN players p ON p.id=g.host
                 JOIN initial_town_imports i ON i.player=g.host
+                JOIN initial_town_imports origin ON origin.player=$1
+                JOIN friendly_towns outgoing ON outgoing.home=origin.town_identity AND outgoing.destination=i.town_identity
+                JOIN friendly_towns incoming ON incoming.home=i.town_identity AND incoming.destination=origin.town_identity
                 WHERE g.host<>$1 AND g.host<>ALL($2) AND g.expires>clock_timestamp()
                   AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.blocker=$1 AND b.blocked=g.host) OR (b.blocker=g.host AND b.blocked=$1))
                   AND NOT EXISTS(SELECT 1 FROM gate_removals r WHERE r.host=g.host AND r.guest=$1)

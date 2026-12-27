@@ -22,6 +22,10 @@ internal sealed partial class TownGame
     private void OpenTravel()
     {
         ResetJobConversation();travelChoice=0;travelAction=state.Town.Jobs.NpcMove.Pending?4:state.Town.Jobs.Trip.Pending&&!state.Visiting?2:state.Visiting?1:0;
+#if ANIMALTOWN_ONLINE_PAIRING
+        // Do not probe a second memory card just to enter online play.
+        if(travelAction==0){screen="travel-mode";return;}
+#endif
         screen="travel-menu";RefreshTravel();
     }
     private void RefreshTravel()
@@ -56,9 +60,23 @@ internal sealed partial class TownGame
             if(p.B.WasPressed||Press(p)){ExitToTitle=true;}return true;
         }
         if(screen=="travel-busy")return true;
-        if(p.B.WasPressed){if(screen=="travel-confirm"){screen="travel-menu";return true;}screen="world";return true;}
+        if(p.B.WasPressed){
+            if(screen=="travel-confirm"){screen="travel-menu";return true;}
+#if ANIMALTOWN_ONLINE_PAIRING
+            if(screen=="travel-menu"&&travelAction==0){OpenTravel();return true;}
+#endif
+            screen="world";return true;
+        }
         int dir=jobNavigation.Read(screen,0,p.Stick.X,p.Stick.Y,(int)p.PressedButtons,Clock.Timestamp,true);
 #if ANIMALTOWN_ONLINE_PAIRING
+        if(screen=="travel-mode"){
+            if(dir==MenuNavigation.Up||dir==MenuNavigation.Down)travelChoice=1-travelChoice;
+            if(p.Z.WasPressed)travelChoice=1;
+            if(!Press(p)&&!p.Z.WasPressed)return true;
+            if(travelChoice==0){screen="travel-menu";RefreshTravel();}
+            else if(CanLinkOnline)SaveFromMenu(afterTravelSave:()=>OnlinePairingRequested=true);
+            return true;
+        }
         if(screen=="travel-menu"&&CanLinkOnline&&p.Z.WasPressed){SaveFromMenu(afterTravelSave:()=>OnlinePairingRequested=true);return true;}
 #endif
         if(p.X.WasPressed){RefreshTravel();return true;}
@@ -78,6 +96,20 @@ internal sealed partial class TownGame
     private bool DrawTravelUi(Color32 ink)
     {
         if(!screen.StartsWith("travel-"))return false;
+#if ANIMALTOWN_ONLINE_PAIRING
+        if(screen=="travel-mode"){
+            Panel(95,108,450,265);Heading("Helipad",117,128,ink,1.18f);
+            for(int i=0;i<2;i++){
+                int y=176+i*66;
+                if(i==travelChoice)Rounded(114,y,412,60,13,new Color32(221,231,188));
+                Strong(i==0?"Local":"Online",129,y+5,ink,1.1f);
+                Text(i==0?"Visit the town on the card in "+(SaveCards.Device==4?"Slot B.":"Slot A."):
+                    CanLinkOnline?"Visit friendly towns or open your gate.":"Save your home town on a card first.",129,y+32,ink,.91f);
+            }
+            Text("Up / Down: choose   A: select   B: back",118,331,ink,.96f);
+            return true;
+        }
+#endif
         Panel(95,108,450,265);Heading(travelAction==1?"Return home":travelAction>=2?"Continue your trip":"Visit another town",117,128,ink,1.18f);
         Text("Home: "+travelHome,118,177,ink,1.05f);Text("Destination: "+travelDestination,118,205,ink,1.05f);
         string info=screen=="travel-moving"||travelAction==3?travelFromName+" moves away. "+travelToName+" moves here. Both keep their identities and friendships.":travelStatus;

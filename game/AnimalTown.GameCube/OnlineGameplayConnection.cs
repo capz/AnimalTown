@@ -23,7 +23,7 @@ internal sealed class OnlineGameplayConnection : IDisposable
     private bool disposed;
     private OnlineGameplayConnection(RawStream raw, OnlineWebSocketStream websocket, byte[] ticket, IOnlineMessageSink? messages,OnlineWebSocketUpgrade upgrade)
     {
-        this.raw = raw; this.websocket = websocket; pump = new OnlinePosePump(websocket, ticket, Now, messages);
+        this.raw = raw; this.websocket = websocket; pump = new OnlinePosePump(websocket, ticket, Now, messages, (messages as OnlineVisitState)?.Movement);
         if(nextGeneration!=uint.MaxValue)Generation=++nextGeneration;
         RequestProtocolLength=upgrade.RequestProtocolLength;RequestProtocolHash=upgrade.RequestProtocolHash;
         ResponseStatus=upgrade.ResponseStatus;ResponseProtocolLength=upgrade.ResponseProtocolLength;ResponseProtocolHash=upgrade.ResponseProtocolHash;

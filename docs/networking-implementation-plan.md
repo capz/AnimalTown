@@ -395,6 +395,10 @@ protocol/rules negotiation rather than assume every different hash is invalid.
 | Heartbeat / Resume / Leave | Session liveness and recovery; never grants authority by itself |
 | ReviewPage / ReviewDecision / CheckpointAck | Durable review and handoff identities; duplicate-safe |
 
+The current hosted client and server use [fixed-step movement and
+reconciliation](technical-design.md#online-movement-and-reconciliation).
+The client predicts locally and replays unconfirmed steps after each correction.
+
 Starting targets for the spike are a 30 Hz authoritative simulation, 15 Hz
 movement updates, 5 Hz NPC snapshots and roughly 100 ms interpolation. Retain
 them only if measured four-client behavior is satisfactory. Use separate

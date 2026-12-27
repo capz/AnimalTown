@@ -11,7 +11,8 @@ public enum OnlineFrameType : byte
     ReliableEvent = 7,
     Command = 8,
     BulkPage = 9,
-    SessionState = 10
+    SessionState = 10,
+    MovementBatch = 11
 }
 
 public enum OnlineFrameRead
@@ -203,6 +204,9 @@ public static class OnlineWire
     {
         switch (type)
         {
+            case OnlineFrameType.MovementBatch:
+                return length >= 1 + InputSize && length <= 1 + OnlineMovementPrediction.BatchLimit * InputSize &&
+                    (length - 1) % InputSize == 0;
             case OnlineFrameType.MovementInput: return length == InputSize;
             case OnlineFrameType.ActorPosition: return length == PositionSize;
             case OnlineFrameType.Heartbeat:

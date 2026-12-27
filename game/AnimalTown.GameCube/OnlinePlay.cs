@@ -175,7 +175,7 @@ internal sealed partial class OnlinePlay:IDisposable
         if(closingTown)return closureCompleted=CloseTown();
         while(!toTitle)
         {
-            Ui.Set("Online","Linked as "+home.Name,"",new[]{open?"Join my open town":"Open gate","Visit a friend","Sync town","Account and service"},"A: choose   B: back");
+            Ui.Set("Online","Linked as "+home.Name,"",new[]{open?"Join my open town":"Open gate","Friendly towns","Sync town","Account and service"},"A: choose   B: back");
             DebugOverlay.WriteLine("ANIMALTOWN ONLINE MENU READY");
             int choice=Ui.Choose();if(choice<0)break;
             if(choice==3)
@@ -195,7 +195,7 @@ internal sealed partial class OnlinePlay:IDisposable
             string host=api.Account,visit=Empty;
             if(choice==1)
             {
-                string? friend=ChooseFriend();if(friend==null)continue;host=friend;
+                string? destination=ChooseFriendlyTown();if(destination==null)continue;host=destination;
                 try
                 {
                     var admission=Request("POST","/v1/online/visits","{\"host\":"+OnlineApi.Quote(host)+"}","Travelling","Reserving your place in the town…");
@@ -203,12 +203,16 @@ internal sealed partial class OnlinePlay:IDisposable
                 }
                 catch(IOException error)
                 {
+                    if(error.Message=="gate-or-friendship-required"||error.Message=="player-not-found"){
+                        Message("Visit unavailable","Check both friendly town lists and the destination gate.");
+                        continue;
+                    }
                     if(error.Message!="town-full")throw;
                     Message("Town full","That town is full. Choose another open town.");
                     continue;
                 }
             }
-            else{Request("POST","/v1/online/gate/open","{}","Your gate","Opening your town to friends and postcard visitors…");open=true;}
+            else{Request("POST","/v1/online/gate/open","{}","Your gate","Opening your gate to mutual friendly towns…");open=true;}
             if(!TravelTo(host,visit))return false;
             if(session.Flight.Phase==FlightPhase.Cruise)return true;
             if(session.PostcardsRequested)
@@ -242,37 +246,6 @@ internal sealed partial class OnlinePlay:IDisposable
         var closed=Request("POST","/v1/online/closure","{\"id\":"+OnlineApi.Quote(id)+",\"revision\":"+state.Field("revision").Number+",\"fingerprint\":"+OnlineApi.Quote(state.Field("sha256").Text)+",\"wholeTown\":false}",title,"Preserving confirmed guest progress before closure…",saving:true);
         return closed.Field("closed").Flag&&closed.Field("sha256").Text==Fingerprint();
     }
-    string? ChooseFriend()
-    {
-        int page=0;
-        while(true)
-        {
-            var listed=Request("GET","/v1/online/friends?page="+page,title:"Visit a friend",detail:"Looking for open towns…");
-            var friends=listed.Field("friends").Children;
-            if(friends.Count==0){Message("Visit a friend","No mutual friends have an open town. Open the account page to add each other as friends.");return null;}
-            // Keep the approved four-row list and page through all server rows.
-            for(int start=0;start<friends.Count;start+=3)
-            {
-                int count=Math.Min(3,friends.Count-start);bool more=start+count<friends.Count||listed.Field("more").Flag;
-                var labels=new string[count+1];
-                for(int i=0;i<count;i++)
-                {
-                    var town=friends[start+i];int capacity=GuestCapacity(town),guests=town.Field("guests").Int32;
-                    labels[i]=town.Field("name").Text+(guests>=capacity?"   Full":"   "+guests+" / "+capacity);
-                }
-                labels[count]=more?"More towns":"Refresh";
-                Ui.Set("Visit a friend","Open towns · mutual friends","",labels,"A: visit   B: back");int choice=Ui.Choose();if(choice<0)return null;
-                if(choice<count)
-                {
-                    var town=friends[start+choice];
-                    if(town.Field("guests").Int32>=GuestCapacity(town)){Message("Town full","Choose a town with a free guest place.");start-=3;continue;}
-                    return town.Field("id").Text;
-                }
-            }
-            if(listed.Field("more").Flag)page++;else page=0;
-        }
-    }
-    static int GuestCapacity(OnlineJson town)=>Math.Min(town.Optional("capacity")?.Int32??Town.VisitorCount,Town.VisitorCount);
     bool Sync(bool allowHostedNpcVisits=true)
     {
         DebugOverlay.WriteLine("ANIMALTOWN ONLINE SYNC BEGIN");

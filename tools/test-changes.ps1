@@ -25,6 +25,7 @@ if('voices' -in $plan.native){
 }
 if($plan.rendering.Count){Run dotnet @('run','--project','tests/AnimalTown.RenderingChecks','-c','Release','--','--suites',($plan.rendering -join ','))}
 if($plan.managed.Count){Run dotnet @('run','--project','tests/AnimalTown.Checks','-c','Release','--','--suites',($plan.managed -join ','))}
+if('movement' -in $plan.managed){Run dotnet @('run','--project','tools/AnimalTown.MovementChecks','-c','Release')}
 if('text' -in $plan.managed){Run dotnet @('run','--project','tools/AnimalTown.KeyboardChecks','-c','Release')}
 if('ui' -in $plan.managed -or $plan.onlineCandidate){Run dotnet @('run','--project','tools/AnimalTown.UpdateChecks','-c','Release')}
 if('release-bundle' -in $plan.native){& ./tests/release-publish.ps1}

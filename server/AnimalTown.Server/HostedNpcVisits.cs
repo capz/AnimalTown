@@ -248,6 +248,8 @@ sealed partial class GameDatabase
                   LEFT JOIN hosted_npc_authorities a ON a.id=pending.authority
                   WHERE pending.ended_at IS NULL AND (pending.return_at<=clock_timestamp() OR pending.overnight_seat IS NULL AND (
                     a.status<>'active'
+                    OR NOT EXISTS(SELECT 1 FROM friendly_towns f WHERE f.home=pending.home_town AND f.destination=pending.host_town)
+                    OR NOT EXISTS(SELECT 1 FROM friendly_towns f WHERE f.home=pending.host_town AND f.destination=pending.home_town)
                     OR NOT EXISTS(SELECT 1 FROM devices d WHERE d.id=a.device AND d.revoked_at IS NULL)
                     OR NOT EXISTS(SELECT 1 FROM gates g WHERE g.host=pending.host AND g.generation=pending.gate AND g.expires>clock_timestamp())
                     OR EXISTS(SELECT 1 FROM gate_removals r WHERE r.host=pending.host AND r.guest=pending.home)
@@ -278,6 +280,8 @@ sealed partial class GameDatabase
                 CROSS JOIN LATERAL (
                   SELECT g.host FROM gates g JOIN initial_town_imports host ON host.player=g.host
                   WHERE g.host<>origin.home AND g.expires>clock_timestamp()
+                    AND EXISTS(SELECT 1 FROM friendly_towns WHERE home=origin.town_identity AND destination=host.town_identity)
+                    AND EXISTS(SELECT 1 FROM friendly_towns WHERE home=host.town_identity AND destination=origin.town_identity)
                     AND NOT EXISTS(SELECT 1 FROM online_town_closures c WHERE c.player=g.host)
                     AND NOT EXISTS(SELECT 1 FROM hosted_npc_visit_decisions v WHERE v.home=origin.home AND v.host=g.host
                       AND v.home_town=origin.town_identity AND v.host_town=host.town_identity AND v.visit_day=$1)
@@ -335,7 +339,7 @@ sealed partial class GameDatabase
               AND NOT EXISTS(SELECT 1 FROM hosted_npc_visits v WHERE v.home=a.home AND v.ended_at IS NULL)
               AND NOT EXISTS(SELECT 1 FROM hosted_npc_visit_decisions v WHERE v.home=$2 AND v.host=$1 AND v.home_town=origin.town_identity AND v.host_town=destination.town_identity AND v.visit_day=$3)
               AND
-            """ + "\n" + OpenGateAccess, host, home, day))
+            """ + "\n" + OpenGateAccess + " AND " + MutualTowns, host, home, day))
         await using (var row = await current.ExecuteReaderAsync(cancellation))
         {
             if (!await row.ReadAsync(cancellation)) return;
