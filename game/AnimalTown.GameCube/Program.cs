@@ -935,9 +935,6 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(FrameProfile.Controls(p))
         {
             debugConfig.SelectProfilingMode(FrameProfile.Mode);
-#if ANIMALTOWN_ONLINE_PLAY
-            onlineMovement=default;
-#endif
             return;
         }
 #if ANIMALTOWN_ONLINE_PLAY
@@ -1482,6 +1479,16 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         else clockFade=default;
         // The inspection camera normally borrows the live player position.
         // Never expose temporary coordinates to the save worker.
+#if ANIMALTOWN_ONLINE_PLAY
+        if(!Saving&&waterInspection==0&&!session.Flight.Active&&session.Online is { } visit&&
+            visit.State.Movement.Display(state,Clock.Timestamp,out float displayX,out float displayZ))
+        {
+            float simulationX=state.X,simulationZ=state.Z;
+            try{state.X=displayX;state.Z=displayZ;DrawScene();}
+            finally{state.X=simulationX;state.Z=simulationZ;}
+            return;
+        }
+#endif
         if(Saving||waterInspection==0){DrawScene();return;}
         float x=state.X,z=state.Z;
         try{WaterInspection.Focus(state,waterInspection);DrawScene();}

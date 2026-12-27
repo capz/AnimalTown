@@ -3,6 +3,16 @@ namespace AnimalTown.Online;
 public static class OnlineMovementRules
 {
     public const float WalkPerSecond=2.5f,RunPerSecond=4.5f;
+    // Keep every simulation boundary representable in an ActorPosition.
+    public static bool Step(GameState world, int room, OnlineMovementInput input, ref float x, ref float z, out float yaw)
+    {
+        if (input.X == 0 && input.Z == 0) { yaw = 0; return false; }
+        bool moving = Move(world, room, input, 1f / 30, ref x, ref z, out yaw);
+        x = (int)(x * OnlineWire.PositionScale) / (float)OnlineWire.PositionScale;
+        z = (int)(z * OnlineWire.PositionScale) / (float)OnlineWire.PositionScale;
+        return moving;
+    }
+
     public static bool Move(GameState world,int room,OnlineMovementInput input,float seconds,ref float x,ref float z,out float yaw)
     {
         if(seconds<0||seconds>.1001f)throw new ArgumentOutOfRangeException(nameof(seconds));

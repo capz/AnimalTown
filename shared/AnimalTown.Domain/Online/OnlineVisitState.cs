@@ -21,6 +21,7 @@ public readonly struct OnlineChatMessage
 public sealed class OnlineVisitState : IOnlineMessageSink, IDisposable
 {
     public const int SnapshotLimit = OnlineTownProjection.MaximumBytes + 8192;
+    public readonly OnlineMovementPrediction Movement = new();
     public GameState? World { get; private set; }
     public long Cursor { get; private set; }
     public long WorldCursor { get; private set; }

@@ -18,6 +18,8 @@ public sealed class OnlinePosePump : IDisposable
     const int IoSteps = 4, MoveInterval = 50, HeartbeatInterval = 5000;
     const int SilentLimit = 15000, PoseHold = 1000;
     readonly IOnlinePoseStream stream;
+    readonly OnlineMovementPrediction? movement;
+    readonly uint[] poseSequences = new uint[OnlineWire.ActorCount];
     readonly IOnlineMessageSink? messages;
     readonly byte[] pending = new byte[OnlineWire.HeaderSize + OnlineWire.MaxPayloadSize];
     int pendingLength;
@@ -42,11 +44,12 @@ public sealed class OnlinePosePump : IDisposable
     public uint PongHeader1 {get;private set;}
     public uint PongHeader2 {get;private set;}
 
-    public OnlinePosePump(IOnlinePoseStream stream, byte[] ticket, long now, IOnlineMessageSink? messages = null)
+    public OnlinePosePump(IOnlinePoseStream stream, byte[] ticket, long now, IOnlineMessageSink? messages = null,
+        OnlineMovementPrediction? movement = null)
     {
         if (ticket.Length != OnlineWire.GameplayTicketSize)
             throw new ArgumentException("The gameplay ticket has an invalid size.");
-        this.stream = stream; this.messages = messages;
+        this.stream = stream; this.messages = messages; this.movement = movement;
         lastReceived = now;
         sendLength = OnlineWire.HeaderSize + ticket.Length;
         OnlineWire.TryWriteHeader(output, 0, output.Length,
@@ -142,10 +145,12 @@ public sealed class OnlinePosePump : IDisposable
                 byte state = input[OnlineWire.HeaderSize];
                 if (state > 1) return false;
                 Reviewing = state != 0;
-                if (Reviewing) desired = default;
+                if (Reviewing) { desired = default; movement?.Reset(); }
                 return true;
             case OnlineFrameType.ActorPosition:
                 if (!OnlineWire.TryReadPosition(input, 0, received, out _, out var position)) return false;
+                if (visible[position.Slot] && incoming.Sequence <= poseSequences[position.Slot]) return true;
+                poseSequences[position.Slot] = incoming.Sequence;
                 actors[position.Slot] = position;
                 updated[position.Slot] = now;
                 visible[position.Slot] = true;
@@ -184,6 +189,15 @@ public sealed class OnlinePosePump : IDisposable
                 {
                     Array.Copy(pending, output, pendingLength); sendLength = pendingLength;
                     Array.Clear(pending, 0, pendingLength); pendingLength = 0;
+                }
+                else if (movement != null)
+                {
+                    if (Reviewing || movement.Unsent == 0 || now < nextMove) return;
+                    if (nextSequence == uint.MaxValue ||
+                        (sendLength = movement.WriteBatch(output, Epoch, ++nextSequence)) == 0)
+                    { Closed = true; return; }
+                    // Carry fractional frame timing across pumps at 30/60 Hz.
+                    nextMove = Math.Max(nextMove + 67, now + 34);
                 }
                 else if (!Reviewing && now >= nextMove)
                 {

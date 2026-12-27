@@ -2047,6 +2047,24 @@
       ]
     },
     {
+      "id": "online-fixed-step-reconciliation",
+      "lines": [
+        "Walking and running online now feel smoother when updates arrive late.",
+        "Your villager responds immediately to changes in direction.",
+        "The server checks each step and preserves your latest movement.",
+        "Small corrections ease into place over a tenth of a second."
+      ]
+    },
+    {
+      "id": "helipad-local-and-friendly-towns",
+      "lines": [
+        "Choose Local or Online at the helipad.",
+        "Local flights use the town card in the other slot.",
+        "Share your public town code to save up to 20 friendly towns across all residents.",
+        "Both towns must add each other before an online visit."
+      ]
+    },
+    {
       "id": "decorating-mode-half-tiles",
       "lines": [
         "Press D-pad down at home to decorate your room or garden.",

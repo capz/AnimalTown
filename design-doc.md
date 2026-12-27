@@ -538,7 +538,7 @@ Guest job rewards are capped per guest per host town per day (e.g. 3 jobs) to ke
 
 **Authority.** The host is authoritative for all town state (terrain, items, villagers, store stock, gyroid shop listings, tents). Guests send **intents** ("dig at tile 34,12"); the host validates and broadcasts the result. Guests predict only their own movement.
 
-**Rates.** Host simulation at 30 Hz. Player movement at 15 Hz with 100 ms interpolation. Villager positions at 5 Hz (their AI only runs on the host).
+**Rates.** Local movement responds at 30 Hz. Send input at about 15 Hz and interpolate remote players over 100 ms. See [online movement and reconciliation](docs/technical-design.md#online-movement-and-reconciliation) for the hosted implementation.
 
 **Message catalogue (v1):**
 

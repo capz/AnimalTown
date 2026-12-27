@@ -24,7 +24,7 @@ internal sealed partial class TownGame
     readonly OnlineJobRow?[] onlineJobs=new OnlineJobRow?[5];OnlineJobRow? onlineJob;
     int onlineNpc=-1,onlinePrice=100,onlineDigit=2,onlineShopFixture,onlineShopSource;bool onlineReprice;
     string onlineTitle="Online",onlineDetail="",onlineStatus="",onlinePausedScreen="world";
-    OnlineMovementInput onlineMovement;
+
     // Only persisted commands and the explicit Save Now check need feedback.
     // Do not show a card for snapshot traffic, browsing or chat.
     private bool OnlineSaving
@@ -68,7 +68,9 @@ internal sealed partial class TownGame
         // The short takeoff owns the local pose until the session unwinds.
         // A final position correction must not pull the player out of the cabin.
         if(session.Flight.Active||ExitToTitle)return;
-        visit.Tick(screen=="world"?onlineMovement:default);
+        visit.Tick(default);
+        facingYaw=state.Facing;
+        PlayerMovement.Target((float)Math.Sin(facingYaw),(float)Math.Cos(facingYaw),out faceX,out faceZ);
         if(!visit.Reviewing&&screen=="online-wait")screen=onlinePausedScreen;
         if(visit.ReplySerial!=onlineReply){onlineReply=visit.ReplySerial;OnlineReply(visit);}
         RestoreModeration();
@@ -379,18 +381,26 @@ internal sealed partial class TownGame
     void OnlineStep(ControllerState pad)
     {
         if(resourcesReady)RefreshResidencyDemand(Clock.Timestamp);
-        onlineMovement=default;moveClip=-1;tick++;
+        OnlineMovementInput onlineMovement=default;
+        var visit=session.Online!;
+        moveClip=-1;tick++;
         if(tick%30==0||!weatherClockStarted){ReadWeatherClock();UpdateWeather();}
         if(!resourcesReady||room==0&&!terrain.Ready)return;
-        if(screen=="world"&&!session.Online!.Reviewing&&!session.Online.Recovering)
+        if(screen=="world"&&!visit.Reviewing&&!visit.Recovering)
         {
             float x=pad.Stick.X,y=pad.Stick.Y;
             if(x*x+y*y<PlayerMovement.DeadZone*PlayerMovement.DeadZone){int held=(int)pad.HeldButtons;x=((held&2)!=0?1:0)-((held&1)!=0?1:0);y=((held&8)!=0?1:0)-((held&4)!=0?1:0);}
             if(room!=0){indoorCamera.Configure(BuildingWorld.Definition(state,BuildingWorld.Building(room)));indoorCamera.Tick(pad.CStick.X,pad.L.WasPressed);indoorCamera.Movement(x,y,out x,out y);}
             onlineMovement=new OnlineMovementInput((sbyte)Math.Clamp((int)(x*127),-127,127),(sbyte)Math.Clamp((int)(-y*127),-127,127),pad.B.IsHeld);
-            float beforeX=state.X,beforeZ=state.Z;
-            if(OnlineMovementRules.Move(state,room,onlineMovement,1f/30,ref state.X,ref state.Z,out float yaw))
-            {facingYaw=yaw;PlayerMovement.Target(onlineMovement.X,onlineMovement.Z,out faceX,out faceZ);moveClip=pad.B.IsHeld?1:0;}
+        }
+        float beforeX=state.X,beforeZ=state.Z;
+        // Continue against the last loaded town during a background refresh.
+        if(visit.Connected&&!visit.Reviewing&&!visit.Recovering&&
+            visit.State.Movement.Predict(state,onlineMovement))
+        {
+            facingYaw=state.Facing;
+            PlayerMovement.Target(onlineMovement.X,onlineMovement.Z,out faceX,out faceZ);
+            moveClip=onlineMovement.Run?1:0;
             RecordFallFootstep(beforeX,beforeZ);
         }
         state.Facing=facingYaw;cachedPlayerHeight=PlayerHeight();if(room==0)RenderView.Prepare(state.X,state.Z,cachedPlayerHeight);

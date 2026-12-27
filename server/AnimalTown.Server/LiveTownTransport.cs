@@ -47,6 +47,7 @@ sealed class LiveTownTransport(GameDatabase database, IConfiguration configurati
         public ushort Facing;
         public int Room;
         public uint LastSeen, Applied;
+        public OnlineMovementQueue? Movement;
         public OnlineMovementInput Input;
         public long LastInputAt;
         public byte[]? PendingReply;
@@ -537,7 +538,7 @@ sealed class LiveTownTransport(GameDatabase database, IConfiguration configurati
                     if (result?.Snapshot is { } snapshot)
                     { actor.Snapshot = snapshot; actor.SnapshotOffset = 0; actor.SnapshotId = RandomNumberGenerator.GetInt32(1, int.MaxValue); actor.ReplayReady = false; }
                     if (result?.Pose is { } pose)
-                    { actor.Room = pose.Room; actor.X = pose.X; actor.Z = pose.Z; actor.Input = default; }
+                    { actor.Room = pose.Room; actor.X = pose.X; actor.Z = pose.Z; ResetMovement(actor); }
                     if (result?.World is { } world) town.World = world;
                     if (result?.ReplayAfter is long cursor) { actor.EventCursor = cursor; actor.ReplayReady = true; }
                     if(result?.ReviewLease is Guid lease)actor.ReviewLease=lease;
@@ -546,7 +547,26 @@ sealed class LiveTownTransport(GameDatabase database, IConfiguration configurati
                 }
                 continue;
             }
-            if (header.Type != OnlineFrameType.MovementInput) return;
+            if (header.Type == OnlineFrameType.MovementBatch)
+            {
+                await stream.ReadExactlyAsync(buffer.AsMemory(OnlineWire.HeaderSize, header.PayloadLength), deadline.Token);
+                lock (gate)
+                {
+                    if (town.Actors[actor.Slot] != actor) return;
+                    if (header.Sequence <= actor.LastSeen) continue;
+                    actor.LastSeen = header.Sequence;
+                    actor.Movement ??= new OnlineMovementQueue();
+                    if (town.Reviewing || buffer[OnlineWire.HeaderSize] != actor.Room)
+                    {
+                        ResetMovement(actor);
+                        continue;
+                    }
+                    if (!actor.Movement.Enqueue(buffer, header)) return;
+                    AdvanceMovement(town, actor, Environment.TickCount64);
+                }
+                continue;
+            }
+            if (header.Type != OnlineFrameType.MovementInput || actor.Movement != null) return;
             await stream.ReadExactlyAsync(buffer.AsMemory(OnlineWire.HeaderSize, 3), deadline.Token);
             if (!OnlineWire.TryReadInput(buffer, 0, OnlineWire.HeaderSize + 3, out _, out var input))
                 return;
@@ -581,13 +601,34 @@ sealed class LiveTownTransport(GameDatabase database, IConfiguration configurati
         return bytes.Length <= 512 ? bytes : "{\"status\":500}"u8.ToArray();
     }
 
+    static void ResetMovement(Actor actor)
+    {
+        actor.Input = default;
+        actor.Movement?.Clear();
+        actor.Applied = actor.LastSeen;
+    }
+
+    static void AdvanceMovement(TownSession town, Actor actor, long now)
+    {
+        actor.Movement!.Advance(now, town.World, actor.Room, ref actor.X, ref actor.Z,
+            ref actor.Facing, ref actor.Applied);
+    }
+
     static void StepTown(TownSession town, long now)
     {
         if (now - town.LastStep < 90) return;
         town.LastStep = now;
         foreach (var actor in town.Actors)
         {
-            if (actor is null || town.Reviewing) continue;
+            if (actor is null) continue;
+            if (actor.Movement != null)
+            {
+                if (town.Reviewing) ResetMovement(actor);
+                else AdvanceMovement(town, actor, now);
+                continue;
+            }
+            // Existing consoles send a held direction, not fixed steps.
+            if (town.Reviewing) continue;
             if(now-actor.LastInputAt>250)actor.Input=default;
             else if(OnlineMovementRules.Move(town.World,actor.Room,actor.Input,.1f,ref actor.X,ref actor.Z,out float yaw))
                 actor.Facing=(ushort)((yaw/(2*MathF.PI)+1)*65536);
@@ -613,7 +654,7 @@ sealed class LiveTownTransport(GameDatabase database, IConfiguration configurati
                 }
             if(!found&&HelipadSite.TryArrival(town.World,out float arrivalX,out float arrivalZ))
             {actor.Room=0;actor.X=arrivalX;actor.Z=arrivalZ;found=true;}
-            if(found){actor.Input=default;actor.Applied=actor.LastSeen;}
+            if(found)ResetMovement(actor);
         }
     }
 }

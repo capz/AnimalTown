@@ -33,19 +33,21 @@ sealed partial class GameDatabase
         AND NOT EXISTS(SELECT 1 FROM gate_removals WHERE host=$1 AND guest=$2)
         """;
 
-    const string VisitAdmission = """
-        (v.postcard_town IS NOT NULL AND EXISTS(
-          SELECT 1 FROM initial_town_imports i WHERE i.player=$1 AND i.town_identity=v.postcard_town)
-        OR v.postcard_town IS NULL AND (
-        """ + "\n" + MutualFriends + " ))";
+    // Legacy account-only sessions have no imported towns. Never fall back
+    // to their account graph when either participant has a hosted save.
+    const string VisitPermission = "(" + MutualTowns +
+        " OR (NOT EXISTS(SELECT 1 FROM initial_town_imports WHERE player IN ($1,$2)) AND " + MutualFriends + "))";
 
-    // Friendship removal recalls ordinary invitations. Either account can
-    // block the other to recall visits and reject future postcard admission.
-    static async Task RecallVisitsBetween(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid first, Guid second, bool blocked)
+    const string VisitAdmission = VisitPermission + " AND " + """
+        (v.postcard_town IS NULL OR EXISTS(
+          SELECT 1 FROM initial_town_imports i WHERE i.player=$1 AND i.town_identity=v.postcard_town))
+        """;
+
+    static async Task RecallVisitsBetween(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid first, Guid second, bool includeHosted)
     {
         const string between = "(host=$1 AND guest=$2) OR (host=$2 AND guest=$1)";
         await using (var visits = Cmd(connection, transaction,
-            "UPDATE visits SET ended=true WHERE NOT ended AND (" + between + ")" + (blocked ? "" : " AND postcard_town IS NULL"), first, second))
+            "UPDATE visits SET ended=true WHERE NOT ended AND (" + between + ")" + (includeHosted ? "" : " AND NOT EXISTS(SELECT 1 FROM initial_town_imports WHERE player IN ($1,$2))"), first, second))
             await visits.ExecuteNonQueryAsync();
         await using (var tents = Cmd(connection, transaction, """
             DELETE FROM tents WHERE ((host=$1 AND guest=$2) OR (host=$2 AND guest=$1))
@@ -54,7 +56,7 @@ sealed partial class GameDatabase
             await tents.ExecuteNonQueryAsync();
         await PruneHostedActors(connection, transaction, first);
         await PruneHostedActors(connection, transaction, second);
-        if (blocked) await RecallHostedNpcVisitsBetween(connection, transaction, first, second);
+        if (includeHosted) await RecallHostedNpcVisitsBetween(connection, transaction, first, second);
     }
 
     async Task RequireManagedGateOwner(NpgsqlConnection connection, NpgsqlTransaction transaction, DevicePrincipal device)
@@ -131,7 +133,7 @@ sealed partial class GameDatabase
         }
         if (host == guest) throw new GameError(400, "own-town");
         await LockVisitParticipants(connection, transaction, host, guest);
-        if (device is not null) await RequireActiveDevice(connection, transaction, device);
+        if (device is not null) await RequireManagedGateOwner(connection, transaction, device);
 
         string? postcardTown = null;
         if (postcard is Guid selected)
@@ -141,12 +143,12 @@ sealed partial class GameDatabase
                 SELECT v.host_town FROM travel_postcards p JOIN hosted_npc_visits v ON v.id=p.trip
                 JOIN initial_town_imports i ON i.player=v.host AND i.town_identity=v.host_town
                 WHERE p.home=$2 AND p.recipient=$3 AND p.trip=$4 AND v.host=$1 AND
-                """ + "\n" + OpenGateAccess, host, guest, recipient, selected);
+                """ + "\n" + OpenGateAccess + " AND " + MutualTowns, host, guest, recipient, selected);
             postcardTown = await permit.ExecuteScalarAsync() as string ?? throw new GameError(403, "postcard-destination-unavailable");
         }
         else
         {
-            await using var permit = Cmd(connection, transaction, "SELECT " + OpenGateAccess + " AND " + MutualFriends, host, guest);
+            await using var permit = Cmd(connection, transaction, "SELECT " + OpenGateAccess + " AND " + VisitPermission, host, guest);
             if (await permit.ExecuteScalarAsync() is not true)
                 throw new GameError(403, "gate-or-friendship-required");
         }
@@ -177,6 +179,12 @@ sealed partial class GameDatabase
             VALUES($1,$2,$3,now()+make_interval(secs => $4),NULLIF($5,''))
             """, visitId, host, guest, (double)ReservationSeconds, postcardTown ?? ""))
             await command.ExecuteNonQueryAsync();
+        await using (var recent = Cmd(connection, transaction, """
+            UPDATE friendly_towns SET saved_at=clock_timestamp()
+            WHERE home=(SELECT town_identity FROM initial_town_imports WHERE player=$1)
+              AND destination=(SELECT town_identity FROM initial_town_imports WHERE player=$2)
+            """, guest, host))
+            await recent.ExecuteNonQueryAsync();
         await transaction.CommitAsync();
         return new { id = visitId, host, guest, connectWithinSeconds = ReservationSeconds, status = "reserved" };
     }
