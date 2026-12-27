@@ -308,8 +308,10 @@ internal sealed partial class TownGame
                 var id=visit.State.Placements[index];int version=visit.State.PlacementVersions[index],baseCount=state.Town.PlacedCount-visit.State.PlacementCount;
                 if(choice==3){screen="world";return;}
                 var current=state.Town.Placed[baseCount+index];
+                int x=current.X,z=current.Z;
+                if(choice==0)Furniture.Ahead(state,current.Item,current.Rotation,faceX,faceZ,out x,out z);
                 OnlineSend(new OnlineCommand{Kind=choice==2?OnlineCommandKind.PickupPlacement:OnlineCommandKind.MovePlacement,Entity=id,Revision=visit.State.InventoryRevision,A=version,
-                    C=choice==0?(int)state.X+faceX:current.X,D=choice==0?(int)state.Z+faceZ:current.Z,E=choice==1?(current.Rotation+1)%4:current.Rotation,F=room});return;
+                    C=x,D=z,E=choice==1?(current.Rotation+1)%4:current.Rotation,F=room});return;
             }
             if(onlineMode==10)
             {
@@ -327,6 +329,17 @@ internal sealed partial class TownGame
         if(p.R.WasPressed){OpenChat();chatEntry!.RestoreDraft(visit.ChatDraft);return;}
         if(p.X.WasPressed){menuTab=0;selected=0;screen="menu";visit.RefreshTools();return;}
         if(p.Y.WasPressed){screen="map";return;}
+        int first=state.Town.PlacedCount-visit.State.PlacementCount;
+        if(p.B.WasPressed){
+            for(int i=0;i<visit.State.PlacementCount;i++){
+                var placed=state.Town.Placed[first+i];
+                if(placed.Room!=room||!visit.State.PlacementOwners[i].Same(visit.Self)||
+                   !Furniture.Covers(placed,(int)state.X+faceX,(int)state.Z+faceZ))continue;
+                OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.PickupPlacement,Entity=visit.State.Placements[i],
+                    Revision=visit.State.InventoryRevision,A=visit.State.PlacementVersions[i],F=room});
+                return;
+            }
+        }
         if(!p.A.WasPressed||TryOpenPostcardPinboard())return;
         if (OnlineHelicopterInReach())
         {
@@ -346,12 +359,10 @@ internal sealed partial class TownGame
         }
         int door=villagers.Doors.Nearby(state,0,facingYaw);
         if(door>=0){if(!TryReadOvernightNotice(door))OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.EnterRoom,A=door});return;}
-        int first=state.Town.PlacedCount-visit.State.PlacementCount;
         for(int i=0;i<visit.State.PlacementCount;i++)
         {
             var placed=state.Town.Placed[first+i];if(placed.Room!=room||!visit.State.PlacementOwners[i].Same(visit.Self))continue;
-            float dx=placed.X+.5f-state.X,dz=placed.Z+.5f-state.Z;
-            if(dx*dx+dz*dz>2.25f)continue;
+            if(Furniture.DistanceSquared(placed.Item,placed.Rotation,placed.X,placed.Z,state.X,state.Z)>2.25f)continue;
             onlinePlacementId=visit.State.Placements[i];OnlineList(9,Catalog.Items[placed.Item].Name,"Your pending placement.",4);onlineLabels[0]="Move ahead";onlineLabels[1]="Rotate";onlineLabels[2]="Retrieve";onlineLabels[3]="Back";return;
         }
         onlineNpc=-1;float near=6.25f;

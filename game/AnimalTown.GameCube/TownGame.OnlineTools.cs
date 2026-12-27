@@ -44,6 +44,7 @@ internal sealed partial class TownGame
             case PocketAction.Read:OnlineToolMessage("Letter","Thank you for being a part of our town!");return;
             case PocketAction.WriteLetter:visit.MailPaper=slot;OpenOnlineRecipients();return;
             case PocketAction.Place:
+                Furniture.Ahead(state,item,rotation,faceX,faceZ,out x,out z);
                 OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.Place,Revision=revision,B=slot,C=x,D=z,E=rotation,F=room});
                 return;
             case PocketAction.Equip:

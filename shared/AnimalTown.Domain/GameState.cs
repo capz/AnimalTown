@@ -98,10 +98,10 @@ public sealed partial class GameState
     {if(!HousePlaced||!HouseEntrance(Town.HouseX,Town.HouseZ,out float x,out float z))return false;X=x;Z=z;return true;}
     public bool InGarden(int x,int z)=>HousePlaced&&x>=Town.HouseX&&x<Town.HouseX+GardenWidths[GardenTier]&&z>=Town.HouseZ&&z<Town.HouseZ+GardenHeights[GardenTier];
     public bool CanPlace(int id,int x,int z,int rotation,int room,int actor,bool existing=false)
-        =>PlacementBlock(id,x,z,rotation,room,actor,existing)==null;
-    internal bool CanPlaceOwned(int id,int x,int z,int rotation,int room,int owner,bool existing=false,int ignoredPlacement=-1)
-        =>PlacementBlock(id,x,z,rotation,room,owner,existing,ignoredPlacement,true)==null;
-    private string? PlacementBlock(int id,int x,int z,int rotation,int room,int actor,bool existing,int ignoredPlacement=-1,bool exactOwner=false)
+        =>PlacementBlock(id,x,z,rotation,room,actor,existing,allowSurface:!Visiting&&!IsOnlineProjection)==null;
+    internal bool CanPlaceOwned(int id,int x,int z,int rotation,int room,int owner,bool existing=false,int ignoredPlacement=-1,bool allowSurface=false)
+        =>PlacementBlock(id,x,z,rotation,room,owner,existing,ignoredPlacement,true,allowSurface)==null;
+    private string? PlacementBlock(int id,int x,int z,int rotation,int room,int actor,bool existing,int ignoredPlacement=-1,bool exactOwner=false,bool allowSurface=false)
     {
         if(rotation<0||rotation>3)return "Rotate the item before placing it.";
         if(!BuildingWorld.ValidSpace(room))return "You can't place furniture here.";
@@ -116,6 +116,10 @@ public sealed partial class GameState
         int personalRoom=BuildingWorld.PersonalRoom(room),homeTier=profile>=0?HomeTier(profile):0;
         if(ownPlayer&&((personalRoom==2&&homeTier<3)||(personalRoom==3&&homeTier<4)||(personalRoom==4&&homeTier<5)))return "This room isn't available yet.";
         int w=Catalog.Items[id].Width,h=Catalog.Items[id].Height;if((rotation&1)!=0){int swap=w;w=h;h=swap;}
+        if(room==0&&!existing){
+            EntranceCells(profile,HomeX(profile),HomeZ(profile),out int ex,out int ez,out int ew,out int ed);
+            if(Overlaps(x,z,w,h,ex,ez,ew,ed))return "Keep the doorway clear.";
+        }
         if(room!=0&&!existing&&!BuildingWorld.Available(this,room))return "This room isn't available yet.";
         int size=room==0?0:existing&&!BuildingCatalog.Available(BuildingTypes[BuildingWorld.Building(room)])?16:BuildingWorld.Size(this,room);
         for(int j=0;j<h;j++)for(int i=0;i<w;i++)
@@ -145,9 +149,11 @@ public sealed partial class GameState
             for(int p=0;p<Town.PlacedCount;p++)
             {
                 if(p==ignoredPlacement)continue;
-                var q=Town.Placed[p];if(q.Room!=room||Catalog.CampStack(id,q.Item))continue;
-                BuildingWorld.Footprint(q,out int qw,out int qh);
-                if(tx>=q.X&&tx<q.X+qw&&tz>=q.Z&&tz<q.Z+qh)return "There's already furniture in that spot.";
+                var q=Town.Placed[p];if(q.Room!=room)continue;
+                if(!Furniture.Covers(q,tx,tz))continue;
+                if(room!=0&&ownPlayer&&q.Owner==(existing||exactOwner?actor:PlayerOwner)&&(existing||allowSurface)&&
+                   Furniture.CanShare(id,q,existing,ignoredPlacement<0?null:Town.Placed[ignoredPlacement]))continue;
+                return "There's already furniture in that spot.";
             }
         }
         return null;
@@ -160,9 +166,15 @@ public sealed partial class GameState
         reason=slot<0||slot>=Capacity||Pockets[slot]==0?"That pocket is empty.":
             IsJobItem(slot)?"Keep that item in your pockets for the errand.":
             Town.PlacedCount==Town.Placed.Length?"Your town has reached its furniture limit. Pick something up first.":
-            (Visiting?null:PlacementBlock(Pockets[slot],x,z,rotation,room,0,false))??"";
+            (Visiting?null:PlacementBlock(Pockets[slot],x,z,rotation,room,0,false,allowSurface:true))??"";
         if(reason.Length!=0)return false;
-        if(TownItemActions.Place(this,this,TownItemActor.ForActivePlayer(this),slot,x,z,rotation,room)){Town.NotifyObjectsChanged();return true;}
+        if(IsOnlineProjection){reason="Wait for the town to confirm this item.";return false;}
+        if(!Visiting){
+            var item=Catalog.Items[Pockets[slot]];
+            int w=(rotation&1)==0?item.Width:item.Height,d=(rotation&1)==0?item.Height:item.Width;
+            if(Pockets[slot]!=Catalog.BraidedRug&&!Furniture.PeopleClear(this,room,x,z,w,d,X,Z)){reason="Someone is standing there.";return false;}
+        }
+        if(TownItemActions.Place(this,this,TownItemActor.ForActivePlayer(this),slot,x,z,rotation,room,!Visiting))return true;
         reason="That spot is blocked. Choose a clear place for the item.";return false;
     }
     public bool Use(int slot,int action,int x,int z)
@@ -219,17 +231,13 @@ public sealed partial class GameState
         int found=-1;
         for(int i=0;i<Town.PlacedCount;i++){
             var p=Town.Placed[i];
-            if(p.Room!=Space||p.Owner!=PlayerOwner||!Catalog.CampItem(p.Item))continue;
-            BuildingWorld.Footprint(p,out int w,out int d);
-            if(x<p.X||x>=p.X+w||z<p.Z||z>=p.Z+d)continue;
-            found=i;
+            if(p.Room!=Space||p.Owner!=PlayerOwner||!Catalog.CampItem(p.Item)||!Furniture.Covers(p,x,z))continue;
+            if(found<0||p.Item!=Catalog.BraidedRug)found=i;
             if(p.Item==Catalog.CampLantern)break;
         }
         if(found<0)return false;
-        var item=Town.Placed[found];
-        if(!Receive(item.Item)){full=true;return false;}
-        Town.Placed[found]=Town.Placed[--Town.PlacedCount];Town.Placed[Town.PlacedCount]=item;
-        Town.NotifyObjectsChanged();Town.NotifyCastersChanged();return true;
+        full=!Furniture.Take(this,found);
+        return !full;
     }
 
     public bool Pickup(int x,int z)
@@ -241,7 +249,9 @@ public sealed partial class GameState
         if(!actor.CanClaim(this,this))return false;
         if(index<0||!Receive(Town.Ground[index].Item))return false;
         var item=Town.Ground[index];
-        if(item.Item==17&&item.IsGenerated&&Town.At(x,z)==(int)Terrain.Beach)residentJobs?.RecordProjectAction(true);
+        // Pocket drops have a single owner. Only naturally generated finds respawn.
+        if(!item.IsGenerated){Town.RemoveGround(index);return true;}
+        if(item.Item==17&&Town.At(x,z)==(int)Terrain.Beach)residentJobs?.RecordProjectAction(true);
         const int distance=3*Town.ScreenTileSize;
         uint seed=unchecked((uint)Town.Seed*1664525u+(uint)(z*Town.Width+x)*2246822519u+(uint)Town.Day*3266489917u);
         int cell=(int)((seed^(seed>>16))%Town.Cells);
@@ -254,7 +264,7 @@ public sealed partial class GameState
             if(dx*dx+dz*dz<distance*distance||tx/Town.ScreenTileSize==x/Town.ScreenTileSize&&tz/Town.ScreenTileSize==z/Town.ScreenTileSize)continue;
             if(item.Item==17&&Town.At(tx,tz)!=(int)Terrain.Beach)continue;
             if(AnyGardenContains(tx,tz)||!CanWalk(tx+.5f,tz+.5f,0)||Town.FindGround(tx,tz)>=0)continue;
-            item.X=tx;item.Z=tz;if(!item.IsGenerated)item.Day=Town.Day;item.Wrapped=false;
+            item.X=tx;item.Z=tz;item.Wrapped=false;
             Town.NotifyCastersChanged();
             return true;
         }

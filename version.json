@@ -2036,6 +2036,15 @@
         "The minimap can wait for memory and return automatically.",
         "The full map can still show terrain without its cached texture."
       ]
+    },
+    {
+      "id": "furniture-grab-and-arrange",
+      "lines": [
+        "Hold A to push, pull or turn your furniture.",
+        "Face any part of an item and tap B to put it in your pockets.",
+        "Place a lamp, chime or lantern on a table or camp crate.",
+        "Move the table to carry everything on it. Rugs stay on the floor."
+      ]
     }
   ]
 }

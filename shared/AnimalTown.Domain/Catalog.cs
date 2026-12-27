@@ -17,7 +17,6 @@ public static class Catalog
     public const int WorkShirt=4;
     public const int Bedroll=45,BraidedRug=46,CampCrate=47,CampLantern=48;
     public static bool CampItem(int id)=>id>=Bedroll&&id<=CampLantern;
-    public static bool CampStack(int a,int b)=>(a==CampCrate&&b==CampLantern)||(a==CampLantern&&b==CampCrate);
     public const int Pear=27,Apple=28,StripedShirt=29,LeafShirt=30,Notebook=31,PocketCamera=32,HandheldGame=33,WritingPaper=34,OakFloor=35,MeadowFloor=36,LeafWallpaper=37,SunsetWallpaper=38,LinenShirt=39,Orange=40,BerryShirt=41,PlainWritingPaper=42,SkyShirt=43,GlassesCase=44;
     public const int PineSapling=3,CherrySapling=26;
     public const int Acorns1000=22,Acorns10000=23,LegacyAcorns50000=24;
