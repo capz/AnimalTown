@@ -1,4 +1,4 @@
-// Source pin from capz/DolphinDotNet@82900f18cb02503135019663da82df5389aa595c
+// Source pin from capz/DolphinDotNet@94856a1d3ee4c2d3e839330a561eac0ea3e0f006
 // src/DolphinDotNet.GameCube/Dolphin/Input/KeyboardInput.cs
 // Remove when Capz.Hypercube.GameCube moves off the exact preview.441.1 dependency.
 namespace Dolphin.Input;
@@ -74,7 +74,8 @@ public sealed class KeyboardInput
         if(key==0||elapsedMilliseconds<=0||RepeatInterval<=0)return;
         remaining[port]-=elapsedMilliseconds;
         if(remaining[port]>0)return;
-        remaining[port]=RepeatInterval;
+        // Keep the original cadence across fractional frames. Skip missed repeats after a stall.
+        remaining[port]=RepeatInterval + remaining[port] % RepeatInterval;
         Emit(port,key,previous[port],16384);
     }
     private static char Decode(int code,bool shift,bool capsLock)

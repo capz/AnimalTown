@@ -2162,6 +2162,15 @@
         "Use Tab to complete names and the arrow keys to edit your draft.",
         "See typing and reactions above nearby players during visits."
       ]
+    },
+    {
+      "id": "keyboard-repeat-cadence-20261228",
+      "lines": [
+        "Held keyboard keys repeat more consistently at different frame rates.",
+        "The first repeat still starts after 450 milliseconds.",
+        "Later repeats keep their original 50 millisecond rhythm.",
+        "Long frames skip missed repeats to avoid bursts of letters."
+      ]
     }
   ]
 }
