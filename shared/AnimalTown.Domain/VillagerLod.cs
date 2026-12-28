@@ -26,6 +26,14 @@ public static class VillagerLod
         float distanceSquared=dx*dx+dz*dz;
         return distanceSquared<TextureBand*TextureBand?128:distanceSquared<4*TextureBand*TextureBand?64:32;
     }
+    // Use the same half-metre return guard as geometry. An actor that
+    // projects to fewer than 24 pixels needs only the resident base.
+    public static int TextureForView(float dx,float dz,float pixels,int previous)
+    {
+        if(pixels<=CoarsePixels)return 32;
+        int band=previous==0?TextureAtOffset(dx,dz):128>>SelectAuthored(dx,dz,previous==128?0:previous==64?1:2);
+        return pixels<FullPixels?Math.Min(band,64):band;
+    }
     public static int Select(float pixels,int previous)=>previous==0?(pixels<=CoarsePixels?1:0):(pixels>=FullPixels?0:1);
     // Authored packages carry a matching UV layout and texture chain at each
     // level. Keep their two distance boundaries separate from automatic mesh

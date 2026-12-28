@@ -38,6 +38,12 @@ internal sealed class UiFont
         return Font.FromAtlas(pages,glyphs,info[1],info[4]);
     }
 
+#if ANIMALTOWN_TMEM_GAME
+    internal void PinPages()
+    {
+        foreach(var page in texture.Pages)NativeTexturePreload.Promote(page);
+    }
+#endif
     internal void Release(bool evict=false)=>TextureCache.Release(texture,evict);
     internal static UiFont FromSystem()
     {

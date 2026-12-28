@@ -22,7 +22,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     private readonly UserOptions options;
     private UiFont? optionsHeading;
     private OptionsSnapshot originalOptions;
-    private readonly int[] rows=new int[DevConfig.SettingCount];
+    private readonly int[] rows=new int[DevConfig.SettingCount+1];
 #if ANIMALTOWN_ONLINE_PAIRING
     private string originalOrigin="",onlineOrigin="",onlineChannel="Unavailable";
     private readonly OnlineServiceStatus onlineStatus=new OnlineServiceStatus();
@@ -102,6 +102,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         for(int i=1;i<DevConfig.Count;i++)if(DevConfig.IsSetting(i)&&i!=DevConfig.GroundMipBandsIndex&&i!=DevConfig.SnowEnabledIndex){
             if(i==DevConfig.SnowDarknessIndex)rows[at++]=DevConfig.SnowEnabledIndex;
             rows[at++]=i;if(i==23)rows[at++]=DevConfig.GroundMipBandsIndex;
+            if(i==DevConfig.SdkPerformanceIndex)rows[at++]=DevConfig.TexturePreloadOption;
         }
     }
     internal static bool Run(DevConfig config,UserOptions options,out StartupTown? selectedTown,out bool saveConfig)
@@ -483,7 +484,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         string page=(first+1)+"-"+Math.Min(rows.Length,first+DebugPageSize)+" / "+rows.Length;
         font.Draw(ui,page,558-font.Measure(page,HelpScale),90,TitleArt.Ink,HelpScale);
         font.Draw(ui,DevConfig.IsSnowSlider(rows[debugSelected])?"Left/Right: change   A: reset":"A / Left / Right: change",74,342,TitleArt.Ink,HelpScale);
-        font.Draw(ui,"X: reset slider   B: save and close",74,371,TitleArt.Ink,HelpScale);
+        font.Draw(ui,rows[debugSelected]==DevConfig.TexturePreloadOption?"B: save and close   Restart game to apply":"X: reset slider   B: save and close",74,371,TitleArt.Ink,HelpScale);
         if(!saveIndicator.Busy)DrawStatus(DevConfig.SessionOnly(rows[debugSelected])?"Session only. Resets on restart.":dirty?"Changes will be saved to dev config.":DevConfigStorage.Status,74,404,492);
     }
     // Reflow only when a message changes. Keep two readable lines instead of
@@ -524,6 +525,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     }
     private string Label(int row)
     {
+        if(row==DevConfig.TexturePreloadOption)return config.TexturePreloadLabel;
         int value=config.Values[row];string toggle=value==0?"Off":"On";
         switch(row){
             case 0:return "Performance display: "+toggle;

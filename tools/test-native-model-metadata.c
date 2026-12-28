@@ -10,7 +10,7 @@
 
 typedef struct {
     unsigned width,height,levels,size;
-    int wrap_s,wrap_t,linear,cache;
+    int wrap_s,wrap_t;unsigned short linear,format;int cache;
     unsigned hash,package_offset,compact_offset;
     void *data;
 } DndTexture;

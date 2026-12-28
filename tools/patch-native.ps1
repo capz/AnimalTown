@@ -557,6 +557,16 @@ if($IsLinux){
 & python3 (Join-Path $Root 'tools/patch-model-textures.py') $nativeRoot
 if($LASTEXITCODE){throw 'Villager mip streaming patch failed'}
 
+& python3 (Join-Path $Root 'tools/patch-texture-preload.py') $nativeRoot
+if($LASTEXITCODE){throw 'GX texture residency patch failed'}
+if($IsLinux -and !$SkipTests){
+    $tmemCheck=Join-Path $Root 'out/native-tmem-layout-check'
+    & cc -std=c11 -O2 -Wall -Wextra -Werror (Join-Path $Root 'tests/native-tmem-layout.c') -o $tmemCheck
+    if($LASTEXITCODE){throw 'TMEM layout fixture compilation failed'}
+    & $tmemCheck
+    if($LASTEXITCODE){throw 'TMEM layout fixture failed'}
+}
+
 if($IsLinux -and !$SkipTests){
     $tintCheck=Join-Path $nativeRoot 'test-villager-tints'
     & cc -std=c11 -O1 -Wall -Wextra -Werror -ffunction-sections -fdata-sections "-I$(Join-Path $nativeRoot 'include')" "-I$(Join-Path $nativeRoot 'source')" (Join-Path $Root 'tools/test-native-tints.c') '-Wl,--gc-sections' -lm -o $tintCheck

@@ -41,7 +41,7 @@ int main(int argc,char **argv) {
         DndInstance first={.model=m},second={.model=m};
         unsigned baseline=m->bytes,coarse=texture_cache_bytes;
         assert(animaltown_model_texture_state(token,128,info)==-1);
-        assert(animaltown_model_texture(&first,0)->width==32&&coarse==4096+32);
+        assert(animaltown_model_texture(&first,0)->width==32&&m->texture[0].format==14&&coarse==512+32);
         assert(animaltown_model_texture_state(token,128,info)==-1);
         presented++;
         assert(animaltown_model_texture_state(token,32,info)==-1);
@@ -49,14 +49,14 @@ int main(int argc,char **argv) {
             assert(animaltown_model_texture_state(token,128,info)==edge);
             char name[256];snprintf(name,sizeof(name),"%.*s-tex%d-mip0.bin",(int)(suffix-path),path,edge);
             DndArray *page=read_asset(name);
-            assert(report[3]==edge*edge*4&&report[0]>=report[2]+report[3]);
+            assert(report[3]==edge*edge/2&&report[0]>=report[2]+report[3]);
             unsigned before=m->bytes;
             page->data[0]^=1;assert(animaltown_model_texture_apply(token,edge,page)==-1);page->data[0]^=1;
             m->budget=m->bytes;assert(animaltown_model_texture_apply(token,edge,page)==-2);m->budget=3*1024*1024;
             active=true;assert(animaltown_model_texture_apply(token,edge,page)==-1);active=false;
             assert(m->bytes==before&&animaltown_model_texture_apply(token,edge,page)==1);
             DndTexture *t=animaltown_model_texture(&first,0);
-            assert(t->width==(unsigned)edge&&t->levels==(edge==64?2u:3u)&&!memcmp(t->data,page->data,page->length));
+            assert(t->format==14&&t->width==(unsigned)edge&&t->levels==(edge==64?2u:3u)&&!memcmp(t->data,page->data,page->length));
             assert(m->bytes==baseline+report[2]&&texture_cache_bytes==coarse+report[2]);free(page);
         }
         // Interleave two actors sharing a ready model, as in a sorted batch.

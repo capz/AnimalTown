@@ -2126,6 +2126,33 @@
         "The build tools no longer package a separate benchmark app.",
         "Automated builds no longer run the experimental texture benchmark."
       ]
+    },
+    {
+      "id": "native-model-textures",
+      "lines": [
+        "Nearby villagers show more detail while using less texture memory.",
+        "The game keeps compact textures ready when you revisit a neighbor.",
+        "New settings start with more detailed ground textures.",
+        "Your existing ground detail setting stays the same."
+      ]
+    },
+    {
+      "id": "debug-texture-preload",
+      "lines": [
+        "You can now test GPU texture preloading in the debug menus.",
+        "Choose Off, Low, Medium or High on the title screen or in town.",
+        "Save the setting and restart the game to apply it.",
+        "The stats display shows texture memory use, misses and stalls."
+      ]
+    },
+    {
+      "id": "integrate-texture-residency-310",
+      "lines": [
+        "Texture preloading works with the expanded Depot storage search.",
+        "Both game builds use the same texture settings.",
+        "The live texture counters use the regular game overlay.",
+        "Builds keep the standalone benchmark disabled."
+      ]
     }
   ]
 }

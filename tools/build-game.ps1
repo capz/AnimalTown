@@ -1,5 +1,5 @@
 # OnlinePairing and OnlinePlay are accepted for older build commands. All console builds include both.
-param([switch]$SkipAssets,[switch]$NativeInProcess,[switch]$RunNativeTests,[string]$ValidationPlan='',[ValidateRange(0,7)][int]$RuntimeProfile=4,[switch]$OnlinePairing,[switch]$OnlinePlay)
+param([switch]$SkipAssets,[switch]$NativeInProcess,[switch]$RunNativeTests,[string]$ValidationPlan='',[ValidateRange(0,7)][int]$RuntimeProfile=4,[switch]$OnlinePairing,[switch]$OnlinePlay,[ValidateSet(0,128,256,512)][int]$TownTmemKiB=0)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 function Run([string]$File, [string[]]$Arguments) {
@@ -196,9 +196,10 @@ $sourceManifest = foreach($sourceFile in (& git ls-files --cached --others --exc
     if(Test-Path -LiteralPath $sourceFile -PathType Leaf){ "$sourceFile $((Get-FileHash -LiteralPath $sourceFile -Algorithm SHA256).Hash)" }
 }
 $featureIdentity="Online pairing: True`nOnline play: True"
+if($TownTmemKiB){$featureIdentity+="`nTown TMEM KiB: $TownTmemKiB"}
 $sourceDigest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes(($sourceManifest -join "`n")+"`n"+$featureIdentity)))
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','content-identity',$projectRoot,$gameFullCommit,$gameVersion,$sourceDigest,"$RuntimeProfile",$gameCommit)
-Run dotnet @('build','game/AnimalTown.GameCube','-c','Release','--no-restore','-v','quiet','-p:DepotProfile=false')
+Run dotnet @('build','game/AnimalTown.GameCube','-c','Release','--no-restore','-v','quiet','-p:DepotProfile=false',"-p:TownTmemKiB=$TownTmemKiB")
 Run dotnet @("$sdkRoot/tools/compiler/DolphinDotNet.Compiler.dll",'--bundle','game/AnimalTown.GameCube/bin/Release/net8.0/AnimalTown.GameCube.dll','out/native')
 VerifyNativeNetworking 'out/native'
 & (Join-Path $PSScriptRoot 'patch-native.ps1') -Root $projectRoot -SkipTests:(!$testPatches)
@@ -236,7 +237,7 @@ CompileNative 'out/native' 'apploader'
 # Compile the SD app independently. Its bootstrap cannot mount or borrow a
 # disc, including when a launcher supplies no argv. Keep both native bundles
 # separate so Make's cached objects cannot mix the two compile-time profiles.
-Run dotnet @('build','game/AnimalTown.GameCube','-c','Release','--no-restore','-v','quiet','-p:DepotProfile=true')
+Run dotnet @('build','game/AnimalTown.GameCube','-c','Release','--no-restore','-v','quiet','-p:DepotProfile=true',"-p:TownTmemKiB=$TownTmemKiB")
 Run dotnet @("$sdkRoot/tools/compiler/DolphinDotNet.Compiler.dll",'--bundle','game/AnimalTown.GameCube/bin/Release/net8.0/AnimalTown.GameCube.dll','out/native-depot')
 VerifyNativeNetworking 'out/native-depot'
 & (Join-Path $PSScriptRoot 'patch-native.ps1') -Root $projectRoot -NativeDirectory 'out/native-depot' -SkipTests:(!$testPatches -or !$validation.full)

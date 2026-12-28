@@ -150,14 +150,18 @@ int animaltown_model_texture_state(int token,float target,DndArray *info) {
     DndModel *m=dnd_model_find(token,false);
     if(!m||!m->town_textures||!m->ready||m->residency||m->restoring)return -1;
     struct TownModelTextures *d=m->town_textures;
-    if(target<=0){town_model_texture_drop(m);return -1;}
+    DndTexture *base=&m->texture[0];
+    if(target<=0||base->width!=32||base->height!=32||base->levels!=1||
+       base->size!=(base->format==14?512u:4096u)){
+        town_model_texture_drop(m);return -1;
+    }
     d->wanted=target>=128?128:target>=64?64:32;
     if(d->wanted<128)town_detail_release(m,&d->high);
     if(d->wanted<64)town_detail_release(m,&d->mid);
     out[1]=(int)(town_detail_charge(&d->mid)+town_detail_charge(&d->high));
     if(!d->first_frame||!dnd_device_fence_completed(d->first_frame)||d->wanted==32||d->high.data||(d->wanted==64&&d->mid.data))return -1;
     int edge=d->mid.data?128:64;
-    int source=edge*edge*4;
+    int source=m->texture[0].format==14?edge*edge/2:edge*edge*4;
     int charge=source+(int)(d->mid.data?d->mid.size:m->texture[0].size)+32;
     out[0]=charge+source+16*1024;out[2]=charge;out[3]=source;
     return edge;
@@ -194,9 +198,10 @@ int animaltown_model_texture_apply(int token,int edge,DndArray *source) {
     DndTexture *base=edge==64?&m->texture[0]:&d->mid;
     DndTexture *detail=edge==64?&d->mid:&d->high;
     if(detail->data)return 0;
-    unsigned w=(unsigned)edge,bytes=w*w*4;
+    unsigned w=(unsigned)edge,bytes=base->format==14?w*w/2:w*w*4;
+    unsigned required=m->texture[0].size*(edge==64?1u:5u);
     if(!dnd_device_fence_completed(d->first_frame)||d->wanted<w||!base->data||base->width!=w/2||base->height!=w/2||
-       source->length!=bytes||base->size!=(edge==64?4096u:20480u))return -1;
+       source->length!=bytes||base->size!=required)return -1;
     unsigned hash=dnd_model_hash(source->data,bytes);
     if(hash!=(edge==64?d->mid_hash:d->high_hash))return -1;
     *detail=*base;detail->width=w;detail->height=w;detail->levels=base->levels+1;

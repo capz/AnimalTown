@@ -12,6 +12,9 @@ using Hypercube;
 
 internal static class Program
 {
+    // Keep the GX layout fixed across title returns, even if a menu changes
+    // the setting before the first town loads.
+    private static int bootPreloadKiB;
     private static int Main()
     {
         RuntimeOptions.Service=FrameProfile.Service;
@@ -25,6 +28,7 @@ internal static class Program
         VillagerTints.Load();
         SaveCards.Initialize();
         var config=DevConfigStorage.Load();
+        bootPreloadKiB=config.TexturePreloadKiB;
         DevConfigStorage.ApplyGlobal(config);
         var options=UserOptionsStorage.Load();VideoOptions.Load(options);
         StartupSplash.Run();
@@ -118,6 +122,9 @@ internal static class Program
         AnimalTown.GameCube.NativeTexturePages.Collect();
         try{
             TownMusic.Start(clock.TownDay);
+#if ANIMALTOWN_TMEM_GAME
+            game.PinTownTextures(bootPreloadKiB);
+#endif
             long previous=Clock.Timestamp;double accumulator=0;
             while(true)
             {
@@ -126,7 +133,8 @@ internal static class Program
 #endif
                 FrameProfile.Begin();long loading=FrameProfile.Start();game.AdvanceLoading();FrameProfile.End(2,loading);
                 game.AdvanceResidency();long simulation=FrameProfile.Start();
-                long now=Clock.Timestamp;accumulator+=(now-previous)/1000000.0;previous=now;if(accumulator>.1334)accumulator=.1334;
+                long now=Clock.Timestamp;game.ObserveTextureFrame(now,now-previous);
+                accumulator+=(now-previous)/1000000.0;previous=now;if(accumulator>.1334)accumulator=.1334;
 #if ANIMALTOWN_ONLINE_PLAY
                 if(session.Online!=null)NativeFrame.OnlineProbe(2);
 #endif
@@ -314,7 +322,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private bool villagerLodTint;
     private const int SnowDarknessOption=46,SnowRimStrengthOption=47,SnowRimSpreadOption=48,SnowEnabledOption=50;
     private bool debugConfigDirty,textureFreeTreesSaved=true,textureFreeBuildingsSaved=true,cliffVisibilitySaved=true;
-    private static readonly int[] testingOptions={0,2,3,11,16,17,SnowEnabledOption,35,SeasonPreviewOption,TimePreviewOption,19,SnowDarknessOption,SnowRimStrengthOption,SnowRimSpreadOption,21,22,23,34,CliffVisibilityOption,36,37,38,31,32,ProfilingModeOption,ExportProfileOption,VillagerVisualOption,CloudsOption,VillagerMipOption,VillagerTintOption,TextureFreeTreesOption,TextureFreeBuildingsOption,AttentionFovOption};
+    private static readonly int[] testingOptions={0,2,3,11,16,17,SnowEnabledOption,35,SeasonPreviewOption,TimePreviewOption,19,SnowDarknessOption,SnowRimStrengthOption,SnowRimSpreadOption,21,DevConfig.TexturePreloadOption,22,23,34,CliffVisibilityOption,36,37,38,31,32,ProfilingModeOption,ExportProfileOption,VillagerVisualOption,CloudsOption,VillagerMipOption,VillagerTintOption,TextureFreeTreesOption,TextureFreeBuildingsOption,AttentionFovOption};
     private readonly int[] cloudMemory=new int[NativeMemory.SnapshotLength];
     private void SetClouds(bool enabled)
     {
@@ -913,7 +921,13 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(!keyboard.Connected)physicalDraft=null;
         bool editing=EditingSettings;
         HandleInput(p);
-        if(editing&&!EditingSettings&&!Saving)SaveMenuSettings();
+        bool nowEditing=EditingSettings;
+        if(editing!=nowEditing){
+            // The SDK panel covers the lower rows of the settings lists.
+            // Pause sampling here and start a fresh window back in gameplay.
+            if(!nowEditing&&!Saving)SaveMenuSettings();
+            DebugOverlay.PerformanceVisible=!nowEditing&&debugConfig.SdkPerformanceOverlay;
+        }
     }
     private void HandleInput(ControllerState p)
     {
@@ -986,6 +1000,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(!seasonFocused)renderDebug.CancelSeasonSelection();
         if(!timeFocused)renderDebug.CancelTimeSelection();
         if(!chord){
+            if(TestingFocused(DevConfig.TexturePreloadOption)&&(left||right)){AdjustTexturePreload(right?1:-1);return;}
             if(TestingFocused(AttentionFovOption)&&(left||right)){gaze.SetDegrees(gaze.Degrees+(right?1:-1));return;}
             if(TestingFocused(VillagerMipOption)&&(left||right)){AdjustVillagerMip(right?1:-1);return;}
             if(TestingFocused(CloudsOption)&&(left||right)){SetClouds(right);return;}
@@ -1189,6 +1204,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             case VillagerVisualOption:OpenVillagerVisuals();break;
             case AttentionFovOption:gaze.SetDegrees(VillagerGaze.DefaultDegrees);break;
             case VillagerMipOption:AdjustVillagerMip(1);break;
+            case DevConfig.TexturePreloadOption:AdjustTexturePreload(1);break;
             case VillagerTintOption:
                 villagerLodTint=NativeModelTextures.Tint(villagerLodTint?0:1)!=0;
                 break;
@@ -1227,7 +1243,6 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             case 19:renderDebug.ForceAttention=!renderDebug.ForceAttention;break;
             case DevConfig.SdkPerformanceIndex:
                 debugConfig.Adjust(DevConfig.SdkPerformanceIndex,1);
-                DebugOverlay.PerformanceVisible=debugConfig.SdkPerformanceOverlay;
                 break;
             case 22:renderDebug.GroundMipmaps=!renderDebug.GroundMipmaps;break;
             case 23:renderDebug.AdjustGroundMipDistance(1);break;
@@ -1238,6 +1253,11 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         }
     }
     private static string OnOff(bool value)=>value?"On":"Off";
+    private void AdjustTexturePreload(int direction)
+    {
+        debugConfig.Adjust(DevConfig.TexturePreloadOption,direction);
+        debugConfigDirty=true;
+    }
     private bool TestingFocused(int option)=>screen=="menu"&&menuTab==TestingTab&&TestingOption(selected)==option;
     private void ApplySnowSettings()
     {
@@ -1287,7 +1307,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             case SnowDarknessOption:return "Snow darkness: "+renderDebug.SnowDarkness+"%";
             case SnowRimStrengthOption:return "Snow rim strength: "+(renderDebug.SnowRimStrength*25)+"%";
             case SnowRimSpreadOption:return "Snow rim spread: "+(renderDebug.SnowRimSpread*25)+"%";
-            case DevConfig.SdkPerformanceIndex:return "SDK performance overlay: "+OnOff(DebugOverlay.PerformanceVisible)+" (session)";
+            case DevConfig.SdkPerformanceIndex:return "SDK performance overlay: "+OnOff(debugConfig.SdkPerformanceOverlay)+" (session)";
+            case DevConfig.TexturePreloadOption:return debugConfig.TexturePreloadLabel;
             case 22:return "Ground mipmaps: "+OnOff(renderDebug.GroundMipmaps);
             case 23:return "Ground mip switch: "+RenderDebugOptions.GroundMipDistanceLabel(renderDebug.GroundMipDistance);
             case 34:return "Ground mip bands: "+OnOff(renderDebug.ShowGroundMipBands);
@@ -2052,6 +2073,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         Text(screen=="lost"?(state.Visiting?"Town residents may collect these items. B close":"A collect   X undo visitor removal   B close"):
             TestingFocused(TextureFreeTreesOption)||TestingFocused(TextureFreeBuildingsOption)||TestingFocused(CliffVisibilityOption)?"A toggle and save    B close":
             TestingFocused(VillagerTintOption)?"A toggle    B close":
+            TestingFocused(DevConfig.TexturePreloadOption)?"A / Left / Right change   B save   Restart game to apply":
             TestingFocused(AttentionFovOption)?"Left/Right: 30-90 deg   A: reset to 80   B: close":
             TestingFocused(VillagerMipOption)?"Left/Right or A change    B close":
             TestingFocused(SeasonPreviewOption)?"Left/Right: choose   A: apply   B: close":

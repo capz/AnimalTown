@@ -26,6 +26,21 @@ internal static class ModelTextureMipChecks
     {
         void Check(bool ok,string message){if(!ok)throw new InvalidDataException(message);}
         byte[] original=Fixture(),low=ModelTextureMips.Split(original,out var mid,out var high);
+        Check(ModelTextureCook.Cook(original)==original,"Smooth-alpha chain was compressed");
+        var opaque=ModelLodCooker.Sections(original);
+        for(int tile=32;tile<opaque[3].Length;tile+=64)
+            for(int j=0;j<32;j+=2)opaque[3][tile+j]=255;
+        byte[] packed=ModelTextureCook.Cook(ModelLodCooker.Package(opaque,2),streamed:true);
+        Check(ModelTextureCook.Cook(packed,streamed:true)==packed,"Second cook changed the CMPR chain");
+        byte[] resident=ModelTextureMips.Split(packed,out var medium,out var fine);
+        var baseTexture=ModelLodCooker.Sections(resident)[3];
+        Check(baseTexture.Length==32+512&&medium.Length==2048&&fine.Length==8192,"CMPR page dimensions");
+        Check(BinaryPrimitives.ReadInt32BigEndian(baseTexture.AsSpan(24))==DolphinDotNet.Imaging.ModelTexture.Cmpr&&
+            BinaryPrimitives.ReadUInt32BigEndian(resident.AsSpan(116))==ModelMemoryPlan.Hash(medium)&&
+            BinaryPrimitives.ReadUInt32BigEndian(resident.AsSpan(120))==ModelMemoryPlan.Hash(fine),"CMPR descriptor or page hash");
+        opaque[3][32+65536]=0;
+        byte[] cutout=ModelLodCooker.Package(opaque,2);
+        Check(ModelTextureCook.Cook(cutout,streamed:true)==cutout,"Filtered cutout chain lost coverage");
         byte[] emissive=Fixture(emissionOnly:true);
         try{ModelTextureMips.Split(emissive,out _,out _);throw new Exception("Unlit atlas accepted");}catch(InvalidDataException){}
         Check(VillagerLighting.Normalize(emissive)&&emissive.SequenceEqual(original),"Emission-only atlas should match the ordinary lit material exactly");
