@@ -97,3 +97,15 @@ Check(edit.Text=="Hello\nMia"&&!edit.Replace("1234"),"Multiline limits");
 Frame(idle,0,0,"");
 Frame(0x1400000,0,0,"\0");
 Check(keyboard.Code(0)==64,"F1 shortcut");
+
+var repeat=new Dolphin.Input.KeyboardInput();
+repeat.Sample(1,idle);
+repeat.Sample(1,idle|(0x10<<16));
+repeat.BeginFrame();
+repeat.Advance(1,466);
+Check(repeat.Count==1&&repeat.Repeat(0),"First repeat");
+repeat.BeginFrame();
+repeat.Advance(1,33);
+Check(repeat.Count==0,"Early repeat");
+repeat.Advance(1,1);
+Check(repeat.Count==1&&repeat.Character(0)=='a',"Repeat cadence drift");
