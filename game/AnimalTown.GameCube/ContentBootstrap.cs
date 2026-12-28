@@ -24,11 +24,7 @@ internal static class ContentBootstrap
         // Swiss calls GC Loader paths dvd:/. A standalone app must never
         // probe or borrow the currently inserted physical/ODE disc instead.
         options.DvdSource=LaunchContentDvdSource.GcLoader;
-#if ANIMALTOWN_TMEM_BENCHMARK
-        const string appFolder="apps/animaltown-tmem-benchmark";
-#else
         const string appFolder="Games/AnimalTown";
-#endif
         // Resolve argv[0] alone so a failed fallback search is never repeated.
         var result=LaunchContent.Mount(options);
         if(result.Failure==LaunchContentFailure.MissingLaunchPath||
@@ -38,11 +34,7 @@ internal static class ContentBootstrap
             // A reachable installation that fails validation stays authoritative.
             foreach(var attempt in result.Attempts)
                 DebugOverlay.WriteLine("ANIMALTOWN LAUNCH PATH UNAVAILABLE "+attempt.RootPath+" failure="+(int)attempt.Failure+" mount="+(int)attempt.MountFailure);
-            options.Fallbacks=new[]{
-                new LaunchContentLocation(MountConfiguration.BlockVolume(StorageDevice.SdSerialPort2),appFolder),
-                new LaunchContentLocation(MountConfiguration.BlockVolume(StorageDevice.SdSlotB),appFolder),
-                new LaunchContentLocation(MountConfiguration.BlockVolume(StorageDevice.GcLoader),appFolder)
-            };
+            options.Fallbacks=LaunchContentLocation.AppFallbacks(appFolder);
             result=LaunchContent.Mount("",options);
         }
 #else
@@ -56,7 +48,7 @@ internal static class ContentBootstrap
                 DebugOverlay.WriteLine("ANIMALTOWN CONTENT REJECTED "+attempt.RootPath+" failure="+(int)attempt.Failure+" mount="+(int)attempt.MountFailure);
             throw new InvalidOperationException(DiscInstallation
                 ?"The mounted disc is not a complete copy of this AnimalTown build."
-                :"AnimalTown app assets not found or rejected (failure "+(int)result.Failure+"). Keep the complete app beside its DOL; for fallback discovery install Games/AnimalTown on SD2SP2, Slot B SD Gecko or GC Loader.");
+                :"AnimalTown app assets not found or rejected (failure "+(int)result.Failure+"). Keep the complete app beside its DOL; for fallback discovery install Games/AnimalTown on SD2SP2, either SD Gecko, GC Loader, FlippyDrive SD or Wiikey Fusion.");
         }
         var selected=result.Content!;
         try{ContentPaths.Select(selected.RootPath);}
@@ -83,9 +75,6 @@ internal static class ContentBootstrap
         // An exact build with a partial payload must fail, never borrow assets.
 #if ANIMALTOWN_DEPOT
         Require(candidate,"default.dol");
-#if ANIMALTOWN_TMEM_BENCHMARK
-        Require(candidate,"tmem-benchmark.cfg");
-#endif
 #endif
         for(int i=0;i<requiredFiles.Length;i++)Require(candidate,requiredFiles[i]);
         return true;
