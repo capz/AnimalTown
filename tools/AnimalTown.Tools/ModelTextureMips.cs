@@ -1,8 +1,9 @@
 using System.Buffers.Binary;
 using System.Text.RegularExpressions;
 using AnimalTown;
+using DolphinDotNet.Imaging;
 
-// Villagers have one authored GX RGBA8 atlas. The compatibility model is
+// Villagers have one native GX atlas. The compatibility model is
 // the full input on incremental builds. Both geometry variants share its pages.
 internal static class ModelTextureMips
 {
@@ -16,21 +17,30 @@ internal static class ModelTextureMips
         var sections=ModelLodCooker.Sections(original);
         VillagerLighting.RequireLit(sections[2]);
         byte[] tx=sections[3];
-        if(tx.Length!=32+81920||Int(tx,0)!=1||Int(tx,4)!=128||Int(tx,8)!=128||Int(tx,12)!=2||Int(tx,28)!=81920)
-            throw new InvalidDataException("Expected one 128 + 64 RGBA8 villager atlas");
-        high=tx.AsSpan(32,65536).ToArray();
-        mid=tx.AsSpan(32+65536,16384).ToArray();
+        bool cmpr=tx.Length>=32&&(Int(tx,24)&~1)==ModelTexture.Cmpr;
+        int fine=ModelTexture.LevelBytes(128,128,cmpr),middle=ModelTexture.LevelBytes(64,64,cmpr);
+        if(tx.Length!=32+fine+middle||Int(tx,0)!=1||Int(tx,4)!=128||Int(tx,8)!=128||Int(tx,12)!=2||Int(tx,28)!=fine+middle)
+            throw new InvalidDataException("Expected one 128 + 64 native villager atlas");
+        high=tx.AsSpan(32,fine).ToArray();
+        mid=tx.AsSpan(32+fine,middle).ToArray();
         // Reuse the game's alpha-weighted sampler and tiled GX encoder.
         byte[] source=new byte[32+mid.Length],rgba=new byte[32*32*4];
-        BinaryPrimitives.WriteInt32LittleEndian(source.AsSpan(8),6);
+        BinaryPrimitives.WriteInt32LittleEndian(source.AsSpan(8),cmpr?14:6);
         BinaryPrimitives.WriteInt32LittleEndian(source.AsSpan(12),64);
         BinaryPrimitives.WriteInt32LittleEndian(source.AsSpan(16),64);
         mid.CopyTo(source,32);
         TexturePixels.Resample(source,0,0,64,64,rgba,32,32);
         byte[] low=TexturePixels.Encode(rgba,32,32,6);
         tx=tx.AsSpan(0,32+low.Length).ToArray();
+        Put(tx,24,Int(tx,24)&1);
         Put(tx,4,32);Put(tx,8,32);Put(tx,12,1);Put(tx,28,low.Length);
-        low.CopyTo(tx,32);sections[3]=tx;
+        low.CopyTo(tx,32);
+        if(cmpr){
+            var record=ModelTexture.Compress(tx.AsSpan(4));
+            if(Int(record,20)<2)throw new InvalidDataException("Cannot mix texture formats in a GX mip chain.");
+            Array.Resize(ref tx,4+record.Length);record.CopyTo(tx,4);
+        }
+        sections[3]=tx;
         byte[] result=ModelEyes.Preserve(original,ModelLodCooker.Package(sections,Int(original,4)));
         Put(result,112,Marker);
         Put(result,116,unchecked((int)ModelMemoryPlan.Hash(mid)));
@@ -41,6 +51,7 @@ internal static class ModelTextureMips
     {
         string directory=Path.Combine(root,"out/disc");
         if(restore){
+            ModelTextureCook.Stage(directory);
             foreach(string path in Directory.GetFiles(directory))if(Companion(Path.GetFileName(path)))File.Delete(path);
         }
         foreach(string model in VillagerAppearance.Models){

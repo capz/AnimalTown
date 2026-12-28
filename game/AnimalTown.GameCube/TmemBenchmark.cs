@@ -9,14 +9,6 @@ using Dolphin.Memory;
 using Dolphin.Timing;
 using Hypercube.GameCube;
 
-internal static class NativeTmemBenchmark
-{
-    internal static int Configure(int kib)=>throw new PlatformNotSupportedException("Native TMEM benchmark bridge required");
-    internal static int Promote(Texture2D texture)=>throw new PlatformNotSupportedException("Native TMEM benchmark bridge required");
-    internal static int Stats(int[] stats)=>throw new PlatformNotSupportedException("Native TMEM benchmark bridge required");
-    internal static int Stop()=>throw new PlatformNotSupportedException("Native TMEM benchmark bridge required");
-}
-
 // Explicit marker beside the DOL, never a saved production setting. One cold
 // process per mode/budget makes TMEM ownership and comparison reproducible.
 internal static class TmemBenchmark
@@ -72,15 +64,16 @@ internal static class TmemBenchmark
         string mode=world?"world":"texture";
         DebugOverlay.WriteLine("ANIMALTOWN TMEM START "+mode+" "+kib+" "+BuildInfo.Commit);
         try{
+            if(!Aram.Initialize(2*1024*1024))throw new InvalidOperationException("Benchmark ARAM initialization failed");
             if(world){
-                if(!Aram.Initialize(2*1024*1024))throw new InvalidOperationException("Benchmark ARAM initialization failed");
                 var configDefaults=new DevConfig(RuntimeOptions.Mode);
                 // Fix geometry/detail demands across budgets. The ordinary
                 // scene renderer is unchanged; gameplay/jobs/network are not run.
                 configDefaults.Values[18]=2; // Summer
                 using var game=new TownGame(configDefaults,TownSession.Benchmark());
                 WarmWorld(game);
-                Snapshot(before,memBefore);
+                Counter(4); // Exercise recovery outside the measurement window.
+                Snapshot(before,memBefore);Counter(1);
                 for(int i=0;i<Samples;i++){
                     Seconds=(i+1)/30.0;
                     long start=Clock.Timestamp;
@@ -90,8 +83,9 @@ internal static class TmemBenchmark
                 Snapshot(after,memAfter);
             }else{
                 using var scene=new TextureScene();
+                Counter(4);
                 for(int i=0;i<WarmFrames;i++)scene.Frame();
-                Snapshot(before,memBefore);
+                Snapshot(before,memBefore);Counter(1);
                 for(int i=0;i<Samples;i++){
                     long start=Clock.Timestamp;scene.Frame();Record(sample,i,start);
                 }
@@ -103,7 +97,7 @@ internal static class TmemBenchmark
                 throw new InvalidOperationException("Texture residency changed or allocation failed during measurement");
             WriteReport(mode,kib,sample,before,after,memBefore,memAfter);
         }finally{
-            LoadingScreen.Finish();TextureCache.TrimUnused();Active=false;
+            Counter(3);LoadingScreen.Finish();TextureCache.TrimUnused();Active=false;
             if(NativeTmemBenchmark.Stop()!=1)throw new InvalidOperationException("TMEM benchmark left a live texture owner");
         }
         return true;
@@ -126,6 +120,13 @@ internal static class TmemBenchmark
         }
     }
 
+    private static readonly int[] gp=new int[2];
+    private static long stallClocks,stalls,missClocks,misses;
+    private static void Counter(int command)
+    {
+        gp[0]=command;
+        if(NativeTmemBenchmark.Stats(gp)!=1)throw new InvalidOperationException("GX counter bridge unavailable");
+    }
     private static void Snapshot(int[] stats,int[] memory)
     {
         if(NativeTmemBenchmark.Stats(stats)!=1||NativeMemory.Read(memory)!=1)
@@ -142,6 +143,13 @@ internal static class TmemBenchmark
         sample[i+2]=GpuProfiler.RetraceWaitMicroseconds;sample[i+3]=gpu.DrawSubmissions;
         sample[i+4]=gpu.Triangles;sample[i+5]=gpu.TextureBindings;
         sample[i+6]=GpuProfiler.MaterialChanges;sample[i+7]=unchecked((int)NativeFrame.Presentations());
+        Counter(0);
+        if(frame<Samples/2){
+            stallClocks+=unchecked((uint)gp[0]);stalls+=unchecked((uint)gp[1]);
+            if(frame+1==Samples/2)Counter(2);
+        }else{
+            missClocks+=unchecked((uint)gp[0]);misses+=unchecked((uint)gp[1]);
+        }
         if(frame>0&&unchecked(sample[i+7]-sample[i-1])!=1)throw new InvalidOperationException("Expected exactly one completed presentation per sample");
     }
 
@@ -155,6 +163,8 @@ internal static class TmemBenchmark
             ",live_released_bytes="+after[1]+",reserved_bytes="+after[2]+",offered_bytes="+after[3]+
             ",admitted="+after[4]+",live_textures="+after[5]+",preload_binds="+(after[6]-before[6])+
             ",normal_draw_path_binds="+(after[7]-before[7])+",denied="+after[8]+",benchmark_state_bytes="+after[9]+
+            ",tx_stall_clocks="+stalls+",tx_window_clocks="+stallClocks+
+            ",tc_misses="+misses+",tc_window_clocks="+missClocks+
             ",free_mem1_start="+memBefore[0]+",free_mem1_end="+memAfter[0]+",mean_frame_us="+(total/Samples)+",max_frame_us="+maximum;
         DebugOverlay.WriteLine("ANIMALTOWN TMEM RESULT "+metadata);
         // Persist only after the measured frames. Logs remain usable on a
@@ -189,7 +199,7 @@ internal static class TmemBenchmark
         private readonly GraphicsDevice device=GraphicsDevice.Default;
         private readonly Draw2D ui;
         private readonly Texture2D?[] icons=new Texture2D?[ItemIconSheet.Count];
-        private readonly Texture2D?[] water=new Texture2D?[WaterTextureCatalog.Count];
+        private WaterMaterial? water;
         private CachedTexture? headings;
         private UiFont? font;
         internal TextureScene()
@@ -208,10 +218,8 @@ internal static class TmemBenchmark
                 }
                 headings=TextureCache.Load(ContentPaths.Asset("gorditas-bold.dndtex"),atlas:true);
                 foreach(var page in headings.Pages)Promote(page);
-                for(int i=0;i<water.Length;i++){
-                    var t=WaterTextureAssets.TryLoad(WaterTextureCatalog.Role(i))??throw new IOException("Missing benchmark water texture");
-                    water[i]=t;Promote(t);
-                }
+                // Reuse the game's procedural fallback when optional artwork is absent.
+                water=new WaterMaterial();
                 AnimalTown.GameCube.NativeTexturePages.Collect();
             }catch{Dispose();throw;}
         }
@@ -221,7 +229,7 @@ internal static class TmemBenchmark
             ui.Begin();int tile=0;
             foreach(var icon in icons)DrawTile(icon!,tile++);
             foreach(var page in headings!.Pages)DrawTile(page,tile++);
-            foreach(var t in water)DrawTile(t!,tile++);
+            for(int i=0;i<7;i++)DrawTile(water!.BenchmarkTexture(i),tile++);
             // Exercise every IPL page, including glyphs the real HUD rarely uses.
             font!.Draw(ui," !\"#$%&'()*+,-./0123456789:;<=>?@",8,410,Color32.White,.64f);
             font.Draw(ui,"ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^`_abcdefghijklmnopqrstuvwxyz{|}~"+UiFont.Currency,8,435,Color32.White,.64f);
@@ -234,7 +242,7 @@ internal static class TmemBenchmark
         }
         public void Dispose()
         {
-            foreach(var t in icons)t?.Dispose();foreach(var t in water)t?.Dispose();
+            foreach(var t in icons)t?.Dispose();water?.Dispose();
             if(headings!=null){TextureCache.Release(headings,true);headings=null;}
             font?.Release(true);font=null;ui.Dispose();TextureCache.TrimUnused();
         }

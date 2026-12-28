@@ -1,4 +1,4 @@
-"""Experimental GX texture residency, active only for a standalone benchmark.
+"""Optional GX texture residency for the standalone benchmark and qualified gameplay profiles.
 
 Do not silently adapt to changed SDK internals: the verified anchors must
 match the bundled SDK before any console candidate can be built.
@@ -16,7 +16,7 @@ def replace_once(path,old,new):
     assert s.count(old)==1,(str(path),old,s.count(old))
     path.write_text(s.replace(old,new,1))
 
-for name in ('native-tmem-benchmark.h','native-tmem-layout.h'):
+for name in ('native-tmem-benchmark.h','native-tmem-layout.h','dnd_gx_preload.h','dnd_gx_profile.h'):
     shutil.copyfile(here/name,root/'include'/name)
 shutil.copyfile(here/'native-tmem-benchmark.c',root/'source/animaltown_tmem_benchmark.c')
 
@@ -66,6 +66,7 @@ for method,args,body in (
     ('Promote','intptr_t a0','int32_t token=0;if(!a0)return 0;memcpy(&token,(uint8_t*)a0+sizeof(DndObject),4);return animaltown_tmem_promote_token(token);'),
     ('Stats','intptr_t a0','DndArray *a=(DndArray*)a0;if(!a||a->element_size!=4||a->elements_are_references)return -1;return animaltown_tmem_stats((int*)a->data,(int)a->length);'),
     ('Stop','void','return animaltown_tmem_stop();')):
+    if "--game" in sys.argv and method in ("Stats","Stop"):continue
     # Generated parameter names can change; normalize the bridge signature.
     signature=r'void' if args=='void' else r'intptr_t \w+'
     pattern=r'intptr_t (dnd_value_AnimalTown_GameCube_NativeTmemBenchmark_'+method+r'_[a-z0-9]+)\('+signature+r'\) \{.*?\n\}'

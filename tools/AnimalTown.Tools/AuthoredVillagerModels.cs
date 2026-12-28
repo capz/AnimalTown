@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using AnimalTown;
+using DolphinDotNet.Imaging;
 
 // Whole authored UV/material/texture bundles. Source exports stay untouched;
 // staging normalizes Scene scale, native triangle winding and body lighting.
@@ -71,14 +72,17 @@ internal static class AuthoredVillagerModels
         }
 
         byte[] textures=sections[3];int edge=Edge(name,lod),levels=Mips(name,lod),at=4;
-        if(Int(textures,0)!=2)throw new InvalidDataException("Authored model must retain both material textures.");
-        var maps=new TextureInfo[2];
+        int mapCount=normalized?1:2;
+        if(Int(textures,0)!=mapCount)throw new InvalidDataException("Unexpected authored texture count.");
+        var maps=new TextureInfo[mapCount];
         for(int i=0;i<maps.Length;i++){
             if(at>textures.Length-28)throw new InvalidDataException("Truncated authored texture descriptor.");
             int width=Int(textures,at),height=Int(textures,at+4),mips=Int(textures,at+8),size=Int(textures,at+24),expected=0;
-            for(int level=0;level<levels;level++)expected+=(edge>>level)*(edge>>level)*4;
+            int filter=Int(textures,at+20);
+            bool compressed=(filter&~1)==ModelTexture.Cmpr;
+            for(int level=0;level<levels;level++)expected+=ModelTexture.LevelBytes(edge>>level,edge>>level,compressed);
             if(width!=edge||height!=edge||mips!=levels||size!=expected||at>textures.Length-28-size||
-               Int(textures,at+12) is <0 or >2||Int(textures,at+16) is <0 or >2||Int(textures,at+20) is <0 or >1)
+               Int(textures,at+12) is <0 or >2||Int(textures,at+16) is <0 or >2||(filter&~1)!=0&&(!normalized||!compressed))
                 throw new InvalidDataException("Authored texture layout differs from its declared LOD: "+name+"/"+lod);
             maps[i]=new(width,height,mips,size,Int(package,68)+at+28);at+=28+size;
         }
@@ -189,6 +193,7 @@ internal static class AuthoredVillagerModels
         VillagerLighting.Normalize(result);
         flipped=NativeModelWinding.Normalize(result);
         if(NativeModelWinding.Normalize(result)!=0)throw new InvalidDataException("Authored model winding is not stable.");
+        result=ModelTextureCook.Cook(result,true);
         Inspect(result,name,lod);
         return result;
     }
@@ -224,7 +229,7 @@ internal static class AuthoredVillagerModels
         foreach(var file in staged)File.WriteAllBytes(Path.Combine(directory,file.Key),file.Value);
         Validate(directory);ValidateSources(root);
         File.WriteAllText(Path.Combine(root,"out/authored-model-audit.json"),JsonSerializer.Serialize(new{schema=1,models=reports},new JsonSerializerOptions{WriteIndented=true})+"\n");
-        Console.WriteLine($"Staged {reports.Count} authored villager LOD packages with normalized Scene roots, native winding, lit materials and preserved UV/texture/eye/tint data.");
+        Console.WriteLine($"Staged {reports.Count} authored villager LOD packages with normalized Scene roots, native winding, lit materials and native textures and preserved UV/eye/tint data.");
     }
 
     internal static void Validate(string directory)
@@ -272,14 +277,17 @@ internal static class AuthoredVillagerModels
                 string sourcePath=VillagerAuthoredModels.SourceFile(name,lod);byte[] source=File.ReadAllBytes(Path.Combine(root,sourcePath)),cooked=first[VillagerAuthoredModels.ModelFile(name,lod)];
                 Check(source.SequenceEqual(File.ReadAllBytes(Path.Combine(temporary,sourcePath))),"source export changed");
                 byte[][] original=ModelLodCooker.Sections(source),result=ModelLodCooker.Sections(cooked);
-                foreach(int section in new[]{3,4,5})Check(original[section].SequenceEqual(result[section]),"texture, skin or animation bytes changed");
+                foreach(int section in new[]{4,5})Check(original[section].SequenceEqual(result[section]),"skin or animation bytes changed");
+                int second=4+28+Int(original[3],28);
+                byte[] encoded=ModelTexture.Compress(original[3].AsSpan(second));
+                Check(Int(result[3],0)==1&&result[3].AsSpan(4).SequenceEqual(encoded),"incorrect body atlas retained");
                 // The supplied bundles use atlas 1 for the body. Keep the
                 // default material, opacity, cutoff and face flags byte-exact.
                 byte[] expected=original[2].ToArray();
                 const int body=4+40;
                 Check(Int(expected,0)==2&&Int(expected,body+32)==1&&Int(expected,body+36)==2,"unexpected source body material");
                 for(int channel=0;channel<3;channel++)Put(expected,body+4*channel,BitConverter.SingleToInt32Bits(1));
-                Put(expected,body+16,1);Put(expected,body+32,-1);Put(expected,body+36,0);
+                Put(expected,body+16,0);Put(expected,body+32,-1);Put(expected,body+36,0);
                 Check(expected.SequenceEqual(result[2]),"authored body should use its original color map as lit albedo");
                 Check(original[0].AsSpan(0,100).SequenceEqual(result[0].AsSpan(0,100))&&original[0].AsSpan(112).SequenceEqual(result[0].AsSpan(112)),"a non-root rig transform changed");
                 int at=4;

@@ -22,9 +22,8 @@ static inline bool town_tmem_layout(TownTmemLayout *p,int kib) {
     }
     return offset<=TOWN_TMEM_BANK-p->bank_bytes;
 }
-/* Non-mipmapped, non-RGBA8 images occupy one region. No eviction or reuse
- * during the run: once an image is destroyed its reservation remains empty
- * until restart. This makes allocation and source retirement unambiguous. */
+/* The owner can recycle vacant equal-size slots without advancing either
+ * bank. Only previously unused ranges need a new reservation. */
 static inline bool town_tmem_reserve(TownTmemLayout *p,uint32_t bytes,uint32_t *address) {
     if(!bytes||(bytes&31)||bytes>p->bank_bytes)return false;
     for(unsigned bank=0;bank<2;bank++){

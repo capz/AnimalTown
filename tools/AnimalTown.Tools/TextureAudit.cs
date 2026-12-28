@@ -85,7 +85,7 @@ internal static class TextureAudit
                 string authoredSha=Convert.ToHexString(SHA256.HashData(bytes));
                 for(int i=0;i<authored.Textures.Length;i++){
                     var texture=authored.Textures[i];
-                    records.Add(new{source="dvd:/"+Path.GetFileName(path)+"#texture="+i,sourceSha=authoredSha,width=texture.Width,height=texture.Height,levels=texture.Levels,residentBytes=texture.Bytes,payloadSha=Convert.ToHexString(SHA256.HashData(bytes.AsSpan(texture.Offset,texture.Bytes))),policy="authored-whole-model-lod",lod=authoredLod});
+                    records.Add(new{source="dvd:/"+Path.GetFileName(path)+"#texture="+i,sourceSha=authoredSha,width=texture.Width,height=texture.Height,levels=texture.Levels,format=Read(texture.Offset-8)>1?14:6,residentBytes=texture.Bytes,payloadSha=Convert.ToHexString(SHA256.HashData(bytes.AsSpan(texture.Offset,texture.Bytes))),policy="authored-whole-model-lod",lod=authoredLod});
                 }
                 models++;continue;
             }
@@ -113,14 +113,14 @@ internal static class TextureAudit
                 if(streamed!=(Read(112)==ModelTextureMips.Marker))throw new InvalidDataException("Unexpected streaming marker: "+path);
                 int expectedLevels=streamed?1:Math.Min(width,height)>=8?2:1;
                 if(levels!=expectedLevels)throw new InvalidDataException("Model texture must carry base plus one half-size mip when dimensions allow: "+path);
-                records.Add(new{source="dvd:/"+Path.GetFileName(path)+"#texture="+i,sourceSha,width,height,levels,residentBytes=size,payloadSha=Convert.ToHexString(SHA256.HashData(bytes.AsSpan(at,size)))});at+=size;
+                records.Add(new{source="dvd:/"+Path.GetFileName(path)+"#texture="+i,sourceSha,width,height,levels,format=Read(at-8)>1?14:6,residentBytes=size,payloadSha=Convert.ToHexString(SHA256.HashData(bytes.AsSpan(at,size)))});at+=size;
             }
             if(at!=start+length)throw new InvalidDataException("Model texture section trailing bytes");models++;
         }
         foreach(string model in VillagerAppearance.Models.Where(model=>!VillagerAuthoredModels.Contains(model)))foreach(int edge in new[]{64,128}){
             string name=ModelTextureMips.PageName(model,edge);
             byte[] page=File.ReadAllBytes(Path.Combine(root,"out/disc",name));
-            records.Add(new{source="dvd:/"+name,width=edge,height=edge,levels=1,bytes=page.Length,payloadSha=Convert.ToHexString(SHA256.HashData(page)),policy="optional-villager-rgba8"});
+            records.Add(new{source="dvd:/"+name,width=edge,height=edge,levels=1,format=page.Length==edge*edge/2?14:6,bytes=page.Length,payloadSha=Convert.ToHexString(SHA256.HashData(page)),policy=page.Length==edge*edge/2?"optional-villager-cmpr":"optional-villager-rgba8"});
         }
         foreach(string path in Directory.GetFiles(Path.Combine(root,"out/disc"),"*.dndtex").Order())
         {
@@ -238,6 +238,6 @@ internal static class TextureAudit
         if(buildingVertexColorModels!=BuildingCatalog.Count*7)throw new InvalidDataException("Expected texture-free models for all building parts");
         string originals=Path.Combine(root,"out/floor-sources.json");if(File.Exists(originals))records.Add(new{floorSourceProvenance=JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(originals))});
         File.WriteAllText(Path.Combine(root,"out/texture-audit.json"),JsonSerializer.Serialize(records,new JsonSerializerOptions{WriteIndented=true}));
-        Console.WriteLine($"Texture audit: {models} imported variants; generated villager atlases capped at 128px, authored bundles retain their declared maps/mips, other models use 128/256px; generated trees share {LowPolyTree.DetailBytes} native texture bytes");
+        Console.WriteLine($"Texture audit: {models} imported variants; generated villager atlases capped at 128px, authored bundles retain sampled maps and mip levels, other models use 128/256px; generated trees share {LowPolyTree.DetailBytes} native texture bytes");
     }
 }

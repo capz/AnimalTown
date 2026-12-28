@@ -25,6 +25,20 @@ internal sealed class WaterMaterial : IDisposable
         rippleMotion=new ScrollingTextureLayer(new Vector2(-.018f,.035f),new Vector2(1.35f,1.35f));
     internal bool FoamEnabled=true;
 
+#if ANIMALTOWN_TMEM_BENCHMARK
+    internal Texture2D BenchmarkTexture(int i)=>i switch{
+        0=>ripples,1=>distortion,2=>bedColor,3=>caustics,4=>oceanRipples,5=>oceanDistortion,_=>shoreFoam
+    };
+#endif
+#if ANIMALTOWN_TMEM_GAME
+    internal void PinImages()
+    {
+        NativeTmemBenchmark.Promote(ripples);NativeTmemBenchmark.Promote(distortion);
+        NativeTmemBenchmark.Promote(bedColor);NativeTmemBenchmark.Promote(caustics);
+        NativeTmemBenchmark.Promote(oceanRipples);NativeTmemBenchmark.Promote(oceanDistortion);
+        NativeTmemBenchmark.Promote(shoreFoam);
+    }
+#endif
     internal WaterMaterial()
     {
         try{

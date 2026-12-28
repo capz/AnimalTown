@@ -1,6 +1,13 @@
 # Mipmaps, streaming and asynchronous work
 
-## Applied texture policy
+## Current model policy
+
+The [native model texture policy](model-texture-residency.md) supersedes
+the model sizing and streaming estimates below. Generated villagers have
+a permanent 32px base and optional 64px and 128px levels. Authored models
+retain the UV layout and mip chain of their selected geometry.
+
+## Original texture policy
 
 The later [ground mip controls](world-debug-controls.md) supersede the two-level
 limit below for outdoor floor/cap/lip textures: those now generate a complete

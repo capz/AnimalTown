@@ -119,6 +119,9 @@ internal static class Program
         AnimalTown.GameCube.NativeTexturePages.Collect();
         try{
             TownMusic.Start(clock.TownDay);
+#if ANIMALTOWN_TMEM_GAME
+            game.PinTownTextures();
+#endif
             long previous=Clock.Timestamp;double accumulator=0;
             while(true)
             {
@@ -127,7 +130,8 @@ internal static class Program
 #endif
                 FrameProfile.Begin();long loading=FrameProfile.Start();game.AdvanceLoading();FrameProfile.End(2,loading);
                 game.AdvanceResidency();long simulation=FrameProfile.Start();
-                long now=Clock.Timestamp;accumulator+=(now-previous)/1000000.0;previous=now;if(accumulator>.1334)accumulator=.1334;
+                long now=Clock.Timestamp;game.ObserveTextureFrame(now,now-previous);
+                accumulator+=(now-previous)/1000000.0;previous=now;if(accumulator>.1334)accumulator=.1334;
 #if ANIMALTOWN_ONLINE_PLAY
                 if(session.Online!=null)NativeFrame.OnlineProbe(2);
 #endif

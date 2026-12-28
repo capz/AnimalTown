@@ -241,7 +241,8 @@ internal static class TownWorkChecks
     private static void ShopCamera()
     {
         var state=new GameState(209){Space=TownShop.Room,Z=2};
-        const float size=5;
+        float size=BuildingWorld.Size(state,TownShop.Room),center=size*.5f;
+        Require(size==5,"The starter shop uses a five-tile room");
         var camera=new InteriorCamera();
         camera.Configure(BuildingCatalog.Shop);
         foreach(bool wide in new[]{true,false}){
@@ -279,7 +280,7 @@ internal static class TownWorkChecks
                         camera.TickShopConversation(false);
                     }
                     Require(!camera.FramingShopkeeper,"Release the conversation view after the return");
-                    Require(camera.EyeX(size)==x&&camera.EyeY(size)==y&&camera.EyeZ(size)==z&&camera.TargetX(size)==4&&camera.TargetZ(size)==4,
+                    Require(camera.EyeX(size)==x&&camera.EyeY(size)==y&&camera.EyeZ(size)==z&&camera.TargetX(size)==center&&camera.TargetZ(size)==center,
                         "Closing restores the exact room view");
                 }
             }
@@ -293,7 +294,7 @@ internal static class TownWorkChecks
         Require(camera.EyeY(size)==partial,"A quick reopen reverses smoothly");
         camera.Reset();
         camera.TickShopConversation(true);
-        Require(camera.Angle==0&&camera.EyeX(size)==4&&Math.Abs(camera.EyeY(size)-7.63f)<.001f,"Room changes clear the conversation");
+        Require(camera.Angle==0&&camera.EyeX(size)==center&&Math.Abs(camera.EyeY(size)-5.74f)<.001f,"Room changes clear the conversation");
     }
 
     internal static void Run()

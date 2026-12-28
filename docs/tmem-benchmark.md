@@ -1,8 +1,9 @@
 # Standalone GameCube texture-memory benchmark
 
-This experiment asks whether immutable GX-native textures can retire their MEM1
-pixel allocations without a performance penalty. It is not a production texture
-residency policy. The native patch is compiled only into the benchmark DOL.
+The benchmark measures the cost of reserving part of the GameCube texture
+cache for immutable images. Ordinary builds reserve **0 KiB**. A separate
+opt-in gameplay build can use the same allocator once the budget has been
+qualified on the target hardware.
 
 ## Run
 
@@ -52,17 +53,35 @@ texture maps. 128 KiB retains two 128 KiB and six 32 KiB cache regions per bank;
 Consequently any timing difference includes the impact of the reduced normal
 cache, not only the benefits of the preloaded textures.
 
-Only explicitly offered immutable, single-level, power-of-two, non-indexed
-native formats 0–5 are eligible; RGBA8 and mip chains are excluded. The renderer
-continues using GX cached textures otherwise. After flushing and completing the
-preload, the native resource releases its original MEM1 pixel allocation, retains
-the generation/token and region metadata, and binds through GX_LoadTexObjPreloaded.
-This is no longer a recoverable CPU pixel buffer; mutating/capturing into it is
-forbidden. The region allocator does not recycle space within a run. Region state
-takes some MEM1 too, reported separately. No production eviction or ARAM backing
-is implemented; any future runtime policy needs recovery after reset or cache
-layout changes and physical hardware verification. No hardware performance or
-correctness outcome is assumed.
+Only explicitly offered immutable, single-level, power-of-two native formats
+0–5 and CMPR qualify. Mip chains, RGBA8 and indexed images use the ordinary
+cache. Before retiring a MEM1 allocation the loader copies the image to ARAM,
+submits the GX preload and waits for completion. An unsupported image, missing
+ARAM, failed transfer or exhausted slot leaves the original pixels usable.
+The loader protects 4 MiB for cold models and 512 KiB of reserve. Each released
+region becomes reusable for another image of the same size after a GX fence.
+
+The benchmark reloads all live images from ARAM before measurement and fails
+if recovery fails. CPU mutation and render-target capture are forbidden for
+promoted resources. Region metadata consumes MEM1 and is included in the CSV.
+The gameplay option in `tools/build-game.ps1 -TownTmemKiB 128` (also 256 or 512)
+offers water and font pages after audio initialization. It uses a fixed cache
+layout for the GX lifetime. Requalify it before introducing a mid-session GX
+reset or indexed texture resources.
+
+## Hardware counters
+
+The first 180 measured frames count GX texture memory stalls. The next 180
+count texture cache misses. The CSV header records each event total and its
+own GX clock total. The comparison tool prints these only for GameCube data
+with nonzero clock windows. A zero or absent clock window means unavailable.
+Stall clocks per GX clock and misses per million GX clocks describe these
+two windows only. Neither measures overall GPU utilization.
+
+Retain the zero budget until repeated console tests show the same pictures
+and workload, improved free MEM1 after overhead, and no regression in frame
+times or texture stalls. Repeat the test on both game distributions and
+visit the title, outdoor and indoor scenes between sessions.
 
 ## Build locally
 

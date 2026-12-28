@@ -12,7 +12,17 @@ internal sealed partial class TownGame
 
     private readonly ModelTextureResidency modelTextures=new ModelTextureResidency();
     private readonly int[] speciesEdges=new int[VillagerSpecies.Count];
-    private int villagerMipLimit=64;
+    private int villagerMipLimit=128;
+    private int delayedFrames;
+    private long deferMipsUntil;
+    // Keep already published detail stable. Delay new optional I/O after
+    // sustained missed frames, then allow one read at a time as before.
+    internal void ObserveTextureFrame(long now,long interval)
+    {
+        if(interval>45000){
+            if(++delayedFrames>=3){deferMipsUntil=now+250000;delayedFrames=0;}
+        }else delayedFrames=0;
+    }
     private void AdjustVillagerMip(int direction)
     {
         if(direction>0)villagerMipLimit=villagerMipLimit==128?32:villagerMipLimit*2;
@@ -30,6 +40,7 @@ internal sealed partial class TownGame
                 continue;
             }
             int edge=actorVisibility.TextureEdges[actor];
+            if(screen=="dialogue"&&jobNpc>=0&&actor==jobNpc+1)edge=128;
             if(visualOverrides[actor]){
                 int appearance=visualSwap!.Selection.Current(state,actor);
                 // Authored levels own complete texture chains matched to their
@@ -58,7 +69,8 @@ internal sealed partial class TownGame
             int edge=room==0?VillagerLod.TextureAtOffset(v.PosX-state.X,v.PosZ-state.Z):128;
             modelTextures.Demand(ModelTextureResidency.KobanSlot,kobanModel,kobanAppearance,villagerMipLimit==32?0:Math.Min(edge,villagerMipLimit));
         }
-        modelTextures.Pump(Clock.Timestamp,deadline,allowRead&&villagerMipLimit>32);
+        long now=Clock.Timestamp;
+        modelTextures.Pump(now,deadline,allowRead&&villagerMipLimit>32&&now>=deferMipsUntil);
     }
 
     private void PrepareActorDemand()

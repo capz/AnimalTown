@@ -2108,6 +2108,15 @@
         "The original shapes, textures and animations stay the same.",
         "Build checks now cover all six simplified villager models."
       ]
+    },
+    {
+      "id": "native-model-textures",
+      "lines": [
+        "Nearby villagers show more detail while using less texture memory.",
+        "The game keeps compact textures ready when you revisit a neighbor.",
+        "New settings start with more detailed ground textures.",
+        "Your existing ground detail setting stays the same."
+      ]
     }
   ]
 }

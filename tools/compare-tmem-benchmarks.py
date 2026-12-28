@@ -81,6 +81,15 @@ def main():
         print("budget KiB | retired B | used TMEM B | free MEM1 delta B | mean us | p50 | p95 | p99 | max | GX wait us | VI wait us | draws | triangles | preload binds | matched workload")
         for r in compare(reports):
             print(" | ".join(f"{x:.1f}" if isinstance(x,float) else str(x) for x in r))
+        if a.platform=="gamecube":
+            for budget in BUDGETS:
+                meta=reports[budget][0]
+                tx=int(meta.get("tx_window_clocks",0))
+                tc=int(meta.get("tc_window_clocks",0))
+                if tx>0 and tc>0:
+                    stalls=int(meta["tx_stall_clocks"])/tx
+                    misses=1e6*int(meta["tc_misses"])/tc
+                    print(f"{budget} KiB | GX texture stall clocks {stalls:.2%} | misses per million GX clocks {misses:.2f}")
         print("Interpret timing only where workload matches and the rendered image is visually correct.")
 
 if __name__=="__main__":main()

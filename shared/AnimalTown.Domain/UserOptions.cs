@@ -9,14 +9,14 @@ public sealed class UserOptions
     // Legacy video record field only. Live visibility belongs to DebugMenuSettings.
     public bool ShowDebugMenus;
     public bool EdgeSmoothing=true;
-    public bool GroundTexture64;
+    public bool GroundTexture64=true;
     // Old records have no AA choice. The storage adapter can import their
     // historic debug preference once without overriding a newer video record.
     public bool HasStoredEdgeSmoothing {get;private set;}=true;
     public byte[] Encode()
     {
         if(Resolution<0||Resolution>2)throw new InvalidOperationException("Invalid video resolution");
-        // The default ground setting needs no additional field on the card.
+        // Keep existing saved 32px preferences in their original v3 encoding.
         var bytes=new byte[16];bytes[0]=65;bytes[1]=84;bytes[2]=79;bytes[3]=(byte)(GroundTexture64?4:3);
         bytes[4]=(byte)Resolution;bytes[5]=(byte)(Widescreen?1:0);bytes[6]=(byte)(ShowDebugMenus?1:0);bytes[7]=(byte)(EdgeSmoothing?1:0);
         if(GroundTexture64)bytes[8]=1;

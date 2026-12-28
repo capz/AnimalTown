@@ -22,6 +22,7 @@ internal sealed class ModelTextureResidency : IDisposable
     // Only spend observed spare bytes after protecting the next scenery grant.
     private const int SceneGuard=64*1024;
     private bool reclaim;
+    private readonly ModelMipCache cache=new ModelMipCache();
     private readonly Model?[] models=new Model?[Capacity];
     private readonly string?[] names=new string?[Capacity];
     private readonly float[] edges=new float[Capacity];
@@ -118,7 +119,7 @@ internal sealed class ModelTextureResidency : IDisposable
             active=slot;readingGeneration=generation[slot];readingTexture=texture;readingModel=models[slot];cancellation=new CancellationTokenSource();
             try{
                 string path=ContentPaths.Root+names[slot]+"-tex"+texture+"-mip0.bin";
-                pending=ModelMipRead.ReadAsync(path,info[3],cancellation.Token);Reads++;
+                pending=cache.Read(path,info[3],cancellation.Token);Reads++;
                 DebugOverlay.WriteLine("ANIMALTOWN MODEL MIP BEGIN slot "+slot+" texture "+texture+" source "+path);
             }catch(Exception error){
                 Failures++;retryAt[slot]=now+1000000;Memory?.Cancel(ticket);ticket=0;cancellation.Dispose();cancellation=null;readingModel=null;active=-1;
@@ -129,8 +130,8 @@ internal sealed class ModelTextureResidency : IDisposable
     }
     public void Dispose()
     {
-        stopped=true;if(pending==null)return;
+        stopped=true;if(pending==null){cache.Dispose();return;}
         cancellation!.Cancel();try{pending.GetAwaiter().GetResult();}catch(Exception){}
-        finally{Memory?.Cancel(ticket);ticket=0;pending=null;cancellation.Dispose();cancellation=null;readingModel=null;active=-1;}
+        finally{Memory?.Cancel(ticket);ticket=0;pending=null;cancellation.Dispose();cancellation=null;readingModel=null;active=-1;cache.Dispose();}
     }
 }

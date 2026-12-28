@@ -1,6 +1,7 @@
 """Preserve AnimalTown's measured model admission and package layout."""
 from pathlib import Path
 import sys
+from sdk_cmpr import patch_model_texture_format
 
 
 def keep_original_model_package(text):
@@ -17,5 +18,6 @@ def keep_original_model_package(text):
 
 
 if __name__ == "__main__":
+    patch_model_texture_format(sys.argv[1])
     source = Path(sys.argv[1]) / "source" / "model.c"
     source.write_text(keep_original_model_package(source.read_text()))
