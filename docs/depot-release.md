@@ -63,6 +63,9 @@ locations; it no longer maintains a second device-alias parser or mount loop.
 | `cardb:/`, `sdb:/` | Slot B SD Gecko, canonical `cardb:/` |
 | `sd:/`, `sdc:/`, `sd2:/`, `sd2sp2:/` | SD2SP2, canonical `sd:/` |
 | `gcloader:/`, `gcldr:/` | GC Loader SD, canonical `gcloader:/` |
+| `fldrv:/` | FlippyDrive SD |
+| `wkf:/` | Wiikey or Wasp Fusion |
+| `fdffs:/` | FlippyDrive flash, explicit launch only |
 | `dvd:/` | GC Loader SD for the standalone app's Swiss launch path |
 
 For example, `sdb:/games/My Town/default.dol` selects
@@ -82,12 +85,14 @@ Paths containing traversal, controls or repeated separators fail before mount
 discovery. A recognized DOL path takes priority, with `sd:/` identifying SD2SP2.
 If the volume cannot be mounted or the directory or DOL is absent, the game
 uses the same search as for missing, relative or unsupported launcher metadata.
-It checks `Games/AnimalTown/` once in this order: SD2SP2, Slot B SD Gecko,
-GC Loader. If the launcher DOL exists but its identity is missing or wrong,
+The search for `Games/AnimalTown/` starts with SD2SP2, followed by Slot B SD Gecko,
+GC Loader, FlippyDrive SD, Slot A SD Gecko, then Wiikey/Wasp Fusion.
+If the launcher DOL exists but its identity is missing or wrong,
 startup fails without switching copies. During fallback discovery, a different
 build is skipped and its newly acquired
-mount released; a matching but incomplete package throws immediately. Slot A
-is supported when explicitly identified, but is not added to fallback probing.
+mount released. A matching but incomplete package throws immediately.
+The SDK skips internal flash during automatic discovery.
+Physical qualification of the ODE drivers remains open.
 No working-directory assumptions, folder scans or per-load discovery occur.
 
 The successful `LaunchContent` session is retained for the process lifetime,
@@ -107,12 +112,12 @@ Gecko in Slot A can therefore use a memory card in Slot B. These changes do
 not establish physical adapter, hot-plug or launcher qualification; emulator
 and host-fixture results do not establish SD throughput on hardware.
 
-The available Dolphin 2503 build does not emulate SD Gecko or SD2SP2. It can
-validate the native disc regression path, but cannot qualify standalone SD app
-I/O. Startup/device policy is exercised with host mount fixtures and the production
-bootstrap through the published SDK's native AOT/host filesystem runtime; real SD app
-boot, save/reload and launcher handoff remain hardware qualification items.
-An ISO-mounted run must never be presented as proof of app-directory startup.
+In the capz/dolphin-emu fork, attach a FAT32 card image to Serial Port 2
+with `SerialPort2 = 15` and `SD2SP2Image` set to the absolute image path
+in the `[Core]` section of Dolphin.ini. Copy the complete `Games/AnimalTown/`
+directory to the card and open the DOL with no disc selected. This exercises
+the SD2SP2 fallback when the emulator supplies no device-qualified path.
+Physical ODE access and launcher handoff still need hardware testing.
 Directly opening a DOL in Dolphin also does not expose its host PC directory
 as a GameCube filesystem. Assets must still be present on a volume supported
 and exposed by that Dolphin configuration, with suitable launch metadata or

@@ -2110,6 +2110,24 @@
       ]
     },
     {
+      "id": "depot-ode-storage",
+      "lines": [
+        "Smalltown Forest now looks for its files on more SD adapters.",
+        "The Depot search includes FlippyDrive SD and Wiikey or Wasp Fusion.",
+        "Slot A SD Gecko works with a memory card in Slot B.",
+        "The game still checks that all required files match the build."
+      ]
+    },
+    {
+      "id": "retire-standalone-texture-benchmark-20261228",
+      "lines": [
+        "Removed the optional texture memory benchmark.",
+        "The disc and Depot builds use the regular town clock and job scheduler.",
+        "The build tools no longer package a separate benchmark app.",
+        "Automated builds no longer run the experimental texture benchmark."
+      ]
+    },
+    {
       "id": "native-model-textures",
       "lines": [
         "Nearby villagers show more detail while using less texture memory.",
@@ -2125,6 +2143,15 @@
         "Choose Off, Low, Medium or High on the title screen or in town.",
         "Save the setting and restart the game to apply it.",
         "The stats display shows texture memory use, misses and stalls."
+      ]
+    },
+    {
+      "id": "integrate-texture-residency-310",
+      "lines": [
+        "Texture preloading works with the expanded Depot storage search.",
+        "Both game builds use the same texture settings.",
+        "The live texture counters use the regular game overlay.",
+        "Builds keep the standalone benchmark disabled."
       ]
     }
   ]

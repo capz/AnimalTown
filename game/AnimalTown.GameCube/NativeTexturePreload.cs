@@ -1,15 +1,11 @@
-#if ANIMALTOWN_TMEM_BENCHMARK || ANIMALTOWN_TMEM_GAME
+#if ANIMALTOWN_TMEM_GAME
 using System;
 using Dolphin.Graphics;
 
-internal static class NativeTmemBenchmark
+internal static class NativeTexturePreload
 {
     internal static int Configure(int kib)=>throw new PlatformNotSupportedException("Native TMEM bridge required");
     internal static int Promote(Texture2D texture)=>throw new PlatformNotSupportedException("Native TMEM bridge required");
-#if ANIMALTOWN_TMEM_BENCHMARK
-    internal static int Stats(int[] stats)=>throw new PlatformNotSupportedException("Native TMEM bridge required");
-    internal static int Stop()=>throw new PlatformNotSupportedException("Native TMEM bridge required");
-#endif
 }
 #endif
 
@@ -19,7 +15,7 @@ internal sealed partial class TownGame
     internal void PinTownTextures(int budget)
     {
         if(budget==0)return;
-        if(NativeTmemBenchmark.Configure(budget)!=1){
+        if(NativeTexturePreload.Configure(budget)!=1){
             Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN TMEM unavailable, using default cache");
             return;
         }

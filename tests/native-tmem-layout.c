@@ -10,7 +10,7 @@ static unsigned selector,starts,reads,stops;
 static void dnd_gx_counters_begin(unsigned event){selector=event;starts++;}
 static void dnd_gx_counters_end(void){selector=0;stops++;}
 static DndGxCounters dnd_gx_counters_sample(void){reads++;return sample;}
-static struct { TownTmemLayout layout;unsigned live; } fixture,*bench;
+static struct { TownTmemLayout layout;unsigned live; } fixture,*residency;
 #include "../tools/native-tmem-overlay.inc"
 
 static void overlay(void){
@@ -25,7 +25,7 @@ static void overlay(void){
     sample=(DndGxCounters){300000000,150000000};
     for(unsigned i=0;i<TOWN_TMEM_WINDOW;i++)animaltown_tmem_overlay_frame(true);
     assert(selector==GX_PERF1_TC_MISS&&starts==2);
-    bench=&fixture;bench->live=96*1024;bench->layout.budget=128*1024;
+    residency=&fixture;residency->live=96*1024;residency->layout.budget=128*1024;
     sample=(DndGxCounters){6000000,142};
     for(unsigned i=0;i<TOWN_TMEM_WINDOW;i++)animaltown_tmem_overlay_frame(true);
     animaltown_tmem_overlay_lines(first,second,sizeof(first));

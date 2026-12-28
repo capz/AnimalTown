@@ -16,7 +16,7 @@ padding, including a 4×4 tail. Unknown formats and inconsistent byte counts
 are rejected.
 
 The SDK implementation is tracked in [DolphinDotNet #215](https://github.com/capz/DolphinDotNet/pull/215).
-Until the game moves beyond the pinned preview.433.1 package, the game
+With the pinned preview.441.1 package, the game
 build uses a local copy of the offline encoder, two GX headers, and a
 checked backport in `tools/sdk_cmpr.py`. The latter touches only the staged
 host and console runtimes. Remove those copies and the hooks together when
@@ -62,7 +62,7 @@ the least recently used page of that size. The allocation respects audio,
 the full geometry budget and a 512 KiB reserve. A failed transfer or bad
 payload hash drops the optional cache and retries from the original file.
 
-The [TMEM experiment](tmem-benchmark.md) can explicitly pin a few immutable
+The texture preload setting can explicitly pin a few immutable
 images after saving a recoverable ARAM copy. Ordinary builds continue to
 use the full hardware cache by default. **Texture preload** in either debug
 menu saves an experimental reservation for the next game launch.

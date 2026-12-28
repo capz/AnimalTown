@@ -26,7 +26,6 @@ internal static class Program
             throw new InvalidOperationException("GX indexed and batched rendering required");
         RuntimeOptions.Load();
         VillagerTints.Load();
-        if(TmemBenchmark.TryRun())return 0;
         SaveCards.Initialize();
         var config=DevConfigStorage.Load();
         bootPreloadKiB=config.TexturePreloadKiB;
@@ -365,8 +364,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         }
         facingYaw=state.Facing;
         PlayerMovement.Target((float)Math.Sin(facingYaw),(float)Math.Cos(facingYaw),out faceX,out faceZ);
-        if(TmemBenchmark.Active)villagerMipLimit=32;
-        else InitializeJobs();
+        InitializeJobs();
         currentRelease=new AnimalTown.Jobs.ReleasePost(BuildInfo.Version,BuildInfo.ReleaseSummary,BuildInfo.ReleaseNoticeMarkdown);
         priorReleases=BuildInfo.ReleaseHistory;
         releaseNoticeUnseen=currentRelease.Summary.Length!=0&&JobsLive&&!state.Visiting&&
@@ -1120,6 +1118,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(screen=="menu")MenuAction();
     }
     private bool FoliageScene=>room==0&&session.Draft==null&&waterInspection==0&&!cliffPreview;
+    private double RenderSeconds=>(Clock.Timestamp-sessionStart)/1000000.0;
     private float FoliageSeconds()=>(float)RenderSeconds;
     partial void RecordFallFootstep(float beforeX,float beforeZ)
     {

@@ -1,6 +1,4 @@
-/* Only the gameplay build includes this sampler. The standalone benchmark
- * owns the same pair of GX counters and has its own measurement windows.
- * The second counter can observe one event at a time. Switch only after
+/* The second counter can observe one event at a time. Switch only after
  * presentation, never between the two halves of an antialiased frame. */
 #include <stdio.h>
 #define TOWN_TMEM_WINDOW 30u
@@ -46,8 +44,8 @@ void animaltown_tmem_overlay_frame(bool visible) {
 void animaltown_tmem_overlay_lines(char *usage,char *stalls,unsigned capacity) {
     char misses[16]="--";
     if(town_gp.have_misses)snprintf(misses,sizeof(misses),"%u",town_gp.misses_per_frame);
-    if(bench&&bench->layout.budget)
-        snprintf(usage,capacity,"TMEM: %u/%u KIB  MISS/F: %s",bench->live/1024u,bench->layout.budget/1024u,misses);
+    if(residency&&residency->layout.budget)
+        snprintf(usage,capacity,"TMEM: %u/%u KIB  MISS/F: %s",residency->live/1024u,residency->layout.budget/1024u,misses);
     else snprintf(usage,capacity,"TMEM: OFF  MISS/F: %s",misses);
     if(town_gp.have_stalls)
         snprintf(stalls,capacity,"TEXTURE STALLS: %u.%u%%",town_gp.stall_tenths/10,town_gp.stall_tenths%10);

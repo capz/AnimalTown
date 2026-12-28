@@ -1,4 +1,4 @@
-param([string]$Root,[string]$NativeDirectory='out/native',[switch]$SkipTests,[switch]$TmemBenchmark)
+param([string]$Root,[string]$NativeDirectory='out/native',[switch]$SkipTests)
 $ErrorActionPreference='Stop'
 $nativeRoot=[IO.Path]::GetFullPath((Join-Path $Root $NativeDirectory))
 if(!$nativeRoot.StartsWith([IO.Path]::GetFullPath($Root).TrimEnd([IO.Path]::DirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar,[StringComparison]::Ordinal)){throw 'Native bundle must stay inside the workspace'}
@@ -400,9 +400,9 @@ $mountPath=Join-Path $nativeRoot 'source/storage_mounts.inc'
 $mountSource=[IO.File]::ReadAllText($mountPath)
 $tableEdits=[ordered]@{
     'static DirectoryHandle directories[HANDLE_CAP];'='static DirectoryHandle *directories;'
-    'static DndContiguousWriter contiguous_writers[7];'='static DndContiguousWriter *contiguous_writers;'
+    'static DndContiguousWriter contiguous_writers[DND_DEVICE_COUNT];'='static DndContiguousWriter *contiguous_writers;'
     'int device=resolve(path, canonical, native);'="static DirectoryHandle handles[HANDLE_CAP];`n  directories=handles;`n  int device=resolve(path, canonical, native);"
-    'int rc=dnd_contiguous_begin(&contiguous_writers[d],root,native,'="static DndContiguousWriter writers[7];`n  contiguous_writers=writers;`n  int rc=dnd_contiguous_begin(&contiguous_writers[d],root,native,"
+    'int rc=dnd_contiguous_begin(&contiguous_writers[d],root,native,'="static DndContiguousWriter writers[DND_DEVICE_COUNT];`n  contiguous_writers=writers;`n  int rc=dnd_contiguous_begin(&contiguous_writers[d],root,native,"
     'n += directories[i].token'='n += directories && directories[i].token'
     '(directories[i].token && directories[i].dir &&'='(directories && directories[i].token && directories[i].dir &&'
     'if (directories[i].token) dnd_fs_dir_close'='if (directories && directories[i].token) dnd_fs_dir_close'
@@ -557,15 +557,8 @@ if($IsLinux){
 & python3 (Join-Path $Root 'tools/patch-model-textures.py') $nativeRoot
 if($LASTEXITCODE){throw 'Villager mip streaming patch failed'}
 
-
-if(!$TmemBenchmark){
-    & python3 (Join-Path $Root 'tools/patch-tmem-benchmark.py') $nativeRoot --game
-    if($LASTEXITCODE){throw 'GX texture residency patch failed'}
-}
-if($TmemBenchmark){
-    & python3 (Join-Path $Root 'tools/patch-tmem-benchmark.py') $nativeRoot
-    if($LASTEXITCODE){throw 'Experimental TMEM benchmark patch failed'}
-}
+& python3 (Join-Path $Root 'tools/patch-texture-preload.py') $nativeRoot
+if($LASTEXITCODE){throw 'GX texture residency patch failed'}
 if($IsLinux -and !$SkipTests){
     $tmemCheck=Join-Path $Root 'out/native-tmem-layout-check'
     & cc -std=c11 -O2 -Wall -Wextra -Werror (Join-Path $Root 'tests/native-tmem-layout.c') -o $tmemCheck

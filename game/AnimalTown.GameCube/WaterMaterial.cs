@@ -25,18 +25,13 @@ internal sealed class WaterMaterial : IDisposable
         rippleMotion=new ScrollingTextureLayer(new Vector2(-.018f,.035f),new Vector2(1.35f,1.35f));
     internal bool FoamEnabled=true;
 
-#if ANIMALTOWN_TMEM_BENCHMARK
-    internal Texture2D BenchmarkTexture(int i)=>i switch{
-        0=>ripples,1=>distortion,2=>bedColor,3=>caustics,4=>oceanRipples,5=>oceanDistortion,_=>shoreFoam
-    };
-#endif
 #if ANIMALTOWN_TMEM_GAME
     internal void PinImages()
     {
-        NativeTmemBenchmark.Promote(ripples);NativeTmemBenchmark.Promote(distortion);
-        NativeTmemBenchmark.Promote(bedColor);NativeTmemBenchmark.Promote(caustics);
-        NativeTmemBenchmark.Promote(oceanRipples);NativeTmemBenchmark.Promote(oceanDistortion);
-        NativeTmemBenchmark.Promote(shoreFoam);
+        NativeTexturePreload.Promote(ripples);NativeTexturePreload.Promote(distortion);
+        NativeTexturePreload.Promote(bedColor);NativeTexturePreload.Promote(caustics);
+        NativeTexturePreload.Promote(oceanRipples);NativeTexturePreload.Promote(oceanDistortion);
+        NativeTexturePreload.Promote(shoreFoam);
     }
 #endif
     internal WaterMaterial()
@@ -61,12 +56,6 @@ internal sealed class WaterMaterial : IDisposable
             // Keep shoreline geometry archived. Its IA8 mask moves on the GPU.
             shoreFoam=WaterTextureAssets.TryLoad("shoreline-foam")??Native(64,NativeTextureFormat.Ia8,WaterSurface.ShoreTexture());
             Foam.Texture=shoreFoam;Foam.Sampler=water.Material.Sampler;
-#if ANIMALTOWN_TMEM_BENCHMARK
-            if(TmemBenchmark.Active){
-                TmemBenchmark.Promote(ripples);TmemBenchmark.Promote(distortion);TmemBenchmark.Promote(bedColor);
-                TmemBenchmark.Promote(caustics);TmemBenchmark.Promote(oceanRipples);TmemBenchmark.Promote(oceanDistortion);TmemBenchmark.Promote(shoreFoam);
-            }
-#endif
             Animate(0);
         }catch{Dispose();throw;}
     }
