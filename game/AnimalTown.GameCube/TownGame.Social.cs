@@ -133,7 +133,7 @@ internal sealed partial class TownGame
             direction==1||KeyPressed(9)?-6:direction==2||KeyPressed(8)?6:0;
         quickRow=Math.Clamp(quickRow+delta,0,count-1);
         if(quickMode==2||!(p.A.WasPressed||KeyPressed(97)))return;
-        if(quickMode==1){React(quickRow);screen=chatEntry==null?"world":ChatEntry.Screen;return;}
+        if(quickMode==1){React(quickRow);if(chatEntry!=null&&chatEntry.Text.Length==0)ReleaseChatEntry();screen=chatEntry==null?"world":ChatEntry.Screen;return;}
         if(chatEntry!=null&&chatEntry.Text.Length>0){chatEntry.Replace(phrases[quickRow]);screen=ChatEntry.Screen;return;}
         if(physicalDraft!=null&&physicalDraft.Text.Length>0){physicalDraft.Replace(phrases[quickRow]);LayoutPhysicalDraft(physicalDraft.Text);screen="world";return;}
         physicalDraft=null;chatEntry??=new ChatEntry();chatAdvances??=ChatWidths();
@@ -200,5 +200,58 @@ internal sealed partial class TownGame
         if(cue!=1)sy-=phase*2;
         Rounded(sx-w/2,sy-23,w,31,15,cue==1?TitleArt.Cream:new Color32(232,183,86));
         font.Draw(ui,label,sx-font.Measure(label,.75f)/2,sy-20,ink,.75f);
+    }
+    private readonly int[] editLines=new int[1002];
+    private void DrawEditable(ChatEntry entry,float x,float y,float width,float scale,Color32 ink,int rows)
+    {
+        string value=entry.Text;float used=0;int line=0,caretLine=0;
+        editLines[0]=0;
+        for(int i=0;i<value.Length;i++){
+            if(value[i]=='\n'){editLines[++line]=i+1;used=0;continue;}
+            float advance=font.MeasureGlyph(value[i])*scale;
+            if(used+advance>width){editLines[++line]=i;used=0;}
+            used+=advance;
+        }
+        editLines[line+1]=value.Length;
+        while(caretLine<line&&editLines[caretLine+1]<=entry.Cursor)caretLine++;
+        int first=Math.Max(0,caretLine-rows+1);
+        for(int row=first;row<=line&&row<first+rows;row++){
+            int start=editLines[row],end=editLines[row+1];
+            if(end>start&&value[end-1]=='\n')end--;
+            float at=x,left=x,right=x,caret=x;
+            for(int i=start;i<end;i++){
+                at+=font.MeasureGlyph(value[i])*scale;
+                if(i<entry.Start)left=at;
+                if(i<entry.End)right=at;
+                if(i<entry.Cursor)caret=at;
+            }
+            if(right>left)ui.FillRectangle(new RectF(left,y,right-left,font.LineHeight(scale)),new Color32(232,183,86));
+            font.Draw(ui,value.Substring(start,end-start),x,y,ink,scale);
+            if(row==caretLine&&(Clock.Timestamp-blinkStart)%1000000<550000)
+                ui.FillRectangle(new RectF(caret,y,2,font.LineHeight(scale)),ink);
+            y+=font.LineHeight(scale);
+        }
+    }
+    private bool ControlEnter()
+    {
+        for(int i=0;i<keyboard.Count;i++)if(keyboard.Code(i)==97&&keyboard.Control(i))return true;
+        return false;
+    }
+    partial void PhysicalEditing(ChatEntry entry,ControllerState pad)
+    {
+        for(int i=0;i<keyboard.Count;i++){
+            if(keyboard.Code(i)==97&&(!entry.Multiline||keyboard.Control(i)))break;
+            EditKey(entry,i);
+        }
+        if(pad.A.WasPressed||pad.X.WasPressed||pad.R.WasPressed)typingUntil=Clock.Timestamp+4000000;
+    }
+    partial void PhysicalPreview(ChatEntry entry,Color32 ink,ref bool drawn)
+    {
+        if(!keyboard.Connected)return;
+        DrawEditable(entry,53,114,532,.65f,ink,3);drawn=true;
+    }
+    partial void PhysicalMailAction(ref bool cancel,ref bool submit)
+    {
+        cancel|=KeyPressed(76);submit|=ControlEnter();
     }
 }
