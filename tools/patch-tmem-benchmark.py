@@ -1,4 +1,4 @@
-"""Optional GX texture residency for the standalone benchmark and qualified gameplay profiles.
+"""GX texture residency for the standalone benchmark and gameplay profiles.
 
 Do not silently adapt to changed SDK internals: the verified anchors must
 match the bundled SDK before any console candidate can be built.
@@ -51,11 +51,36 @@ replace_once(resource,'if(dnd_device_active()||dnd_raw_depth()||!r||(r->format!=
              'if(dnd_device_active()||dnd_raw_depth()||!r||!r->allocation||(r->format!=6&&r->format!=4)')
 
 gx=root/'source/graphics_gx.c'
-replace_once(gx,'#include "dnd_overlay_list.h"','#include "dnd_overlay_list.h"\n#include "native-tmem-benchmark.h"')
-replace_once(gx,'GX_LoadTexObj(&tex,GX_TEXMAP0);','animaltown_tmem_bind(&tex,texture->data,GX_TEXMAP0);')
-replace_once(gx,'GX_LoadTexObj(&tex,GX_TEXMAP1);','animaltown_tmem_bind(&tex,secondary->data,GX_TEXMAP1);')
+replace_once(gx,'#include "animaltown_water_probe.inc"','#include "native-tmem-benchmark.h"\n#include "animaltown_water_probe.inc"')
+# Preserve the water probe's actual map observations for both kinds of
+# binding. The dedicated optics pass also uses promoted water images.
+probe=root/'source/animaltown_water_probe.inc'
+replace_once(probe,'''static void town_water_load_texture(GXTexObj *texture,unsigned map){
+    GX_LoadTexObj(texture,map);''','''static void town_water_load_texture(GXTexObj *texture,const void *key,unsigned map){
+    animaltown_tmem_bind(texture,key,(u8)map);''')
+replace_once(probe,'#define GX_LoadTexObj town_water_load_texture','')
+replace_once(gx,'GX_LoadTexObj(&tex,GX_TEXMAP0);','town_water_load_texture(&tex,texture->data,GX_TEXMAP0);')
+replace_once(gx,'GX_LoadTexObj(&tex,GX_TEXMAP1);','town_water_load_texture(&tex,secondary->data,GX_TEXMAP1);')
+replace_once(root/'source/animaltown_water_optics.inc','GX_LoadTexObj(&object,(u8)map);',
+             'town_water_load_texture(&object,texture->data,(u8)map);')
 replace_once(gx,'const unsigned char *destination=texture->data;',
              'if(animaltown_tmem_key(texture->data)){dnd_exception_throw(DND_EXCEPTION_INVALID_OPERATION,"Cannot capture to an immutable TMEM benchmark texture.");return;}\n    const unsigned char *destination=texture->data;')
+
+if '--game' in sys.argv:
+    shutil.copyfile(here/'native-tmem-overlay.inc',root/'include/native-tmem-overlay.inc')
+    with (root/'source/animaltown_tmem_benchmark.c').open('a') as source:
+        source.write('\n#ifdef DND_GAMECUBE_STORAGE\n#include "native-tmem-overlay.inc"\n#endif\n')
+    replace_once(gx,'    overlay_serial++;',
+                 '    animaltown_tmem_overlay_frame(dnd_performance_visible());\n    overlay_serial++;')
+    replace_once(root/'include/dnd_performance.h','#define DND_PERFORMANCE_ROWS 13','#define DND_PERFORMANCE_ROWS 15')
+    panel=root/'source/performance.c'
+    replace_once(panel,'#include "native-memory-overlay.inc"',
+                 '#include "native-memory-overlay.inc"\n#include "native-tmem-benchmark.h"')
+    replace_once(panel,'  int row = 4;', '''  int row = 4;
+#ifdef DND_GAMECUBE_STORAGE
+  animaltown_tmem_overlay_lines(lines[row],lines[row+1],DND_PERFORMANCE_COLUMNS);
+  row += 2;
+#endif''')
 
 # This namespace-free game type uses the same pinned AOT object ABI as the
 # existing native model bridges: Texture2D.Token is its first 32-bit field.

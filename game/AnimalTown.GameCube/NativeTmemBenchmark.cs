@@ -16,20 +16,16 @@ internal static class NativeTmemBenchmark
 #if ANIMALTOWN_TMEM_GAME
 internal sealed partial class TownGame
 {
-    // Only enable a profile that was qualified on the target console. The
-    // fixed layout lasts for the GX lifetime, across title/session changes.
-    internal void PinTownTextures()
+    internal void PinTownTextures(int budget)
     {
-#if ANIMALTOWN_TMEM_512
-        const int budget=512;
-#elif ANIMALTOWN_TMEM_256
-        const int budget=256;
-#else
-        const int budget=128;
-#endif
-        if(NativeTmemBenchmark.Configure(budget)!=1)return;
+        if(budget==0)return;
+        if(NativeTmemBenchmark.Configure(budget)!=1){
+            Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN TMEM unavailable, using default cache");
+            return;
+        }
         font.PinPages();
         terrain.PinWater();
+        Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN TMEM budget KiB "+budget);
     }
 }
 internal sealed partial class TerrainRenderer

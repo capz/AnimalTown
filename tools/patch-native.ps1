@@ -1,4 +1,4 @@
-param([string]$Root,[string]$NativeDirectory='out/native',[switch]$SkipTests,[switch]$TmemBenchmark,[switch]$TmemGame)
+param([string]$Root,[string]$NativeDirectory='out/native',[switch]$SkipTests,[switch]$TmemBenchmark)
 $ErrorActionPreference='Stop'
 $nativeRoot=[IO.Path]::GetFullPath((Join-Path $Root $NativeDirectory))
 if(!$nativeRoot.StartsWith([IO.Path]::GetFullPath($Root).TrimEnd([IO.Path]::DirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar,[StringComparison]::Ordinal)){throw 'Native bundle must stay inside the workspace'}
@@ -558,7 +558,7 @@ if($IsLinux){
 if($LASTEXITCODE){throw 'Villager mip streaming patch failed'}
 
 
-if($TmemGame){
+if(!$TmemBenchmark){
     & python3 (Join-Path $Root 'tools/patch-tmem-benchmark.py') $nativeRoot --game
     if($LASTEXITCODE){throw 'GX texture residency patch failed'}
 }
@@ -566,7 +566,7 @@ if($TmemBenchmark){
     & python3 (Join-Path $Root 'tools/patch-tmem-benchmark.py') $nativeRoot
     if($LASTEXITCODE){throw 'Experimental TMEM benchmark patch failed'}
 }
-if($TmemBenchmark -and $IsLinux -and !$SkipTests){
+if($IsLinux -and !$SkipTests){
     $tmemCheck=Join-Path $Root 'out/native-tmem-layout-check'
     & cc -std=c11 -O2 -Wall -Wextra -Werror (Join-Path $Root 'tests/native-tmem-layout.c') -o $tmemCheck
     if($LASTEXITCODE){throw 'TMEM layout fixture compilation failed'}

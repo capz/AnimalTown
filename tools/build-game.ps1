@@ -202,7 +202,7 @@ Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-bui
 Run dotnet @('build','game/AnimalTown.GameCube','-c','Release','--no-restore','-v','quiet','-p:DepotProfile=false',"-p:TownTmemKiB=$TownTmemKiB")
 Run dotnet @("$sdkRoot/tools/compiler/DolphinDotNet.Compiler.dll",'--bundle','game/AnimalTown.GameCube/bin/Release/net8.0/AnimalTown.GameCube.dll','out/native')
 VerifyNativeNetworking 'out/native'
-& (Join-Path $PSScriptRoot 'patch-native.ps1') -Root $projectRoot -TmemGame:($TownTmemKiB -gt 0) -SkipTests:(!$testPatches)
+& (Join-Path $PSScriptRoot 'patch-native.ps1') -Root $projectRoot -SkipTests:(!$testPatches)
 if($testBuildings){
     RunNative '.' 'sh' (@('-c','cc -DANIMALTOWN_RETAIN_BUILDINGS -std=c11 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/native/include tests/native-building-assets.c out/native/source/model.c out/native/source/model_animation.c out/native/source/verified_copy.c out/native/source/aram.c -Wl,--gc-sections -lm -o out/native-building-retained && out/native-building-retained "$@"','building-retained')+$buildingResidentParts)
     RunNative '.' './out/native-building-retained' $buildingVertexColorParts
@@ -240,7 +240,7 @@ CompileNative 'out/native' 'apploader'
 Run dotnet @('build','game/AnimalTown.GameCube','-c','Release','--no-restore','-v','quiet','-p:DepotProfile=true',"-p:TownTmemKiB=$TownTmemKiB")
 Run dotnet @("$sdkRoot/tools/compiler/DolphinDotNet.Compiler.dll",'--bundle','game/AnimalTown.GameCube/bin/Release/net8.0/AnimalTown.GameCube.dll','out/native-depot')
 VerifyNativeNetworking 'out/native-depot'
-& (Join-Path $PSScriptRoot 'patch-native.ps1') -Root $projectRoot -NativeDirectory 'out/native-depot' -TmemGame:($TownTmemKiB -gt 0) -SkipTests:(!$testPatches -or !$validation.full)
+& (Join-Path $PSScriptRoot 'patch-native.ps1') -Root $projectRoot -NativeDirectory 'out/native-depot' -SkipTests:(!$testPatches -or !$validation.full)
 CompileNative 'out/native-depot' 'all'
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','depot-receipt',$projectRoot)
 if($TmemBenchmark){

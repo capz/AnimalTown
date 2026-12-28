@@ -64,8 +64,8 @@ payload hash drops the optional cache and retries from the original file.
 
 The [TMEM experiment](tmem-benchmark.md) can explicitly pin a few immutable
 images after saving a recoverable ARAM copy. Ordinary builds continue to
-use the full hardware cache until there is physical console evidence for
-a different budget.
+use the full hardware cache by default. **Texture preload** in either debug
+menu saves an experimental reservation for the next game launch.
 
 ## Validation
 

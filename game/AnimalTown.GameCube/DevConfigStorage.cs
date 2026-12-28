@@ -6,10 +6,24 @@ internal static class DevConfigStorage
 {
     internal const string FileName="dev_config";
     internal static string Status="Dev config defaults";
+    private static DevConfig Defaults()
+    {
+        var defaults=new DevConfig(RuntimeOptions.Mode);
+        // A hardware qualification build can seed a fresh card. A saved
+        // selection (including Off) always takes precedence.
+#if ANIMALTOWN_TMEM_128
+        defaults.TexturePreloadLevel=1;
+#elif ANIMALTOWN_TMEM_256
+        defaults.TexturePreloadLevel=2;
+#elif ANIMALTOWN_TMEM_512
+        defaults.TexturePreloadLevel=3;
+#endif
+        return defaults;
+    }
     internal static DevConfig Load()
     {
         Status="Dev config defaults";
-        if(!SaveCards.Enabled)return new DevConfig(RuntimeOptions.Mode);
+        if(!SaveCards.Enabled)return Defaults();
         try{
             using var card=SaveCards.Mount();
             var bytes=CardSettingsStorage.Read(card,SaveCards.Device,CardSettingsStorage.DebugFile,FileName);
@@ -17,6 +31,7 @@ internal static class DevConfigStorage
                 var config=DevConfig.Decode(bytes);Status="Dev config loaded";
                 Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN DEV CONFIG LOADED");return config;
             }
+            return Defaults();
         }catch(Exception){Status="Dev config unavailable; using defaults";}
         return new DevConfig(RuntimeOptions.Mode);
     }

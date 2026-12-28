@@ -64,10 +64,35 @@ region becomes reusable for another image of the same size after a GX fence.
 The benchmark reloads all live images from ARAM before measurement and fails
 if recovery fails. CPU mutation and render-target capture are forbidden for
 promoted resources. Region metadata consumes MEM1 and is included in the CSV.
-The gameplay option in `tools/build-game.ps1 -TownTmemKiB 128` (also 256 or 512)
-offers water and font pages after audio initialization. It uses a fixed cache
-layout for the GX lifetime. Requalify it before introducing a mid-session GX
-reset or indexed texture resources.
+
+## Test preloading in the game
+
+Press Z three times to reveal the debug menus. Open **Debug configuration**
+on the title screen, or press Start in town and select **Debug / testing menu**.
+The **Texture preload** row follows **SDK performance overlay**. A and Right
+advance through Off, Low (128 KiB), Medium (256 KiB) and High (512 KiB).
+Left cycles backwards. Press B to save the debug configuration on the
+memory card. Fully restart the game with that card. Returning to the title
+or changing towns keeps the current GX layout.
+
+Off is the default and uses the ordinary cache without allocating preload
+slots. Older cards load as Off. A development build can still use
+`tools/build-game.ps1 -TownTmemKiB 128` (also 256 or 512) to seed the choice
+when no debug configuration exists. A saved choice always wins. The game
+offers water and font pages after audio initialization. Requalify the layout
+before introducing a mid-session GX reset or indexed texture resources.
+
+With the debug menus visible, enter `/stats on` in town or enable **SDK
+performance overlay**. The panel pauses while editing settings so the controls
+remain visible. TMEM shows live image bytes in KiB against the active
+reservation. A full reservation reduces space for the normal cache even if
+some of it is unused. MISS/F is the average texture cache misses per frame.
+TEXTURE STALLS is the share of GX clocks spent waiting on texture memory.
+GX can count only one of these events alongside clocks. The game alternates
+30-frame windows, sampling once after each full frame. Each result stays on
+screen until its next window finishes. A dash means no valid sample yet,
+including on emulators that report zero clocks. `/stats off` stops sampling
+and clears both readings. The standalone benchmark owns its own counters.
 
 ## Hardware counters
 
@@ -93,5 +118,5 @@ docker compose -f build/compose.yml run --rm --no-deps builder pwsh -NoLogo -NoP
 This also builds the normal verified console packages. The separate output
 is out/native-tmem/Game.dol and out/AnimalTown-<version>-tmem-benchmark.zip.
 The ZIP contains matching verified cooked payloads under a different app
-directory and does not replace the ordinary Depot package. A normal release
-does not build or enable this experimental native path by default.
+directory and does not replace the ordinary Depot package. Normal releases
+include the debug option and leave preloading off by default.
