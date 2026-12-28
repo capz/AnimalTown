@@ -2099,6 +2099,15 @@
         "The same lighting follows them at every viewing distance.",
         "Their original colors, eyes and tint choices are preserved."
       ]
+    },
+    {
+      "id": "villager-distant-face-winding",
+      "lines": [
+        "Corrected the fox and bunny models seen from a distance.",
+        "Six triangles now face the correct way after simplification.",
+        "The original shapes, textures and animations stay the same.",
+        "Build checks now cover all six simplified villager models."
+      ]
     }
   ]
 }

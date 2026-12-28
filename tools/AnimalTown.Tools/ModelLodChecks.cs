@@ -50,6 +50,7 @@ internal static class ModelLodChecks
         }
         byte[] source=Grid(),lod=ModelLodCooker.Simplify(source,out var report,out int[][] map),repeat=ModelLodCooker.Simplify(source,out _,out _);
         Check(lod.SequenceEqual(repeat),"deterministic result");Check(report.Collapses>0&&report.Triangles<report.SourceTriangles&&report.Vertices<report.SourceVertices,"actual vertex and triangle reduction");
+        Check(NativeModelWinding.Normalize(lod)==0,"simplified triangles must already face clockwise against the retained normals");
         Check(report.MaximumNormalizedBindError<=ModelLodCooker.MaximumBindError,"bounded cumulative displacement");Check(report.MaximumSkinWeightDelta<=ModelLodCooker.MaximumWeightDelta,"bounded cumulative skin change");
         foreach(int index in new[]{0,2,3,4,5})Check(Section(source,index).SequenceEqual(Section(lod,index)),"non-geometry sections preserved");
         byte[] originalMesh=Section(source,1),lodMesh=Section(lod,1);Check(originalMesh.AsSpan(24,24).SequenceEqual(lodMesh.AsSpan(24,24)),"original conservative bounds preserved");
