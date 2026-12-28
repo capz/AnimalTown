@@ -43,18 +43,20 @@ public readonly struct OnlineMovementInput
     public readonly sbyte X;
     public readonly sbyte Z;
     public readonly bool Run;
+    // 0 idle, 1 composing, 2..13 reactions. Never influences simulation.
+    public readonly byte Social;
 
-    public OnlineMovementInput(sbyte x, sbyte z, bool run)
+    public OnlineMovementInput(sbyte x, sbyte z, bool run, byte social=0)
     {
         X = x;
         Z = z;
-        Run = run;
+        Run = run; Social = social;
     }
 }
 
 public readonly struct OnlineActorPosition
 {
-    public readonly byte Slot;
+    public readonly byte Slot, Social;
     public readonly byte Room;
     public readonly int X;
     public readonly int Z;
@@ -62,9 +64,9 @@ public readonly struct OnlineActorPosition
     public readonly uint AcknowledgedInput;
 
     // Coordinates are Q16.16. Facing spans a full turn from 0 through 65535.
-    public OnlineActorPosition(byte slot, byte room, int x, int z, ushort facing, uint acknowledgedInput)
+    public OnlineActorPosition(byte slot, byte room, int x, int z, ushort facing, uint acknowledgedInput, byte social=0)
     {
-        Slot = slot;
+        Slot = slot; Social = social;
         Room = room;
         X = x;
         Z = z;
@@ -164,12 +166,12 @@ public static class OnlineWire
     public static bool TryWritePosition(byte[] buffer, int offset, int available,
         uint epoch, uint sequence, OnlineActorPosition position)
     {
-        if (!ValidPosition(position) || available < HeaderSize + PositionSize ||
+        if (position.Social>13 || !ValidPosition(position) || available < HeaderSize + PositionSize ||
             !TryWriteHeader(buffer, offset, available, new OnlineFrameHeader(OnlineFrameType.ActorPosition, PositionSize, epoch, sequence)))
             return false;
 
         int body = offset + HeaderSize;
-        buffer[body] = position.Slot;
+        buffer[body] = (byte)(position.Slot | (position.Social << 4));
         buffer[body + 1] = position.Room;
         Write32(buffer, body + 2, (uint)position.X);
         Write32(buffer, body + 6, (uint)position.Z);
@@ -188,10 +190,10 @@ public static class OnlineWire
             return false;
 
         int body = offset + HeaderSize;
-        var candidate = new OnlineActorPosition(buffer[body], buffer[body + 1],
+        var candidate = new OnlineActorPosition((byte)(buffer[body]&15), buffer[body + 1],
             unchecked((int)Read32(buffer, body + 2)), unchecked((int)Read32(buffer, body + 6)),
-            Read16(buffer, body + 10), Read32(buffer, body + 12));
-        if (!ValidPosition(candidate)) return false;
+            Read16(buffer, body + 10), Read32(buffer, body + 12), (byte)(buffer[body]>>4));
+        if (candidate.Social>13 || !ValidPosition(candidate)) return false;
         position = candidate;
         header = decoded;
         return true;

@@ -13,7 +13,30 @@ keyboard while holding a key requires releasing it before the first press.
 White text replaces the clock without a backing bubble. The draft wraps upward and keeps its blinking caret.
 **Backspace** erases one character, **Escape** discards the draft, and
 **Enter** sends a nonempty message. Disconnecting the last keyboard clears the draft.
-Printable ASCII uses US punctuation, Shift and Caps Lock. Each press types once.
+Printable ASCII uses US punctuation, Shift and Caps Lock. Held text and editing keys repeat after 450 ms at 50 ms intervals. Enter, Escape and shortcuts never repeat.
+Use arrows, Home/End, Shift selection, Ctrl+Left/Right for words, Delete,
+Ctrl+A/C/X/V and one level of Ctrl+Z/Y undo and redo. The clipboard is
+game-local. Enter inserts a line break in letters and notices. Ctrl+Enter
+requests submission. Name entry uses the existing permitted characters and auto-case.
+
+## Quick chat and reactions
+
+From R chat press Y. Choose with the stick or D-pad, left/right by six,
+A to use, X for recent messages, Y for reactions and B to return.
+F1 through F12 send presets during play or insert into a nonempty draft.
+Shift with those keys shows a reaction. Type /wave, /laugh, /cry, /dance,
+/heart, /cheer, /surprise, /blush, /clap, /nod, /sleep or /think, optionally
+followed by a space and speech. The cue is a floating animated label.
+Up/down recall your last 32 lines, Tab completes the current name prefix,
+and Page Up opens recent messages. History is session-only and respects
+online mutes.
+
+The high bit in SessionState sequence advertises support for social cues.
+Only then may clients set bit 7 of the movement batch flags, with bits 1..4
+carrying 0 for idle, 1 for typing or 2..13 for reactions. Bit 0 stays run.
+The server returns the cue in the upper slot nibble only to opted-in peers.
+Presence expires after 1200 ms without fresh input. Draft text never travels
+with movement.
 
 Both keyboards accept up to 120 characters per message in local and hosted
 play. Local speech uses the same speaker, debug commands, pagination and
@@ -93,6 +116,4 @@ The current debug-menu setting is checked when sending, including if it changed
 while entering text. With debug menus hidden, slash-prefixed text is ordinary
 player speech and has no command side effects.
 
-This implements local speech and debug attention. The existing online transport
-remains a separate feature; no remote delivery or automatic NPC replies are
-claimed.
+Hosted speech uses the existing online chat service.

@@ -373,11 +373,12 @@ sealed class LiveTownTransport(GameDatabase database, IConfiguration configurati
                     {
                         if (member is null) continue;
                         poses[count++] = new OnlineActorPosition(member.Slot, (byte)member.Room,
-                            (int)(member.X * 65536), (int)(member.Z * 65536), member.Facing, member.Applied);
+                            (int)(member.X * 65536), (int)(member.Z * 65536), member.Facing, member.Applied,
+                            actor.Movement?.SupportsSocial==true ? member.Movement?.SocialAt(now) ?? (byte)0 : (byte)0);
                     }
                 }
                 if (lastReviewState != reviewingNow &&
-                    OnlineWire.TryWriteHeader(send, 0, send.Length, new OnlineFrameHeader(OnlineFrameType.SessionState, 1, town.Epoch, ++update)))
+                    OnlineWire.TryWriteHeader(send, 0, send.Length, new OnlineFrameHeader(OnlineFrameType.SessionState, 1, town.Epoch, 0x80000000u | ++update)))
                 {
                     send[OnlineWire.HeaderSize] = reviewingNow ? (byte)1 : (byte)0;
                     await WriteFrame(stream, send, OnlineWire.HeaderSize + 1, visit.Token);

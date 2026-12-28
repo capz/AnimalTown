@@ -85,6 +85,7 @@ internal static class OnboardingFlow
         var draft=session.Draft??throw new InvalidOperationException("Missing onboarding draft");
         var state=draft.State;
         bool founding=draft.FoundingTown;
+        var physical=new PhysicalKeyboard();long lastSample=Clock.Timestamp;
         var name=new NameKeyboard(draft.IsNewProfile&&!lookFirst?"":state.Name);
         var destination=new NameKeyboard(draft.Destination);
         int stage=lookFirst?OnboardingUi.Look:OnboardingUi.Name;
@@ -104,6 +105,17 @@ internal static class OnboardingFlow
             else if(stage==OnboardingUi.Tint)view.DrawTint(state.Name,state.Species,state.Palette);
             else view.DrawCounter(stage,input,state,exit,discard,message);
             RuntimeOptions.Wait();Controller.Update();var p=Controller.GetState(0);
+            long now=Clock.Timestamp;physical.Poll((int)Math.Clamp((now-lastSample)/1000,0L,100L));lastSample=now;
+            bool acceptName=false,backName=false;
+            if(!exit&&(stage==OnboardingUi.Name||stage==OnboardingUi.Destination)){
+                for(int i=0;i<physical.Count;i++){
+                    char c=physical.Key(i);
+                    if(c=='\r'){acceptName=true;break;}
+                    if(c=='\u001b'){backName=true;break;}
+                    if(c=='\b'){input.Erase();message="";}
+                    else if(c>=' ')message=input.Insert(c)?"":"Use the keys shown below.";
+                }
+            }
             int direction=navigation.Read(exit?"onboard-exit":"onboard",stage,p.Stick.X,p.Stick.Y,(int)p.PressedButtons,Clock.Timestamp,true);
             bool confirm=p.A.WasPressed||p.Start.WasPressed;
             bool previous=direction==MenuNavigation.Left||direction==MenuNavigation.Up;
@@ -113,7 +125,7 @@ internal static class OnboardingFlow
                 else if(confirm){if(discard)return false;exit=false;}
                 continue;
             }
-            if(p.B.WasPressed){
+            if(p.B.WasPressed||backName){
                 if(stage==OnboardingUi.Name){exit=true;discard=false;}
                 else if(stage==OnboardingUi.Tint)stage=OnboardingUi.Look;
                 else if(stage==OnboardingUi.Farewell)stage=VillagerTints.Mask(state.Species)>1?OnboardingUi.Tint:OnboardingUi.Look;
@@ -128,7 +140,7 @@ internal static class OnboardingFlow
                 if(direction==MenuNavigation.Down)input.Move(0,1);
                 if(p.A.WasPressed){input.Type();message="";}
                 if(p.X.WasPressed){input.Erase();message="";}
-                if(!p.Start.WasPressed)continue;
+                if(!p.Start.WasPressed&&!acceptName)continue;
                 if(stage==OnboardingUi.Name){
                     if(!draft.SetName(input.Entry)){message="Please enter your name.";continue;}
                     stage=founding?OnboardingUi.Destination:OnboardingUi.Look;

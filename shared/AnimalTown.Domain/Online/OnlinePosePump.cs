@@ -50,6 +50,7 @@ public sealed class OnlinePosePump : IDisposable
         if (ticket.Length != OnlineWire.GameplayTicketSize)
             throw new ArgumentException("The gameplay ticket has an invalid size.");
         this.stream = stream; this.messages = messages; this.movement = movement;
+        if (movement != null) movement.SocialEnabled = false;
         lastReceived = now;
         sendLength = OnlineWire.HeaderSize + ticket.Length;
         OnlineWire.TryWriteHeader(output, 0, output.Length,
@@ -144,6 +145,8 @@ public sealed class OnlinePosePump : IDisposable
             case OnlineFrameType.SessionState:
                 byte state = input[OnlineWire.HeaderSize];
                 if (state > 1) return false;
+                // Only session-state frames advertise the optional batch extension.
+                if (movement != null) movement.SocialEnabled = (incoming.Sequence & 0x80000000u) != 0;
                 Reviewing = state != 0;
                 if (Reviewing) { desired = default; movement?.Reset(); }
                 return true;

@@ -137,15 +137,68 @@ public sealed class ChatEntry
     public bool Append(char c)
     {
         if((c<' '||c>'~')&&!(Multiline&&c=='\n')){Status="Use letters, numbers and punctuation.";return false;}
-        if(Text.Length>=MaximumLength){Status="Message full. Erase a character to edit.";return false;}
-        Text+=new string(c,1);Changed();return true;
+        return Replace(new string(c,1));
     }
-    public void Erase(){if(Text.Length>0)Text=Text.Substring(0,Text.Length-1);Changed();}
+
+    public int Cursor {get;private set;}
+    private int anchor;
+    public int Start=>Math.Min(anchor,Cursor);
+    public int End=>Math.Max(anchor,Cursor);
+    public string Selection=>Text.Substring(Start,End-Start);
+    private string? previous;
+    private int previousCursor;
+    private bool undone;
+    public void Seek(int position,bool select=false)
+    {
+        Cursor=Math.Clamp(position,0,Text.Length);
+        if(!select)anchor=Cursor;
+    }
+    public void Step(int direction,bool word,bool select)
+    {
+        int at=Cursor;
+        if(!select&&Start!=End){Seek(direction<0?Start:End);return;}
+        if(!word)at+=direction;
+        else if(direction<0){
+            while(at>0&&Text[at-1]<=' ')at--;
+            while(at>0&&Text[at-1]>' ')at--;
+        }else{
+            while(at<Text.Length&&Text[at]>' ')at++;
+            while(at<Text.Length&&Text[at]<=' ')at++;
+        }
+        Seek(at,select);
+    }
+    public bool Replace(string value)
+    {
+        if(Text.Length-(End-Start)+value.Length>MaximumLength){Status="Message full. Erase a character to edit.";return false;}
+        for(int i=0;i<value.Length;i++)
+            if((value[i]<' '||value[i]>'~')&&!(Multiline&&value[i]=='\n')){Status="Invalid text.";return false;}
+        int at=Start;
+        previous=Text;previousCursor=Cursor;undone=false;
+        Text=Text.Substring(0,at)+value+Text.Substring(End);
+        Seek(at+value.Length);Changed();return true;
+    }
+    public void Undo(bool redo)
+    {
+        if(previous==null||redo!=undone)return;
+        string current=Text;int at=Cursor;
+        Text=previous;Seek(previousCursor);previous=current;previousCursor=at;
+        undone=!undone;Changed();
+    }
+    public void Erase()
+    {
+        if(Start==End&&Cursor>0)anchor=Cursor-1;
+        if(Start!=End)Replace("");else Changed();
+    }
+    public void Delete()
+    {
+        if(Start==End&&Cursor<Text.Length)anchor=Cursor+1;
+        if(Start!=End)Replace("");
+    }
     public void RestoreDraft(string value)
     {
         if(value.Length>MaximumLength)throw new ArgumentException("Draft exceeds its text limit.");
         for(int i=0;i<value.Length;i++)if((value[i]<' '||value[i]>'~')&&!(Multiline&&value[i]=='\n'))throw new ArgumentException("Invalid draft text.");
-        Text=value;Changed();
+        previous=null;Text=value;Seek(value.Length);Changed();
     }
     private void Changed(){Status="";CountLabel=Text.Length+" / "+MaximumLength;}
 }
