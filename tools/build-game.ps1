@@ -156,15 +156,16 @@ if($testBuildings){
     # Exercise the opt-in static retention patch with the real cooked parts after
     # AOT/native patching below; the pinned SDK test above remains independent.
 }
+$lodAudit=Get-Content out/model-lod-audit.json -Raw|ConvertFrom-Json
 if($testModels){
-    $actorWindingParts=@('fox','bunny','giraffe','cat','hamster','spaniel','tiger','chihuahua','wolf','horse'|ForEach-Object{"out/disc/$($_)-tex128.dndmodel"})
-    $actorWindingParts+=$authoredModels
+    $villagerModels=@(Get-ChildItem out/disc -Filter '*-tex64-mip0.bin' | ForEach-Object {"out/disc/"+$_.Name.Replace('-tex64-mip0.bin','-tex128.dndmodel')})
+    $villagerModels+=@($lodAudit.models|ForEach-Object {"out/disc/$($_.species)-lod1-tex128.dndmodel"})
+    $actorWindingParts=$villagerModels+$authoredModels
     RunNative '.' 'sh' (@('-c','cc -std=c11 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/sdk-native/include tests/native-model-winding.c out/sdk-native/source/model.c out/sdk-native/source/model_animation.c out/sdk-native/source/verified_copy.c out/sdk-native/source/aram.c -Wl,--gc-sections -lm -o /tmp/animaltown-model-winding && /tmp/animaltown-model-winding "$@"','model-winding')+$actorWindingParts)
     RunNative '.' 'sh' (@('-c','cc -std=c11 -O2 -Wall -Wextra -Werror tools/test-native-model-metadata.c -o /tmp/animaltown-model-metadata && /tmp/animaltown-model-metadata "$@"','model-metadata')+$authoredModels)
 }
 # Validate admission peaks and sampled animation error with the exact shipped
 # packages and pinned native loader, not nominal per-owner budget ceilings.
-$lodAudit=Get-Content out/model-lod-audit.json -Raw|ConvertFrom-Json
 $modelPeakArguments=@('--catalog','out/disc/villager-memory.bin','--max-bind-error',([double]$lodAudit.maximumBindError).ToString('R',[Globalization.CultureInfo]::InvariantCulture),'--max-pose-error',([double]$lodAudit.maximumPoseError).ToString('R',[Globalization.CultureInfo]::InvariantCulture))
 foreach($species in @('fox','bunny','giraffe','cat','hamster','spaniel')){
     $modelPeakArguments+=@('--pair',"out/disc/$species-tex128.dndmodel","out/disc/$species-lod1-tex128.dndmodel","out/$species-lod1-map.bin")
@@ -206,8 +207,6 @@ if($testBuildings){
     RunNative '.' './out/native-building-retained' $buildingVertexColorParts
 }
 if($testModels){
-    $villagerModels=@(Get-ChildItem out/disc -Filter '*-tex64-mip0.bin' | ForEach-Object {"out/disc/"+$_.Name.Replace('-tex64-mip0.bin','-tex128.dndmodel')})
-    $villagerModels+=@($lodAudit.models|ForEach-Object {"out/disc/$($_.species)-lod1-tex128.dndmodel"})
     RunNative '.' 'sh' (@('-c','cc -std=c11 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/native/include -Iout/native/source tools/test-villager-mips.c out/native/source/model_animation.c out/native/source/verified_copy.c out/native/source/aram.c -Wl,--gc-sections -lm -o /tmp/animaltown-villager-mips && /tmp/animaltown-villager-mips "$@"','villager-mips')+$villagerModels)
     $residentNativeModels=@(@('fox','bunny','giraffe','cat','hamster','spaniel')|ForEach-Object{"out/disc/$($_)-tex128.dndmodel"})
     RunNative '.' 'sh' (@('-c','cc -std=c11 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/native/include tests/native-resident-models.c out/native/source/model.c out/native/source/model_animation.c out/native/source/verified_copy.c out/native/source/aram.c -Wl,--gc-sections -lm -o /tmp/animaltown-resident-models && /tmp/animaltown-resident-models "$@"','resident-models')+$residentNativeModels)

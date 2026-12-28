@@ -148,6 +148,9 @@ internal static class ModelLodCooker
         }
         if(at!=source.Length)throw new InvalidDataException("LOD mesh trailing bytes");sections[1]=output.ToArray();
         byte[] reduced=ModelEyes.Preserve(original,Package(sections,Int(original,4)));
+        // A collapse can preserve the geometric face direction while changing
+        // which authored normals survive. Recheck GX winding on the final indices.
+        NativeModelWinding.Normalize(reduced);
         result=new(sourceVertices,vertices,sourceTriangles,triangles,error,weightError,collapses);return reduced;
     }
     private static Result Reduce(Mesh mesh,out byte[] cooked,out int[] correspondence,float maximumBindError)

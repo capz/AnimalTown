@@ -66,7 +66,7 @@ function Get-ValidationPlan {
         if($p -match '^game/AnimalTown.GameCube/(Online[^/]*|TownGame\.(Online[^/]*|Review)|TownDataStorage|TitleScreen)\.cs$|^shared/AnimalTown.Domain/Online/'){
             $onlineCandidate=$true
         }
-        if($p -match '^tools/AnimalTown.Tools/(VillagerLighting|ModelTextureMips|ModelTextureMipChecks)\.cs$'){
+        if($p -match '^tools/AnimalTown.Tools/(VillagerLighting|ModelTextureMips|ModelTextureMipChecks|ModelLodCooker|ModelLodChecks)\.cs$'){
             foreach($suite in 'model-lod','model-mips','model-memory','authored-model','depot'){[void]$tooling.Add($suite)}
             [void]$native.Add('model-metadata');[void]$resources.Add('memory');[void]$resources.Add('visual');continue
         }
