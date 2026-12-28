@@ -20,6 +20,7 @@ The local runner uses the dependency map in
 | Repacker | Repacker checks |
 | Buildings, portals, interiors and journeys | Building, movement, life and save checks; definition/model changes also run the building importer checks |
 | Villager navigation/naming | Terrain-life and generation checks |
+| Villager material or mip cooking | Lighting, LODs, mip pages, authored packages, native metadata, memory, visual allocation and Depot checks |
 | Server/database | Backend integration |
 | Multiplayer wire codec | Movement and backend integration |
 | Multiplayer pose pump | Movement only |

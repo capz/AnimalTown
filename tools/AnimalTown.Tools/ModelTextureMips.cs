@@ -14,6 +14,7 @@ internal static class ModelTextureMips
     internal static byte[] Split(byte[] original,out byte[] mid,out byte[] high)
     {
         var sections=ModelLodCooker.Sections(original);
+        VillagerLighting.RequireLit(sections[2]);
         byte[] tx=sections[3];
         if(tx.Length!=32+81920||Int(tx,0)!=1||Int(tx,4)!=128||Int(tx,8)!=128||Int(tx,12)!=2||Int(tx,28)!=81920)
             throw new InvalidDataException("Expected one 128 + 64 RGBA8 villager atlas");
@@ -45,10 +46,12 @@ internal static class ModelTextureMips
         foreach(string model in VillagerAppearance.Models){
             if(VillagerAuthoredModels.Contains(model))continue;
             string path=Path.Combine(directory,model+"-tex128.dndmodel");
-            byte[] full=File.ReadAllBytes(Path.Combine(directory,model+".dndmodel"));
+            string source=Path.Combine(directory,model+".dndmodel");
+            byte[] full=File.ReadAllBytes(source);
             if(restore){
                 // Cooking both names uses exactly the same villager import limit.
                 // Recreate LODs from the full model even with -SkipAssets.
+                if(VillagerLighting.Normalize(full))File.WriteAllBytes(source,full);
                 File.WriteAllBytes(path,full);
                 continue;
             }
@@ -79,7 +82,10 @@ internal static class ModelTextureMips
             if(!Read(model+"-tex128.dndmodel").SequenceEqual(low))throw new InvalidDataException("Invalid low villager model "+model);
             if(!ModelLodCooker.Species.Contains(model))continue;
             byte[] lod=Read(model+"-lod1-tex128.dndmodel");
-            if(!ModelLodCooker.Sections(lod)[3].SequenceEqual(ModelLodCooker.Sections(low)[3])||
+            var coarse=ModelLodCooker.Sections(lod);
+            var fine=ModelLodCooker.Sections(low);
+            if(!coarse[2].SequenceEqual(fine[2]))throw new InvalidDataException("Invalid LOD materials "+model);
+            if(!coarse[3].SequenceEqual(fine[3])||
                 !lod.AsSpan(112,12).SequenceEqual(low.AsSpan(112,12)))throw new InvalidDataException("Invalid LOD texture "+model);
             if(!(ModelTints.Read(lod)??[]).SequenceEqual(ModelTints.Read(low)??[]))throw new InvalidDataException("Inconsistent tints for "+model);
             if(!(ModelEyes.Read(lod)??[]).SequenceEqual(ModelEyes.Read(low)??[]))throw new InvalidDataException("Inconsistent eyes for "+model);
