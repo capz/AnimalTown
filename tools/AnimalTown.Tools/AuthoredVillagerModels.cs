@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 using AnimalTown;
 
 // Whole authored UV/material/texture bundles. Source exports stay untouched;
-// staging changes only the Scene scale and native triangle winding.
+// staging normalizes Scene scale, native triangle winding and body lighting.
 internal static class AuthoredVillagerModels
 {
     internal sealed record TextureInfo(int Width,int Height,int Levels,int Bytes,int Offset);
@@ -85,6 +85,7 @@ internal static class AuthoredVillagerModels
         if(at!=textures.Length)throw new InvalidDataException("Authored texture section has trailing bytes.");
         byte[] materials=sections[2];int materialCount=Int(materials,0);
         if(materialCount<1||materials.Length!=4+materialCount*40)throw new InvalidDataException("Invalid authored v2 materials.");
+        if(normalized)VillagerLighting.RequireLit(materials);
         for(int i=0;i<materialCount;i++){
             int start=4+i*40,texture=Int(materials,start+16),mode=Int(materials,start+20),twoSided=Int(materials,start+28),secondary=Int(materials,start+32),combiner=Int(materials,start+36);
             if(texture< -1||texture>=maps.Length||secondary< -1||secondary>=maps.Length||combiner is <0 or >2||
@@ -185,6 +186,7 @@ internal static class AuthoredVillagerModels
         byte[] result=source.ToArray();int nodes=Int(result,20),length=Int(result,24);
         for(int i=0;i<3;i++)Put(result,nodes+100+i*4,BitConverter.SingleToInt32Bits(2));
         Put(result,28,unchecked((int)ModelMemoryPlan.Hash(result,nodes,length)));
+        VillagerLighting.Normalize(result);
         flipped=NativeModelWinding.Normalize(result);
         if(NativeModelWinding.Normalize(result)!=0)throw new InvalidDataException("Authored model winding is not stable.");
         Inspect(result,name,lod);
@@ -222,7 +224,7 @@ internal static class AuthoredVillagerModels
         foreach(var file in staged)File.WriteAllBytes(Path.Combine(directory,file.Key),file.Value);
         Validate(directory);ValidateSources(root);
         File.WriteAllText(Path.Combine(root,"out/authored-model-audit.json"),JsonSerializer.Serialize(new{schema=1,models=reports},new JsonSerializerOptions{WriteIndented=true})+"\n");
-        Console.WriteLine($"Staged {reports.Count} authored villager LOD packages with normalized Scene roots, native winding and preserved UV/material/texture/eye/tint data.");
+        Console.WriteLine($"Staged {reports.Count} authored villager LOD packages with normalized Scene roots, native winding, lit materials and preserved UV/texture/eye/tint data.");
     }
 
     internal static void Validate(string directory)
@@ -270,7 +272,15 @@ internal static class AuthoredVillagerModels
                 string sourcePath=VillagerAuthoredModels.SourceFile(name,lod);byte[] source=File.ReadAllBytes(Path.Combine(root,sourcePath)),cooked=first[VillagerAuthoredModels.ModelFile(name,lod)];
                 Check(source.SequenceEqual(File.ReadAllBytes(Path.Combine(temporary,sourcePath))),"source export changed");
                 byte[][] original=ModelLodCooker.Sections(source),result=ModelLodCooker.Sections(cooked);
-                foreach(int section in new[]{2,3,4,5})Check(original[section].SequenceEqual(result[section]),"material, texture, skin or animation bytes changed");
+                foreach(int section in new[]{3,4,5})Check(original[section].SequenceEqual(result[section]),"texture, skin or animation bytes changed");
+                // The supplied bundles use atlas 1 for the body. Keep the
+                // default material, opacity, cutoff and face flags byte-exact.
+                byte[] expected=original[2].ToArray();
+                const int body=4+40;
+                Check(Int(expected,0)==2&&Int(expected,body+32)==1&&Int(expected,body+36)==2,"unexpected source body material");
+                for(int channel=0;channel<3;channel++)Put(expected,body+4*channel,BitConverter.SingleToInt32Bits(1));
+                Put(expected,body+16,1);Put(expected,body+32,-1);Put(expected,body+36,0);
+                Check(expected.SequenceEqual(result[2]),"authored body should use its original color map as lit albedo");
                 Check(original[0].AsSpan(0,100).SequenceEqual(result[0].AsSpan(0,100))&&original[0].AsSpan(112).SequenceEqual(result[0].AsSpan(112)),"a non-root rig transform changed");
                 int at=4;
                 for(int mesh=0;mesh<Int(original[1],0);mesh++){
@@ -295,10 +305,13 @@ internal static class AuthoredVillagerModels
             // Exercise the real incremental postprocessing order with compact
             // generated fixtures alongside the complete authored exports.
             foreach(string name in VillagerAppearance.Models.Where(name=>!VillagerAuthoredModels.Contains(name))){
-                byte[] fixture=ModelTextureMipChecks.Fixture();File.WriteAllBytes(Path.Combine(disc,name+".dndmodel"),fixture);
+                byte[] fixture=ModelTextureMipChecks.Fixture(emissionOnly:true);File.WriteAllBytes(Path.Combine(disc,name+".dndmodel"),fixture);
             }
             ModelEyes.Apply(temporary);ModelTextureMips.Run(temporary,true);ModelLodCooker.CookAll(temporary);ModelTextureMips.Run(temporary,false);
             ModelTextureMips.Validate(disc);ModelMemoryCooker.Cook(temporary);ModelMemoryCooker.Validate(temporary);
+            byte[] lit=ModelTextureMipChecks.Fixture();
+            foreach(string name in VillagerAppearance.Models.Where(name=>!VillagerAuthoredModels.Contains(name)))
+                Check(File.ReadAllBytes(Path.Combine(disc,name+".dndmodel")).SequenceEqual(lit),"unlit compatibility package: "+name);
             foreach(var file in first)Check(File.ReadAllBytes(Path.Combine(disc,file.Key)).SequenceEqual(file.Value),"legacy postprocessing changed an authored LOD");
             foreach(string name in VillagerAuthoredModels.Names)foreach(int edge in new[]{64,128})Check(!File.Exists(Path.Combine(disc,ModelTextureMips.PageName(name,edge))),"authored package gained an atlas companion");
             string missing=Path.Combine(disc,VillagerAuthoredModels.ModelFile(VillagerAuthoredModels.Shopkeeper,3));File.Delete(missing);

@@ -2090,6 +2090,15 @@
         "Walk guests around displays in all three shop sizes.",
         "Verify that the Depot package installs under Games/AnimalTown."
       ]
+    },
+    {
+      "id": "villager-diffuse-lighting",
+      "lines": [
+        "All villagers now catch the light like the fox and bunny.",
+        "Seventeen characters now show shading on their faces and clothes.",
+        "The same lighting follows them at every viewing distance.",
+        "Their original colors, eyes and tint choices are preserved."
+      ]
     }
   ]
 }

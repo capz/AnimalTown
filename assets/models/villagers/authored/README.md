@@ -12,8 +12,9 @@ and axolotl GLB imports; the older GLBs remain reference sources only.
 
 Run `authored-models` through `AnimalTown.Tools` to stage the runtime packages.
 The cooker applies the existing clockwise face-winding rule and a uniform 2×
-scene-root scale to retain the villagers' established world size. It preserves
-the exported UVs, textures, materials, animation data, and ATEY/TNT1 metadata.
+scene-root scale to retain the villagers' established world size. It binds
+the body color map as a lit surface and preserves the exported UVs, texture
+pixels, animation data and ATEY/TNT1 metadata.
 `authored-model-check` checks the real exports and their staged counterparts.
 
 These LODs have the same topology. They use separately authored UV layouts and

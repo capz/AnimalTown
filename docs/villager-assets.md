@@ -6,16 +6,24 @@ lighting has been removed from both direct and batched rendering for all
 villagers. Its native shader stage, 64×64 lookup and managed/native enable
 bridge are removed as well.
 
-All appearances use [progressive villager textures](model-texture-streaming.md).
-The sizes below describe import limits. Gameplay starts with a sampled 32×32
-atlas and reads the two higher levels on demand.
+The cooker applies the same lighting rules to imported GLBs and authored
+villager packages. Some exports store the body color entirely in an emissive
+map over an untextured black base. GX adds that map after lighting. For those
+materials the cooker binds the existing map as the diffuse texture with a
+white multiplier, as on the fox and bunny. It clears the unlit flag and keeps
+opacity, tints, texture pixels and any emission layered over a lit base.
+Source files stay unchanged.
+
+GLB imports use [progressive villager textures](model-texture-streaming.md).
+Gameplay starts with a sampled 32×32 atlas and reads the two higher levels on
+demand. Raccoon, axolotl and Hearth swap complete authored detail levels.
 
 ## Hearth, the duck shopkeeper
 
 The four supplied files live under `assets/models/villagers/authored/duck-shopkeeper/`
 as `villager_duck_shopkeeper_LOD0.dndmodel` through `villager_duck_shopkeeper_LOD3.dndmodel`.
-Keep the source bytes intact. The cooker normalizes the Scene scale and native
-winding, then validates the common rig, animation clips and ATEY trailer.
+Keep the source bytes intact. The cooker normalizes the Scene scale, lighting
+and native winding, then validates the common rig, animation clips and ATEY trailer.
 The 128, 128, 64 and 32 pixel maps have six, six, five and four mip levels.
 Each level stays paired with its own UVs. The exports contain no tint mask.
 

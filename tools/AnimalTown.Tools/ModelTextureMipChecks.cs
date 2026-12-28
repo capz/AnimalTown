@@ -3,9 +3,16 @@ using AnimalTown;
 
 internal static class ModelTextureMipChecks
 {
-    internal static byte[] Fixture()
+    internal static byte[] Fixture(bool emissionOnly=false)
     {
         byte[][] sections=ModelLodCooker.Sections(ModelLodChecks.Grid());
+        // A single mesh referencing atlas 0, either directly or via emission.
+        byte[] material=new byte[44];sections[2]=material;
+        void Field(int at,int value)=>BinaryPrimitives.WriteInt32BigEndian(material.AsSpan(at),value);
+        Field(0,1);
+        for(int at=4;at<=16;at+=4)Field(at,BitConverter.SingleToInt32Bits(emissionOnly&&at<16?0:1));
+        Field(20,emissionOnly?-1:0);Field(28,BitConverter.SingleToInt32Bits(.5f));Field(32,1);
+        Field(36,emissionOnly?0:-1);Field(40,emissionOnly?2:0);
         byte[] tx=new byte[32+81920];sections[3]=tx;
         void Put(int at,int value)=>BinaryPrimitives.WriteInt32BigEndian(tx.AsSpan(at,4),value);
         Put(0,1);Put(4,128);Put(8,128);Put(12,2);Put(28,81920);
@@ -19,6 +26,19 @@ internal static class ModelTextureMipChecks
     {
         void Check(bool ok,string message){if(!ok)throw new InvalidDataException(message);}
         byte[] original=Fixture(),low=ModelTextureMips.Split(original,out var mid,out var high);
+        byte[] emissive=Fixture(emissionOnly:true);
+        try{ModelTextureMips.Split(emissive,out _,out _);throw new Exception("Unlit atlas accepted");}catch(InvalidDataException){}
+        Check(VillagerLighting.Normalize(emissive)&&emissive.SequenceEqual(original),"Emission-only atlas should match the ordinary lit material exactly");
+        Check(!VillagerLighting.Normalize(emissive)&&emissive.SequenceEqual(original),"Lit atlas changed on repeat cooking");
+        var mixed=ModelLodCooker.Sections(original);
+        void SetField(int at,int value)=>BinaryPrimitives.WriteInt32BigEndian(mixed[2].AsSpan(4+at),value);
+        SetField(32,0);SetField(36,2);
+        byte[] combined=ModelLodCooker.Package(mixed,2);
+        Check(!VillagerLighting.Normalize(combined),"A material with its own lit base lost its emission");
+        SetField(20,3); // alpha test and unlit
+        byte[] flagged=ModelLodCooker.Package(mixed,2);
+        SetField(20,1);
+        Check(VillagerLighting.Normalize(flagged)&&flagged.SequenceEqual(ModelLodCooker.Package(mixed,2)),"Only the unlit flag should be cleared");
         byte[] record=new byte[EyeRecord.Length];
         "ATEY"u8.CopyTo(record);record[4]=1;record[6]=2;record[8]=6;record[9]=20;
         record[43]=record[51]=record[57]=record[59]=50;
