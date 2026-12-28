@@ -24,11 +24,7 @@ internal static class ContentBootstrap
         // Swiss calls GC Loader paths dvd:/. A standalone app must never
         // probe or borrow the currently inserted physical/ODE disc instead.
         options.DvdSource=LaunchContentDvdSource.GcLoader;
-#if ANIMALTOWN_TMEM_BENCHMARK
-        const string appFolder="apps/animaltown-tmem-benchmark";
-#else
         const string appFolder="Games/AnimalTown";
-#endif
         // Resolve argv[0] alone so a failed fallback search is never repeated.
         var result=LaunchContent.Mount(options);
         if(result.Failure==LaunchContentFailure.MissingLaunchPath||
@@ -79,9 +75,6 @@ internal static class ContentBootstrap
         // An exact build with a partial payload must fail, never borrow assets.
 #if ANIMALTOWN_DEPOT
         Require(candidate,"default.dol");
-#if ANIMALTOWN_TMEM_BENCHMARK
-        Require(candidate,"tmem-benchmark.cfg");
-#endif
 #endif
         for(int i=0;i<requiredFiles.Length;i++)Require(candidate,requiredFiles[i]);
         return true;
