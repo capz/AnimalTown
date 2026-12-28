@@ -95,6 +95,8 @@ internal sealed partial class TownGame
         {OnlineToolReply(visit,ok,failure);return;}
         if(kind==OnlineCommandKind.Chat)
         {
+            if(ok&&pendingSpeech.Length>0)Remember(pendingSpeech);
+            pendingSpeech="";
             if(physicalDraft!=null&&chatEntry==null){
                 if(ok)physicalDraft=null;
                 else physicalDraft.Status=failure;
@@ -195,14 +197,25 @@ internal sealed partial class TownGame
             HelipadSite.AtGate((int)state.X, (int)state.Z);
     }
 
+    private string pendingSpeech="";
     private void SendOnlineChat(ChatEntry entry)
     {
         if(entry.Text.Length==0){entry.Status="Write a message first.";return;}
-        if(DebugMenuSettings.Visible&&entry.Text.Trim().StartsWith("/")){
+        int emote=ReactionIndex(entry.Text);
+        string body=entry.Text;
+        if(emote>=0){
+            React(emote);
+            if(body.Length==commands[emote].Length){
+                session.Online!.ChatDraft="";physicalDraft=null;ReleaseChatEntry();screen="world";return;
+            }
+            body=body.Substring(commands[emote].Length+1);
+        }
+        if(DebugMenuSettings.Visible&&body.Trim().StartsWith("/")){
             entry.Status="Use debug commands in your local town.";return;
         }
-        if(!OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.Chat,Text=entry.Text}))
+        if(!OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.Chat,Text=body}))
             entry.Status="A moment, please.";
+        else pendingSpeech=entry.Text;
     }
 
     void OnlineInput(ControllerState p)
@@ -212,16 +225,19 @@ internal sealed partial class TownGame
         if(visit.Recovering)return;
         if(visit.Reviewing){if(p.A.WasPressed)visit.ReturnRequested=true;return;}
         if(OnlineBusy)return;
+        if(screen=="quick-chat"){QuickInput(p,true);return;}
         if(screen==ChatEntry.Screen)
         {
-            if(p.B.WasPressed){visit.ChatDraft=chatEntry!.Text;ReleaseChatEntry();screen="world";return;}
+            if(p.Y.WasPressed){QuickOpen(0);return;}
+            if(p.B.WasPressed||KeyPressed(76)){visit.ChatDraft=chatEntry!.Text;ReleaseChatEntry();screen="world";return;}
             if(p.Start.WasPressed){SendOnlineChat(chatEntry!);return;}
-            KeyboardInput(chatEntry!,ChatEntry.Screen,p);visit.ChatDraft=chatEntry!.Text;return;
+            KeyboardInput(chatEntry!,ChatEntry.Screen,p);visit.ChatDraft=chatEntry!.Text;
+            if(KeyPressed(97))SendOnlineChat(chatEntry);return;
         }
         if(screen=="online-letter")
         {
-            if(p.B.WasPressed){visit.MailDraft=letterEntry!.Text;ReleaseLetterEntry();screen="world";return;}
-            if(p.Start.WasPressed)
+            if(p.B.WasPressed||KeyPressed(76)){visit.MailDraft=letterEntry!.Text;ReleaseLetterEntry();screen="world";return;}
+            if(p.Start.WasPressed||ControlEnter())
             {
                 if(!JobLetterGrader.TryGrade(letterEntry!.Text,false,out _)){letterEntry.Status="Check the length and text before sending.";return;}
                 OnlineSend(new OnlineCommand{Kind=OnlineCommandKind.SendMail,Entity=visit.MailRecipient,A=visit.MailPaper,B=-1,Text=letterEntry.Text});return;
@@ -381,7 +397,7 @@ internal sealed partial class TownGame
     void OnlineStep(ControllerState pad)
     {
         if(resourcesReady)RefreshResidencyDemand(Clock.Timestamp);
-        OnlineMovementInput onlineMovement=default;
+        OnlineMovementInput onlineMovement=new OnlineMovementInput(0,0,false,SocialCue);
         var visit=session.Online!;
         moveClip=-1;tick++;
         if(tick%30==0||!weatherClockStarted){ReadWeatherClock();UpdateWeather();}
@@ -391,7 +407,7 @@ internal sealed partial class TownGame
             float x=pad.Stick.X,y=pad.Stick.Y;
             if(x*x+y*y<PlayerMovement.DeadZone*PlayerMovement.DeadZone){int held=(int)pad.HeldButtons;x=((held&2)!=0?1:0)-((held&1)!=0?1:0);y=((held&8)!=0?1:0)-((held&4)!=0?1:0);}
             if(room!=0){indoorCamera.Configure(BuildingWorld.Definition(state,BuildingWorld.Building(room)));indoorCamera.Tick(pad.CStick.X,pad.L.WasPressed);indoorCamera.Movement(x,y,out x,out y);}
-            onlineMovement=new OnlineMovementInput((sbyte)Math.Clamp((int)(x*127),-127,127),(sbyte)Math.Clamp((int)(-y*127),-127,127),pad.B.IsHeld);
+            onlineMovement=new OnlineMovementInput((sbyte)Math.Clamp((int)(x*127),-127,127),(sbyte)Math.Clamp((int)(-y*127),-127,127),pad.B.IsHeld,SocialCue);
         }
         float beforeX=state.X,beforeZ=state.Z;
         // Continue against the last loaded town during a background refresh.
@@ -461,7 +477,9 @@ internal sealed partial class TownGame
                 var line=visit.State.ChatAt(i);if(visit.IsMuted(line.Sender))continue;var wrapped=onlineChatText[at];
                 if(onlineChatBodies[at]!=line.Text||onlineChatSpeakers[at]!=line.Name)
                 {onlineChatBodies[at]=line.Text;onlineChatSpeakers[at]=line.Name;wrapped.Set(line.Name+": "+line.Text);}
-                int lines=Math.Min(3,wrapped.Lines);Text(wrapped.Window(0,lines),25,y,ink,.85f);y+=lines*22+4;at++;
+                int lines=Math.Min(3,wrapped.Lines);
+                Rounded(19,y-2,574,lines*22+3,11,new Color32(255,245,221));
+                Text(wrapped.Window(0,lines),25,y,ink,.85f);y+=lines*22+4;at++;
             }
             Text("R: chat   X: pockets   Z: online",25,443,ink,.85f);return true;
         }

@@ -170,8 +170,10 @@ internal sealed partial class TownGame
             // Match chat's action priority: sending or leaving never types a
             // simultaneous A press into the draft. The keyboard owns its cursor
             // and case independently of attachment/confirmation selections.
-            if(p.B.WasPressed){screen="letter-cancel";letterCursor=0;return true;}
-            if(p.Start.WasPressed){screen="letter-confirm";letterCursor=0;return true;}
+            bool cancelMail=p.B.WasPressed,submitMail=p.Start.WasPressed;
+            PhysicalMailAction(ref cancelMail,ref submitMail);
+            if(cancelMail){screen="letter-cancel";letterCursor=0;return true;}
+            if(submitMail){screen="letter-confirm";letterCursor=0;return true;}
             if(p.Y.WasPressed&&!composingNotice){OpenLetterGifts();return true;}
             var entry=letterEntry!;string before=entry.Text;KeyboardInput(entry,screen,p);
             if(entry.Text!=before){letterDraft=entry.Text;RefreshLetterPreview();letterStatus="";}

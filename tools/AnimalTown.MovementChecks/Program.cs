@@ -128,6 +128,15 @@ Require(ack == 4, "Deferred steps stranded");
 bytes[length - 1] = 2;
 OnlineWire.TryReadHeader(bytes, 0, length, out var invalid);
 Require(!budget.Enqueue(bytes, invalid), "Invalid run flag accepted");
+var presence = new OnlineMovementQueue();
+bytes[length-1] = 130;
+Require(presence.Enqueue(bytes,invalid)&&presence.SupportsSocial,"Typing flag");
+presence.Advance(100,world,0,ref sx,ref sz,ref yaw,ref ack);
+Require(presence.SocialAt(101)==1&&presence.SocialAt(1300)==0,"Typing timeout");
+var socialFrame=new byte[OnlineWire.HeaderSize+OnlineWire.PositionSize];
+Require(OnlineWire.TryWritePosition(socialFrame,0,socialFrame.Length,1,1,new OnlineActorPosition(2,0,0,0,0,1,13))
+    && OnlineWire.TryReadPosition(socialFrame,0,socialFrame.Length,out _,out var decodedSocial)
+    && decodedSocial.Slot==2&&decodedSocial.Social==13,"Reaction round trip");
 Console.WriteLine("Movement prediction, delayed snapshots, replay, correction, room reset and speed limits passed.");
 
 sealed class Wire : IOnlinePoseStream

@@ -917,10 +917,13 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         screen=="dialogue"&&returnToMenu&&(returnMenuTab==SettingsTab||returnMenuTab==TestingTab);
     internal void Input(ControllerState p)
     {
-        keyboard.Poll();
+        long stamp=Clock.Timestamp;
+        keyboard.Poll((int)Math.Clamp((stamp-lastKeyboard)/1000,0L,100L));lastKeyboard=stamp;
+        string previousScreen=screen;
         if(!keyboard.Connected)physicalDraft=null;
         bool editing=EditingSettings;
         HandleInput(p);
+        if(previousScreen!=screen){keyboard.Input.CancelRepeat();recall=-1;}
         bool nowEditing=EditingSettings;
         if(editing!=nowEditing){
             // The SDK panel covers the lower rows of the settings lists.
@@ -980,6 +983,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(screen==VillagerVisualScreen){VillagerVisualInput(p);return;}
         bool chord=p.L.IsHeld&&p.R.IsHeld;
         if(chord&&p.Y.WasPressed){TraceJobView();return;}
+        if(screen=="quick-chat"){QuickInput(p,false);return;}
         if(screen==ChatEntry.Screen){ChatInput(p);return;}
         if(TravelInput(p)||MailUiInput(p)||JobInput(p))return;
         if(AaStudy.Input(p))return;
@@ -1993,6 +1997,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(screen=="decorate"){DrawDecorating();return;}
         if(screen=="world"&&physicalDraft==null&&Decoration.Available(state)&&!villagers.Doors.Busy(0))DecorBadge();
         var ink=new Color32(49,72,62);
+        if(screen=="quick-chat"){DrawQuick(ink);return;}
+        if(screen=="world")DrawCues(ink);
         if(screen==ChatEntry.Screen){DrawChat(ink);return;}
         if(screen=="world"&&physicalDraft!=null){DrawPhysicalDraft();return;}
         if(screen=="plot"){

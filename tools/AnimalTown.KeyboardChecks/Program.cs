@@ -84,3 +84,16 @@ var preview=new RenderDebugOptions();
 preview.SetTime(Parse("/tod 13:47").Value);
 Check(preview.EffectiveMinute(0)==827&&preview.TimeSelection==827,"Minute precision");
 Console.WriteLine("Debug message parsing and time preview passed.");
+
+var edit=new ChatEntry(12,true);
+edit.RestoreDraft("Hello Town");
+edit.Step(-1,true,false);
+edit.Seek(10,true);
+Check(edit.Selection=="Town"&&edit.Replace("Mia"),"Word selection");
+edit.Undo(false);Check(edit.Text=="Hello Town","Undo");
+edit.Undo(true);Check(edit.Text=="Hello Mia","Redo");
+edit.Seek(5);edit.Delete();edit.Append('\n');
+Check(edit.Text=="Hello\nMia"&&!edit.Replace("1234"),"Multiline limits");
+Frame(idle,0,0,"");
+Frame(0x1400000,0,0,"\0");
+Check(keyboard.Code(0)==64,"F1 shortcut");

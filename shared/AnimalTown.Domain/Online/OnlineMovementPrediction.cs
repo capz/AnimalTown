@@ -13,6 +13,7 @@ public sealed class OnlineMovementPrediction
     float offsetX, offsetZ;
     long correctedAt;
 
+    public bool SocialEnabled;
     public bool Full => count == Capacity;
     public int Unsent => count - sent;
 
@@ -51,7 +52,8 @@ public sealed class OnlineMovementPrediction
             var input = inputs[index];
             output[at++] = unchecked((byte)input.X);
             output[at++] = unchecked((byte)input.Z);
-            output[at++] = input.Run ? (byte)1 : (byte)0;
+            int presence = SocialEnabled ? 128 | (input.Social << 1) : 0;
+            output[at++] = (byte)(presence | (input.Run ? 1 : 0));
         }
         return at;
     }

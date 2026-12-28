@@ -25,6 +25,14 @@ public sealed class NameKeyboard
         if(c>='A'&&c<='Z'&&Entry.Length>0&&Entry[Entry.Length-1]!=' ')c=(char)(c+32);
         Entry+=new string(new[]{c});
     }
+    public bool Insert(char c)
+    {
+        if(Entry.Length>=Limit)return false;
+        if(c>='a'&&c<='z')c=(char)(c-32);
+        if(Keys.IndexOf(c)<0)return false;
+        if(c>='A'&&c<='Z'&&Entry.Length>0&&Entry[Entry.Length-1]!=' ')c=(char)(c+32);
+        Entry+=new string(c,1);return true;
+    }
     public void Erase()
     {
         if(Entry.Length>0)Entry=Entry.Substring(0,Entry.Length-1);

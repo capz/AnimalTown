@@ -11,6 +11,10 @@ public sealed class OnlineMovementQueue
     int head, count;
     long lastTime = -1;
     int credit;
+    public bool SupportsSocial {get;private set;}
+    byte social;
+    long expires;
+    public byte SocialAt(long now)=>now<expires?social:(byte)0;
 
     public bool Enqueue(byte[] frame, OnlineFrameHeader header)
     {
@@ -25,9 +29,10 @@ public sealed class OnlineMovementQueue
         {
             sbyte x = unchecked((sbyte)frame[at++]), z = unchecked((sbyte)frame[at++]);
             byte run = frame[at++];
-            if (x == sbyte.MinValue || z == sbyte.MinValue || run > 1) return false;
-            inputs[(tail + i) % Capacity] = new OnlineMovementInput(x, z, run == 1);
+            if (x == sbyte.MinValue || z == sbyte.MinValue || (run > 1 && (run < 128 || run > 155))) return false;
+            inputs[(tail + i) % Capacity] = new OnlineMovementInput(x, z, (run & 1)!=0, (byte)((run & 127)>>1));
         }
+        SupportsSocial = frame[at-1]>=128;
         lengths[tail] = (byte)steps;
         sequences[tail] = header.Sequence;
         count += steps;
@@ -36,7 +41,7 @@ public sealed class OnlineMovementQueue
 
     public void Clear()
     {
-        head = count = 0;
+        head = count = 0; social = 0;
     }
 
     public void Advance(long now, GameState world, int room, ref float x, ref float z,
@@ -54,6 +59,8 @@ public sealed class OnlineMovementQueue
             for (int i = 0; i < steps; i++)
                 if (OnlineMovementRules.Step(world, room, inputs[(head + i) % Capacity], ref x, ref z, out float yaw))
                     facing = unchecked((ushort)((int)(yaw * (65536f / (2 * Math.PI)))));
+            social = inputs[(head+steps-1)%Capacity].Social;
+            expires = now+1200;
             applied = sequences[head];
             credit -= steps * 1000;
             head = (head + steps) % Capacity;

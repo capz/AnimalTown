@@ -2153,6 +2153,15 @@
         "The live texture counters use the regular game overlay.",
         "Builds keep the standalone benchmark disabled."
       ]
+    },
+    {
+      "id": "keyboard-social-shortcuts-20261228",
+      "lines": [
+        "Use a keyboard for names, letters, notices and quick chat.",
+        "Press Y in chat for twelve phrases, reactions and recent messages.",
+        "Use Tab to complete names and the arrow keys to edit your draft.",
+        "See typing and reactions above nearby players during visits."
+      ]
     }
   ]
 }
