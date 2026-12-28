@@ -38,11 +38,7 @@ internal static class ContentBootstrap
             // A reachable installation that fails validation stays authoritative.
             foreach(var attempt in result.Attempts)
                 DebugOverlay.WriteLine("ANIMALTOWN LAUNCH PATH UNAVAILABLE "+attempt.RootPath+" failure="+(int)attempt.Failure+" mount="+(int)attempt.MountFailure);
-            options.Fallbacks=new[]{
-                new LaunchContentLocation(MountConfiguration.BlockVolume(StorageDevice.SdSerialPort2),appFolder),
-                new LaunchContentLocation(MountConfiguration.BlockVolume(StorageDevice.SdSlotB),appFolder),
-                new LaunchContentLocation(MountConfiguration.BlockVolume(StorageDevice.GcLoader),appFolder)
-            };
+            options.Fallbacks=LaunchContentLocation.AppFallbacks(appFolder);
             result=LaunchContent.Mount("",options);
         }
 #else
@@ -56,7 +52,7 @@ internal static class ContentBootstrap
                 DebugOverlay.WriteLine("ANIMALTOWN CONTENT REJECTED "+attempt.RootPath+" failure="+(int)attempt.Failure+" mount="+(int)attempt.MountFailure);
             throw new InvalidOperationException(DiscInstallation
                 ?"The mounted disc is not a complete copy of this AnimalTown build."
-                :"AnimalTown app assets not found or rejected (failure "+(int)result.Failure+"). Keep the complete app beside its DOL; for fallback discovery install Games/AnimalTown on SD2SP2, Slot B SD Gecko or GC Loader.");
+                :"AnimalTown app assets not found or rejected (failure "+(int)result.Failure+"). Keep the complete app beside its DOL; for fallback discovery install Games/AnimalTown on SD2SP2, either SD Gecko, GC Loader, FlippyDrive SD or Wiikey Fusion.");
         }
         var selected=result.Content!;
         try{ContentPaths.Select(selected.RootPath);}

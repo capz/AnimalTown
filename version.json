@@ -2108,6 +2108,15 @@
         "The original shapes, textures and animations stay the same.",
         "Build checks now cover all six simplified villager models."
       ]
+    },
+    {
+      "id": "depot-ode-storage",
+      "lines": [
+        "Smalltown Forest now looks for its files on more SD adapters.",
+        "The Depot search includes FlippyDrive SD and Wiikey or Wasp Fusion.",
+        "Slot A SD Gecko works with a memory card in Slot B.",
+        "The game still checks that all required files match the build."
+      ]
     }
   ]
 }
