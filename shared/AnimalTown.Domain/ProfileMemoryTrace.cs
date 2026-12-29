@@ -7,18 +7,27 @@ public sealed class ProfileMemoryTrace
 {
     public const int SampleWords=102,HeaderWords=12,Words=HeaderWords+5*SampleWords;
     public readonly int[] Data=new int[Words];
+    // The native sampler selects its layout by array length. Latch it at
+    // capture start, including for all subsequent replays of a frozen export.
+    private readonly int[] standard=new int[16],extended=new int[SampleWords];
+    public bool Enabled {get;private set;}
+    public int[] Sample=>Enabled?extended:standard;
+    public int PacketCount=>ProfileQualificationExport.PacketCount+(Enabled?ProfileQualificationExport.MemoryPacketCount:0);
     private const int First=HeaderWords,Low=First+SampleWords,Fragmented=Low+SampleWords,
         Overlap=Fragmented+SampleWords,Last=Overlap+SampleWords;
     public int PeakReserved=>Data[Overlap+92];
 
-    public void Reset()
+    public void Reset(bool enabled=true)
     {
+        Enabled=enabled;
+        if(!enabled)return;
         Array.Clear(Data,0,Words);
         Data[0]=1;
     }
 
     public void Observe(int[] sample)
     {
+        if(!Enabled)return;
         if(sample.Length<SampleWords||sample[0]!=2||(sample[1]&0x703)!=3||
            (sample[24]&9)!=9||sample[14]==0||sample[9]<0||sample[6]<0||
            sample[6]>sample[16]||sample[16]>sample[5])

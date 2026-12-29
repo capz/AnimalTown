@@ -106,6 +106,34 @@ static unsigned load_peak(const char *name,int direct){
     assert(!dnd_model_dispose(token)&&!dnd_model_instance_dispose(in));clean();
     return peak;
 }
+static void toggle_pending(const char *name){
+    /* Default on. Only an eligible filename may select the new loader. */
+    int ordinary=begin("ordinary.dndmodel");
+    assert(ordinary&&!town_static_load(dnd_model_find(ordinary,false)));release(ordinary);
+    max_read=127;
+    int direct=begin(name);assert(direct);
+    DndModel *a=dnd_model_find(direct,false);
+    assert(town_static_load(a)&&!dnd_model_step(direct)&&!dnd_model_step(direct));
+    animaltown_static_buildings_enabled(0);
+    assert(finish(direct)==1&&town_building_retained(a));
+    unsigned char *geometry=a->package;
+    unsigned cache=texture_cache_bytes;
+    int legacy=begin(name);assert(legacy);
+    DndModel *b=dnd_model_find(legacy,false);
+    assert(!town_static_load(b)&&!dnd_model_step(legacy));
+    animaltown_static_buildings_enabled(1);
+    assert(finish(legacy)==1&&!town_building_retained(b)&&!b->residency_disabled);
+    assert(!memcmp(b->package,source,length)&&animaltown_building_retain(legacy)==1);
+    animaltown_static_buildings_enabled(0);
+    assert(a->package==geometry&&a->bytes==b->bytes&&texture_cache_bytes==cache);
+    assert(town_building_retained(a)&&town_building_retained(b));
+    assert(dnd_model_unload(direct)==-1&&dnd_model_unload(legacy)==-1);
+    int in=dnd_model_instance(direct,16*1024);assert(in);
+    assert(!dnd_model_dispose(direct)&&!dnd_model_dispose(legacy));
+    animaltown_static_buildings_enabled(1);
+    assert(dnd_instance_find(in)->model->package==geometry&&!dnd_model_instance_dispose(in));
+    max_read=4096;clean();
+}
 static void compare(const char *name){
     max_read=127;detach=false;interrupt_once=true;
     int token=begin(name);assert(finish(token)==1);
@@ -187,7 +215,10 @@ int main(int argc,char **argv){
         length=asset->length;source=malloc(length);assert(source);
         assert(fread(source,1,length,file)==length&&fgetc(file)==EOF&&!fclose(file));
         assert(dnd_model_hash(source,length)==asset->hash);
-        unsigned baseline=load_peak("ordinary.dndmodel",0),legacy_reads=reads;source_reads+=reads;
+        if(!i)toggle_pending(asset->name);
+        animaltown_static_buildings_enabled(0);
+        unsigned baseline=load_peak(asset->name,0),legacy_reads=reads;source_reads+=reads;
+        animaltown_static_buildings_enabled(1);
         unsigned candidate=load_peak(asset->name,1);candidate_reads+=reads;
         assert(candidate<baseline&&reads<=legacy_reads);
         if(baseline>maximum){maximum=baseline;reduced=candidate;}

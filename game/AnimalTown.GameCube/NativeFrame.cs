@@ -6,6 +6,7 @@ internal static class NativeFrame
     internal static void Service()=>throw new System.PlatformNotSupportedException("Native frame service required");
     internal static void Memory(int[] data)=>throw new System.PlatformNotSupportedException("Native memory snapshot required");
     internal static int QualificationMemory(int[] data)=>throw new System.PlatformNotSupportedException("Native qualification memory snapshot required");
+    internal static void StaticBuildings(int enabled)=>throw new System.PlatformNotSupportedException("Native building loader required");
 #if ANIMALTOWN_MANAGED_MIP_ADMISSION
     internal static int LargestOrdinary()=>throw new System.PlatformNotSupportedException("Native managed allocator required");
 #endif

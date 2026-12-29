@@ -1,4 +1,4 @@
-param([string]$Root,[string]$NativeDirectory='out/native',[switch]$SkipTests,[switch]$MemoryDiagnostics,[switch]$StaticRetainCandidate)
+param([string]$Root,[string]$NativeDirectory='out/native',[switch]$SkipTests,[switch]$MemoryDiagnostics=$true,[switch]$StaticRetainCandidate=$true)
 $ErrorActionPreference='Stop'
 $nativeRoot=[IO.Path]::GetFullPath((Join-Path $Root $NativeDirectory))
 if(!$nativeRoot.StartsWith([IO.Path]::GetFullPath($Root).TrimEnd([IO.Path]::DirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar,[StringComparison]::Ordinal)){throw 'Native bundle must stay inside the workspace'}

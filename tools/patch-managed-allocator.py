@@ -213,6 +213,7 @@ if generated.exists():
     if 'dnd_value_AnimalTown_GameCube_NativeFrame_QualificationMemory_' in text:
         bodies['QualificationMemory']=(1,'dnd_async_require_application_thread();return animaltown_frame_qualification_memory((DndArray*){0},dnd_value_heap);')
     qualification_bodies={
+        'StaticBuildings':(1,'dnd_async_require_application_thread();animaltown_static_buildings_enabled((int){0});return 0;'),
         'LargestOrdinary':(0,'dnd_async_require_application_thread();return dnd_device_active()?-1:animaltown_managed_largest_ordinary(dnd_value_heap);'),
         'Retraces':(0,'return animaltown_frame_retraces();'),
         'Presentations':(0,'return animaltown_frame_presentations();'),
@@ -242,6 +243,11 @@ extern void animaltown_frame_service(void);
 extern void animaltown_online_probe(int);
 extern void animaltown_frame_memory(DndArray*,DndManagedHeap*);
 extern int animaltown_frame_qualification_memory(DndArray*,DndManagedHeap*);
+#if defined(ANIMALTOWN_STATIC_RETAIN_CANDIDATE) && ANIMALTOWN_STATIC_RETAIN_CANDIDATE
+extern void animaltown_static_buildings_enabled(int);
+#else
+static inline void animaltown_static_buildings_enabled(int enabled){(void)enabled;}
+#endif
 extern int animaltown_managed_largest_ordinary(DndManagedHeap*);
 extern uint32_t animaltown_frame_retraces(void);
 extern uint32_t animaltown_frame_presentations(void);

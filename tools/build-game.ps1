@@ -1,6 +1,6 @@
 # OnlinePairing and OnlinePlay are accepted for older build commands. All console builds include both.
 param([switch]$SkipAssets,[switch]$NativeInProcess,[switch]$RunNativeTests,[string]$ValidationPlan='',[ValidateRange(0,7)][int]$RuntimeProfile=4,[switch]$OnlinePairing,[switch]$OnlinePlay,[ValidateSet(0,128,256,512)][int]$TownTmemKiB=0,
-    [switch]$MemoryDiagnostics,[switch]$StaticRetainCandidate,[switch]$ManagedMipAdmission)
+    [switch]$MemoryDiagnostics=$true,[switch]$StaticRetainCandidate=$true,[switch]$ManagedMipAdmission=$true)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 function Run([string]$File, [string[]]$Arguments) {

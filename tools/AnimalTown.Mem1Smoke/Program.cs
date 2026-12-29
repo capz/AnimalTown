@@ -19,9 +19,11 @@ internal static class Program
         pressure.Complete(ticket);
         if(!pressure.HasReservation(ticket)||!pressure.RequiresObservation)return 6;
 
+        var config=new DevConfig();
         var trace=new ProfileMemoryTrace();
-        trace.Reset();
-        int[] sample=new int[ProfileMemoryTrace.SampleWords];
+        trace.Reset(config.Mem1Enabled);
+        int[] sample=trace.Sample;
+        if(sample.Length!=ProfileMemoryTrace.SampleWords||trace.PacketCount!=416)return 13;
         sample[0]=2;sample[1]=3;sample[5]=262144;sample[6]=63488;sample[9]=131072;
         sample[12]=-100;sample[14]=1;sample[16]=131072;sample[24]=9;sample[92]=pressure.ReservedBytes;
         trace.Observe(sample);
@@ -35,12 +37,21 @@ internal static class Program
         int[] packet=new int[16];
         if(ProfileQualificationExport.WriteMemoryPacket(capture,trace,2,0,packet))return 9;
         capture.Freeze();
+        config.Adjust(DevConfig.Mem1Option,1);
+        if(config.Mem1Enabled||!trace.Enabled||trace.PacketCount!=416)return 14;
         for(int i=0;i<ProfileQualificationExport.MemoryPacketCount;i++){
             if(!ProfileQualificationExport.WriteMemoryPacket(capture,trace,2,i,packet))return 10;
             if(packet[0]!=0x4148||packet[6]!=i||packet[15]!=ProfileCapture.Crc(65535,packet,15))return 11;
             for(int j=0;j<3;j++)
                 if((packet[9+j*2]|packet[10+j*2]<<16)!=trace.Data[i*3+j])return 12;
         }
+        trace.Reset(config.Mem1Enabled);
+        if(trace.Sample.Length!=16||trace.PacketCount!=ProfileQualificationExport.PacketCount||
+           ProfileQualificationExport.WriteMemoryPacket(capture,trace,2,0,packet))return 15;
+        config.Adjust(DevConfig.Mem1Option,-1);
+        if(!config.Mem1Enabled||trace.Enabled)return 16;
+        trace.Reset(config.Mem1Enabled);
+        if(trace.Sample!=sample||trace.Data[2]!=0)return 17;
         return 0;
     }
 }

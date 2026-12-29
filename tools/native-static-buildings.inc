@@ -12,8 +12,14 @@ typedef struct {
     unsigned expected;
 } TownStaticLoad;
 
+/* Consult the debug setting only in dnd_model_begin. Pending reads and
+ * published models keep the representation they already own. */
+static atomic_uint town_static_enabled=1;
+void animaltown_static_buildings_enabled(int enabled){
+    atomic_store_explicit(&town_static_enabled,enabled!=0,memory_order_relaxed);
+}
 static const TownStaticAsset *town_static_asset(const DndString *path){
-    if(!path)return NULL;
+    if(!path||!atomic_load_explicit(&town_static_enabled,memory_order_relaxed))return NULL;
     unsigned start=path->length;
     while(start&&path->chars[start-1]!='/')start--;
     unsigned n=path->length-start;

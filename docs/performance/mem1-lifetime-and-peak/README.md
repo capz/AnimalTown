@@ -1,7 +1,7 @@
 # MEM1 lifetime and peak qualification
 
-**Host evidence only.** All three experiments are disabled in ordinary
-builds. There is no physical MEM1, latency, pacing or image comparison yet.
+**Host evidence only.** Standard disc and Depot builds enable MEM1
+optimizations by default. There is no physical MEM1, latency, pacing or image comparison yet.
 Keep AO and packing gated on measured net headroom, correctness and owner review.
 
 ## What was measured
@@ -29,8 +29,8 @@ service gate. Both paths now read 1,257,728 bytes in 330 calls. This says
 nothing about actual disc or SD latency.
 
 There is a code cost. Standalone PowerPC GCC 16.1 `-O3` objects with
-diagnostics gained 7,309 bytes in model text/rodata and 646 in storage, with
-unchanged data and BSS, before LTO. The stack report for the candidate read
+diagnostics gained 7,393 bytes in model text/rodata, 646 in storage and four
+bytes of initialized data, with unchanged BSS, before LTO. The stack report for the candidate read
 path was 32 + 4,184 + 40 bytes versus 16 + 40 + 4,168 on the original path.
 Validation runs after the page frame returns. Recheck final linked section
 sizes and stack depth on the actual build.
@@ -79,6 +79,22 @@ only to check full-game staging and PowerPC translation units.
 
 ## Controls and rollback
 
+Press **Z** three times without other input. In the title's **Debug configuration**
+or in-game **Testing** tab, change **MEM1 optimizations** with A or Left/Right.
+Close the menu to save it to the separate debug record. Both missing and
+older records default to On. Off selects the ordinary loader for subsequent
+building loads, skips managed mip preflight and limits new profiling captures
+to the standard 242 packets. No restart is required. Existing models, reads,
+recordings and frozen replays retain the format they started with. The switch
+does not start a recording or turn on an overlay.
+
+The lifetime allocation ledger and GC counters stay active across runtime
+changes so freeing objects allocated while Off remains correctly accounted
+for. To remove that instrumentation from the binary, build with
+`-MemoryDiagnostics:$false`. Keep the debug setting On for the build
+comparisons below. A build flag set to false excludes that feature even
+when the debug setting is On. Record the runtime setting with each run.
+
 Use clean worktrees at the same PR head. Preserve each output and its full
 content identity and SHA-256 before building another. Keep the same runtime
 profile and cooked files. Each switch affects both disc and Depot identities
@@ -87,14 +103,16 @@ and repeat with the options below.
 
 | Pair | Options | Purpose |
 |---|---|---|
-| A | none | Normal loading and ordinary qualification |
-| B | `-MemoryDiagnostics` | Measure diagnostic overhead against A |
-| C | `-MemoryDiagnostics -StaticRetainCandidate` | Isolate the static loader against B |
-| D | `-StaticRetainCandidate` | Check C with tracing off against A |
-| E | `-MemoryDiagnostics -ManagedMipAdmission` | Isolate optional managed preflight against B |
-| F | `-ManagedMipAdmission` | Check E with tracing off against A |
+| A | `-MemoryDiagnostics:$false -StaticRetainCandidate:$false -ManagedMipAdmission:$false` | Ordinary loading and qualification |
+| B | `-StaticRetainCandidate:$false -ManagedMipAdmission:$false` | Measure diagnostic overhead against A |
+| C | `-ManagedMipAdmission:$false` | Isolate the static loader against B |
+| D | `-MemoryDiagnostics:$false -ManagedMipAdmission:$false` | Check C with tracing off against A |
+| E | `-StaticRetainCandidate:$false` | Isolate managed preflight against B |
+| F | `-MemoryDiagnostics:$false -StaticRetainCandidate:$false` | Check E with tracing off against A |
+| G | none | Standard build with all three features |
+| H | `-MemoryDiagnostics:$false` | Check G with tracing off against A |
 
-Return to A by omitting the flags and rebuilding. A malformed candidate
+Run the commands from PowerShell so `$false` is a Boolean. A malformed candidate
 asset fails the load. There is no second loader attempt. The manifest covers
 only cooked, unanimated building draw parts. Closed comparison composites,
 the player and pageable villagers stay on their original paths. The
@@ -114,13 +132,13 @@ the six-MiB managed heap or the 256 KiB safety reserve.
 
 ## Record and decode
 
-Press **Z** three times without other input to show debug controls.
+With debug controls visible, leave **MEM1 optimizations** On for the extension.
 Use **L+R+X** to start a fresh capture and
 **L+R+Right** to freeze. Save one session per log or video. Keep the frozen
 band visible for at least 832 presentations (about 28 seconds at 30 Hz),
 preferably two cycles. Dismiss with **L+R+Left**. Use lossless 640 × 480
 video with the entire band at y=368. Preserve the ordinary FrameProfile
-report for A, D and F. For B, C and E run either command below.
+report for A, D, F and H. For B, C, E and G run either command below.
 
 ```sh
 python3 tools/mem1_profile.py capture.log > memory.csv
@@ -160,7 +178,7 @@ identity mismatches or the run contains no paired qualification stream.
   physical allocations. Denials distinguish budget, slots, overflow, backoff
   and managed fragmentation from real allocator refusals.
 - The 2,048-entry PPC ledger uses 16,560 bytes. The 522-word trace and expanded
-  sample add 2,432 bytes of array payload outside the existing capture lease,
+  sample add 2,496 bytes of array payload outside the existing capture lease,
   plus object headers, fields and code. Measure overhead with A/B, including
   frame timing. Invalid bits 1, 2, 4 and 8 flag bad observations, incomplete
   ledger attribution, a changed heap epoch and counter/clock ambiguity.
@@ -181,12 +199,12 @@ water previews followed by first backpack, menus, failed postcards,
 normal save/quit and motion with heavy audio. Compare readiness, draw
 output, collision, saves and live-owner drift across cycles. Report sample
 counts, median and variability along with p95, p99, worst stalls, missed
-refreshes, time below reserve and failed essential requests.
+refreshes, time below reserve and failed essential requests. Start a new
+run after switching modes to avoid mixing old and new loads.
 
 Require zero essential failures and no regressions in correctness. Seek
 at least 256 KiB more minimum physical free MEM1 or a 20% lower additional
 peak on the dominant transition with physical system evidence. Verify
 ordinary contiguity at essential requests. Investigate every reserve dip,
-p95 regression over 5% or extra missed refresh beyond repeat noise. Keep
-the experiments disabled until the owner has reviewed the results and CI
-is green.
+p95 regression over 5% or extra missed refresh beyond repeat noise. Review
+the results and require green CI before merging.

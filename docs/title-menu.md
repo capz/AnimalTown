@@ -152,8 +152,15 @@ mip-distance slider. B (or START) saves changed settings and closes the modal. T
 checksummed payload is separate from the town commit set and never increments a
 town sequence. Missing/corrupt/unavailable settings use the disc defaults and
 report a status; closing the modal retries writing changed settings. Starting/updating also
-attempts to save edited settings. In-game debug controls remain session controls;
-the title's configuration is the saved startup configuration.
+attempts to save edited settings.
+
+**MEM1 optimizations** is the last entry in Debug configuration and the
+in-game Testing tab. It starts On for new and existing cards. A or Left/Right
+toggles the setting. Close the menu to save. The choice applies to new
+building loads, fine texture requests and profiling captures. Loaded models
+and captures already in progress keep their current format. The separate
+debug record uses version 15 only when the option is Off. Enabling it again
+restores the previous record format. See the [MEM1 guide](performance/mem1-lifetime-and-peak/README.md).
 
 Persisted startup options cover frame/profile overlays, model/UV/batch/text
 paths, rim lighting, cliff/water previews, runtime wait/clear flags,

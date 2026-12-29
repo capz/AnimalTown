@@ -24,8 +24,9 @@ retries continue and B offers an exit with an unsaved-progress warning.
 ## System memory admission
 
 The [MEM1 qualification guide](performance/mem1-lifetime-and-peak/README.md)
-covers the optional diagnostics, static building loader and fine-mip
-admission experiment. All three default to off.
+covers memory diagnostics, the static building loader and fine-mip
+admission. **MEM1 optimizations** defaults to On in Debug configuration
+and the in-game Testing tab. Profiling remains separately controlled.
 
 The [extended play measurements](performance/2026-12-18-memory-pressure/README.md)
 show how free MEM1 and the largest managed allocation change independently

@@ -122,11 +122,13 @@ internal sealed class ModelTextureResidency : IDisposable
 #if ANIMALTOWN_MANAGED_MIP_ADMISSION
                 // Check the one asynchronous array only after native headroom
                 // and visibility qualify it. Bound repeated scans across slots.
-                if(now<nextHeapCheck)continue;
-                if(!memory.CanStageManagedArray(info[3],NativeFrame.LargestOrdinary())){
-                    nextHeapCheck=now+100000;retryAt[slot]=now+250000;continue;
+                if(NativeMemory.Mem1Enabled){
+                    if(now<nextHeapCheck)continue;
+                    if(!memory.CanStageManagedArray(info[3],NativeFrame.LargestOrdinary())){
+                        nextHeapCheck=now+100000;retryAt[slot]=now+250000;continue;
+                    }
+                    if(Clock.Timestamp>=deadline)return;
                 }
-                if(Clock.Timestamp>=deadline)return;
 #endif
                 if(!memory.TryReserve(info[0],now,true,out ticket))continue;
             }
