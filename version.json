@@ -2189,6 +2189,15 @@
         "Changes apply to new building loads and memory captures.",
         "The debug settings remember your choice."
       ]
+    },
+    {
+      "id": "updater-title-memory-20261229",
+      "lines": [
+        "Free shared title graphics before starting the updater.",
+        "The updater can use one larger block of memory.",
+        "The menu restores its texture if launch fails.",
+        "Normal town loading and save memory stay unchanged."
+      ]
     }
   ]
 }
