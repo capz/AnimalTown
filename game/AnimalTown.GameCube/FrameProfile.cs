@@ -25,6 +25,11 @@ internal static class FrameProfile
     private const int FrozenPackets=ProfileQualificationExport.PacketCount+ProfileQualificationExport.MemoryPacketCount;
     private static readonly ProfileMemoryTrace trace=new ProfileMemoryTrace();
     private static int memoryScene=-1,memoryRoom=-1;
+    private static void ClearMemoryContext()
+    {
+        memoryScene=memoryRoom=-1;
+        for(int i=91;i<=98;i++)heap[i]=-1; // No town context during setup.
+    }
     // Called outside the residency grant. Copy scalar owner charges only, so the
     // profiler cannot keep a town or an obsolete load alive across teardown.
     internal static void MemoryContext(VisualMemoryPressure pressure,int buildings,int scene,int room)
@@ -91,8 +96,7 @@ internal static class FrameProfile
         liveReady=false;liveCycle=0;
         if(!ProfileQualificationExport.ReadSourceIdentity(BuildInfo.ContentIdentity,sourceIdentity))capture.Invalidate(ProfileCapture.InvalidIdentity);
 #if ANIMALTOWN_MEMORY_DIAGNOSTICS
-        trace.Reset();memoryScene=memoryRoom=-1;
-        for(int i=91;i<=98;i++)heap[i]=-1; // No town context during setup.
+        trace.Reset();ClearMemoryContext();
 #endif
         ObserveHeap(capture);
         long anchor=Clock.Timestamp;capture.BeginObservationWindow(anchor);
@@ -228,7 +232,7 @@ internal static class FrameProfile
 #if ANIMALTOWN_MEMORY_DIAGNOSTICS
         heap[90]=TextureCache.ResidentBytes;
         heap[99]=unchecked((int)sequence);
-        heap[100]=checkpoint|(sceneState<<8)|((memoryScene&255)<<16);
+        heap[100]=checkpoint|((memoryScene<0?0:sceneState)<<8)|((memoryScene&255)<<16);
         heap[101]=memoryRoom;
         trace.Observe(heap);
 #endif
@@ -297,7 +301,14 @@ internal static class FrameProfile
         }
         SampleMemory();for(int i=0;i<16;i++){current[i]=0;currentSubmissions[i]=0;}for(int i=0;i<5;i++)detailTime[i]=0;CulledObjects=0;
     }
-    internal static void CancelFrame(){frameOpen=false;previous=0;}
+    internal static void CancelFrame()
+    {
+        frameOpen=false;previous=0;
+#if ANIMALTOWN_MEMORY_DIAGNOSTICS
+        // A capture can span teardown, setup and a second town session.
+        ClearMemoryContext();
+#endif
+    }
     internal static void CancelOpenFrame(){frameOpen=false;}
     internal static void BeginSetupFrame(){if(frameOpen&&framePhase==2)return;if(frameOpen)CancelFrame();BeginFrame(2);}
     internal static void BeginSetupOperation()

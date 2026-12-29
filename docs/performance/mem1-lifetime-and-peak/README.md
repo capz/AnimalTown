@@ -29,7 +29,7 @@ service gate. Both paths now read 1,257,728 bytes in 330 calls. This says
 nothing about actual disc or SD latency.
 
 There is a code cost. Standalone PowerPC GCC 16.1 `-O3` objects with
-diagnostics gained 7,297 bytes in model text/rodata and 646 in storage, with
+diagnostics gained 7,309 bytes in model text/rodata and 646 in storage, with
 unchanged data and BSS, before LTO. The stack report for the candidate read
 path was 32 + 4,184 + 40 bytes versus 16 + 40 + 4,168 on the original path.
 Validation runs after the page frame returns. Recheck final linked section

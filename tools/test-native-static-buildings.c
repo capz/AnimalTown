@@ -92,13 +92,15 @@ static unsigned load_peak(const char *name,int direct){
     int token=begin(name);assert(token);
     DndModel *m=dnd_model_find(token,false);
     assert((town_static_load(m)!=NULL)==direct);
+    DndArray *probe=calloc(1,sizeof(*probe)+1);assert(probe);probe->length=probe->element_size=1;
+    assert(dnd_model_copy(token,0,probe,1,1)==-1&&dnd_model_copy(token,0,probe,1,0)==-1);
+    assert(dnd_model_restore_begin(token)==-1);
     assert(finish(token)==1&&!opened&&position==length&&m->ready&&!m->staged);
     assert(town_building_retained(m)==direct&&m->hash==dnd_model_hash(source,length));
     assert(m->budget==256*1024&&m->length==length);
     assert(animaltown_building_retain(token)==1&&m->residency_disabled);
     assert(dnd_model_stat(token,9)==1&&dnd_model_unload(token)==-1);
-    DndArray *probe=calloc(1,sizeof(*probe)+1);assert(probe);probe->length=probe->element_size=1;
-    assert(dnd_model_copy(token,0,probe,1,0)==-1);free(probe);
+    assert(dnd_model_copy(token,0,probe,1,0)==-1&&dnd_model_copy(token,0,probe,1,1)==-1);free(probe);
     int in=dnd_model_instance(token,16*1024);assert(in);
     unsigned peak=animaltown_model_memory(1);
     assert(!dnd_model_dispose(token)&&!dnd_model_instance_dispose(in));clean();
@@ -146,7 +148,8 @@ static void failures(const char *name){
         release(token);
     }
     for(unsigned i=1;i<=steps;i++){
-        fail_read=i;token=begin(name);assert(token&&finish(token)==-1);release(token);
+        fail_read=i;token=begin(name);assert(token&&finish(token)==-1);
+        assert(dnd_model_restore_begin(token)==-1);release(token);
         token=begin(name);assert(token);
         for(unsigned j=0;j<i;j++)assert(dnd_model_step(token)==(j+1==steps?1:0));
         release(token); /* Including cancellation after successful publication. */

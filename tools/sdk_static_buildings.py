@@ -94,6 +94,12 @@ def patch_static_buildings(root, model):
     patch('  unsigned n = m->length - m->position;',
           '''  TownStaticLoad *load=town_static_load(m);
   if(load)return town_static_step(m,load);''')
+    # Pending metadata occupies the staged pointer but is never a writable
+    # package. A failed static load must also stay terminal until disposal.
+    patch('  unsigned char *p = write ? m->staged : m->package;',
+          '  if(m->residency_disabled)return -1;')
+    patch('  if (!m || m->residency || m->residency_offsets || m->ready || m->restoring || m->file)',
+          '  if(m&&m->residency_disabled)return -1;')
     # A retained mesh never has a DNMD directory to inspect for tint trailers.
     patch('  if (!m->ready || !m->package || m->length < 288 || m->authored) return NULL;',
           '  if(town_building_retained(m))return NULL;')
