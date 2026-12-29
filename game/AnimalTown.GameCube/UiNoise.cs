@@ -1,7 +1,7 @@
 using System;
 using AnimalTown;
 
-// One app-lifetime UI texture, also needed after title/setup views are retired.
+// One shared UI texture, also needed after title/setup views are retired.
 // Native scopes flush painter order and modulate fills only; text keeps its atlas.
 internal static class UiNoise
 {
@@ -11,6 +11,13 @@ internal static class UiNoise
         int percent=UiNoiseSettings.DefaultPercent;if(prepared==percent)return;
         if(NativePrepare(percent==0?null:LowPolyTree.DetailTexture(percent,uniform:true))!=0)throw new InvalidOperationException("UI noise texture preparation failed");
         prepared=percent;
+    }
+    internal static void ReleaseForUpdater()
+    {
+        // This small allocation can separate the freed title textures from
+        // the end of the native heap. A failed launch redraws the title.
+        if(depth!=0||NativePrepare(null)!=0)throw new InvalidOperationException("UI noise texture release failed");
+        prepared=-1;
     }
     internal static void Begin()
     {

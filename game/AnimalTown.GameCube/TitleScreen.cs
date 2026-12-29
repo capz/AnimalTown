@@ -117,6 +117,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
             // leases are gone before the native launcher stages the entire DOL.
             AnimalTown.GameCube.NativeTexturePages.Collect();
             try{
+                UiNoise.ReleaseForUpdater();
                 UpdaterLaunch.Request();
                 return false;
             }catch(Exception error){
