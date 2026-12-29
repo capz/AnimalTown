@@ -1,6 +1,7 @@
 """Detach only owned DNMD read I/O in generated native copies, never model state."""
 from pathlib import Path
 import sys
+from sdk_static_buildings import patch_static_buildings
 
 root=Path(sys.argv[1])
 storage_path=root/'source/storage.c';model_path=root/'source/model.c';async_path=root/'source/async_runtime.c'
@@ -140,14 +141,48 @@ int animaltown_model_read_native(int token, void *data, int count) {
   return (int)n;
 }
 '''
+# Keep the sole 4096-byte bounce buffer in the section loader's read frame.
+# The same guarded file/barrier protocol then works with either executor.
+page='''int animaltown_model_read_page(int token, void *page, int count) {
+  storage_barrier();
+  FileHandle *h = handle(token);
+  if (!h) return -1;
+  if (!page || ((uintptr_t)page & 31u) || count < 1 || count > 4096 || !(h->access & 1)) {
+    fail(EINVAL, "Invalid native page read.");return -1;
+  }
+  int fd = h->fd, context = 0;
+  if (animaltown_model_io_can_detach()) {
+    atomic_store_explicit(&asset_io_busy, 1, memory_order_release);
+    context = dnd_async_native_begin();
+    if (context < 0) {
+      atomic_store_explicit(&asset_io_busy, 0, memory_order_release);return -1;
+    }
+  }
+  ssize_t n;
+  do { n = read(fd, page, (size_t)count); } while (n < 0 && errno == EINTR);
+  int error = n < 0 ? errno : 0;
+  if (context) {
+    dnd_async_native_end(context);
+    atomic_store_explicit(&asset_io_busy, 0, memory_order_release);
+  }
+  if (n < 0) {fail(error, "Read failed.");return -1;}
+  return (int)n;
+}
+'''
 includes=root/'include';assert includes.is_dir()
 (includes/'native-model-io.inc').write_text(helper)
+(includes/'native-static-page.inc').write_text(page)
 # The concurrency fixture executes this exact production exclusion loop too.
 (includes/'native-model-io-barrier-fixture.inc').write_text(barrier+'\n')
 async_source=async_source.replace(native_begin,context_bridge+'\n'+native_begin,1)
 # Exercise the exact private-state predicate from the patched implementation.
 (includes/'native-model-io-context-fixture.inc').write_text(function(async_source,'int animaltown_model_io_can_detach(void) {')+'\n')
 async_path.write_text(async_source)
-storage_path.write_text(storage.replace(read,read+'\n#include "native-model-io.inc"',1))
-model_path.write_text('extern int animaltown_model_read_native(int,void*,int);\n'+model.replace(step,step.replace('dnd_fs_read_native(',marker+'(',1),1))
+storage_path.write_text(storage.replace(read,read+'''
+#include "native-model-io.inc"
+#if defined(ANIMALTOWN_STATIC_RETAIN_CANDIDATE) && ANIMALTOWN_STATIC_RETAIN_CANDIDATE
+#include "native-static-page.inc"
+#endif''',1))
+model=model.replace(step,step.replace('dnd_fs_read_native(',marker+'(',1),1)
+model_path.write_text('extern int animaltown_model_read_native(int,void*,int);\n'+patch_static_buildings(root,model))
 print('DNMD I/O: owned bounded read releases service gate; storage lifetime, errors and model publication remain serialized')

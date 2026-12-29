@@ -2171,6 +2171,15 @@
         "Later repeats keep their original 50 millisecond rhythm.",
         "Long frames skip missed repeats to avoid bursts of letters."
       ]
+    },
+    {
+      "id": "mem1-lifetime-and-peak-20261229",
+      "lines": [
+        "Test builds can track memory during building loads.",
+        "Captures separate everyday space from protected save space.",
+        "An optional loader reads building parts into their final buffers.",
+        "Normal builds keep the existing loading and texture settings."
+      ]
     }
   ]
 }

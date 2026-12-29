@@ -1,0 +1,199 @@
+/* Compile against the staged SDK and exercise every eligible cooked part.
+ * Real file-load state machine, short reads and deterministic failure points. */
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/types.h>
+static unsigned fail_at,allocations;
+static void *allocate_aligned(size_t alignment,size_t size){
+    if(++allocations==fail_at)return NULL;
+    return aligned_alloc(alignment,size);
+}
+#define aligned_alloc allocate_aligned
+#include "model.c"
+#undef aligned_alloc
+
+static unsigned char *source;
+static unsigned length,position,max_read=4096,fail_read,reads;
+static bool opened;
+bool dnd_device_active(void){return false;}
+int dnd_fs_open(DndString *path,int mode,int access,int share){
+    assert(!opened&&path&&mode==3&&access==1&&share==1);
+    opened=true;position=reads=0;return 7;
+}
+int64_t dnd_fs_length_native(int file){assert(opened&&file==7);return length;}
+void dnd_fs_close(int file){assert(opened&&file==7);opened=false;}
+int animaltown_model_read_native(int file,void *data,int count){
+    assert(opened&&file==7&&count>0&&count<=4096&&(unsigned)count<=length-position);
+    if(++reads==fail_read){errno=EIO;return -1;}
+    unsigned n=(unsigned)count;if(n>max_read)n=max_read;
+    memcpy(data,source+position,n);position+=n;return (int)n;
+}
+/* Exercise the exact staged storage entry on both executors. */
+typedef struct {int fd,access;} FileHandle;
+static atomic_uint asset_io_busy;
+static bool detach=true,detached,interrupt_once,begin_failure;
+static unsigned io_failures;
+static void storage_barrier(void){assert(!detached&&!atomic_load(&asset_io_busy));}
+static FileHandle *handle(int token){
+    static FileHandle file={7,1};
+    assert(opened&&token==7&&!detached);return &file;
+}
+static void fail(int error,const char *message){
+    assert(error==EIO&&message&&!detached&&!atomic_load(&asset_io_busy));io_failures++;
+}
+static int animaltown_model_io_can_detach(void){return detach;}
+static int dnd_async_native_begin(void){
+    assert(!detached&&atomic_load(&asset_io_busy));
+    if(begin_failure)return -1;
+    detached=true;return 1;
+}
+static void dnd_async_native_end(int context){
+    assert(detached&&context==1&&atomic_load(&asset_io_busy));
+    detached=false;errno=ERANGE;
+}
+static ssize_t page_read(int file,void *data,size_t count){
+    assert(!((uintptr_t)data&31u)&&detached==detach&&atomic_load(&asset_io_busy)==detach);
+    if(interrupt_once){interrupt_once=false;errno=EINTR;return -1;}
+    return animaltown_model_read_native(file,data,(int)count);
+}
+#define read page_read
+#include "native-static-page.inc"
+#undef read
+
+static void clean(void){
+    assert(!detached&&!atomic_load(&asset_io_busy));
+    assert(!opened&&!dnd_model_live_handles()&&!texture_cache_bytes&&!animaltown_model_memory(0));
+    for(int i=0;i<512;i++)assert(!texture_cache[i].refs);
+    atomic_store(&town_model_peak,0);
+    allocations=fail_at=fail_read=0;
+}
+static int begin(const char *name){
+    char path[128];int n=snprintf(path,sizeof(path),"sd:/Games/AnimalTown/%s",name);
+    assert(n>0&&n<(int)sizeof(path));
+    DndString *value=calloc(1,sizeof(*value)+2*n);assert(value);
+    value->length=n;for(int j=0;j<n;j++)value->chars[j]=(unsigned char)path[j];
+    int token=dnd_model_begin(value,256*1024);free(value);return token;
+}
+static int finish(int token){
+    if(!token)return -1;
+    int result=0;
+    while(!result){
+        assert(!dnd_model_stat(token,0));
+        result=dnd_model_step(token);
+    }
+    return result;
+}
+static void release(int token){
+    if(token)assert(!dnd_model_dispose(token));
+    clean();
+}
+static unsigned load_peak(const char *name,int direct){
+    int token=begin(name);assert(token);
+    DndModel *m=dnd_model_find(token,false);
+    assert((town_static_load(m)!=NULL)==direct);
+    assert(finish(token)==1&&!opened&&position==length&&m->ready&&!m->staged);
+    assert(town_building_retained(m)==direct&&m->hash==dnd_model_hash(source,length));
+    assert(m->budget==256*1024&&m->length==length);
+    assert(animaltown_building_retain(token)==1&&m->residency_disabled);
+    assert(dnd_model_stat(token,9)==1&&dnd_model_unload(token)==-1);
+    DndArray *probe=calloc(1,sizeof(*probe)+1);assert(probe);probe->length=probe->element_size=1;
+    assert(dnd_model_copy(token,0,probe,1,0)==-1);free(probe);
+    int in=dnd_model_instance(token,16*1024);assert(in);
+    unsigned peak=animaltown_model_memory(1);
+    assert(!dnd_model_dispose(token)&&!dnd_model_instance_dispose(in));clean();
+    return peak;
+}
+static void compare(const char *name){
+    max_read=127;detach=false;interrupt_once=true;
+    int token=begin(name);assert(finish(token)==1);
+    assert(!interrupt_once);max_read=4096;detach=true;
+    DndModel *a=dnd_model_find(token,false);
+    unsigned cache=texture_cache_bytes;
+    int other=dnd_model_begin_data(source,length,256*1024);
+    assert(other&&animaltown_building_retain(other)==1);
+    DndModel *b=dnd_model_find(other,false);
+    assert(a->bytes==b->bytes&&a->hash==b->hash&&a->meshes==b->meshes);
+    assert(a->nodes==b->nodes&&!memcmp(a->node,b->node,a->nodes*sizeof(DndNode)));
+    assert(a->materials==b->materials&&!memcmp(a->material,b->material,a->materials*sizeof(DndMaterial)));
+    assert(a->textures==b->textures&&texture_cache_bytes==cache);
+    if(a->textures)assert(!memcmp(a->texture,b->texture,a->textures*sizeof(DndTexture)));
+    unsigned size=dnd_model_u32(source+40);
+    assert(!memcmp(a->package,b->package,size));
+    for(unsigned i=0;i<a->meshes;i++){
+        DndMesh x,y;memcpy(&x,&a->mesh[i],sizeof(x));memcpy(&y,&b->mesh[i],sizeof(y));
+        assert(x.data-a->package==y.data-b->package&&x.index-a->package==y.index-b->package);
+        x.data=x.index=y.data=y.index=NULL;assert(!memcmp(&x,&y,sizeof(x)));
+    }
+    assert(!dnd_model_dispose(token));
+    int duplicate=begin(name);assert(finish(duplicate)==1&&texture_cache_bytes==cache);
+    assert(!dnd_model_dispose(duplicate)&&!dnd_model_dispose(other));clean();
+}
+static void put(unsigned char *p,unsigned n){p[0]=n>>24;p[1]=n>>16;p[2]=n>>8;p[3]=n;}
+static void failures(const char *name){
+    int token=begin(name);assert(finish(token)==1);
+    unsigned steps=reads,requests=allocations;release(token);
+    assert(requests==9);
+    begin_failure=true;token=begin(name);assert(token&&finish(token)==-1&&!reads);release(token);
+    begin_failure=false;interrupt_once=true;
+    token=begin(name);assert(finish(token)==1&&!interrupt_once&&reads==steps);release(token);
+    for(unsigned i=1;i<=requests;i++){
+        fail_at=i;token=begin(name);
+        /* SDK may ignore a failed allocation for a zero-count table. */
+        int code=finish(token);
+        assert(code==(i>7?1:-1));
+        if(code<0&&token)assert(!dnd_model_stat(token,0)&&dnd_model_step(token)==-1);
+        release(token);
+    }
+    for(unsigned i=1;i<=steps;i++){
+        fail_read=i;token=begin(name);assert(token&&finish(token)==-1);release(token);
+        token=begin(name);assert(token);
+        for(unsigned j=0;j<i;j++)assert(dnd_model_step(token)==(j+1==steps?1:0));
+        release(token); /* Including cancellation after successful publication. */
+    }
+    assert(io_failures==steps);
+    length--;assert(!begin(name));length++;clean();
+    for(int i=0;i<512;i++)texture_cache[i].refs=TEXTURE_LOADING;
+    token=begin(name);assert(token&&finish(token)==-1&&!dnd_model_stat(token,0));
+    for(int i=0;i<512;i++)texture_cache[i].refs=0;
+    release(token);
+    for(unsigned i=0;i<3;i++){
+        unsigned off=i==0?36:i==1?length-1:dnd_model_u32(source+36);
+        source[off]^=128;token=begin(name);assert(token&&finish(token)==-1);release(token);source[off]^=128;
+    }
+    /* Force a bad mesh index past both integrity checks to test the parser
+     * rollback after a complete atlas has entered the shared cache. */
+    unsigned mesh=dnd_model_u32(source+36),size=dnd_model_u32(source+40);
+    unsigned char *index=source+mesh+size-4;
+    unsigned saved=dnd_model_u32(index),hash=dnd_model_u32(source+44);
+    put(index,UINT_MAX);put(source+44,dnd_model_hash(source+mesh,size));
+    token=begin(name);assert(token);
+    town_static_load(dnd_model_find(token,false))->expected=dnd_model_hash(source,length);
+    assert(finish(token)==-1&&texture_cache_bytes);release(token);
+    put(index,saved);put(source+44,hash);
+}
+int main(int argc,char **argv){
+    assert(argc==2);
+    puts("asset,bytes,fnv32,legacy_peak,candidate_peak,legacy_reads,candidate_reads");
+    unsigned maximum=0,reduced=0,source_reads=0,candidate_reads=0;
+    for(unsigned i=0;i<sizeof(town_static_assets)/sizeof(*town_static_assets);i++){
+        const TownStaticAsset *asset=&town_static_assets[i];
+        char path[512];int n=snprintf(path,sizeof(path),"%s/%s",argv[1],asset->name);
+        assert(n>0&&n<(int)sizeof(path));
+        FILE *file=fopen(path,"rb");assert(file);
+        length=asset->length;source=malloc(length);assert(source);
+        assert(fread(source,1,length,file)==length&&fgetc(file)==EOF&&!fclose(file));
+        assert(dnd_model_hash(source,length)==asset->hash);
+        unsigned baseline=load_peak("ordinary.dndmodel",0),legacy_reads=reads;source_reads+=reads;
+        unsigned candidate=load_peak(asset->name,1);candidate_reads+=reads;
+        assert(candidate<baseline&&reads<=legacy_reads);
+        if(baseline>maximum){maximum=baseline;reduced=candidate;}
+        printf("%s,%u,%08x,%u,%u,%u,%u\n",asset->name,length,asset->hash,baseline,candidate,legacy_reads,reads);
+        compare(asset->name);
+        if(!i)failures(asset->name);
+        free(source);
+    }
+    fprintf(stderr,"Static cooked cohort, largest baseline part %u -> %u host model allocator bytes\n",maximum,reduced);
+    fprintf(stderr,"Static cooked cohort, 4 KiB native read calls %u -> %u\n",source_reads,candidate_reads);
+    return 0;
+}

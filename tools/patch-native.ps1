@@ -1,4 +1,4 @@
-param([string]$Root,[string]$NativeDirectory='out/native',[switch]$SkipTests)
+param([string]$Root,[string]$NativeDirectory='out/native',[switch]$SkipTests,[switch]$MemoryDiagnostics,[switch]$StaticRetainCandidate)
 $ErrorActionPreference='Stop'
 $nativeRoot=[IO.Path]::GetFullPath((Join-Path $Root $NativeDirectory))
 if(!$nativeRoot.StartsWith([IO.Path]::GetFullPath($Root).TrimEnd([IO.Path]::DirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar,[StringComparison]::Ordinal)){throw 'Native bundle must stay inside the workspace'}
@@ -280,7 +280,10 @@ $makeSource=[IO.File]::ReadAllText($makePath)
 $heapSetting='DND_MANAGED_HEAP_BYTES ?= 262144'
 if(([regex]::Matches($makeSource,[regex]::Escape($heapSetting))).Count -ne 1){throw 'Pinned SDK managed heap setting changed'}
 # Maximum text mail plus two-card transfer readback is qualified at 6 MiB.
-$makeSource=$makeSource.Replace($heapSetting,'DND_MANAGED_HEAP_BYTES ?= 6291456')
+$heapFlags='DND_MANAGED_HEAP_BYTES ?= 6291456'
+if($MemoryDiagnostics){$heapFlags+="`nCFLAGS += -DANIMALTOWN_MEMORY_DIAGNOSTICS=1"}
+if($StaticRetainCandidate){$heapFlags+="`nCFLAGS += -DANIMALTOWN_STATIC_RETAIN_CANDIDATE=1"}
+$makeSource=$makeSource.Replace($heapSetting,$heapFlags)
 # Generated managed exceptions and GC use explicit runtime frames, not the C
 # unwinder. Suppress C unwind tables when compiling and discard the remaining
 # tables from prebuilt archives at link time. Keep ordinary debug info.
@@ -432,6 +435,8 @@ if($LASTEXITCODE){throw 'Pinned allocation/frame profiling patch failed'}
 & python3 (Join-Path $Root 'tools/patch-native-model-io.py') $nativeRoot
 if($LASTEXITCODE){throw 'Pinned owned DNMD I/O patch failed'}
 if($IsLinux -and !$SkipTests){
+    & bash (Join-Path $Root 'tools/test-mem1.sh') --staged $nativeRoot
+    if($LASTEXITCODE){throw 'MEM1 allocator, owner or frame bridge checks failed'}
     $modelIoCheck=Join-Path $Root 'out/native-model-io-check'
     & cc -std=c11 -O2 -Wall -Wextra -Werror -pthread "-I$(Join-Path $nativeRoot 'include')" (Join-Path $Root 'tests/native-model-io.c') -o $modelIoCheck
     if($LASTEXITCODE){throw 'DNMD I/O concurrency fixture compilation failed'}
@@ -573,4 +578,9 @@ if($IsLinux -and !$SkipTests){
     if($LASTEXITCODE){throw 'Villager tint fixture compilation failed'}
     & $tintCheck
     if($LASTEXITCODE){throw 'Villager tint fixture failed'}
+}
+
+if($MemoryDiagnostics){
+    & python3 (Join-Path $Root 'tools/patch-memory-pressure.py') $nativeRoot --diagnostics
+    if($LASTEXITCODE){throw 'Native MEM1 ownership attribution patch failed'}
 }

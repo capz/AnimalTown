@@ -3,6 +3,9 @@
 #include "native-frame-counters.h"
 #include "dnd_draw.h"
 #include "dnd_aram.h"
+#ifdef ANIMALTOWN_MEMORY_DIAGNOSTICS
+extern void animaltown_memory_diagnostics(uint32_t out[56]);
+#endif
 #include <string.h>
 #include <stdio.h>
 #ifdef GEKKO
@@ -105,14 +108,44 @@ void animaltown_frame_memory(DndArray *data,DndManagedHeap *heap){
 int animaltown_frame_qualification_memory(DndArray *data,DndManagedHeap *heap){
     if(!data||data->elements_are_references||data->element_size!=4||data->length<16)return 0;
     uint32_t at=animaltown_profile_clock(),*out=(uint32_t*)data->data;
+#ifdef ANIMALTOWN_MEMORY_DIAGNOSTICS
+    /* Preserve QHEAP v2 at the front for the overlay and legacy export.
+     * Only the extended capture owns space for the additional counters. */
+    const bool extended=data->length>=90;
+    if(extended)memset(out+16,0,74*sizeof(*out));
+#endif
     if(dnd_device_active()){
         memset(out,0,16*sizeof(*out));out[0]=2;out[1]=TOWN_QUAL_UNSAFE_CONTEXT;
     }else{
-        animaltown_managed_qualification(heap,out);
+#ifdef ANIMALTOWN_MEMORY_DIAGNOSTICS
+        if(extended){
+            animaltown_managed_diagnostics(heap,out);
+            animaltown_memory_diagnostics(out+24);
+            uint32_t used,total;
+            if(dnd_aram_memory_usage(&used,&total)){
+                out[80]=total;out[81]=used;out[82]=(uint32_t)dnd_aram_stat(3);
+                out[83]=(uint32_t)dnd_aram_stat(4);
+                out[84]=(uint32_t)dnd_aram_broker_stat(0);
+                out[85]=(uint32_t)dnd_aram_broker_stat(1);
+                out[86]=(uint32_t)dnd_aram_broker_stat(5);
+                out[87]=(uint32_t)animaltown_terrain_stat(13); /* sync DMA wait us */
+                out[88]=(uint32_t)animaltown_terrain_stat(12);
+            }
+            out[89]=(uint32_t)animaltown_terrain_stat(11);
+        }else
+#endif
+            animaltown_managed_qualification(heap,out);
 #ifdef GEKKO
-        struct mallinfo info=mallinfo();
         uint32_t total=SYS_GetPhysicalMem1Size();
-        uint64_t free_bytes=(uint64_t)SYS_GetArena1Size()+(uint32_t)info.fordblks;
+        uint64_t free_bytes;
+#ifdef ANIMALTOWN_MEMORY_DIAGNOSTICS
+        if(extended&&(out[24]&8u))free_bytes=(uint64_t)out[25]+out[26];
+        else
+#endif
+        {
+            struct mallinfo info=mallinfo();
+            free_bytes=(uint64_t)SYS_GetArena1Size()+(info.fordblks>0?(uint32_t)info.fordblks:0);
+        }
         if(total&&free_bytes<=total){
             out[1]|=TOWN_QUAL_MEM1_VALID;out[9]=(uint32_t)free_bytes;out[10]=total-(uint32_t)free_bytes;
         }
@@ -139,7 +172,7 @@ void animaltown_frame_dump_qualification_packet(DndArray *data){
     if(!data||data->elements_are_references||data->element_size!=4||data->length<16)return;
     const uint32_t *words=(const uint32_t*)data->data;
     for(int i=0;i<16;i++)if(words[i]>65535u)return;
-    char line[128];int at=snprintf(line,sizeof(line),"ANIMALTOWN QUALIFICATION PACKET");
+    char line[128];int at=snprintf(line,sizeof(line),"ANIMALTOWN %s PACKET",words[0]==0x4148?"MEM1":"QUALIFICATION");
     for(int i=0;i<16;i++)at+=snprintf(line+at,sizeof(line)-(size_t)at," %04x",(unsigned)words[i]);
     (void)snprintf(line+at,sizeof(line)-(size_t)at,"\n");
 #ifdef GEKKO

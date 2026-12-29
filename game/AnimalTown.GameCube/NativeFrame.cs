@@ -6,6 +6,9 @@ internal static class NativeFrame
     internal static void Service()=>throw new System.PlatformNotSupportedException("Native frame service required");
     internal static void Memory(int[] data)=>throw new System.PlatformNotSupportedException("Native memory snapshot required");
     internal static int QualificationMemory(int[] data)=>throw new System.PlatformNotSupportedException("Native qualification memory snapshot required");
+#if ANIMALTOWN_MANAGED_MIP_ADMISSION
+    internal static int LargestOrdinary()=>throw new System.PlatformNotSupportedException("Native managed allocator required");
+#endif
     internal static uint Retraces()=>throw new System.PlatformNotSupportedException("Native VI retrace counter required");
     internal static uint Presentations()=>throw new System.PlatformNotSupportedException("Native presentation counter required");
     internal static void AllocationWindow(int enabled)=>throw new System.PlatformNotSupportedException("Native allocation window required");

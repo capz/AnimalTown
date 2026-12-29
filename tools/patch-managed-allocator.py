@@ -10,7 +10,17 @@ root=Path(sys.argv[1])
 header=root/'include/dnd_managed.h'
 text=header.read_text()
 assert text.count('    void *free_list;')==1, 'Pinned heap layout changed'
-header.write_text(text.replace('    void *free_list;', '    void *free_list;\n    void *allocation_tail;\n    size_t qualification_occupied;\n    size_t qualification_peak;\n    uint32_t qualification_epoch;'))
+fields=text.index('\n',text.index('    void *free_list;'))
+header.write_text(text[:fields]+'''
+    void *allocation_tail;
+    size_t qualification_occupied;
+    size_t qualification_peak;
+    uint32_t qualification_epoch;
+#ifdef ANIMALTOWN_MEMORY_DIAGNOSTICS
+    uint32_t qualification_gc_us;
+    uint32_t qualification_gc_max_us;
+    uint32_t qualification_ordinary_request;
+#endif'''+text[fields:])
 source=root/'source/managed_runtime.c'
 text=source.read_text()
 start=text.index('static void rebuild_free_list(DndManagedHeap *heap) {')
@@ -25,7 +35,23 @@ worklist=(region.count('rebuild_free_list(heap);')==0
           and collector.count('pending = block->next;')==1
           and collector.count('block = next_block(heap, block)')==2)
 assert legacy or worklist, 'Pinned collector/allocator boundary changed'
-source.write_text(text[:start]+'#include "native-managed-allocator.inc"\n\n'+text[end:])
+# Time the entire collector, including explicit calls, stress collections and
+# the last free-list rebuild. Never instrument just the allocator retry sites.
+entry='void dnd_gc_collect(DndManagedHeap *heap, const DndRootSet *roots) {\n    if (!heap) return;\n    heap->collections++;'
+assert collector.count(entry)==1, 'Pinned collector entry changed'
+begin=collector.index(entry)
+finish=collector.index('\n}',begin)
+assert collector[begin:finish].endswith('    rebuild_free_list(heap);'), 'Pinned collector exit changed'
+assert 'return' not in collector[begin+len(entry):finish], 'Pinned collector now exits early'
+collector=collector[:finish]+'''
+#if defined(ANIMALTOWN_MEMORY_DIAGNOSTICS) && defined(GEKKO)
+    town_gc_finished(heap,town_gc_start);
+#endif'''+collector[finish:]
+collector=collector.replace(entry,entry+'''
+#if defined(ANIMALTOWN_MEMORY_DIAGNOSTICS) && defined(GEKKO)
+    uint32_t town_gc_start=(uint32_t)dnd_timing_now();
+#endif''')
+source.write_text(text[:start]+'#include "native-managed-allocator.inc"\n\n'+collector)
 
 here=Path(__file__).resolve().parent
 for name in ('native-managed-allocator.inc','native-qualification-memory.inc','native-frame-counters.h','native-terrain-mesh.inc','native-ground-ring.inc','native-terrain-archive.inc','native-terrain-regions.inc','native-mesh-diagnostics.inc'):
@@ -78,6 +104,12 @@ for name in ('dnd_model_copy','dnd_model_unload'):
     model=model[:start]+body+model[end:]
 model_source.write_text(model)
 shutil.copyfile(here/'native-building-retained.inc',root/'include/native-building-retained.inc')
+# The focused AOT fixture has no game renderer, ground-ring hooks or
+# AnimalTown native bridges. Exercise the exact allocator and model hooks above.
+if sys.argv[2:] == ['--mem1-fixture']:
+    assert root.name == 'mem1-smoke', 'Expected the isolated MEM1 smoke bundle'
+    sys.exit(0)
+
 resource=root/'source/draw_resources.c'
 text=resource.read_text()
 def replace(old,new):
@@ -181,6 +213,7 @@ if generated.exists():
     if 'dnd_value_AnimalTown_GameCube_NativeFrame_QualificationMemory_' in text:
         bodies['QualificationMemory']=(1,'dnd_async_require_application_thread();return animaltown_frame_qualification_memory((DndArray*){0},dnd_value_heap);')
     qualification_bodies={
+        'LargestOrdinary':(0,'dnd_async_require_application_thread();return dnd_device_active()?-1:animaltown_managed_largest_ordinary(dnd_value_heap);'),
         'Retraces':(0,'return animaltown_frame_retraces();'),
         'Presentations':(0,'return animaltown_frame_presentations();'),
         'AllocationWindow':(1,'dnd_async_require_application_thread();animaltown_frame_allocation_window((int){0});return 0;'),
@@ -209,6 +242,7 @@ extern void animaltown_frame_service(void);
 extern void animaltown_online_probe(int);
 extern void animaltown_frame_memory(DndArray*,DndManagedHeap*);
 extern int animaltown_frame_qualification_memory(DndArray*,DndManagedHeap*);
+extern int animaltown_managed_largest_ordinary(DndManagedHeap*);
 extern uint32_t animaltown_frame_retraces(void);
 extern uint32_t animaltown_frame_presentations(void);
 extern void animaltown_frame_allocation_window(int);

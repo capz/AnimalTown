@@ -20,7 +20,27 @@ internal static class FrameProfile
     private static uint session,sequence,memorySequence,memoryWireSequence;
     private static int sceneState,sceneWaitCalls;
     private static readonly int[] identity=new int[16],memoryPacket=new int[16],memory=new int[32],memoryWire=new int[32];
-    private static readonly int[] heap=new int[16],network=new int[16],qualificationPacket=new int[16],onlineCounters=new int[8],serviceCounters=new int[8];
+    private static readonly int[] heap=new int[NativeMemory.QualificationLength],network=new int[16],qualificationPacket=new int[16],onlineCounters=new int[8],serviceCounters=new int[8];
+#if ANIMALTOWN_MEMORY_DIAGNOSTICS
+    private const int FrozenPackets=ProfileQualificationExport.PacketCount+ProfileQualificationExport.MemoryPacketCount;
+    private static readonly ProfileMemoryTrace trace=new ProfileMemoryTrace();
+    private static int memoryScene=-1,memoryRoom=-1;
+    // Called outside the residency grant. Copy scalar owner charges only, so the
+    // profiler cannot keep a town or an obsolete load alive across teardown.
+    internal static void MemoryContext(VisualMemoryPressure pressure,int buildings,int scene,int room)
+    {
+        if(!Recording)return;
+        bool newWait=pressure.WaitingPeakBytes>0&&heap[93]<=0;
+        heap[91]=buildings;heap[92]=pressure.ReservedBytes;heap[93]=pressure.WaitingPeakBytes;
+        heap[94]=pressure.Denials;heap[95]=pressure.LastDenial;heap[96]=pressure.DeniedBytes;
+        heap[97]=pressure.ManagedRequestBytes;heap[98]=pressure.ManagedLargestBytes;
+        if(memoryScene==scene&&memoryRoom==room&&!newWait&&pressure.ReservedBytes<=trace.PeakReserved)return;
+        memoryScene=scene;memoryRoom=room;
+        SampleMemory(true);
+    }
+#else
+    private const int FrozenPackets=ProfileQualificationExport.PacketCount;
+#endif
     private static readonly uint[] sourceIdentity=new uint[5];
     private static long memoryAt,memoryWireAt;
     private static int memoryPart,memoryHold,checkpoint,warmQueued;
@@ -70,7 +90,11 @@ internal static class FrameProfile
         capturePendingFrame=frameOpen;budgetDenials=0;onlineScope=serviceScope=false;
         liveReady=false;liveCycle=0;
         if(!ProfileQualificationExport.ReadSourceIdentity(BuildInfo.ContentIdentity,sourceIdentity))capture.Invalidate(ProfileCapture.InvalidIdentity);
-        NativeFrame.QualificationMemory(heap);capture.ObserveHeap(heap);
+#if ANIMALTOWN_MEMORY_DIAGNOSTICS
+        trace.Reset();memoryScene=memoryRoom=-1;
+        for(int i=91;i<=98;i++)heap[i]=-1; // No town context during setup.
+#endif
+        ObserveHeap(capture);
         long anchor=Clock.Timestamp;capture.BeginObservationWindow(anchor);
         NativeFrame.CaptureStart(session,sequence,unchecked((uint)anchor),unchecked((uint)((ulong)anchor>>32)));
         NativeFrame.AllocationWindow(1);
@@ -83,7 +107,12 @@ internal static class FrameProfile
         NativeFrame.NetworkWindow(0);
         NativeFrame.AllocationWindow(0);saved.ObserveAllocationWindow(NativeFrame.AllocationCount(),NativeFrame.AllocationValid()==1);
         saved.EndObservationWindow(Clock.Timestamp);
-        SampleMemory(true);NativeFrame.QualificationMemory(heap);saved.ObserveHeap(heap);
+        SampleMemory(true);
+#if ANIMALTOWN_MEMORY_DIAGNOSTICS
+        if(!Recording)ObserveHeap(saved);
+#else
+        ObserveHeap(saved);
+#endif
         if(NativeFrame.NetworkSnapshot(network)!=1||NativeFrame.NetworkTimingValid()!=1||network[0]!=1||(network[1]&79)!=79||(network[2]&3)!=3)
             saved.Invalidate(ProfileCapture.InvalidNetwork);
         saved.ObserveNetworkMaximum(NativeFrame.NetworkMaximum());
@@ -98,11 +127,21 @@ internal static class FrameProfile
         NativeFrame.DumpMetrics(saved.IntervalHistogram,saved.PhasePeaks,saved.Events,saved.EventCount,saved.DroppedEvents,saved.Session);
         for(int i=0;i<ProfileQualificationExport.PacketCount;i++)
             if(ProfileQualificationExport.WritePacket(saved,heap,memory,sourceIdentity,network,frozenSequence,i,exportCrc,qualificationPacket))NativeFrame.DumpQualificationPacket(qualificationPacket);
+#if ANIMALTOWN_MEMORY_DIAGNOSTICS
+        for(int i=0;i<ProfileQualificationExport.MemoryPacketCount;i++)
+            if(ProfileQualificationExport.WriteMemoryPacket(saved,trace,frozenSequence,i,qualificationPacket))NativeFrame.DumpQualificationPacket(qualificationPacket);
+#endif
         PrepareQualificationPacket();
     }
     private static void PrepareQualificationPacket()
     {
         var saved=capture;
+#if ANIMALTOWN_MEMORY_DIAGNOSTICS
+        if(saved!=null&&exportIndex>=ProfileQualificationExport.PacketCount){
+            ProfileQualificationExport.WriteMemoryPacket(saved,trace,frozenSequence,exportIndex-ProfileQualificationExport.PacketCount,qualificationPacket);
+            return;
+        }
+#endif
         if(saved!=null&&saved.Frozen)ProfileQualificationExport.WritePacket(saved,heap,memory,sourceIdentity,network,frozenSequence,exportIndex,exportCrc,qualificationPacket);
     }
     internal static bool Controls(ControllerState pad)
@@ -181,7 +220,18 @@ internal static class FrameProfile
         if(capture!=null&&capture.Frozen)return;
         long now=Clock.Timestamp;if(!force&&memoryAt!=0&&now-memoryAt<250000)return;
         NativeFrame.Memory(memory);memoryAt=now;memorySequence++;
-        if(Recording){NativeFrame.QualificationMemory(heap);capture!.ObserveHeap(heap);}
+        if(Recording)ObserveHeap(capture!);
+    }
+    private static void ObserveHeap(ProfileCapture saved)
+    {
+        NativeFrame.QualificationMemory(heap);saved.ObserveHeap(heap);
+#if ANIMALTOWN_MEMORY_DIAGNOSTICS
+        heap[90]=TextureCache.ResidentBytes;
+        heap[99]=unchecked((int)sequence);
+        heap[100]=checkpoint|(sceneState<<8)|((memoryScene&255)<<16);
+        heap[101]=memoryRoom;
+        trace.Observe(heap);
+#endif
     }
     internal static int CulledObjects,AnimationUpdates;
     private static readonly long[] current=new long[16];
@@ -202,6 +252,9 @@ internal static class FrameProfile
         if(!Enabled)return;
         if(sceneState!=state){
             sceneState=state;
+#if ANIMALTOWN_MEMORY_DIAGNOSTICS
+            if(Recording)SampleMemory(true);
+#endif
             DebugOverlay.WriteLine("ANIMALTOWN SCENE STATE session="+session+" frame="+(sequence+1)+" kind="+state+" waits="+sceneWaitCalls);
         }
         // Loading presentations can repeat the previous pixel sequence. Count
@@ -310,7 +363,7 @@ internal static class FrameProfile
         if(!Enabled)return;
         if(capture!=null&&capture.Frozen)
         {
-            if(++exportHold==2){exportHold=0;exportIndex=(exportIndex+1)%ProfileQualificationExport.PacketCount;PrepareQualificationPacket();}
+            if(++exportHold==2){exportHold=0;exportIndex=(exportIndex+1)%FrozenPackets;PrepareQualificationPacket();}
             return;
         }
         long now=Clock.Timestamp;current[12]=previous==0?0:now-previous;previous=now;

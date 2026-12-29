@@ -16,6 +16,9 @@ enum {
  * Largest values are object payloads (including DndObject/DndArray headers).
  * Structural validation is linear; it is not an arbitrary-corruption proof. */
 uint32_t animaltown_managed_qualification(DndManagedHeap *heap,uint32_t out[16]);
+#ifdef ANIMALTOWN_MEMORY_DIAGNOSTICS
+uint32_t animaltown_managed_diagnostics(DndManagedHeap *heap,uint32_t out[24]);
+#endif
 int animaltown_frame_qualification_memory(DndArray *data,DndManagedHeap *heap);
 enum { TOWN_ALLOCATIONS,TOWN_FREE_SEARCHES,TOWN_MESH_CREATES,TOWN_MESH_UPDATES,TOWN_MESH_RELEASES,TOWN_TEXTURE_CREATES,TOWN_TEXTURE_UPDATES,TOWN_COUNTERS };
 typedef struct { unsigned enabled;uint32_t count[TOWN_COUNTERS],heap_peak;uint64_t managed_allocations;unsigned managed_allocation_overflow; } TownFrameCounters;

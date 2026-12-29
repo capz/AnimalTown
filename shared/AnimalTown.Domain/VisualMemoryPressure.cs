@@ -16,11 +16,12 @@ public sealed class VisualMemoryPressure
     private readonly int[] tickets=new int[32],reservations=new int[32];
     private readonly bool[] completed=new bool[32];
     private int nextTicket=1;
+    private bool ticketsWrapped;
     private int waitingPeak,foregroundPeak;
     private long waitingUntil,foregroundUntil;
     public int ReservedBytes {get;private set;}
     public int WaitingPeakBytes=>waitingPeak;
-    public int SpendableBytes=>Math.Max(0,FreeBytes-SafetyBytes-ReservedBytes);
+    public int SpendableBytes=>(int)Math.Max(0L,(long)FreeBytes-SafetyBytes-ReservedBytes);
     // A low watermark alone is normal on console and does not imply a stall.
     public int BlockedBytes(long now)=>now<foregroundUntil&&foregroundPeak>SpendableBytes?foregroundPeak:now<RetryAt?FailedRequestBytes:0;
     public bool RequiresObservation {get;private set;}=true;
@@ -43,6 +44,35 @@ public sealed class VisualMemoryPressure
             if(recoveredAt<0)recoveredAt=now;
             if(now-recoveredAt>=RecoveryGraceUs){UnderPressure=false;recoveredAt=-1;}
         }else recoveredAt=-1;
+    }
+#if ANIMALTOWN_MEMORY_DIAGNOSTICS
+    public int Denials {get;private set;}
+    public int LastDenial {get;private set;}
+    public int DeniedBytes {get;private set;}
+    public int ManagedRequestBytes {get;private set;}
+    public int ManagedLargestBytes {get;private set;}
+#endif
+    private bool Denied(int reason,int bytes)
+    {
+#if ANIMALTOWN_MEMORY_DIAGNOSTICS
+        if(Denials<int.MaxValue)Denials++;
+        LastDenial=reason;DeniedBytes=bytes;
+#endif
+        return false;
+    }
+    // A PPC byte[] needs the pinned 24-byte DndArray header and 8-byte
+    // alignment. The allocator already excludes block headers and save space.
+    // This is a gate for optional reads, never a native reservation or a
+    // guarantee against intervening managed allocations on the executor.
+    public bool CanStageManagedArray(int length,int largestOrdinary)
+    {
+        if(length<0||length>int.MaxValue-31)return Denied(4,length);
+        int request=(length+31)&~7;
+#if ANIMALTOWN_MEMORY_DIAGNOSTICS
+        ManagedRequestBytes=request;ManagedLargestBytes=largestOrdinary;
+#endif
+        if(largestOrdinary<0)return Denied(5,request);
+        return request<=largestOrdinary||Denied(6,request);
     }
     public bool CanAdmit(int bytes,long now,bool essential=false)
     {
@@ -77,15 +107,18 @@ public sealed class VisualMemoryPressure
                 RequestReclamation(bytes,now);
                 foregroundPeak=Math.Max(foregroundPeak,bytes);foregroundUntil=now+FailureBackoffUs;
             }
-            return false;
+            return Denied(now<RetryAt?1:2,bytes);
         }
         if(bytes==0)return true;
-        if(bytes>int.MaxValue-ReservedBytes)return false;
+        if(bytes>int.MaxValue-ReservedBytes)return Denied(4,bytes);
         for(int i=0;i<tickets.Length;i++)if(tickets[i]==0){
-            int id=nextTicket++;if(nextTicket<1)nextTicket=1;
+            int id=nextTicket;
+            if(id==int.MaxValue){ticketsWrapped=true;nextTicket=1;}else nextTicket=id+1;
+            // A wrapped sequence must never alias an older outstanding owner.
+            if(ticketsWrapped)while(HasReservation(nextTicket))nextTicket=nextTicket==int.MaxValue?1:nextTicket+1;
             tickets[i]=id;reservations[i]=bytes;completed[i]=false;ReservedBytes+=bytes;ticket=id;return true;
         }
-        return false;
+        return Denied(3,bytes);
     }
     public bool HasReservation(int ticket)
     {if(ticket==0)return false;for(int i=0;i<tickets.Length;i++)if(tickets[i]==ticket)return true;return false;}

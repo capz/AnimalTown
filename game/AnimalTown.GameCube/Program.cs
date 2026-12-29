@@ -132,7 +132,11 @@ internal static class Program
                 if(session.Online!=null)NativeFrame.OnlineProbe(1);
 #endif
                 FrameProfile.Begin();long loading=FrameProfile.Start();game.AdvanceLoading();FrameProfile.End(2,loading);
-                game.AdvanceResidency();long simulation=FrameProfile.Start();
+                game.AdvanceResidency();
+#if ANIMALTOWN_MEMORY_DIAGNOSTICS
+                game.RecordMemoryContext();
+#endif
+                long simulation=FrameProfile.Start();
                 long now=Clock.Timestamp;game.ObserveTextureFrame(now,now-previous);
                 accumulator+=(now-previous)/1000000.0;previous=now;if(accumulator>.1334)accumulator=.1334;
 #if ANIMALTOWN_ONLINE_PLAY
@@ -1834,11 +1838,21 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(FrameProfile.Enabled)preparedSubmitMicroseconds+=Clock.Timestamp-submitAt;
 
     }
+    private int ProfileScene()=>screen=="map"?10:screen=="menu"&&menuTab==0?1:room!=0?2:screen=="world"?0:3;
+#if ANIMALTOWN_MEMORY_DIAGNOSTICS
+    internal void RecordMemoryContext()
+    {
+        if(FrameProfile.Enabled)FrameProfile.MemoryContext(visualMemory.Pressure,buildings.ResidentBytes,Saving?11:ProfileScene(),room);
+    }
+#endif
     internal void RecordFrame()
     {
         if(!FrameProfile.Enabled)return;
         FrameProfile.TerrainState(terrain.WarmTerrainPrefetch,terrain.WarmQueued);
-        int scene=screen=="map"?10:screen=="menu"&&menuTab==0?1:room!=0?2:screen=="world"?0:3;
+        int scene=ProfileScene();
+#if ANIMALTOWN_MEMORY_DIAGNOSTICS
+        FrameProfile.MemoryContext(visualMemory.Pressure,buildings.ResidentBytes,Saving?11:scene,room);
+#endif
         int drawingScene=batchedDrawing?scene:scene+16;
         if(room==0){if(!terrain.Ready)drawingScene|=32768;if(terrain.MissingVisible>0)drawingScene|=16384;if(terrain.UrgentStages>0)drawingScene|=8192;}
         bool moved=!float.IsNaN(profiledX)&&(state.X!=profiledX||state.Z!=profiledZ);profiledX=state.X;profiledZ=state.Z;
