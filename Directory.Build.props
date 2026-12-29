@@ -5,6 +5,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>12</LangVersion>
     <DndBuildNative>false</DndBuildNative>
+    <MemoryDiagnostics Condition="'$(MemoryDiagnostics)' == ''">true</MemoryDiagnostics>
+    <ManagedMipAdmission Condition="'$(ManagedMipAdmission)' == ''">true</ManagedMipAdmission>
+    <DefineConstants Condition="'$(MemoryDiagnostics)' == 'true'">$(DefineConstants);ANIMALTOWN_MEMORY_DIAGNOSTICS</DefineConstants>
+    <DefineConstants Condition="'$(ManagedMipAdmission)' == 'true' and '$(MSBuildProjectName)' == 'AnimalTown.GameCube'">$(DefineConstants);ANIMALTOWN_MANAGED_MIP_ADMISSION</DefineConstants>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
   </PropertyGroup>

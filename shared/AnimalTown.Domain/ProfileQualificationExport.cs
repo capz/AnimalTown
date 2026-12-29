@@ -5,6 +5,18 @@ namespace AnimalTown;
 public static class ProfileQualificationExport
 {
     public const int CanonicalWords=709,DataPackets=240,PacketCount=242;
+    // Supplemental records share the frozen capture's session and sequence.
+    // Use their own magic so older schema 2 readers can skip the extension.
+    public const int MemoryPacketCount=ProfileMemoryTrace.Words/3;
+    public static bool WriteMemoryPacket(ProfileCapture capture,ProfileMemoryTrace trace,uint lastSequence,int index,int[] packet)
+    {
+        if(!trace.Enabled||!capture.Frozen||packet.Length<16||index<0||index>=MemoryPacketCount)return false;
+        packet[0]=0x4148;packet[1]=1;Pair(packet,2,capture.Session);Pair(packet,4,lastSequence);
+        packet[6]=index;packet[7]=MemoryPacketCount;packet[8]=3;
+        for(int i=0;i<3;i++)Pair(packet,9+i*2,unchecked((uint)trace.Data[3*index+i]));
+        packet[15]=ProfileCapture.Crc(65535,packet,15);
+        return true;
+    }
     public static bool ReadSourceIdentity(string identity,uint[] words)
     {
         const string prefix="ANIMALTOWN-CONTENT-1\n";

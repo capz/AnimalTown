@@ -21,6 +21,9 @@ internal sealed class ModelTextureResidency : IDisposable
     // The global low watermark can stay asserted throughout a town session.
     // Only spend observed spare bytes after protecting the next scenery grant.
     private const int SceneGuard=64*1024;
+#if ANIMALTOWN_MANAGED_MIP_ADMISSION
+    private long nextHeapCheck;
+#endif
     private bool reclaim;
     private readonly ModelMipCache cache=new ModelMipCache();
     private readonly Model?[] models=new Model?[Capacity];
@@ -114,7 +117,21 @@ internal sealed class ModelTextureResidency : IDisposable
             int texture=State(slot);
             if(texture<0||!allowRead||Clock.Timestamp>=deadline||now<retryAt[slot]||reclaim)continue;
             if(!(ComponentBudget?.CanAddDetail(slot,info[2])??true))continue;
-            if(Memory!=null&&(!Memory.CanAdmit(info[0]+SceneGuard,now,true)||!Memory.TryReserve(info[0],now,true,out ticket)))continue;
+            if(memory!=null){
+                if(info[0]<=0||info[0]>int.MaxValue-SceneGuard||!memory.CanAdmit(info[0]+SceneGuard,now,true))continue;
+#if ANIMALTOWN_MANAGED_MIP_ADMISSION
+                // Check the one asynchronous array only after native headroom
+                // and visibility qualify it. Bound repeated scans across slots.
+                if(NativeMemory.Mem1Enabled){
+                    if(now<nextHeapCheck)continue;
+                    if(!memory.CanStageManagedArray(info[3],NativeFrame.LargestOrdinary())){
+                        nextHeapCheck=now+100000;retryAt[slot]=now+250000;continue;
+                    }
+                    if(Clock.Timestamp>=deadline)return;
+                }
+#endif
+                if(!memory.TryReserve(info[0],now,true,out ticket))continue;
+            }
             reservedPeak=info[0];
             active=slot;readingGeneration=generation[slot];readingTexture=texture;readingModel=models[slot];cancellation=new CancellationTokenSource();
             try{

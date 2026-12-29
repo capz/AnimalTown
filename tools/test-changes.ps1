@@ -45,6 +45,7 @@ if('card' -in $plan.native){Run dotnet @('run','--project','vendor/card-store-sd
 if($plan.tooling.Count){
     Run dotnet @('build','tools/AnimalTown.Tools','-c','Release','-v','quiet')
     foreach($suite in $plan.tooling){Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--',($suite+'-check'),(Get-Location).Path)}
+    if('model-memory' -in $plan.tooling){Run python3 @('tools/test-mem1-profile.py')}
     # Depot packages the authored cohort, so its full gate includes the source
     # preservation and runtime lifecycle checks as well as archive checks.
     if('depot' -in $plan.tooling -and 'authored-model' -notin $plan.tooling){Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','authored-model-check',(Get-Location).Path)}
@@ -95,6 +96,9 @@ if('patched' -in $plan.native -and !$ConsoleCandidate){
 foreach($suite in @($plan.native | Where-Object {$_ -ne 'patched'})){
     if($NativeInProcess){Run sh @('-c',$commands[$suite])}
     else{$image=if($env:ANIMALTOWN_BUILD_IMAGE){$env:ANIMALTOWN_BUILD_IMAGE}else{'animaltown-builder:local'};Run docker @('run','--rm','--mount',"type=bind,src=$((Get-Location).Path),dst=/work",'-w','/work',$image,'sh','-c',$commands[$suite])}
+}
+if('frame-profile' -in $plan.native -and 'model-memory' -in $plan.tooling){
+    Run python3 @('tools/test-mem1-profile.py','out/profile-qualification-packets.json')
 }
 if($plan.backend){& ./tests/server-integration.ps1 -DatabaseConnection $env:ANIMALTOWN_TEST_CONNECTION}
 Write-Host 'Selected host checks passed.'

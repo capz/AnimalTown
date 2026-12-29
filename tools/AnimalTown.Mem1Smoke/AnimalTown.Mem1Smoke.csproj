@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../shared/AnimalTown.Domain/AnimalTown.Domain.csproj" /></ItemGroup>
+  <!-- The closed-world compiler resolves System.Math through Dolphin.Numerics. -->
+  <ItemGroup><PackageReference Include="DolphinDotNet.GameCube" Version="[0.1.0-preview.441.1]" /></ItemGroup>
+</Project>

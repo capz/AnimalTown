@@ -7,6 +7,7 @@
 #include <limits.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 #if defined(DND_GAMECUBE_STORAGE) || defined(ANIMALTOWN_MEMORY_TEST)
 #include <malloc.h>
 #include <ogc/system.h>
@@ -23,18 +24,33 @@ static void town_memory_failed(size_t bytes){
     unsigned previous=__atomic_load_n(&town_memory_failures,__ATOMIC_RELAXED);
     while(previous<INT_MAX&&!__atomic_compare_exchange_n(&town_memory_failures,&previous,previous+1,0,__ATOMIC_RELEASE,__ATOMIC_RELAXED)){}
 }
-void *animaltown_memory_malloc(size_t bytes){
-    void *result=malloc(bytes);if(!result)town_memory_failed(bytes);return result;
+#ifdef ANIMALTOWN_MEMORY_DIAGNOSTICS
+#include "native-memory-diagnostics.inc"
+#else
+void animaltown_memory_diagnostics(uint32_t out[56]){memset(out,0,56*sizeof(*out));}
+#endif
+
+static void *town_request(void *pointer,unsigned owner,size_t bytes,size_t alignment,unsigned cause){
+    if(!pointer&&bytes)town_memory_failed(bytes);
+#ifdef ANIMALTOWN_MEMORY_DIAGNOSTICS
+    if(pointer)town_register(pointer,owner,bytes);
+    else if(bytes)animaltown_memory_rejected(owner,cause,bytes,alignment);
+#else
+    (void)owner;(void)alignment;(void)cause;
+#endif
+    return pointer;
 }
-void *animaltown_memory_calloc(size_t count,size_t bytes){
-    void *result=calloc(count,bytes);
-    if(!result)town_memory_failed(count&&bytes>SIZE_MAX/count?SIZE_MAX:count*bytes);
-    return result;
+/* For padded requests the caller aligns the data inside the returned
+ * allocation. Preserve malloc semantics and record that required alignment. */
+void *animaltown_owned_malloc(unsigned owner,size_t bytes,size_t alignment){
+    return town_request(malloc(bytes),owner,bytes,alignment,TOWN_MEM_ALLOCATOR);
 }
-void *animaltown_memory_realloc(void *previous,size_t bytes){
-    void *result=realloc(previous,bytes);if(!result)town_memory_failed(bytes);return result;
+void *animaltown_owned_calloc(unsigned owner,size_t count,size_t bytes){
+    int overflow=count&&bytes>SIZE_MAX/count;
+    return town_request(calloc(count,bytes),owner,overflow?SIZE_MAX:count*bytes,0,
+                        overflow?TOWN_MEM_OVERFLOW:TOWN_MEM_ALLOCATOR);
 }
-void *animaltown_memory_memalign(size_t alignment,size_t bytes){
+void *animaltown_owned_memalign(unsigned owner,size_t alignment,size_t bytes){
 #if defined(DND_GAMECUBE_STORAGE) || defined(ANIMALTOWN_MEMORY_TEST)
     void *result=memalign(alignment,bytes);
 #else
@@ -44,8 +60,30 @@ void *animaltown_memory_memalign(size_t alignment,size_t bytes){
     if(alignment&&!(alignment&(alignment-1))&&bytes<=SIZE_MAX-(alignment-1))
         result=aligned_alloc(alignment,(bytes+alignment-1)&~(alignment-1));
 #endif
-    if(!result)town_memory_failed(bytes);
-    return result;
+    return town_request(result,owner,bytes,alignment,TOWN_MEM_ALLOCATOR);
+}
+void *animaltown_memory_malloc(size_t bytes){
+    return animaltown_owned_malloc(TOWN_MEM_OTHER,bytes,0);
+}
+void *animaltown_memory_calloc(size_t count,size_t bytes){
+    return animaltown_owned_calloc(TOWN_MEM_OTHER,count,bytes);
+}
+void *animaltown_memory_memalign(size_t alignment,size_t bytes){
+    return animaltown_owned_memalign(TOWN_MEM_OTHER,alignment,bytes);
+}
+void *animaltown_memory_realloc(void *previous,size_t bytes){
+    unsigned owner=TOWN_MEM_OTHER;
+#ifdef ANIMALTOWN_MEMORY_DIAGNOSTICS
+    /* The old address can be reused by another worker as soon as libc
+     * succeeds. Retire it first and restore ownership on nonzero failure. */
+    uint32_t old=town_unregister(previous);
+    owner=TOWN_OWNER(old);
+#endif
+    void *result=realloc(previous,bytes);
+#ifdef ANIMALTOWN_MEMORY_DIAGNOSTICS
+    if(!result&&bytes&&old)town_register(previous,owner,TOWN_REQUEST(old));
+#endif
+    return town_request(result,owner,bytes,0,TOWN_MEM_ALLOCATOR);
 }
 
 int animaltown_memory_read(DndArray *snapshot){

@@ -66,12 +66,21 @@ def patch(root):
     here = Path(__file__).resolve().parent
     patch_overlay(root, here)
     shutil.copyfile(here / 'native-memory-pressure.h', root / 'include/native-memory-pressure.h')
+    shutil.copyfile(here / 'native-memory-diagnostics.inc', root / 'include/native-memory-diagnostics.inc')
     shutil.copyfile(here / 'native-memory-pressure.c', root / 'source/animaltown_memory_pressure.c')
     for source in sources:
         text = source.read_text()
-        source.write_text(include + text)
+        # C feature macros must precede all system headers, including the
+        # libc declarations used by the diagnostic free alias.
+        feature = re.search(r'(?m)^#define _POSIX_C_SOURCE [^\n]+\n', text)
+        at = feature.end() if feature else 0
+        source.write_text(text[:at] + include + text[at:])
     print('MEM1: actual free libc/arena bytes and allocation failures; no allocation probes')
 
 
 if __name__ == '__main__':
-    patch(Path(sys.argv[1]))
+    if len(sys.argv) == 3 and sys.argv[2] == '--diagnostics':
+        from sdk_memory_owners import patch_owners
+        patch_owners(Path(sys.argv[1]))
+    else:
+        patch(Path(sys.argv[1]))

@@ -7,7 +7,7 @@ Set-Location (Split-Path $PSScriptRoot -Parent)
 $plan=Get-ValidationPlan -Commit (git rev-parse HEAD).Trim() -ForceRelease
 $plan.managed=@('ui','menu','text','dialogue')
 $plan.resources=@('memory')
-$plan.tooling=@('authored-model')
+$plan.tooling=@('authored-model','model-memory')
 $plan.native=@('model-metadata')
 $plan.checks=$true
 $plan.policy=$true
@@ -33,3 +33,7 @@ Invoke-DotNet build server/AnimalTown.Server -c Release '-p:RestoreLockedMode=tr
 & ./tools/test-changes.ps1 -ValidationPlan $path -NativeInProcess
 # With no server argument the online suite exercises local fixtures and movement only.
 Invoke-DotNet run --project tests/AnimalTown.OnlineChecks -c Release
+if($IsLinux){
+    & bash tools/test-mem1.sh
+    if($LASTEXITCODE){throw 'MEM1 AOT or native smoke checks failed'}
+}

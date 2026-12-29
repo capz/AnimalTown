@@ -2171,6 +2171,24 @@
         "Later repeats keep their original 50 millisecond rhythm.",
         "Long frames skip missed repeats to avoid bursts of letters."
       ]
+    },
+    {
+      "id": "mem1-lifetime-and-peak-20261229",
+      "lines": [
+        "Test builds can track memory during building loads.",
+        "Captures separate everyday space from protected save space.",
+        "An optional loader reads building parts into their final buffers.",
+        "Building textures keep their original detail."
+      ]
+    },
+    {
+      "id": "mem1-debug-toggle-20261229",
+      "lines": [
+        "MEM1 optimizations now start enabled.",
+        "Toggle them in Debug configuration or the Testing tab.",
+        "Changes apply to new building loads and memory captures.",
+        "The debug settings remember your choice."
+      ]
     }
   ]
 }

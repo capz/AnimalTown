@@ -5,6 +5,26 @@
 #ifdef GEKKO
 #include <ogc/system.h>
 #endif
+#if defined(ANIMALTOWN_MEMORY_DIAGNOSTICS) && defined(GEKKO)
+#include "dnd_timing.h"
+static void town_gc_finished(DndManagedHeap *heap,uint32_t start) {
+    /* A single collection is shorter than one 32-bit microsecond wrap.
+     * Saturate the cumulative counter so a long session never rewinds. */
+    uint32_t elapsed=(uint32_t)dnd_timing_now()-start;
+    if(elapsed>heap->qualification_gc_max_us)heap->qualification_gc_max_us=elapsed;
+    uint32_t total=heap->qualification_gc_us;
+    heap->qualification_gc_us=elapsed>UINT32_MAX-total?UINT32_MAX:total+elapsed;
+}
+static DND_COLD void town_managed_refusal(DndManagedHeap *heap,size_t bytes) {
+    /* A fatal request may never reach the next sparse sample. Read the
+     * post-collection state without retrying or exposing the reserved tail. */
+    uint32_t q[24];
+    animaltown_managed_diagnostics(heap,q);
+    SYS_Report("ANIMALTOWN MANAGED OOM request %u flags %u ordinary %u largest %u protected %u save_largest %u tail %u holes %u collections %u\n",
+        (unsigned)bytes,(unsigned)q[1],(unsigned)q[16],(unsigned)q[6],(unsigned)q[19],
+        (unsigned)q[7],(unsigned)q[17],(unsigned)q[18],(unsigned)q[20]);
+}
+#endif
 static uint32_t town_heap_epoch;
 static uint32_t next_heap_epoch(void) {
     uint32_t previous=__atomic_load_n(&town_heap_epoch,__ATOMIC_RELAXED);
@@ -144,17 +164,19 @@ static DndObject *allocate(DndManagedHeap *heap,const DndType *type,size_t bytes
     if(!save_reserve_payload(heap)&&bytes>=262144u&&bytes<=UINT32_MAX-65535u)bytes=(bytes+65535u)&~(size_t)65535u;
     if(gc_stress&&heap->blocks)dnd_gc_collect(heap,NULL);
     if(save_sized(heap,bytes))expose_unused_tail(heap);
-    DndObject *reused=allocate_from_free(heap,type,bytes);if(reused)return reused;
+    DndObject *object=allocate_from_free(heap,type,bytes);if(object)goto allocated;
     size_t total=block_header_size()+bytes;
     size_t limit=(size_t)(save_boundary(heap)-heap->start);
     if(heap->used>limit||total>limit-heap->used){
-        dnd_gc_collect(heap,NULL);if(save_sized(heap,bytes)){expose_unused_tail(heap);}reused=allocate_from_free(heap,type,bytes);if(reused)return reused;
+        dnd_gc_collect(heap,NULL);if(save_sized(heap,bytes)){expose_unused_tail(heap);}object=allocate_from_free(heap,type,bytes);if(object)goto allocated;
         if(heap->used>limit||total>limit-heap->used){
             // Size-class padding must never reject a payload that actually fits.
             bytes=requested;total=block_header_size()+bytes;
-            if(save_sized(heap,bytes)){expose_unused_tail(heap);}reused=allocate_from_free(heap,type,bytes);if(reused)return reused;
+            if(save_sized(heap,bytes)){expose_unused_tail(heap);}object=allocate_from_free(heap,type,bytes);if(object)goto allocated;
             if(heap->used>limit||total>limit-heap->used){
-#ifdef GEKKO
+#if defined(ANIMALTOWN_MEMORY_DIAGNOSTICS) && defined(GEKKO)
+                town_managed_refusal(heap,bytes);
+#elif defined(GEKKO)
                 size_t largest=0,free_bytes=heap->capacity-heap->used;
                 for(DndHeapBlock *hole=heap->free_list;hole;hole=free_next(hole)){free_bytes+=hole->size;if(hole->size>largest)largest=hole->size;}
                 SYS_Report("ANIMALTOWN MANAGED OOM request %u extent %u capacity %u free %u largest %u collections %u\n",(unsigned)bytes,(unsigned)heap->used,(unsigned)heap->capacity,(unsigned)free_bytes,(unsigned)largest,(unsigned)heap->collections);
@@ -165,10 +187,18 @@ static DndObject *allocate(DndManagedHeap *heap,const DndType *type,size_t bytes
     }
     DndHeapBlock *b=(DndHeapBlock*)(heap->start+heap->used);memset(b,0,block_header_size());b->size=(uint32_t)bytes;
     if(heap->allocation_tail)((DndHeapBlock*)heap->allocation_tail)->next=b;else heap->blocks=b;
-    heap->allocation_tail=b;heap->used+=total;return prepare_block(heap,b,type,bytes);
+    heap->allocation_tail=b;heap->used+=total;object=prepare_block(heap,b,type,bytes);
+allocated:
+#ifdef ANIMALTOWN_MEMORY_DIAGNOSTICS
+    /* Count requested payload before class rounding or unsplittable slack.
+     * Save-sized requests can fall back to ordinary storage but are still
+     * eligible for the reserve, so exclude them from ordinary demand. */
+    if(requested>heap->qualification_ordinary_request&&!save_sized(heap,requested))
+        heap->qualification_ordinary_request=(uint32_t)requested;
+#endif
+    return object;
 }
 void dnd_managed_heap_init(DndManagedHeap *heap,void *memory,size_t size) {
-    heap->start=memory;heap->capacity=size;heap->used=0;heap->blocks=heap->free_list=heap->allocation_tail=NULL;heap->collections=0;
-    heap->qualification_occupied=heap->qualification_peak=0;heap->qualification_epoch=next_heap_epoch();
+    *heap=(DndManagedHeap){.start=memory,.capacity=size,.qualification_epoch=next_heap_epoch()};
 }
 #include "native-qualification-memory.inc"
