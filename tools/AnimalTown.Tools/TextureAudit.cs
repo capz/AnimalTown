@@ -76,8 +76,10 @@ internal static class TextureAudit
         AuthoredVillagerModels.ValidateSources(root);
         ModelMemoryCooker.Validate(root);ModelMemoryCooker.Buildings(root,true);
         var records=new List<object>();int models=0,buildingVertexColorModels=0;
-        foreach(string path in Directory.GetFiles(Path.Combine(root,"out/disc"),"*.dndmodel").Order())
+        var runtimeModels=DepotPackage.RuntimeModels(Path.Combine(root,"out/disc"));
+        foreach(string filename in runtimeModels)
         {
+            string path=Path.Combine(root,"out/disc",filename);
             byte[] bytes=File.ReadAllBytes(path);int Read(int at)=>checked((int)BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(at,4)));
             if(Read(0)!=0x444e444d||Read(8)!=bytes.Length||Read(12)!=6)throw new InvalidDataException("Invalid model texture audit header");
             if(AuthoredVillagerModels.TryFile(Path.GetFileName(path),out string authoredName,out int authoredLod)){
@@ -96,6 +98,7 @@ internal static class TextureAudit
                 if(limit!=128||!ModelLodCooker.Species.Contains(model,StringComparer.Ordinal))throw new InvalidDataException("Invalid geometric LOD texture variant: "+path);
             }
             TexturePolicy.ModelEdge(model,(TextureResolution)limit);
+            if(model.EndsWith("-door",StringComparison.Ordinal)||model.EndsWith("-floor",StringComparison.Ordinal)||model.StartsWith("interior-",StringComparison.Ordinal))limit=64;
             if(TexturePolicy.IsVillagerModel(model))limit=Math.Min(limit,128);
             int start=Read(16+3*16+4),length=Read(16+3*16+8),count=Read(start),at=start+4;
             string sourceSha=Convert.ToHexString(SHA256.HashData(bytes));
@@ -143,17 +146,17 @@ internal static class TextureAudit
                 records.Add(new{source="dvd:/"+Path.GetFileName(path),sourceSha=Convert.ToHexString(SHA256.HashData(bytes)),width,height,contentWidth=384,contentHeight=256,residentBytes=SplashAssets.Bytes,policy="private-one-shot-no-cache"});continue;
             }
             if(Path.GetFileName(path).StartsWith("floor-",StringComparison.Ordinal)||Path.GetFileName(path)=="cliff-soil.dndtex"||Path.GetFileName(path)==PathAssets.DiscName){
+                if(filename.StartsWith("floor-",StringComparison.Ordinal)&&(width>64||height>64))
+                    throw new InvalidDataException("Floor exceeds 64 pixels: "+filename);
                 string policy=Path.GetFileName(path) switch {
                     PathAssets.DiscName=>"path64-mip2-repeat-demand-evict-v2",
-                    NeutralFloorAssets.FullTexture=>"floor256-mip2-repeat-tinted-v7",
-                    NeutralFloorAssets.HalfTexture=>"floor128-mip2-repeat-tinted-v1",
                     NeutralFloorAssets.PreviewTexture=>"floor64-mip2-repeat-tinted-preview-v2",
                     FloorTexture.Outdoor32File=>"floor32-mip2-repeat-tinted",
                     "cliff-soil.dndtex"=>"cliff-soil-mip2-repeat-clamp-v1",
-                    _=>"floor256-mip2-mirror-v7"
+                    _=>"floor-indoor-native"
                 };
                 byte[] native=FloorTexture.Prepare(bytes);
-                if(filename is NeutralFloorAssets.FullTexture or NeutralFloorAssets.HalfTexture or NeutralFloorAssets.PreviewTexture or FloorTexture.Outdoor32File or PathAssets.DiscName){
+                if(filename is NeutralFloorAssets.PreviewTexture or FloorTexture.Outdoor32File or PathAssets.DiscName){
                     if(TexturePixels.Int(bytes,24)!=2||!ReferenceEquals(bytes,native))throw new InvalidDataException("Ground/path package must match its two-level runtime upload without trimming: "+filename);
                 }
                 records.Add(new{source="dvd:/"+Path.GetFileName(path),sourceSha=Convert.ToHexString(SHA256.HashData(bytes)),width,height,runtimeWidth=TexturePixels.Width(native),runtimeHeight=TexturePixels.Height(native),format=TexturePixels.Int(native,8),levels=TexturePixels.Int(native,24),residentBytes=native.Length-32,policy});continue;
@@ -174,11 +177,11 @@ internal static class TextureAudit
             if(Path.GetFileName(path)==BrandTextureAssets.DiscName){
                 if(width!=BrandTextureAssets.Width||height!=BrandTextureAssets.Height||TexturePixels.Int(bytes,8)!=5||
                    TexturePixels.Int(bytes,24)!=0||TexturePixels.Int(bytes,28)!=0||bytes.Length!=32+BrandTextureAssets.PixelBytes)
-                    throw new InvalidDataException("Title logo violates its 512x256 RGB5A3 atlas budget");
+                    throw new InvalidDataException("Title logo violates its 256x128 RGB5A3 atlas budget");
                 records.Add(new{
                     source="dvd:/"+BrandTextureAssets.DiscName,
                     sourceSha=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(root,"assets/textures/branding/smalltown-forest-logo.png")))),
-                    width,height,format=5,levels=1,pageWidth=128,pageHeight=128,pages=8,
+                    width,height,format=5,levels=1,pageWidth=128,pageHeight=128,pages=2,
                     residentBytes=BrandTextureAssets.PixelBytes,
                     payloadSha=Convert.ToHexString(SHA256.HashData(bytes)),
                     policy="shared-title-logo-rgb5a3-aspect-fit-release-before-gameplay"
@@ -221,8 +224,14 @@ internal static class TextureAudit
                     pages=8,residentBytes=bytes.Length-32,payloadSha=Convert.ToHexString(SHA256.HashData(bytes))});
                 continue;
             }
-            bool atlas=filename=="item-icons.dndtex";
-            if(atlas)CheckPocketIcons(bytes);
+            bool atlas=filename=="item-icons.dndtex"||filename.StartsWith("picker-",StringComparison.Ordinal)||filename=="saving-card.dndtex";
+            if(atlas){
+                var rgba=new byte[width*height*4];
+                TexturePixels.Resample(bytes,0,0,width,height,rgba,width,height);
+                if(!TexturePixels.Encode(rgba,width,height,5).AsSpan().SequenceEqual(bytes.AsSpan(32)))
+                    throw new InvalidDataException("Noncanonical RGB5A3 atlas: "+filename);
+            }
+            if(filename=="item-icons.dndtex")CheckPocketIcons(bytes);
             records.Add(new{source="dvd:/"+Path.GetFileName(path),sourceSha=Convert.ToHexString(SHA256.HashData(bytes)),width,height,
                 pageWidth=atlas?Math.Min(128,width):TexturePixels.FitWidth(width,height),pageHeight=atlas?Math.Min(128,height):TexturePixels.FitHeight(width,height),
                 pages=atlas?((width+127)/128)*((height+127)/128):1});
@@ -233,11 +242,11 @@ internal static class TextureAudit
         records.Add(new{source="generated:tree-detail-noise-v1",sourceSha=Convert.ToHexString(SHA256.HashData(treeDetail)),width=TexturePixels.Width(treeDetail),height=TexturePixels.Height(treeDetail),format=TexturePixels.Int(treeDetail,8),levels=TexturePixels.Int(treeDetail,24),residentBytes=treeDetail.Length-32,policy="shared-all-tree-species-seasons-repeat-trilinear"});
         byte[] uiGrain=LowPolyTree.DetailTexture(UiNoiseSettings.DefaultPercent,uniform:true);
         records.Add(new{source="generated:ui-bubble-noise-v2",sourceSha=Convert.ToHexString(SHA256.HashData(uiGrain)),width=TexturePixels.Width(uiGrain),height=TexturePixels.Height(uiGrain),format=TexturePixels.Int(uiGrain,8),levels=TexturePixels.Int(uiGrain,24),residentBytes=uiGrain.Length-32,policy="shared-ui-uniform-position-repeat-rgb-only-session-intensity"});
-        int expected=VillagerAppearance.Count*2+VillagerAuthoredModels.TotalLevels-VillagerAuthoredModels.AppearanceCount+ModelLodCooker.Species.Length+2*2+BuildingCatalog.Count*8*2;
-        if(models!=expected)throw new InvalidDataException("Expected all appearance texture variants, the original species' geometric LODs and two resolutions for other models");
+        if(models+buildingVertexColorModels!=runtimeModels.Count)throw new InvalidDataException("Incomplete runtime model audit");
         if(buildingVertexColorModels!=BuildingCatalog.Count*7)throw new InvalidDataException("Expected texture-free models for all building parts");
         string originals=Path.Combine(root,"out/floor-sources.json");if(File.Exists(originals))records.Add(new{floorSourceProvenance=JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(originals))});
+        File.WriteAllLines(Path.Combine(root,"out/runtime-payload.txt"),DepotPackage.Payload(Path.Combine(root,"out/disc")));
         File.WriteAllText(Path.Combine(root,"out/texture-audit.json"),JsonSerializer.Serialize(records,new JsonSerializerOptions{WriteIndented=true}));
-        Console.WriteLine($"Texture audit: {models} imported variants; generated villager atlases capped at 128px, authored bundles retain sampled maps and mip levels, other models use 128/256px; generated trees share {LowPolyTree.DetailBytes} native texture bytes");
+        Console.WriteLine($"Texture audit: {models} imported variants; generated villager atlases capped at 128px, authored bundles retain sampled maps and mip levels, floors and doors capped at 64px; generated trees share {LowPolyTree.DetailBytes} native texture bytes");
     }
 }

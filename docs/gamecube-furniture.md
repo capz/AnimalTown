@@ -53,11 +53,11 @@ millimetre-quantized geometry, floor-centred pivot, and baked vertex colours.
 One tile equals one metre, +Y points up, and +Z faces the player at the default
 camera angle.
 
-The disc and Depot app both load `furniture.bin`. It starts with `ATF2` and
+The offline cooker reads `furniture.bin`. It starts with `ATF2` and
 holds the nine records in catalogue order. Each record starts with three
 little-endian unsigned 16-bit integers for item ID, vertex count and index
 count. Each vertex stores three signed 16-bit coordinates followed by three
-RGB bytes. Unsigned 16-bit indices form triangles. The renderer shares one
-mesh per item type in the current space, including the placement preview.
+RGB bytes. Unsigned 16-bit indices form triangles. The cooker writes one `furniture-<id>.dndmodel` per item.
+The renderer shares one native model per item type in the current space, including the placement preview.
 The building checks compare every mesh to its catalogue footprint and both
 support heights to the gameplay values.

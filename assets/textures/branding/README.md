@@ -16,25 +16,25 @@ The normal `art`/disc build also runs these checks. Outputs are reproducible:
 
 | Output | Native layout | Pixel bytes |
 | --- | --- | ---: |
-| `out/disc/wordmark.dndtex` | 512×256, GX RGB5A3, 4×4 tiled | 262,144 |
+| `out/disc/wordmark.dndtex` | 256×128, GX RGB5A3, 4×4 tiled | 65,536 |
 | Disc/save banner | 96×32, opaque RGB5A3 (RGB555), 4×4 tiled | 6,144 |
 | Save icon | 32×32, opaque RGB5A3 (RGB555), 4×4 tiled | 2,048 |
 
 The title package has an additional 32-byte DNTX v1 header. Its existing disc
 filename is retained so title, profile-selection and onboarding screens share
-one cache identity. The runtime uploads eight 128×128 RGB5A3 pages, totaling
-256 KiB, compared with 512 KiB for the previous monochrome wordmark.
+one cache identity. The runtime uploads two 128×128 RGB5A3 pages, totaling
+64 KiB.
 
 The cooker clears only nearly invisible background noise at alpha values 0–8,
 then crops to the visible source bounds `(72,75,1633,759)`. Alpha-weighted area
-resampling fits that artwork into a 508×236 rectangle at `(2,10)` inside the
-512×256 texture. It preserves the aspect ratio and at least two transparent
-pixels on every edge. It does not redraw the lettering, recolor the artwork,
+resampling fits that artwork into a 254×118 rectangle centered inside the
+256×128 texture. It preserves the aspect ratio and at least one transparent
+pixel on every edge. It does not redraw the lettering, recolor the artwork,
 or generate mipmaps for this fixed-size UI logo.
 
 RGB5A3 retains full color and a smooth three-bit alpha silhouette. CI8/TLUT
 packages are not supported by the game's current decoder and atlas upload
-path; CMPR provides only one-bit alpha. The font atlas remains IA8 and is
+path; CMPR provides only one-bit alpha. The font atlas uses IA4 and is
 unaffected by the color-logo conversion.
 
 The save icon clips the one right-hand acorn directly from the approved full

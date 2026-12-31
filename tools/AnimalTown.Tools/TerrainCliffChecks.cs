@@ -73,8 +73,10 @@ internal static class TerrainCliffChecks
         strips.Prepare(state,0,metadata,false);Check(SlotAt(previewX,previewZ)==TerrainTiles.Surface((int)Terrain.Grass),"closing gallery restores ordinary floor materials");
         void Put(int at,int value)=>BinaryPrimitives.WriteInt32LittleEndian(metadata.AsSpan(at),value);
         int SlotAt(int x,int z){for(int i=0;i<strips.Count;i++)if(x>=strips.X0[i]&&x<strips.X1[i]&&z>=strips.Z0[i]&&z<strips.Z1[i])return strips.Material[i];return -1;}
-        foreach(int size in new[]{128,256}){using var image=SKBitmap.Decode(Path.Combine(root,$"assets/textures/environment/cliffs/cliff-soil-{size}.png"));Check(image!=null&&image.Width==size&&image.Height==size,"power-of-two soil delivery size");for(int y=0;y<size;y++)Check(image!.GetPixel(0,y)==image.GetPixel(size-1,y),"horizontal texture seam matched exactly");}
         using(var image=SKBitmap.Decode(Path.Combine(root,"assets/textures/environment/cliffs/cliff-soil.png"))){
+            int size=image.Width;
+            Check((size==128||size==256)&&image.Height==size,"power-of-two soil delivery size");
+            for(int y=0;y<size;y++)Check(image.GetPixel(0,y)==image.GetPixel(size-1,y),"horizontal texture seam matched exactly");
             var package=FloorTexture.Prepare(RepeatFloorAssets.Encode(image,new SKRectI(0,0,image.Width,image.Height)));Check(package.Length-32<=40960&&TexturePixels.Int(package,24)==2,"small native two-level soil allocation");
         }
         Console.WriteLine("Cliff asset checks passed: eight orientations, exact footprint/heights, winding, UV stacking, shared ground binding, seamless soil and texture budget");

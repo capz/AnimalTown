@@ -1,7 +1,7 @@
 # Shared neutral outdoor ground
 
 The supplied `assets/textures/environment/ground/outdoor-floor-neutral.png`
-is retained unchanged. All outdoor ground surfaces now share a single repeating
+is a 64×64 grayscale source. All outdoor ground surfaces now share a single repeating
 texture, including grass, water/ponds, bridges, sand, rock and paths. Their colors
 come from GX material tinting, not separate colored texture copies. Indoor floors
 retain their existing separate color treatment. Terrain collision, town generation
@@ -35,25 +35,11 @@ white highlights and a bright winter surface. Lowering this value increases
 contrast/darkness for every variant. It does not modify the original PNG or make
 season-specific image copies. Changes take effect on rebuilding.
 
-The disc contains one `floor-outdoor-neutral.dndtex`; all four seasonal metadata
-files reference it with different material colors. The master is compressed on
-disc at no more than 256px per edge. Larger artist sources stay outside the
-runtime payload, avoiding oversized source allocations on the console.
-The loader still selects its requested size and generates target mip levels.
-Identical tints are merged
-into one material. UVs repeat every 2 metres in world coordinates, continuing
-through strip/acre joins and raised-section tops. The shared texture uses true
-repeat wrapping rather than mirrored repetition. Exposed vertical terrain walls
-retain their earth-colored material.
+The cooker writes two shared outdoor packages. The 32×32 default includes a
+16×16 mip (640 CMPR bytes). The 64×64 option includes a 32×32 mip (2,560
+CMPR bytes). Each package uploads directly. The four seasonal metadata files
+supply tints, and each indoor solid uses a prepacked 4×4 texture.
+UVs repeat every two metres across strip and acre joins.
 
-The existing loader downsamples to the configured texture resolution (default
-256x256), generates one half-size mip, and chooses CMPR when quality permits.
-The current source occupies 40,960 native bytes at the default resolution,
-including its 128x128 mip. Runtime cache identity includes source path, build,
-resolution and wrapping policy. All tints/seasons reuse that same cached texture;
-there is no per-frame recoloring, per-tile texture upload or colored texture cache.
-Source fingerprints and material colors are recorded in texture-audit.json.
-
-The old transition sheets remain reference assets. While `neutralFloor` is
-enabled, their outdoor source settings are inactive. No 9-slice images are used
-as regular outdoor ground or blended automatically at boundaries.
+Transition sheets are authoring references for the alternate terrain pipeline.
+The neutral floor configuration uses no nine-slice artwork.

@@ -95,26 +95,10 @@ public sealed class ItemIconSheet
             var tile=tiles[0];
             if(tileIndex!=0)Array.Copy(tiles[tileIndex],0,tile,0,TileBytes);
             tileIndex++;
-            Normalize(tile);
             return tile;
         }
         icon=-1;
         return null;
     }
 
-    // Match TexturePixels.Resample + Encode. Transparent pixels lose hidden
-    // colour and A3=7 becomes opaque RGB555. Everything else round-trips.
-    private static void Normalize(byte[] tile)
-    {
-        for(int i=0;i<tile.Length;i+=2){
-            int alpha=tile[i]>>4;
-            if(alpha==0)tile[i]=tile[i+1]=0;
-            else if(alpha==7){
-                int r=tile[i]&15,g=tile[i+1]>>4,b=tile[i+1]&15;
-                int value=0x8000|((r*17>>3)<<10)|((g*17>>3)<<5)|(b*17>>3);
-                tile[i]=(byte)(value>>8);
-                tile[i+1]=(byte)value;
-            }
-        }
-    }
 }

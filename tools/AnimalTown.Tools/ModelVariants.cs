@@ -13,7 +13,10 @@ internal static class ModelVariants
         string disc=Path.Combine(root,"out/disc");int removed=0;long bytes=0;
         if(!Directory.Exists(disc))return 0;
         foreach(string path in Directory.GetFiles(disc,"*.dndmodel")){
-            if(!Oversized(path))continue;
+            string stem=Path.GetFileNameWithoutExtension(path);
+            bool obsolete=stem is "tent" or "building" or "building-tex128" or "tent-tex128" ||
+                System.Text.RegularExpressions.Regex.IsMatch(stem,@"^(cottage|tent|shop|koban)-(exterior(-closed)?|door|floor|north|south|east|west)$");
+            if(!Oversized(path)&&!obsolete)continue;
             bytes+=new FileInfo(path).Length;File.Delete(path);File.Delete(path+".deps.json");removed++;
         }
         Console.WriteLine($"Pruned {removed} oversized world/model variants ({bytes} bytes) from generated disc staging");

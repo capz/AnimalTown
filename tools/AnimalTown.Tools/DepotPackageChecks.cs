@@ -41,9 +41,8 @@ internal static class DepotPackageChecks
             var floor=new byte[FloorStrips.Records];void Little(int at,int n)=>BinaryPrimitives.WriteInt32LittleEndian(floor.AsSpan(at),n);
             Little(0,0x32525441);Little(4,1);Little(8,TerrainTiles.SurfaceCount);Little(12,1);Little(16,FloorTexture.Maximum);
             for(int i=0;i<TerrainTiles.SurfaceCount;i++){Little(20+i*20,1);Little(28+i*20,-1);Little(32+i*20,-1);Little(36+i*20,-1);}
-            File.Copy(Path.Combine(sourceRoot,"assets/models/furniture/furniture.bin"),Path.Combine(disc,"furniture.bin"));
-            foreach(string shopFile in new[]{"shop0.bin","shop1.bin","shop2.bin","shop3.bin","shops.rgb"})File.WriteAllBytes(Path.Combine(disc,shopFile),new byte[]{65,84,83,49});
             foreach(string season in new[]{"spring","summer","fall","winter"})File.WriteAllBytes(Path.Combine(disc,"floor-"+season+".bin"),floor);
+            Check(!DepotPackage.Payload(disc).Any(n=>n is "shop0.bin" or "shops.rgb" or "furniture.bin" or "fox.dndmodel" or "building.dndmodel"),"legacy and cook-only files stay out of Depot");
             foreach(string name in DepotPackage.Payload(disc)){
                 if(name is "default.dol" or "content.id" or "version.json"||name=="buildings.bin"||name.EndsWith(".bin",StringComparison.Ordinal))continue;
                 string directory=name.EndsWith("-LICENSE.txt",StringComparison.Ordinal)||name is "THIRD-PARTY-NOTICES.txt" or "DEPOT-README.txt"?notices:disc;
@@ -82,7 +81,7 @@ internal static class DepotPackageChecks
                 File.WriteAllText(Path.Combine(disc,name),"stale oversized model");File.WriteAllText(Path.Combine(disc,name+".deps.json"),"stale cooking receipt");
                 Check(!DepotPackage.Payload(disc).Contains(name),"oversized world/model variants are outside the runtime whitelist: "+name);
             }
-            string otherVariant=Path.Combine(disc,"building-tex128.dndmodel"),otherHash=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(otherVariant)));
+            string otherVariant=Path.Combine(disc,"cottage-door-tex128.dndmodel"),otherHash=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(otherVariant)));
             string uiSheet=Path.Combine(disc,"item-icons.dndtex"),uiHash=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(uiSheet)));
             Check(ModelVariants.Prune(root)==models.Length*3&&ModelVariants.Prune(root)==0,"incremental/SkipAssets staging removes every oversized world/model package and is idempotent");
             Check(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(otherVariant)))==otherHash,"pruning preserves supported model variants byte-for-byte");

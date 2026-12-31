@@ -78,14 +78,14 @@ internal static class ModelTextureMips
         }
         if(!restore)Console.WriteLine($"Split {VillagerAppearance.Count-VillagerAuthoredModels.AppearanceCount} generated villager atlases into resident 32px and optional 64/128px levels");
     }
-    internal static void Validate(string directory)
+    internal static void Validate(string directory,string? cookDirectory=null)
     {
         AuthoredVillagerModels.Validate(directory);
         var expected=new HashSet<string>(StringComparer.Ordinal);
         foreach(string model in VillagerAppearance.Models){
             if(VillagerAuthoredModels.Contains(model))continue;
             byte[] Read(string name)=>File.ReadAllBytes(Path.Combine(directory,name));
-            byte[] low=Split(Read(model+".dndmodel"),out var mid,out var high);
+            byte[] low=Split(File.ReadAllBytes(Path.Combine(cookDirectory??directory,model+".dndmodel")),out var mid,out var high);
             foreach(int edge in new[]{64,128}){
                 string page=PageName(model,edge);expected.Add(page);
                 if(!Read(page).SequenceEqual(edge==64?mid:high))throw new InvalidDataException("Mismatched villager texture "+page);

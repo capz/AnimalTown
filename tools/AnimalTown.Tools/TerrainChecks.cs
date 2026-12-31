@@ -26,9 +26,12 @@ internal static class TerrainChecks
         Check(Pixel(0,0)==0xF800&&Pixel(35,35)==0xF800&&Pixel(36,0)==0x001F&&Pixel(71,35)==0x001F,"source crop, native swizzle and duplicated gutters");
         RepeatFloorAssets.Build(root);var repeat=File.ReadAllBytes(Path.Combine(root,"out/disc/floor-spring.bin"));AnimalTown.FloorStrips.Validate(repeat);Check(AnimalTown.FloorStrips.Read(repeat,20)==2,"repeating floor preserves authored variants");
         SnowGroundVisibilityChecks.Run(repeat);
-        var floor=AnimalTown.FloorTexture.Prepare(File.ReadAllBytes(Path.Combine(root,"out/disc/floor-spring-0.dndtex")),fullMipChain:true);Check(AnimalTown.TexturePixels.Width(floor)<=256&&AnimalTown.TexturePixels.Int(floor,24)==4,"32px floor source builds 32/16/8/4 native levels at load");
+        var floor=File.ReadAllBytes(Path.Combine(root,"out/disc/floor-spring-0.dndtex"));
+        Check(AnimalTown.TexturePixels.Width(floor)==32&&ReferenceEquals(floor,AnimalTown.FloorTexture.Prepare(floor)),"32px repeat source has ready-to-upload native levels");
         foreach(var size in new[]{(512,256,512,256),(1024,512,1024,512),(1024,1024,1024,1024),(2048,1024,1024,1024),(64,32,64,32)}){
             using var image=new SKBitmap(size.Item1,size.Item2);image.Erase(SKColors.Red);
+            var cooked=RepeatFloorAssets.CookFloor(image,new SKRectI(0,0,image.Width,image.Height));
+            Check(AnimalTown.TexturePixels.Width(cooked)<=64&&AnimalTown.TexturePixels.Height(cooked)<=64,"floor cook caps both dimensions");
             var standalone=RepeatFloorAssets.Encode(image,new SKRectI(0,0,image.Width,image.Height));AnimalTown.TexturePixels.Validate(standalone);
             Check(AnimalTown.TexturePixels.Width(standalone)==size.Item3&&AnimalTown.TexturePixels.Height(standalone)==size.Item4,
                 "standalone repeat encoding retains wide sources and the generic 1024px ceiling without enlarging small sources");

@@ -76,8 +76,6 @@ if (!$SkipAssets) {
         chihuahua='villagers/villager_chihuahua.glb'
         wolf='villagers/villager_wolf.glb'
         horse='villagers/villager_horse.glb'
-        building='world-stuctures/Meshy_AI_animal_crossing_konbi_1102122741_texture.glb'
-        tent='world-stuctures/structure_tent.glb'
     }
     foreach($key in $buildingImports.Keys){$assetMap[$key]=$buildingImports[$key]}
     # Retire stale generated outputs from the previous species list without
@@ -100,10 +98,10 @@ if (!$SkipAssets) {
             if($assetMap[$name].StartsWith('villagers/')){$prepare+='--villager-runtime'}
             Run dotnet $prepare
         }
-        $textureEdges=@(128,256)
+        $textureEdges=if($buildingImports.ContainsKey($name)){@(128)}else{@(128,256)}
         foreach($textureEdge in $textureEdges){
         $suffix=if($textureEdge -eq 256){''}else{"-tex$textureEdge"}
-        # DNMD retains its package and charges a decoded RGBA8 copy of each
+        # DNDM retains its package and charges a decoded RGBA8 copy of each
         # texture per model, even when the native texture cache shares pixels.
         # Cottage detail uses 64px. Shop/koban use compact palette atlases at
         # 32px; indexed static imports keep all three kits inside 768 KiB.
@@ -151,6 +149,7 @@ Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-bui
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','music',$projectRoot)
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-body-audit',$projectRoot)
 if($testBuildings){
+    RunNative '.' 'bash' @('tools/test-room-assets.sh')
     $buildingNativeParts=@((Get-Content out/building-assets.json -Raw|ConvertFrom-Json -AsHashtable).Keys|Sort-Object|ForEach-Object{"out/disc/$($_)-tex128.dndmodel"})
     # Closed composites remain cooked comparison assets. Runtime reuses the seven
     # exterior/door/interior parts, so only those enter its retained memory budget.

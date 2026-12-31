@@ -251,13 +251,14 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         if(cardOpen){DrawCards();if(saveIndicator.Busy)saveIndicator.Draw(ui,font,aboveControls:true);ui.End();return;}
         bool showStatus=status.Length>0&&!optionsOpen&&!debugOpen;
         int menuY=Math.Min(296,(showStatus?395:450)-TitleRowHeight-TitleRowStep*(MenuCount-1));
-        int logoHeight=Math.Min(180,menuY-70),logoY=menuY-36-logoHeight;
+        int logoHeight=Math.Min(logo.SourceHeight,menuY-70),logoY=menuY-36-logoHeight;
         // TitleArt.Logo centers the fitted artwork inside its bounds.
         float drawnHeight=Math.Min(logoHeight,TitleColumnWidth*(float)logo.SourceHeight/logo.SourceWidth);
         int panelY=logoY+(int)(logoHeight*.5f+drawnHeight/6);
         int panelHeight=(showStatus?464:menuY+TitleRowStep*(MenuCount-1)+TitleRowHeight+18)-panelY;
         TitleArt.Panel(ui,104,panelY,432,panelHeight);
-        TitleArt.Logo(ui,logo,new RectF(TitleColumnX,logoY,TitleColumnWidth,logoHeight));
+        int logoX=TitleColumnX+(TitleColumnWidth-logo.SourceWidth)/2;
+        TitleArt.Logo(ui,logo,new RectF(logoX,logoY,logo.SourceWidth,logoHeight));
         const string tagline="A little life, well rooted.";
         CenteredText(tagline,new RectF(TitleColumnX,menuY-32,TitleColumnWidth,26),TitleArt.Ink,1.1f);
         MenuRow(0,hasTown?"Continue":"Start",menuY);
@@ -270,7 +271,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         int layout=MenuCount+(showStatus?8:0);
         if(!optionsOpen&&!debugOpen&&!cardOpen&&layout!=lastTitleLayout){
             lastTitleLayout=layout;
-            DebugOverlay.WriteLine("ANIMALTOWN TITLE LAYOUT rows "+MenuCount+" status "+(showStatus?1:0)+" panel 104,"+panelY+",432,"+panelHeight+" logo 140,"+logoY+",360,"+logoHeight+" menu 140,"+menuY+",360,34 step 42");
+            DebugOverlay.WriteLine("ANIMALTOWN TITLE LAYOUT rows "+MenuCount+" status "+(showStatus?1:0)+" panel 104,"+panelY+",432,"+panelHeight+" logo "+logoX+","+logoY+","+logo.SourceWidth+","+logoHeight+" menu 140,"+menuY+",360,34 step 42");
         }
         if(optionsOpen)DrawOptions();
         else if(debugOpen)DrawDebug();

@@ -11,10 +11,10 @@ output.mkdir(parents=True, exist_ok=True)
 
 
 def texture(source):
-    image = Image.open(io.BytesIO(source)).convert('RGB').resize((256, 256), Image.Resampling.LANCZOS)
+    image = Image.open(io.BytesIO(source)).convert('RGB').resize((64, 64), Image.Resampling.LANCZOS)
     buf = bytearray()
-    for y in range(0, 256, 4):
-        for x in range(0, 256, 4):
+    for y in range(0, 64, 4):
+        for x in range(0, 64, 4):
             for j in range(4):
                 for i in range(4):
                     r, g, b = image.getpixel((x+i, y+j))

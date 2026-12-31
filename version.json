@@ -2198,6 +2198,15 @@
         "The menu restores its texture if launch fails.",
         "Normal town loading and save memory stay unchanged."
       ]
+    },
+    {
+      "id": "native-room-assets-20261231",
+      "lines": [
+        "Use a smaller title logo and lighter floor textures.",
+        "Load furniture and shop walls as native models.",
+        "Prepare menu and pocket graphics before launch.",
+        "Leave unused models and oversized floors off the disc."
+      ]
     }
   ]
 }

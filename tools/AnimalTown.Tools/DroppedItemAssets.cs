@@ -12,13 +12,6 @@ internal static class DroppedItemAssets
         "dropped-clothing","dropped-quest","dropped-present"
     };
     private const string SourceDir="assets/textures/items";
-    // The original fallback retains a committed native package for compatibility.
-    // Additional icons are reproducibly cooked directly into out/disc.
-    internal static void Import(string root)
-    {
-        File.WriteAllBytes(Path.Combine(root,SourceDir,Names[0]+".dndtex"),Cook(root,Names[0]));
-        Build(root);
-    }
     private static byte[] Cook(string root,string name)
     {
         using var source=SKBitmap.Decode(Path.Combine(root,SourceDir,name+".png"))??
@@ -78,12 +71,6 @@ internal static class DroppedItemAssets
         string dir=Path.Combine(root,"out/disc");Directory.CreateDirectory(dir);
         for(int i=0;i<Names.Length;i++){
             string name=Names[i];byte[] cooked=Cook(root,name);
-            if(i==0){
-                byte[] committed=File.ReadAllBytes(Path.Combine(root,SourceDir,name+".dndtex"));
-                if(!cooked.SequenceEqual(committed))
-                    throw new InvalidDataException("Dropped-item fallback native asset is stale; run dropped-item-import");
-                cooked=committed;
-            }
             TexturePixels.Validate(cooked);
             File.WriteAllBytes(Path.Combine(dir,name+".dndtex"),cooked);
         }

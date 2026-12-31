@@ -45,7 +45,6 @@ internal static class AuthoredVillagerModels
     internal static IEnumerable<string> Files()
     {
         foreach(string name in VillagerAuthoredModels.Names){
-            if(!Duck(name))yield return name+".dndmodel";
             for(int lod=0;lod<VillagerAuthoredModels.Levels(name);lod++)yield return VillagerAuthoredModels.ModelFile(name,lod);
         }
     }
@@ -237,7 +236,7 @@ internal static class AuthoredVillagerModels
         foreach(string name in VillagerAuthoredModels.Names){
             byte[][] packages=Enumerable.Range(0,VillagerAuthoredModels.Levels(name)).Select(lod=>ReadRequired(directory,VillagerAuthoredModels.ModelFile(name,lod))).ToArray();
             Cohort(name,packages,true);
-            if(!Duck(name)&&!ReadRequired(directory,name+".dndmodel").SequenceEqual(packages[0]))throw new InvalidDataException("Authored LOD0 compatibility alias differs: "+name);
+            if(!Duck(name)&&File.Exists(Path.Combine(directory,name+".dndmodel"))&&!ReadRequired(directory,name+".dndmodel").SequenceEqual(packages[0]))throw new InvalidDataException("Authored LOD0 compatibility alias differs: "+name);
         }
     }
 
