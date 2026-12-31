@@ -64,13 +64,14 @@ dotnet run --project tools/AnimalTown.Tools -c Release -- building-check .
 ```
 
 The renderer draws the same exterior and hinged door at every opening angle,
-including zero. It does not load the three derived closed exteriors. The cooked
-comparison assets remain available for `tests/building-closed-equivalence.py`,
-which verifies every expanded 80-byte vertex record after quantized hinge
-translation, plus the exact material and texture sections for all three kits:
+including zero. It does not load the derived closed exteriors. The cooked
+comparison assets remain available for validation. The staged v3 probe checks
+each indexed 24-byte vertex after quantized hinge translation, plus the exact
+material and texture sections for all four kits.
 
 ```sh
-python3 tests/building-closed-equivalence.py out/disc
+pwsh -NoProfile -File tools/stage-model-validation.ps1
+python3 out/model-validation/building-closed-equivalence.py out/disc .
 ```
 
 Closing a door now retains the existing opening path's two submissions. Total

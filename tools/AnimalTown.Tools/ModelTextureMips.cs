@@ -41,7 +41,7 @@ internal static class ModelTextureMips
             Array.Resize(ref tx,4+record.Length);record.CopyTo(tx,4);
         }
         sections[3]=tx;
-        byte[] result=ModelEyes.Preserve(original,ModelLodCooker.Package(sections,Int(original,4)));
+        byte[] result=ModelEyes.Preserve(original,ModelLodCooker.Package(sections));
         Put(result,112,Marker);
         Put(result,116,unchecked((int)ModelMemoryPlan.Hash(mid)));
         Put(result,120,unchecked((int)ModelMemoryPlan.Hash(high)));

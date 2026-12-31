@@ -53,8 +53,8 @@ internal static class AuthoredVillagerModels
     {
         if(!VillagerAuthoredModels.Contains(name)||(uint)lod>=VillagerAuthoredModels.Levels(name))throw new ArgumentOutOfRangeException(nameof(name));
         byte[][] sections=ModelLodCooker.Sections(package);
-        if(Int(package,4)!=2||package.AsSpan(112,48).IndexOfAnyExcept((byte)0)>=0)
-            throw new InvalidDataException("Authored models must retain their v2 package without streamed-atlas metadata: "+name);
+        if(package.AsSpan(112,48).IndexOfAnyExcept((byte)0)>=0)
+            throw new InvalidDataException("Authored models must retain their v3 package without streamed-atlas metadata: "+name);
         byte[] trailer=ModelEyes.Trailer(package);
         if(trailer.Length!=EyeRecord.Length+(Duck(name)?0:ModelEyes.TintLength)||trailer[5]!=Profile(name))
             throw new InvalidDataException("Missing or mismatched authored eye/tint records: "+name);
@@ -100,13 +100,18 @@ internal static class AuthoredVillagerModels
         }
         byte[] meshes=sections[1];at=4;int vertices=0,triangles=0;
         for(int i=0;i<Int(meshes,0);i++){
-            if(at>meshes.Length-44)throw new InvalidDataException("Truncated authored mesh.");
-            int nv=Int(meshes,at+12),ni=Int(meshes,at+16),material=Int(meshes,at+8);
-            if(nv<1||nv>65535||ni<3||ni%3!=0||material<0||material>=materialCount||at+44L+nv*80L+ni*4L>meshes.Length)
-                throw new InvalidDataException("Invalid authored mesh range.");
-            for(int v=0;v<nv;v++)for(int field=0;field<12;field++)Float(meshes,at+44+v*80+field*4);
-            for(int index=0;index<ni;index++)if((uint)Int(meshes,at+44+nv*80+index*4)>=nv)throw new InvalidDataException("Invalid authored vertex index.");
-            vertices+=nv;triangles+=ni/3;at+=44+nv*80+ni*4;
+            var mesh=new ModelMeshLayout(meshes,at,meshes.Length);
+            if((uint)Int(meshes,at+8)>=materialCount||mesh.Skin<0||mesh.Stride!=32)
+                throw new InvalidDataException("Expected a packed skinned villager mesh.");
+            var data=new ModelVertices(meshes,mesh);
+            for(int v=0;v<mesh.Vertices;v++){
+                _=data.Position(v);_=data.Normal(v);
+                var weights=data.Record(v)[28..];
+                if(weights[0]+weights[1]+weights[2]+weights[3]!=255)
+                    throw new InvalidDataException("Invalid authored skin weights.");
+            }
+            for(int k=0;k<mesh.Indices;k++)_=mesh.Index(meshes,k);
+            vertices+=mesh.Vertices;triangles+=mesh.Indices/3;at=mesh.End;
         }
         if(at!=meshes.Length||vertices==0||Int(sections[4],0)==0||Int(sections[5],0)==0)throw new InvalidDataException("Incomplete authored geometry/rig/animations.");
         ValidateAnimationRoot(sections[5],count);
@@ -291,16 +296,18 @@ internal static class AuthoredVillagerModels
                 Check(original[0].AsSpan(0,100).SequenceEqual(result[0].AsSpan(0,100))&&original[0].AsSpan(112).SequenceEqual(result[0].AsSpan(112)),"a non-root rig transform changed");
                 int at=4;
                 for(int mesh=0;mesh<Int(original[1],0);mesh++){
-                    int nv=Int(original[1],at+12),ni=Int(original[1],at+16),end=at+44+nv*80;
-                    Check(original[1].AsSpan(at,44+nv*80).SequenceEqual(result[1].AsSpan(at,44+nv*80)),"mesh header, positions, normals, UVs, colors or skin weights changed");
-                    for(int i=0;i<ni;i+=3){
-                        int p=end+i*4,a=Int(original[1],p),b=Int(original[1],p+4),c=Int(original[1],p+8);
-                        Check(Int(result[1],p)==a&&((Int(result[1],p+4)==b&&Int(result[1],p+8)==c)||(Int(result[1],p+4)==c&&Int(result[1],p+8)==b)),"triangle topology changed");
+                    var layout=new ModelMeshLayout(original[1],at,original[1].Length);
+                    int length=layout.IndexStart-at;
+                    Check(original[1].AsSpan(at,length).SequenceEqual(result[1].AsSpan(at,length)),"mesh header or attributes changed");
+                    for(int i=0;i<layout.Indices;i+=3){
+                        int a=layout.Index(original[1],i),b=layout.Index(original[1],i+1),c=layout.Index(original[1],i+2);
+                        int x=layout.Index(result[1],i),y=layout.Index(result[1],i+1),z=layout.Index(result[1],i+2);
+                        Check(x==a&&((y==b&&z==c)||(y==c&&z==b)),"triangle topology changed");
                     }
-                    at=end+ni*4;
+                    at=layout.End;
                 }
                 Check(ModelEyes.Trailer(source).SequenceEqual(ModelEyes.Trailer(cooked)),"authored eye or TNT1 bytes changed");
-                byte[] rebuilt=ModelEyes.Preserve(cooked,ModelLodCooker.Package(result,2));
+                byte[] rebuilt=ModelEyes.Preserve(cooked,ModelLodCooker.Package(result));
                 Check(ModelEyes.Trailer(rebuilt).SequenceEqual(ModelEyes.Trailer(cooked)),"package rebuild lost TNT1");
                 byte[] imported=ModelEyes.Import(cooked,ModelEyes.Read(cooked)!,Profile(name));
                 Check(ModelEyes.Trailer(imported).SequenceEqual(ModelEyes.Trailer(cooked)),"eye reimport changed authored metadata");

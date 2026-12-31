@@ -1,3 +1,4 @@
+using AnimalTown;
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Security.Cryptography;
@@ -24,7 +25,7 @@ internal static class ModelLodCooker
     }
     private sealed class Mesh
     {
-        internal required byte[] Header,Data;internal required int[] Indices;internal required Vector3[] Positions;
+        internal required byte[] Header;internal required ModelVertices Data;internal required int[] Indices;internal required Vector3[] Positions;
     }
     internal static void CookAll(string root,float maximumBindError=MaximumBindError,bool enforceEligibility=true)
     {
@@ -55,7 +56,7 @@ internal static class ModelLodCooker
     private static Matrix4x4 Matrix(byte[] bytes,int at)=>new(Float(bytes,at),Float(bytes,at+4),Float(bytes,at+8),Float(bytes,at+12),Float(bytes,at+16),Float(bytes,at+20),Float(bytes,at+24),Float(bytes,at+28),Float(bytes,at+32),Float(bytes,at+36),Float(bytes,at+40),Float(bytes,at+44),Float(bytes,at+48),Float(bytes,at+52),Float(bytes,at+56),Float(bytes,at+60));
     internal static byte[][] Sections(byte[] bytes)
     {
-        if(bytes.Length<160||Int(bytes,0)!=0x444e444d||Int(bytes,4) is not (1 or 2)||Int(bytes,8)!=bytes.Length||Int(bytes,12)!=6)throw new InvalidDataException("Invalid LOD package header");
+        if(bytes.Length<160||Int(bytes,0)!=0x444e444d||Int(bytes,4)!=3||Int(bytes,8)!=bytes.Length||Int(bytes,12)!=6)throw new InvalidDataException("Invalid LOD package header");
         var sections=new byte[6][];int previous=160;
         for(int i=0;i<6;i++){
             int directory=16+i*16,start=Int(bytes,directory+4),length=Int(bytes,directory+8);
@@ -65,10 +66,10 @@ internal static class ModelLodCooker
         }
         return sections;
     }
-    internal static byte[] Package(byte[][] sections,int version=1)
+    internal static byte[] Package(byte[][] sections)
     {
         int size=160;foreach(byte[] section in sections)size=checked((size+section.Length+31)&~31);
-        var bytes=new byte[size];Put(bytes,0,0x444e444d);Put(bytes,4,version);Put(bytes,8,size);Put(bytes,12,6);int at=160;
+        var bytes=new byte[size];Put(bytes,0,0x444e444d);Put(bytes,4,3);Put(bytes,8,size);Put(bytes,12,6);int at=160;
         for(int i=0;i<6;i++){int directory=16+i*16;Put(bytes,directory,i+1);Put(bytes,directory+4,at);Put(bytes,directory+8,sections[i].Length);Put(bytes,directory+12,unchecked((int)Fnv(sections[i])));sections[i].CopyTo(bytes,at);at=(at+sections[i].Length+31)&~31;}
         return bytes;
     }
@@ -103,21 +104,22 @@ internal static class ModelLodCooker
         if(count<1||count>4096)throw new InvalidDataException("Invalid collision mesh count");
         var minimum=new Vector3(float.PositiveInfinity);var maximum=new Vector3(float.NegativeInfinity);
         for(int mesh=0;mesh<count;mesh++){
-            if(at>source.Length-44)throw new InvalidDataException("Truncated collision mesh");
-            int node=Int(source,at),skin=Int(source,at+4),nv=Int(source,at+12),ni=Int(source,at+16);
-            if((uint)node>=nodes.Length||skin< -1||skin>=skins.Length||nv<1||nv>65535||ni<3||ni>196605||at>source.Length-44-(long)nv*80-(long)ni*4)throw new InvalidDataException("Invalid collision mesh range");
-            for(int i=0;i<nv;i++){
-                int v=at+44+i*80;Vector3 local=Vector(source,v),position=Vector3.Zero;
+            var layout=new ModelMeshLayout(source,at,source.Length);
+            int node=Int(source,at),skin=layout.Skin;
+            if((uint)node>=nodes.Length||skin>=skins.Length)throw new InvalidDataException("Invalid collision mesh range");
+            var data=new ModelVertices(source,layout);
+            for(int i=0;i<layout.Vertices;i++){
+                Vector3 local=data.Position(i),position=Vector3.Zero;
                 if(skin<0)position=Vector3.Transform(local,nodes[node]);
                 else for(int j=0;j<4;j++){
-                    int joint=Int(source,v+48+j*4);float weight=Float(source,v+64+j*4);
+                    int joint=data.Joint(i,j);float weight=data.Weight(i,j);
                     if((uint)joint>=skins[skin].Length||weight<0)throw new InvalidDataException("Invalid collision skin");
                     position+=Vector3.Transform(local,skins[skin][joint])*weight;
                 }
                 if(!float.IsFinite(position.X)||!float.IsFinite(position.Y)||!float.IsFinite(position.Z))throw new InvalidDataException("Invalid collision position");
                 minimum=Vector3.Min(minimum,position);maximum=Vector3.Max(maximum,position);
             }
-            at+=44+nv*80+ni*4;
+            at=layout.End;
         }
         if(at!=source.Length)throw new InvalidDataException("Collision mesh trailing bytes");
         return (minimum,maximum);
@@ -130,38 +132,40 @@ internal static class ModelLodCooker
         using var output=new MemoryStream();Write(output,count);correspondence=new int[count][];
         int sourceVertices=0,vertices=0,sourceTriangles=0,triangles=0,collapses=0;float error=0,weightError=0;
         for(int m=0;m<count;m++){
-            if(at>source.Length-44)throw new InvalidDataException("Truncated LOD mesh");int node=Int(source,at),skin=Int(source,at+4),nv=Int(source,at+12),ni=Int(source,at+16);
-            if((uint)node>=nodes.Length||skin< -1||skin>=skins.Length||nv<1||nv>65535||ni<3||ni>196605||ni%3!=0||at>source.Length-44-(long)nv*80-(long)ni*4)throw new InvalidDataException("Invalid LOD mesh range");
-            byte[] data=source.AsSpan(at+44,nv*80).ToArray();int[] indices=new int[ni];int indexAt=at+44+nv*80;
-            for(int i=0;i<ni;i++){indices[i]=Int(source,indexAt+i*4);if((uint)indices[i]>=nv)throw new InvalidDataException("Invalid LOD vertex index");}
+            var layout=new ModelMeshLayout(source,at,source.Length);
+            int node=Int(source,at),skin=layout.Skin,nv=layout.Vertices,ni=layout.Indices;
+            if((uint)node>=nodes.Length||skin>=skins.Length||nv>65536||ni>196605)throw new InvalidDataException("Invalid LOD mesh range");
+            var data=new ModelVertices(source,layout);
+            int[] indices=new int[ni];
+            for(int i=0;i<ni;i++)indices[i]=layout.Index(source,i);
             var positions=new Vector3[nv];
             for(int i=0;i<nv;i++){
-                int v=i*80;Vector3 position=Vector(data,v);
+                Vector3 position=data.Position(i);
                 if(skin<0)positions[i]=Vector3.Transform(position,nodes[node]);
-                else for(int j=0;j<4;j++){int joint=Int(data,v+48+j*4);float weight=Float(data,v+64+j*4);if((uint)joint>=skins[skin].Length||weight<0)throw new InvalidDataException("Invalid LOD vertex skin");positions[i]+=Vector3.Transform(position,skins[skin][joint])*weight;}
+                else for(int j=0;j<4;j++){int joint=data.Joint(i,j);float weight=data.Weight(i,j);if((uint)joint>=skins[skin].Length||weight<0)throw new InvalidDataException("Invalid LOD vertex skin");positions[i]+=Vector3.Transform(position,skins[skin][joint])*weight;}
                 if(!float.IsFinite(positions[i].X)||!float.IsFinite(positions[i].Y)||!float.IsFinite(positions[i].Z))throw new InvalidDataException("Invalid LOD normalized position");
             }
-            var mesh=new Mesh{Header=source.AsSpan(at,44).ToArray(),Data=data,Indices=indices,Positions=positions};
-            Result stats=Reduce(mesh,out byte[] cooked,out int[] map,maximumBindError);output.Write(cooked);correspondence[m]=map;
+            var mesh=new Mesh{Header=source.AsSpan(at,48).ToArray(),Data=data,Indices=indices,Positions=positions};
+            Result stats=Reduce(mesh,output,out int[] map,maximumBindError);correspondence[m]=map;
             sourceVertices+=stats.SourceVertices;vertices+=stats.Vertices;sourceTriangles+=stats.SourceTriangles;triangles+=stats.Triangles;collapses+=stats.Collapses;error=Math.Max(error,stats.MaximumNormalizedBindError);weightError=Math.Max(weightError,stats.MaximumSkinWeightDelta);
-            at=indexAt+ni*4;
+            at=layout.End;
         }
         if(at!=source.Length)throw new InvalidDataException("LOD mesh trailing bytes");sections[1]=output.ToArray();
-        byte[] reduced=ModelEyes.Preserve(original,Package(sections,Int(original,4)));
+        byte[] reduced=ModelEyes.Preserve(original,Package(sections));
         // A collapse can preserve the geometric face direction while changing
         // which authored normals survive. Recheck GX winding on the final indices.
         NativeModelWinding.Normalize(reduced);
         result=new(sourceVertices,vertices,sourceTriangles,triangles,error,weightError,collapses);return reduced;
     }
-    private static Result Reduce(Mesh mesh,out byte[] cooked,out int[] correspondence,float maximumBindError)
+    private static Result Reduce(Mesh mesh,Stream result,out int[] correspondence,float maximumBindError)
     {
-        int nv=mesh.Positions.Length;Vector3[] positions=mesh.Positions;byte[] data=mesh.Data;
+        int nv=mesh.Positions.Length;Vector3[] positions=mesh.Positions;var data=mesh.Data;
         // A UV/normal seam has several attribute records at one geometric
         // vertex. Collapse all of them together, retaining the matching source
         // endpoint in each chart; treating them as independent boundaries would
         // either prevent useful reduction or open cracks between charts.
         var weld=new int[nv];var canonical=new Dictionary<Vector3,int>();
-        for(int i=0;i<nv;i++){Vector3 point=Vector(data,i*80);if(!canonical.TryGetValue(point,out int id)){id=i;canonical.Add(point,id);}weld[i]=id;}
+        for(int i=0;i<nv;i++){Vector3 point=data.Position(i);if(!canonical.TryGetValue(point,out int id)){id=i;canonical.Add(point,id);}weld[i]=id;}
         var faces=new Face[mesh.Indices.Length/3];var incident=new HashSet<int>[nv];var locked=new bool[nv];var live=Enumerable.Repeat(true,nv).ToArray();var parents=Enumerable.Range(0,nv).ToArray();var groups=new List<int>[nv];
         var geometricParents=Enumerable.Range(0,nv).ToArray();var geometricOriginals=new List<int>[nv];var referenced=new bool[nv];
         for(int i=0;i<nv;i++){incident[i]=new();groups[i]=new(){i};geometricOriginals[i]=new();}
@@ -183,15 +187,15 @@ internal static class ModelLodCooker
         float SkinDelta(int a,int b){
             float total=0;Span<int> joints=stackalloc int[8];int count=0;
             for(int side=0;side<2;side++)for(int i=0;i<4;i++){
-                int joint=Int(data,(side==0?a:b)*80+48+i*4);bool seen=false;for(int j=0;j<count;j++)if(joints[j]==joint)seen=true;if(seen)continue;joints[count++]=joint;
-                float av=0,bv=0;for(int j=0;j<4;j++){if(Int(data,a*80+48+j*4)==joint)av+=Float(data,a*80+64+j*4);if(Int(data,b*80+48+j*4)==joint)bv+=Float(data,b*80+64+j*4);}total+=Math.Abs(av-bv);
+                int joint=data.Joint(side==0?a:b,i);bool seen=false;for(int j=0;j<count;j++)if(joints[j]==joint)seen=true;if(seen)continue;joints[count++]=joint;
+                float av=0,bv=0;for(int j=0;j<4;j++){if(data.Joint(a,j)==joint)av+=data.Weight(a,j);if(data.Joint(b,j)==joint)bv+=data.Weight(b,j);}total+=Math.Abs(av-bv);
             }
             return total;
         }
         bool Attributes(int keep,int drop){
-            if(!data.AsSpan(keep*80+32,16).SequenceEqual(data.AsSpan(drop*80+32,16)))return false;
-            Vector3 n=Vector(data,keep*80+12),d=Vector(data,drop*80+12);float lengths=n.LengthSquared()*d.LengthSquared();if(lengths>1e-20f&&Vector3.Dot(n,d)<.9f*MathF.Sqrt(lengths))return false;
-            float u=Float(data,keep*80+24)-Float(data,drop*80+24),v=Float(data,keep*80+28)-Float(data,drop*80+28);return u*u+v*v<=MaximumUvDelta*MaximumUvDelta;
+            if(!data.Color(keep).SequenceEqual(data.Color(drop)))return false;
+            Vector3 n=data.Normal(keep),d=data.Normal(drop);float lengths=n.LengthSquared()*d.LengthSquared();if(lengths>1e-20f&&Vector3.Dot(n,d)<.9f*MathF.Sqrt(lengths))return false;
+            return Vector2.DistanceSquared(data.Uv(keep),data.Uv(drop))<=MaximumUvDelta*MaximumUvDelta;
         }
         bool CanCollapse(int keep,int drop,out Dictionary<int,int> replacements){
             replacements=new();if(locked[drop])return false;
@@ -261,7 +265,11 @@ internal static class ModelLodCooker
         }
         if(maximum>maximumBindError+1e-7f||weights>MaximumWeightDelta+1e-7f)throw new InvalidDataException("LOD collapse exceeded error budget");
         byte[] header=(byte[])mesh.Header.Clone();Put(header,12,used.Count);Put(header,16,remaining*3);
-        using var result=new MemoryStream();result.Write(header);foreach(int vertex in used)result.Write(data.AsSpan(vertex*80,80));foreach(Face face in faces)if(face.Live){Write(result,compact[face.A]);Write(result,compact[face.B]);Write(result,compact[face.C]);}
-        cooked=result.ToArray();return new(nv,used.Count,faces.Length,remaining,maximum,weights,collapsed);
+        result.Write(header);
+        while((result.Position&31)!=0)result.WriteByte(0);
+        foreach(int vertex in used)result.Write(data.Record(vertex));
+        void Index(int i){int n=compact[i];result.WriteByte(checked((byte)(n>>8)));result.WriteByte((byte)n);}
+        foreach(Face face in faces)if(face.Live){Index(face.A);Index(face.B);Index(face.C);}
+        return new(nv,used.Count,faces.Length,remaining,maximum,weights,collapsed);
     }
 }

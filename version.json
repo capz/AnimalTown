@@ -2216,6 +2216,15 @@
         "Read model data directly into native memory.",
         "Share shop textures across the floor and walls."
       ]
+    },
+    {
+      "id": "v3-only-models-20261231",
+      "lines": [
+        "Reduce model memory use for villagers and buildings.",
+        "Pack all shipped models in DNDM v3.",
+        "Keep lighting on the indexed GameCube drawing path for eligible meshes.",
+        "Validate packed geometry, animation and shared textures during the build."
+      ]
     }
   ]
 }

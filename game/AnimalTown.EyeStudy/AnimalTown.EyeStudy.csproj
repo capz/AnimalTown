@@ -8,4 +8,18 @@
     <Compile Include="../../out/eye-study/Roster.g.cs" />
     <Compile Include="../../game/AnimalTown.Eyes/*.cs" Link="Eyes/%(Filename)%(Extension)" />
   </ItemGroup>
+  <Target Name="StageDndModelCompiler" BeforeTargets="BuildDol">
+    <PropertyGroup>
+      <_ModelCompiler>$(IntermediateOutputPath)model-compiler/</_ModelCompiler>
+      <_DndCompiler>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/$(_ModelCompiler)DolphinDotNet.Compiler.dll'))</_DndCompiler>
+    </PropertyGroup>
+    <ItemGroup>
+      <_CompilerFiles Include="$(_DndPackageRoot)tools/compiler/**/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_CompilerFiles)" DestinationFiles="@(_CompilerFiles->'$(_ModelCompiler)%(RecursiveDir)%(Filename)%(Extension)')" />
+    <PropertyGroup>
+      <_ModelNative>$([System.IO.Path]::GetRelativePath('$(MSBuildThisFileDirectory)../../', '$([System.IO.Path]::GetDirectoryName($(_DndCompiler)))/native').Replace('\','/'))</_ModelNative>
+    </PropertyGroup>
+    <Exec WorkingDirectory="$(MSBuildThisFileDirectory)../../" Command="git apply --whitespace=error --directory=&quot;$(_ModelNative)&quot; tools/sdk-dndm-v3.patch" />
+  </Target>
 </Project>

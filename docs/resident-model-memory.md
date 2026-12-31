@@ -69,7 +69,8 @@ as with retained buildings. Disposal remains supported. Future source-package
 streaming must use a separate policy rather than treating this compact buffer
 as a complete DNMD file. Disc assets and save data are unchanged.
 
-`tests/native-resident-models.c` uses the six actual cooked villagers with the
+The v3 probe staged at `out/model-validation/native-resident-models.c`
+uses the six cooked villagers with the
 production loader/animator. It compares geometry, indices, skin bytes, keyframes,
 animated poses/global transforms and skinned vertices; checks shared texture
 ownership/disposal; and rejects invalid pointers, clip spans, live instances,

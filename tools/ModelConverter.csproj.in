@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>DolphinDotNet.Assets</AssemblyName>
+    <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+    <RestoreLockedMode>false</RestoreLockedMode>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="DolphinDotNet.Imaging" HintPath="../../DolphinDotNet.Imaging.dll" />
+    <Reference Include="DolphinDotNet.Core" HintPath="../../DolphinDotNet.Core.dll" />
+    <Reference Include="SkiaSharp" HintPath="../../SkiaSharp.dll" />
+  </ItemGroup>
+</Project>

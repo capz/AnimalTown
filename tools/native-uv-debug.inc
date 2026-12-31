@@ -14,7 +14,7 @@ int animaltown_uv_mode(int flags){
       if(m->meshes>4096)goto fail;
       c->mesh=calloc(m->meshes,sizeof(*c->mesh));if(!c->mesh)goto fail;c->meshes=m->meshes;c->token=m->token;
       for(unsigned j=0;j<m->meshes;j++){DndMesh *mesh=&m->mesh[j];if(bytes>1024*1024||mesh->indices>DND_MODEL_UV_MAX_INDICES)goto fail;
-        if(dnd_model_uv_build_layout(mesh->data,mesh->vertices,mesh->stride,mesh->index,mesh->indices,mesh->small_indices?2:4,&c->mesh[j])<0)goto fail;
+        if(dnd_model_uv_build(mesh->data,mesh->vertices,mesh->stride,mesh->index,mesh->indices,&c->mesh[j])<0)goto fail;
         bytes+=mesh->indices/3*4+mesh->indices*8;if(bytes>1024*1024)goto fail;
       }
     }

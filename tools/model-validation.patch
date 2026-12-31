@@ -1,0 +1,111 @@
+--- a/building-closed-equivalence.py
++++ b/building-closed-equivalence.py
+@@ -15,7 +15,7 @@
+     data = path.read_bytes()
+     assert len(data) >= 160, f"{path}: truncated DNMD header"
+     magic, version, length, count = struct.unpack_from(">4I", data)
+-    assert magic == 0x444E444D and version in (1, 2), f"{path}: invalid DNMD format"
++    assert magic == 0x444E444D and version == 3, f"{path}: invalid DNMD format"
+     assert length == len(data) and count == 6, f"{path}: invalid DNMD envelope"
+     sections = {}
+     for index in range(6):
+@@ -32,9 +32,11 @@
+     node, skin, material, vertices, indices = struct.unpack_from(">5I", geometry, 4)
+     assert node == 0 and skin == 0xFFFFFFFF, f"{path}: expected one unskinned root mesh"
+     assert vertices > 0 and indices > 0 and indices % 3 == 0, f"{path}: invalid mesh counts"
+-    assert 48 + vertices * 80 + indices * 4 == len(geometry), f"{path}: invalid mesh spans"
+-    records = [geometry[48 + i * 80:48 + (i + 1) * 80] for i in range(vertices)]
+-    order = struct.unpack_from(f">{indices}I", geometry, 48 + vertices * 80)
++    stride, = struct.unpack_from(">I", geometry, 48)
++    assert stride == 24 and vertices <= 65536
++    assert 64 + vertices * stride + indices * 2 == len(geometry), f"{path}: invalid mesh spans"
++    records = [geometry[64 + i * stride:64 + (i + 1) * stride] for i in range(vertices)]
++    order = struct.unpack_from(f">{indices}H", geometry, 64 + vertices * stride)
+     assert all(index < vertices for index in order), f"{path}: out-of-range mesh index"
+     return [records[index] for index in order], sections, material
+
+--- a/native-model-winding.c
++++ b/native-model-winding.c
+@@ -14,7 +14,7 @@
+             DndMesh *mesh=&model->mesh[m];
+             for(unsigned i=0;i<mesh->indices;i+=3){
+                 double p[3][3],n[3]={0};
+-                for(unsigned v=0;v<3;v++){const unsigned char *src=mesh->data+80*dnd_model_u32(mesh->index+(i+v)*4);for(unsigned c=0;c<3;c++){p[v][c]=dnd_model_f32(src+c*4);n[c]+=dnd_model_f32(src+12+c*4);}}
++                for(unsigned v=0;v<3;v++){float pose[6];dnd_mesh_pose(mesh,dnd_mesh_vertex(mesh,dnd_mesh_index(mesh,i+v)),pose);for(unsigned c=0;c<3;c++){p[v][c]=pose[c];n[c]+=pose[c+3];}}
+                 double a[3],b[3];for(unsigned c=0;c<3;c++){a[c]=p[1][c]-p[0][c];b[c]=p[2][c]-p[0][c];}
+                 double dot=(a[1]*b[2]-a[2]*b[1])*n[0]+(a[2]*b[0]-a[0]*b[2])*n[1]+(a[0]*b[1]-a[1]*b[0])*n[2];
+                 assert(dot<=0);triangles++;
+--- a/native-resident-models.c
++++ b/native-resident-models.c
+@@ -43,14 +43,14 @@
+     for (unsigned i = 0; i < a->meshes; i++) {
+         const DndMesh *x = &a->mesh[i], *y = &b->mesh[i];
+         assert(x->node == y->node && x->skin == y->skin && x->material == y->material);
+-        assert(x->vertices == y->vertices && x->indices == y->indices);
++        assert(x->vertices == y->vertices && x->indices == y->indices && x->stride == y->stride && x->small_indices == y->small_indices);
+         assert(x->uniform_color == y->uniform_color && x->unit_normals == y->unit_normals);
+         assert(!memcmp(x->center, y->center, sizeof(x->center)));
+         assert(!memcmp(x->color, y->color, sizeof(x->color)));
+-        assert(dnd_model_hash(x->data, x->vertices * 80) == dnd_model_hash(y->data, y->vertices * 80));
+-        assert(dnd_model_hash(x->index, x->indices * 4) == dnd_model_hash(y->index, y->indices * 4));
+-        assert(!memcmp(x->data, y->data, x->vertices * 80));
+-        assert(!memcmp(x->index, y->index, x->indices * 4));
++        assert(dnd_model_hash(x->data, x->vertices * x->stride) == dnd_model_hash(y->data, y->vertices * y->stride));
++        assert(dnd_model_hash(x->index, x->indices * (x->small_indices ? 2 : 4)) == dnd_model_hash(y->index, y->indices * (y->small_indices ? 2 : 4)));
++        assert(!memcmp(x->data, y->data, x->vertices * x->stride));
++        assert(!memcmp(x->index, y->index, x->indices * (x->small_indices ? 2 : 4)));
+     }
+     for (unsigned i = 0; i < a->skins; i++) {
+         assert(a->skin[i].count == b->skin[i].count);
+--- a/native-building-assets.c
++++ b/native-building-assets.c
+@@ -31,10 +31,10 @@
+             for (unsigned i = 0; i < m->indices; i += 3) {
+                 float p[3][3], normal[3] = {0};
+                 for (unsigned v = 0; v < 3; v++) {
+-                    const unsigned char *src = m->data + 80 * dnd_model_u32(m->index + (i + v) * 4);
++                    float pose[6]; dnd_mesh_pose(m, dnd_mesh_vertex(m, dnd_mesh_index(m, i + v)), pose);
+                     for (unsigned c = 0; c < 3; c++) {
+-                        p[v][c] = dnd_model_f32(src + c * 4);
+-                        normal[c] += dnd_model_f32(src + 12 + c * 4);
++                        p[v][c] = pose[c];
++                        normal[c] += pose[3+c];
+                     }
+                 }
+                 float a[3], b[3];
+@@ -47,13 +47,13 @@
+         extern int animaltown_building_retain(int);
+         unsigned geometry_hash=0,texture_hash=0,original_bytes=data->bytes;
+         const unsigned char *original_package=data->package;
+-        for(unsigned i=0;i<data->meshes;i++)geometry_hash^=dnd_model_hash(data->mesh[i].data,data->mesh[i].vertices*80)^dnd_model_hash(data->mesh[i].index,data->mesh[i].indices*4);
++        for(unsigned i=0;i<data->meshes;i++)geometry_hash^=dnd_model_hash(data->mesh[i].data,data->mesh[i].vertices*data->mesh[i].stride)^dnd_model_hash(data->mesh[i].index,data->mesh[i].indices*(data->mesh[i].small_indices?2:4));
+         for(unsigned i=0;i<data->textures;i++)texture_hash^=dnd_model_hash(data->texture[i].data,data->texture[i].size);
+         unsigned budget=data->budget;data->budget=data->bytes;
+         assert(animaltown_building_retain(model)==-2&&data->package==original_package&&data->bytes==original_bytes);
+         data->budget=budget;assert(animaltown_building_retain(model)==1&&data->bytes<original_bytes&&data->ready);
+         unsigned actual_geometry=0,actual_texture=0;
+-        for(unsigned i=0;i<data->meshes;i++)actual_geometry^=dnd_model_hash(data->mesh[i].data,data->mesh[i].vertices*80)^dnd_model_hash(data->mesh[i].index,data->mesh[i].indices*4);
++        for(unsigned i=0;i<data->meshes;i++)actual_geometry^=dnd_model_hash(data->mesh[i].data,data->mesh[i].vertices*data->mesh[i].stride)^dnd_model_hash(data->mesh[i].index,data->mesh[i].indices*(data->mesh[i].small_indices?2:4));
+         for(unsigned i=0;i<data->textures;i++)actual_texture^=dnd_model_hash(data->texture[i].data,data->texture[i].size);
+         assert(actual_geometry==geometry_hash&&actual_texture==texture_hash&&dnd_model_unload(model)==-1);
+         DndArray *probe=calloc(1,sizeof(*probe)+1);assert(probe);probe->length=probe->element_size=1;
+--- a/native-model-memory-peaks.c
++++ b/native-model-memory-peaks.c
+@@ -75,7 +75,7 @@
+ bool dnd_device_active(void){return false;}
+ int dnd_fs_close(int file){(void)file;return 0;}
+ #ifdef ANIMALTOWN_MODEL_PEAK_RETAIN
+-#include "../tools/native-building-retained.inc"
++#include "../../tools/native-building-retained.inc"
+ #endif
+
+ static void reset_peak(void){peak_native=native_bytes;peak_total=native_bytes+external_bytes;largest_allocation=0;}
+@@ -275,7 +275,7 @@
+         // A missing map is permissible only for unused source vertices. Check
+         // the original index stream independently of the offline collapse map.
+         for(unsigned index=0;index<a->mesh[mesh].indices;index++){
+-            unsigned vertex=dnd_model_u32(a->mesh[mesh].index+index*4);
++            unsigned vertex=dnd_mesh_index(&a->mesh[mesh],index);
+             assert(vertex<vertices&&(int32_t)dnd_model_u32(map+at+vertex*4)>=0);
+         }
+         for(unsigned vertex=0;vertex<vertices;vertex++,at+=4){

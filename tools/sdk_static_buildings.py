@@ -30,6 +30,8 @@ def static_assets(root):
         if not path.is_file():
             return '#error Missing cooked building part: ' + name + '\n'
         data = path.read_bytes()
+        if data[:8] != b'DNDM\x00\x00\x00\x03':
+            raise ValueError(f'{path} must be recooked as DNDM v3')
         value = 2166136261
         for byte in data:
             value = ((value ^ byte) * 16777619) & 0xffffffff

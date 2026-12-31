@@ -109,7 +109,7 @@ internal static class RoomModels
         Put(material,20,texture==null?-1:0);Put(material,24,2); // baked, unlit
         Put(material,32,1);Put(material,36,-1); // two sided, no secondary
         byte[] empty=new byte[4];
-        var package=ModelLodCooker.Package([node,mesh,material,texture??empty,empty,empty],3);
+        var package=ModelLodCooker.Package([node,mesh,material,texture??empty,empty,empty]);
         if(package.Length+16384>128*1024)throw new InvalidDataException("Room part exceeds budget "+name);
         File.WriteAllBytes(Path.Combine(disc,name+".dndmodel"),package);
     }

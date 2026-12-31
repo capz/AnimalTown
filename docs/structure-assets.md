@@ -20,11 +20,25 @@ uses `out/room-assets.txt` to identify eligible packages, retains only geometry
 and shares the CMPR atlas between parts. Disabling the static loader keeps
 the compact package resident with the standard SDK reader.
 
-The SDK packages are pinned. The build applies `tools/sdk-dndm-v3.patch` to
-the staged native sources for host checks, disc and Depot builds. When adopting
-an SDK with native v3 support, retire that patch and update the game-specific
-GX hooks together. The game compiles the loader and UV diagnostics for size
-on PowerPC and keeps the normal compiler settings for animation and drawing.
+Every runtime model uses DNDM v3. Buildings use 24-byte vertices. Skinned
+villagers use 32-byte vertices with packed joint indices and weights. V3 also
+supports full-precision 80-byte vertices when a mesh needs them, for example
+to preserve tiled UVs. Meshes with up to 65,536 vertices use 16-bit indices.
+Rebuild cooked assets before using `-SkipAssets` on an older checkout.
+Readers reject packages from earlier versions.
+
+The pinned SDK predates v3. `tools/stage-model-converter.ps1` builds the
+writer from a patched copy of the SDK submodule under `out/model-converter`.
+The build applies `tools/sdk-dndm-v3.patch` to staged native sources for host
+checks, disc and Depot builds. EyeStudy also uses the staged writer and
+reader. `tools/stage-model-validation.ps1` applies `tools/model-validation.patch`
+to a copy of the pinned probes under `out/model-validation`. These steps leave
+the installed packages, submodule and validation checkout unchanged.
+
+Retire the writer and reader patches together when the SDK pin supports v3.
+Retire the probe patch when the validation pin supports v3. The game compiles
+the loader and UV diagnostics for size on PowerPC and keeps the normal compiler
+settings for animation and drawing.
 
 Run `bash tools/test-room-assets.sh` after cooking the assets and staging
 the native SDK to check direct file reads, model budgets and cleanup. After

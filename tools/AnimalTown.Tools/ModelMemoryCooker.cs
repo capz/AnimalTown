@@ -97,6 +97,14 @@ internal static class ModelMemoryCooker
     internal static void Check()
     {
         byte[] source=ModelLodChecks.Grid();ModelMemoryPlan plan=ModelMemoryPlan.Estimate(source);
+        foreach(int version in new[]{1,2}){
+            byte[] obsolete=(byte[])source.Clone();
+            BinaryPrimitives.WriteInt32BigEndian(obsolete.AsSpan(4),version);
+            bool memoryRejected=false,lodRejected=false;
+            try{_ = ModelMemoryPlan.Estimate(obsolete);}catch(InvalidOperationException){memoryRejected=true;}
+            try{_ = ModelLodCooker.Sections(obsolete);}catch(InvalidDataException){lodRejected=true;}
+            if(!memoryRejected||!lodRejected)throw new InvalidDataException($"Accepted DNDM v{version} input");
+        }
         if(plan.PackageBytes!=source.Length||plan.PackageHash!=ModelMemoryPlan.Hash(source)||plan.SharedBytes<source.Length||plan.InstanceBytes<512||plan.TwoInstancePeak<=plan.OneInstancePeak)throw new InvalidDataException("Invalid model memory estimate");
         var bytes=new byte[16+ModelMemoryCatalog.Count*ModelMemoryCatalog.Stride];
         void Put(int at,int value)=>BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(at,4),value);
@@ -129,9 +137,9 @@ internal static class ModelMemoryCooker
         foreach(int vertices in new[]{26000,40000}){
             byte[] fixture=ModelLodChecks.Grid(splitSkin:true);var sections=new byte[6][];
             for(int i=0;i<6;i++){int directory=16+i*16,start=BinaryPrimitives.ReadInt32BigEndian(fixture.AsSpan(directory+4,4)),size=BinaryPrimitives.ReadInt32BigEndian(fixture.AsSpan(directory+8,4));sections[i]=fixture.AsSpan(start,size).ToArray();}
-            byte[] original=sections[1];int oldVertices=BinaryPrimitives.ReadInt32BigEndian(original.AsSpan(16,4)),indices=BinaryPrimitives.ReadInt32BigEndian(original.AsSpan(20,4));var expanded=new byte[48+vertices*80+indices*4];original.AsSpan(0,48).CopyTo(expanded);BinaryPrimitives.WriteInt32BigEndian(expanded.AsSpan(16,4),vertices);
-            for(int i=0;i<vertices;i++)original.AsSpan(48+(i%oldVertices)*80,80).CopyTo(expanded.AsSpan(48+i*80));original.AsSpan(48+oldVertices*80).CopyTo(expanded.AsSpan(48+vertices*80));sections[1]=expanded;
-            rejected=false;try{ValidateCaps(ModelMemoryPlan.Estimate(ModelLodCooker.Package(sections,2)));}catch(InvalidDataException){rejected=true;}if(!rejected)throw new InvalidDataException("A model/instance loader cap could be exceeded by an emitted memory plan");
+            byte[] original=sections[1];int oldVertices=BinaryPrimitives.ReadInt32BigEndian(original.AsSpan(16,4)),indices=BinaryPrimitives.ReadInt32BigEndian(original.AsSpan(20,4));var expanded=new byte[64+vertices*32+indices*2];original.AsSpan(0,64).CopyTo(expanded);BinaryPrimitives.WriteInt32BigEndian(expanded.AsSpan(16,4),vertices);
+            for(int i=0;i<vertices;i++)original.AsSpan(64+(i%oldVertices)*32,32).CopyTo(expanded.AsSpan(64+i*32));original.AsSpan(64+oldVertices*32).CopyTo(expanded.AsSpan(64+vertices*32));sections[1]=expanded;
+            rejected=false;try{ValidateCaps(ModelMemoryPlan.Estimate(ModelLodCooker.Package(sections)));}catch(InvalidDataException){rejected=true;}if(!rejected)throw new InvalidDataException("A model/instance loader cap could be exceeded by an emitted memory plan");
         }
         Console.WriteLine("Model memory cooking checks passed: bounded plans, schema roundtrip, tampering and mismatched packages");
     }

@@ -18,8 +18,8 @@ internal static class ModelTextureCook
         var used=new bool[count];
         var references=new List<int>();
         if(prune){
-            if(Read(input,4)!=2||materials.Length!=4L+Read(materials,0)*40L)
-                throw new InvalidDataException("Expected v2 authored material records.");
+            if(materials.Length!=4L+Read(materials,0)*40L)
+                throw new InvalidDataException("Expected v3 authored material records.");
             for(int start=4;start<materials.Length;start+=40)
                 foreach(int offset in new[]{start+16,start+32}){
                     int index=Read(materials,offset);
@@ -56,7 +56,7 @@ internal static class ModelTextureCook
         foreach(byte[] record in records){record.CopyTo(output,cursor);cursor+=record.Length;}
         if(output.AsSpan().SequenceEqual(source))return input;
         sections[3]=output;
-        return ModelEyes.Preserve(input,ModelLodCooker.Package(sections,Read(input,4)));
+        return ModelEyes.Preserve(input,ModelLodCooker.Package(sections));
     }
 
     internal static void Stage(string directory)

@@ -232,7 +232,9 @@ $indexedPath=Join-Path $nativeRoot 'include/dnd_indexed_model.inc'
 $indexed=[IO.File]::ReadAllText($indexedPath)
 $pointIndexedHooks=@{
     # Projected floor shadows consume positions in metres before modelview.
-    'return !lit && indexed_compact(' = 'return !lit && animaltown_shadows_mode()!=2 && indexed_compact('
+    '  if (lit && mm)'='  if (packed && animaltown_shadows_mode()==2) return false;'+[Environment]::NewLine+'  if (lit && mm)'
+    # Channel 1 needs a second reflectance stream for nonuniform point lighting.
+    '  if (colors) {'='  if (colors && town_points_active()) return false;'+[Environment]::NewLine+'  if (colors) {'
     '  bool lit=!(material->mode&2);'='  bool material_lit=!(material->mode&2),lit=material_lit||town_points_active();'
     'GX_SetChanCtrl(GX_COLOR0,lit?GX_ENABLE:GX_DISABLE'='GX_SetChanCtrl(GX_COLOR0,material_lit?GX_ENABLE:GX_DISABLE'
     'lit?GX_LIGHT0:GX_LIGHTNULL,lit?GX_DF_CLAMP:GX_DF_NONE'='material_lit?GX_LIGHT0:GX_LIGHTNULL,material_lit?GX_DF_CLAMP:GX_DF_NONE'

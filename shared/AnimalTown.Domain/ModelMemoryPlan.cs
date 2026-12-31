@@ -27,7 +27,7 @@ public sealed class ModelMemoryPlan
     }
     public static ModelMemoryPlan Estimate(byte[] package)
     {
-        if(package.Length<160||Read(package,0)!=0x444e444d||Read(package,4)<1||Read(package,4)>2||Read(package,8)!=package.Length||Read(package,12)!=6)
+        if(package.Length<160||Read(package,0)!=0x444e444d||Read(package,4)!=3||Read(package,8)!=package.Length||Read(package,12)!=6)
             throw new InvalidOperationException("Invalid DNMD memory-plan package");
         var starts=new int[6];var sizes=new int[6];var counts=new int[6];
         int previous=160;int[] limits={1024,4096,4097,4096,1024,256};
@@ -55,12 +55,12 @@ public sealed class ModelMemoryPlan
         if(cursor!=end)throw new InvalidOperationException("DNMD memory-plan skin trailing bytes");
         int skinOutputs=0;cursor=starts[1]+4;end=starts[1]+sizes[1];
         for(int i=0;i<counts[1];i++){
-            if(cursor>end-44)throw new InvalidOperationException("Truncated DNMD memory-plan mesh");
-            int skin=Read(package,cursor+4),vertices=Read(package,cursor+12),indices=Read(package,cursor+16);
-            if(skin< -1||skin>=counts[4]||vertices<1||vertices>1000000||indices<3||indices>3000000||indices%3!=0||
-               44+(long)vertices*80+(long)indices*4>end-cursor)throw new InvalidOperationException("DNMD memory-plan mesh range");
-            if(skin>=0)skinOutputs=checked(skinOutputs+Charge(vertices*24));
-            cursor=checked(cursor+44+vertices*80+indices*4);
+            ModelMeshLayout mesh;
+            try{mesh=new ModelMeshLayout(package,cursor,end);}
+            catch(InvalidDataException e){throw new InvalidOperationException("Invalid DNDM memory-plan mesh",e);}
+            if(mesh.Skin>=counts[4])throw new InvalidOperationException("Invalid DNDM memory-plan skin reference");
+            if(mesh.Skin>=0)skinOutputs=checked(skinOutputs+Charge(mesh.Vertices*24));
+            cursor=mesh.End;
         }
         if(cursor!=end)throw new InvalidOperationException("DNMD memory-plan mesh trailing bytes");
         int[] widths={128,96,64,64,32,96};

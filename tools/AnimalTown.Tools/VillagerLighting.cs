@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using AnimalTown;
 
-// DNMD v2 adds emission after diffuse lighting. Several villager exports put
+// DNDM v3 adds emission after diffuse lighting. Several villager exports put
 // their entire atlas there over a black, untextured base. Bind that same atlas
 // as albedo so both the normal lighting and local lights see the body color.
 internal static class VillagerLighting
@@ -17,7 +17,7 @@ internal static class VillagerLighting
     private static void CheckLayout(byte[] materials)
     {
         if(Int(materials,0)<1||materials.Length!=4L+Stride*(long)Int(materials,0))
-            throw new InvalidDataException("Invalid villager v2 material table.");
+            throw new InvalidDataException("Invalid villager v3 material table.");
     }
 
     internal static void RequireLit(byte[] materials)
@@ -31,7 +31,6 @@ internal static class VillagerLighting
     internal static bool Normalize(byte[] package)
     {
         var sections=ModelLodCooker.Sections(package);
-        if(Int(package,4)!=2)throw new InvalidDataException("Expected a v2 villager model.");
         byte[] materials=sections[2];
         CheckLayout(materials);
         bool changed=false;

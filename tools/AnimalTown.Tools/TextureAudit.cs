@@ -81,7 +81,7 @@ internal static class TextureAudit
         {
             string path=Path.Combine(root,"out/disc",filename);
             byte[] bytes=File.ReadAllBytes(path);int Read(int at)=>checked((int)BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(at,4)));
-            if(Read(0)!=0x444e444d||Read(8)!=bytes.Length||Read(12)!=6)throw new InvalidDataException("Invalid model texture audit header");
+            if(Read(0)!=0x444e444d||Read(4)!=3||Read(8)!=bytes.Length||Read(12)!=6)throw new InvalidDataException("Invalid model texture audit header");
             if(AuthoredVillagerModels.TryFile(Path.GetFileName(path),out string authoredName,out int authoredLod)){
                 var authored=AuthoredVillagerModels.Inspect(bytes,authoredName,authoredLod);
                 string authoredSha=Convert.ToHexString(SHA256.HashData(bytes));
