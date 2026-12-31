@@ -2207,6 +2207,15 @@
         "Prepare menu and pocket graphics before launch.",
         "Leave unused models and oversized floors off the disc."
       ]
+    },
+    {
+      "id": "compact-room-models-20261231",
+      "lines": [
+        "Reduce memory use in furnished rooms and shops.",
+        "Store room models with smaller vertices and indices.",
+        "Read model data directly into native memory.",
+        "Share shop textures across the floor and walls."
+      ]
     }
   ]
 }

@@ -2,6 +2,7 @@ param([string]$Root,[string]$NativeDirectory='out/native',[switch]$SkipTests,[sw
 $ErrorActionPreference='Stop'
 $nativeRoot=[IO.Path]::GetFullPath((Join-Path $Root $NativeDirectory))
 if(!$nativeRoot.StartsWith([IO.Path]::GetFullPath($Root).TrimEnd([IO.Path]::DirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar,[StringComparison]::Ordinal)){throw 'Native bundle must stay inside the workspace'}
+& (Join-Path $PSScriptRoot 'apply-model-format.ps1') $nativeRoot
 $generatedPath=Join-Path $nativeRoot 'source/generated_program.c'
 # Forward sparse acceptance markers before the SDK's overlay truncates them.
 & python3 (Join-Path $Root 'tools/patch-residency-trace.py') $nativeRoot
@@ -184,7 +185,7 @@ $modelGraphicsPath=Join-Path $nativeRoot 'source/model_graphics.c'
 $modelGraphics=[IO.File]::ReadAllText($modelGraphicsPath)
 $modelEdgeHook='    GX_SetCullMode(mat->two          ? GX_CULL_NONE'
 if(([regex]::Matches($modelGraphics,[regex]::Escape($modelEdgeHook))).Count -ne 1){throw 'Pinned obstructed model edge hook changed'}
-$modelGraphics=$modelGraphics.Replace($modelEdgeHook,"    if(!translucent)animaltown_diagnostics_capture(mesh->skin>=0?(const void*)in->vertices[mi]:(const void*)mesh->data,mesh->skin>=0?24:80,mesh->index,4,mesh->indices,&matrix[0][0],determinant<0,0);`n"+$modelEdgeHook)
+$modelGraphics=$modelGraphics.Replace($modelEdgeHook,"    if(!translucent)animaltown_diagnostics_capture(mesh->skin>=0?(const void*)in->vertices[mi]:(const void*)mesh->data,mesh->skin>=0?24:mesh->stride,mesh->index,mesh->small_indices?2:4,mesh->indices,&matrix[0][0],determinant<0,0);`n"+$modelEdgeHook)
 $modelGraphics="extern void animaltown_diagnostics_capture(const void*,unsigned,const void*,unsigned,unsigned,const float*,int,int);`n"+$modelGraphics
 $modelGraphics=$modelGraphics.Replace('int dnd_model_state_cache(int enabled){',"#include `"animaltown_shadow_union_gx.inc`"`nvoid animaltown_shadows_model_reset(void){batch_model=NULL;batch_material=NULL;model_batch_vertex_ready=false;}`nint dnd_model_state_cache(int enabled){")
 $shadowModelHook='    if(!reuse)dnd_draw_backend_tev(selected, mat->texture >= 0);'
@@ -216,7 +217,7 @@ $pointHooks=@{
     '        GX_Color4u8(color[0], color[1], color[2], color[3]);'=@'
         GX_Color4u8(color[0], color[1], color[2], color[3]);
         if(town_points_active()){
-          u8 reflectance[4];for(int c=0;c<4;c++)reflectance[c]=(u8)(fminf(1,fmaxf(0,dnd_model_f32(src+32+c*4)*mat->color[c]))*255);
+          u8 reflectance[4];for(int c=0;c<4;c++)reflectance[c]=(u8)(fminf(1,fmaxf(0,dnd_mesh_color(mesh,src,c)*mat->color[c]))*255);
           GX_Color4u8(reflectance[0],reflectance[1],reflectance[2],reflectance[3]);
         }
 '@
@@ -230,6 +231,8 @@ Copy-Item (Join-Path $Root 'tools/native-point-lights.h') (Join-Path $nativeRoot
 $indexedPath=Join-Path $nativeRoot 'include/dnd_indexed_model.inc'
 $indexed=[IO.File]::ReadAllText($indexedPath)
 $pointIndexedHooks=@{
+    # Projected floor shadows consume positions in metres before modelview.
+    'return !lit && indexed_compact(' = 'return !lit && animaltown_shadows_mode()!=2 && indexed_compact('
     '  bool lit=!(material->mode&2);'='  bool material_lit=!(material->mode&2),lit=material_lit||town_points_active();'
     'GX_SetChanCtrl(GX_COLOR0,lit?GX_ENABLE:GX_DISABLE'='GX_SetChanCtrl(GX_COLOR0,material_lit?GX_ENABLE:GX_DISABLE'
     'lit?GX_LIGHT0:GX_LIGHTNULL,lit?GX_DF_CLAMP:GX_DF_NONE'='material_lit?GX_LIGHT0:GX_LIGHTNULL,material_lit?GX_DF_CLAMP:GX_DF_NONE'
@@ -246,13 +249,6 @@ $modelGraphics=$modelGraphics.Replace($drawSignature,$drawSignature.Replace('dra
 $modelGraphics+="`n#include `"animaltown_uv_debug.inc`"`n"
 [IO.File]::WriteAllText($modelGraphicsPath,$modelGraphics)
 Copy-Item -LiteralPath (Join-Path $Root 'tools/native-uv-debug.inc') -Destination (Join-Path $nativeRoot 'source/animaltown_uv_debug.inc') -Force
-# The game compiler package is pinned independently. Stage the reusable helpers
-# from the existing SDK submodule alongside that compiler's native runtime.
-$nativeSdk=Join-Path $Root 'vendor/card-store-sdk'
-$nativeHelpers=@('include/dnd_model_uv_topology.h','source/model_uv_topology.c')
-foreach($file in $nativeHelpers){
-    Copy-Item -LiteralPath (Join-Path $nativeSdk $file) -Destination (Join-Path $nativeRoot $file) -Force
-}
 $entryPath=Join-Path $nativeRoot 'source/main.c'
 $entrySource=[IO.File]::ReadAllText($entryPath)
 # Reserve the full heap at startup, after the IPL has transferred control.

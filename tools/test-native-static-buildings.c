@@ -68,13 +68,14 @@ static void clean(void){
     atomic_store(&town_model_peak,0);
     allocations=fail_at=fail_read=0;
 }
-static int begin(const char *name){
+static int begin_budget(const char *name,int budget){
     char path[128];int n=snprintf(path,sizeof(path),"sd:/Games/AnimalTown/%s",name);
     assert(n>0&&n<(int)sizeof(path));
     DndString *value=calloc(1,sizeof(*value)+2*n);assert(value);
     value->length=n;for(int j=0;j<n;j++)value->chars[j]=(unsigned char)path[j];
-    int token=dnd_model_begin(value,256*1024);free(value);return token;
+    int token=dnd_model_begin(value,budget);free(value);return token;
 }
+static int begin(const char *name){return begin_budget(name,256*1024);}
 static int finish(int token){
     if(!token)return -1;
     int result=0;
@@ -203,6 +204,43 @@ static void failures(const char *name){
     assert(finish(token)==-1&&texture_cache_bytes);release(token);
     put(index,saved);put(source+44,hash);
 }
+/* Measure complete room sets with the shipping budget. The model allocator
+ * counts actual shared pixels once. The general reader keeps each package,
+ * while the static reader retains only the aligned geometry section. */
+static unsigned room_set(const char *directory,const char *prefix,unsigned expected,int direct){
+    int models[9],instances[9];
+    unsigned count=0;
+    animaltown_static_buildings_enabled(direct);
+    for(unsigned i=0;i<sizeof(town_static_assets)/sizeof(*town_static_assets);i++){
+        const TownStaticAsset *asset=&town_static_assets[i];
+        if(strncmp(asset->name,prefix,strlen(prefix)))continue;
+        assert(count<expected);
+        char path[512];int n=snprintf(path,sizeof(path),"%s/%s",directory,asset->name);
+        assert(n>0&&n<(int)sizeof(path));
+        FILE *file=fopen(path,"rb");assert(file);
+        length=asset->length;source=malloc(length);assert(source);
+        assert(fread(source,1,length,file)==length&&!fclose(file));
+        int token=begin_budget(asset->name,128*1024);
+        assert(token&&finish(token)==1);
+        free(source);
+        DndModel *m=dnd_model_find(token,false);
+        assert(m->mesh->stride==16&&m->mesh->small_indices&&town_building_retained(m)==direct);
+        if(m->textures&&count)
+            assert(m->texture->data==dnd_model_find(models[0],false)->texture->data);
+        models[count]=token;
+        instances[count]=dnd_model_instance(token,16*1024);
+        assert(instances[count]);count++;
+    }
+    assert(count==expected);
+    unsigned peak=animaltown_model_memory(1);
+    fprintf(stderr,"%s direct=%d model allocator live=%u peak=%u\n",prefix,direct,animaltown_model_memory(0),peak);
+    for(unsigned i=0;i<count;i++){
+        assert(!dnd_model_instance_dispose(instances[i]));
+        assert(!dnd_model_dispose(models[i]));
+    }
+    clean();
+    return peak;
+}
 int main(int argc,char **argv){
     assert(argc==2);
     puts("asset,bytes,fnv32,legacy_peak,candidate_peak,legacy_reads,candidate_reads");
@@ -226,6 +264,12 @@ int main(int argc,char **argv){
         compare(asset->name);
         if(!i)failures(asset->name);
         free(source);
+    }
+    const char *sets[]={"furniture-","interior-0-","interior-1-","interior-2-","interior-3-"};
+    for(unsigned i=0;i<5;i++){
+        unsigned ordinary=room_set(argv[1],sets[i],i?4:9,0);
+        unsigned direct=room_set(argv[1],sets[i],i?4:9,1);
+        assert(direct<ordinary && ordinary<180*1024);
     }
     fprintf(stderr,"Static cooked cohort, largest baseline part %u -> %u host model allocator bytes\n",maximum,reduced);
     fprintf(stderr,"Static cooked cohort, 4 KiB native read calls %u -> %u\n",source_reads,candidate_reads);

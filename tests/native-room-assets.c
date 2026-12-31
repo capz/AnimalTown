@@ -1,11 +1,35 @@
 #include "dnd_model_internal.h"
+#include "dnd_storage.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 bool dnd_device_active(void) { return false; }
-int dnd_fs_close(int handle) { (void)handle; return 0; }
+static const char *path;
+static FILE *file;
+static unsigned reads;
+int dnd_fs_open(DndString *name, int mode, int access, int share) {
+    (void)name;
+    assert(!file && mode==3 && access==1 && share==1);
+    file=fopen(path,"rb");
+    return file!=NULL;
+}
+int64_t dnd_fs_length_native(int handle) {
+    assert(handle==1 && !fseek(file,0,SEEK_END));
+    long length=ftell(file);
+    assert(length>0 && !fseek(file,0,SEEK_SET));
+    return length;
+}
+int dnd_fs_read_native(int handle, void *target, int count) {
+    assert(handle==1 && count>0 && count<=4096);
+    reads++;
+    return (int)fread(target,1,(size_t)count,file);
+}
+void dnd_fs_close(int handle) {
+    assert(handle==1 && !fclose(file));
+    file=NULL;
+}
 
 // Keep a whole floor or the complete furniture catalog live at once.
 int main(int argc, char **argv) {
@@ -13,18 +37,18 @@ int main(int argc, char **argv) {
     int models[9], instances[9];
     unsigned total = 0;
     for (int i = 0; i < argc - 1; i++) {
-        FILE *file = fopen(argv[i+1], "rb");
-        assert(file && !fseek(file, 0, SEEK_END));
-        long length = ftell(file);
-        assert(length > 0 && length < 512*1024 && !fseek(file, 0, SEEK_SET));
-        unsigned char *bytes = malloc(length);
-        assert(bytes && fread(bytes, 1, length, file) == (size_t)length);
-        fclose(file);
-        models[i] = dnd_model_begin_data(bytes, length, 512*1024);
-        free(bytes);
+        path=argv[i+1];
+        reads=0;
+        models[i]=dnd_model_begin(NULL,128*1024);
         assert(models[i]);
+        int result;
+        do { result=dnd_model_step(models[i]); } while(result==0);
+        assert(result==1 && !file && reads);
         DndModel *m = dnd_model_find(models[i], false);
         assert(m && m->ready && m->meshes == 1 && m->materials == 1);
+        assert(m->mesh->stride==16 && m->mesh->small_indices);
+        assert(((uintptr_t)m->mesh->data & 31)==0);
+        assert(m->mesh->data>=m->package && m->mesh->index<m->package+m->length);
         assert(m->material[0].two && m->material[0].mode == 2);
         assert(m->textures == (argc == 5 ? 1u : 0u));
         if (m->textures) {
@@ -37,7 +61,7 @@ int main(int argc, char **argv) {
         total += m->bytes + dnd_instance_find(instances[i])->bytes;
     }
     printf("%s cohort bytes %u\n", argv[1], total);
-    assert(total < 768*1024);
+    assert(total < 180*1024);
     for (int i = 0; i < argc-1; i++) {
         assert(dnd_model_instance_dispose(instances[i]) == 0);
         assert(dnd_model_dispose(models[i]) == 0);

@@ -14,7 +14,7 @@ int animaltown_uv_mode(int flags){
       if(m->meshes>4096)goto fail;
       c->mesh=calloc(m->meshes,sizeof(*c->mesh));if(!c->mesh)goto fail;c->meshes=m->meshes;c->token=m->token;
       for(unsigned j=0;j<m->meshes;j++){DndMesh *mesh=&m->mesh[j];if(bytes>1024*1024||mesh->indices>DND_MODEL_UV_MAX_INDICES)goto fail;
-        if(dnd_model_uv_build(mesh->data,mesh->vertices,mesh->index,mesh->indices,&c->mesh[j])<0)goto fail;
+        if(dnd_model_uv_build_layout(mesh->data,mesh->vertices,mesh->stride,mesh->index,mesh->indices,mesh->small_indices?2:4,&c->mesh[j])<0)goto fail;
         bytes+=mesh->indices/3*4+mesh->indices*8;if(bytes>1024*1024)goto fail;
       }
     }
@@ -24,8 +24,8 @@ fail:town_uv_clear();return -1;
 }
 #if defined(DND_GAMECUBE_STORAGE) || defined(DND_MODEL_GX_TEST)
 static void town_uv_position(DndInstance *in,unsigned mi,unsigned index,float offset){
-  const DndMesh *m=&in->model->mesh[mi];const unsigned char *v=m->data+index*80;float p[6];
-  if(m->skin>=0)memcpy(p,in->vertices[mi]+index*6,24);else for(unsigned k=0;k<6;k++)p[k]=dnd_model_f32(v+k*4);
+  const DndMesh *m=&in->model->mesh[mi];const unsigned char *v=dnd_mesh_vertex(m,index);float p[6];
+  if(m->skin>=0)memcpy(p,in->vertices[mi]+index*6,24);else dnd_mesh_pose(m,v,p);
   GX_Position3f32(p[0]+p[3]*offset,p[1]+p[4]*offset,p[2]+p[5]*offset);
 }
 static GXColor town_uv_color(unsigned island,unsigned mesh){
@@ -49,7 +49,7 @@ static void town_uv_draw(DndInstance *in,const float world[16],int filter,int on
     DndModelUvTopology *t=&cache->mesh[mi];unsigned total=lines?t->edges*2:mesh->indices;
     if(!lines)dnd_performance_add_triangles(mesh->indices/3);
     for(unsigned first=0;first<total;){unsigned count=total-first,limit=lines?65534:65535;if(count>limit)count=limit;GX_Begin(lines?GX_LINES:GX_TRIANGLES,GX_VTXFMT0,(u16)count);dnd_performance_add_draw(0);
-      for(unsigned j=0;j<count;j++){unsigned n=first+j,index=lines?t->edge[n]:dnd_model_u32(mesh->index+n*4);GXColor c=lines?(GXColor){20,24,32,255}:town_uv_color(t->island[n/3],mi);town_uv_position(in,mi,index,lines?.001f:0);GX_Color4u8(c.r,c.g,c.b,c.a);}GX_End();first+=count;
+      for(unsigned j=0;j<count;j++){unsigned n=first+j,index=lines?t->edge[n]:dnd_mesh_index(mesh,n);GXColor c=lines?(GXColor){20,24,32,255}:town_uv_color(t->island[n/3],mi);town_uv_position(in,mi,index,lines?.001f:0);GX_Color4u8(c.r,c.g,c.b,c.a);}GX_End();first+=count;
     }
   }
   batch_model=NULL;batch_material=NULL;model_batch_vertex_ready=false;model_batch_light_ready=false;dnd_draw_backend_restore();dnd_draw_backend_mesh_changed();

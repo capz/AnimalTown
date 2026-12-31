@@ -98,7 +98,7 @@ int animaltown_model_eyes(int token,DndArray *data) {
        data->length!=96||data->elements_are_references)return 0;
     const unsigned char *p=m->package;
     if(m->length<160+96||dnd_model_u32(p)!=0x444e444du||
-       (dnd_model_u32(p+4)!=1&&dnd_model_u32(p+4)!=2)||
+       (dnd_model_u32(p+4)<1||dnd_model_u32(p+4)>3)||
        dnd_model_u32(p+8)!=m->length||dnd_model_u32(p+12)!=6||
        dnd_model_u32(p+96)!=6)return 0;
     unsigned last=dnd_model_u32(p+100),size=dnd_model_u32(p+104);

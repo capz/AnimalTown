@@ -4,7 +4,7 @@ using System.Numerics;
 using System.Text;
 using DolphinDotNet.Imaging;
 
-// Convert the authoring banks to independent DNDM v2 draw parts. One package per
+// Convert the authoring banks to independent DNDM v3 draw parts. One package per
 // wall preserves camera culling. Identical GX textures share the SDK pixel cache.
 internal static class RoomModels
 {
@@ -34,6 +34,7 @@ internal static class RoomModels
             for(int part=0;part<4;part++)Write(shop,disc,$"interior-{room}-{part}",texture);
             End(shop);
         }
+        File.WriteAllLines(Path.Combine(root,"out/room-assets.txt"),Files());
         foreach(string name in new[]{"furniture.bin","shop0.bin","shop1.bin","shop2.bin","shop3.bin","shops.rgb"})
             File.Delete(Path.Combine(disc,name));
     }
@@ -75,35 +76,41 @@ internal static class RoomModels
         var node=new byte[112];Put(node,0,1);Put(node,4,-1);
         Encoding.ASCII.GetBytes(name).CopyTo(node,8);
         for(int i=96;i<112;i+=4)Float(node,i,1); // identity quaternion W and scale
-        var mesh=new byte[48+count*80+indices*4];
-        Put(mesh,0,1);Put(mesh,8,-1);Put(mesh,16,count);Put(mesh,20,indices);
+        // One mesh. The 4-byte count, 44-byte header and stride tag occupy
+        // 52 bytes, so the first GX vertex starts at byte 64.
+        const int start=64,stride=16;
+        int indexStart=start+count*stride;
+        var mesh=new byte[indexStart+indices*2];
+        Put(mesh,0,1);Put(mesh,8,-1);Put(mesh,16,count);Put(mesh,20,indices);Put(mesh,48,stride);
         var min=new Vector3(float.MaxValue);var max=new Vector3(float.MinValue);
         for(int i=0;i<count;i++){
-            int at=48+80*i;
-            var p=new Vector3(input.ReadInt16(),input.ReadInt16(),input.ReadInt16())*.001f;
+            int at=start+stride*i;
+            short x=input.ReadInt16(),y=input.ReadInt16(),z=input.ReadInt16();
+            var p=new Vector3(x,y,z)*.001f;
             min=Vector3.Min(min,p);max=Vector3.Max(max,p);
-            for(int c=0;c<3;c++)Float(mesh,at+4*c,p[c]);
-            Float(mesh,at+16,1);
+            BinaryPrimitives.WriteInt16BigEndian(mesh.AsSpan(at),x);
+            BinaryPrimitives.WriteInt16BigEndian(mesh.AsSpan(at+2),y);
+            BinaryPrimitives.WriteInt16BigEndian(mesh.AsSpan(at+4),z);
             if(texture!=null){
-                Float(mesh,at+24,input.ReadUInt16()/65535f);Float(mesh,at+28,input.ReadUInt16()/65535f);
-                float light=input.ReadByte()/255f;
-                for(int c=0;c<3;c++)Float(mesh,at+32+c*4,light);
-            }else for(int c=0;c<3;c++)Float(mesh,at+32+c*4,input.ReadByte()/255f);
-            Float(mesh,at+44,1);Float(mesh,at+64,1);
+                BinaryPrimitives.WriteUInt16BigEndian(mesh.AsSpan(at+8),input.ReadUInt16());
+                BinaryPrimitives.WriteUInt16BigEndian(mesh.AsSpan(at+10),input.ReadUInt16());
+                mesh[at+12]=mesh[at+13]=mesh[at+14]=input.ReadByte();
+            }else for(int c=0;c<3;c++)mesh[at+12+c]=input.ReadByte();
+            mesh[at+15]=255;
         }
         for(int c=0;c<3;c++){Float(mesh,24+c*4,min[c]);Float(mesh,36+c*4,max[c]);}
         for(int i=0;i<indices;i++){
-            int index=input.ReadUInt16();
+            ushort index=input.ReadUInt16();
             if(index>=count)throw new InvalidDataException("Invalid index in "+name);
-            Put(mesh,48+80*count+i*4,index);
+            BinaryPrimitives.WriteUInt16BigEndian(mesh.AsSpan(indexStart+2*i),index);
         }
         var material=new byte[44];Put(material,0,1);
         for(int i=4;i<=16;i+=4)Float(material,i,1);
         Put(material,20,texture==null?-1:0);Put(material,24,2); // baked, unlit
         Put(material,32,1);Put(material,36,-1); // two sided, no secondary
         byte[] empty=new byte[4];
-        var package=ModelLodCooker.Package([node,mesh,material,texture??empty,empty,empty],2);
-        if(package.Length+16384>512*1024)throw new InvalidDataException("Room part exceeds budget "+name);
+        var package=ModelLodCooker.Package([node,mesh,material,texture??empty,empty,empty],3);
+        if(package.Length+16384>128*1024)throw new InvalidDataException("Room part exceeds budget "+name);
         File.WriteAllBytes(Path.Combine(disc,name+".dndmodel"),package);
     }
 }
