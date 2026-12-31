@@ -4,9 +4,9 @@
     "net8.0": {
       "DolphinDotNet.Core": {
         "type": "Direct",
-        "requested": "[0.1.0-preview.441.1, 0.1.0-preview.441.1]",
-        "resolved": "0.1.0-preview.441.1",
-        "contentHash": "nwlmPHPfANh/sJJ41pgc0bJHf7bG5oO8oCbzTOCDlZwthpBFM7qljASpyg1ilJHiZwHACCNn5c0t23huEawd8Q=="
+        "requested": "[0.3.0, 0.3.0]",
+        "resolved": "0.3.0",
+        "contentHash": "kbLV+zaSp7ykf+bmg6DWYhXWpef3dfzEkeSSv9khw9k7oL0yTHyzjx8bZYwBMoJ1+6JkycgPv5ZvU6TF+Pj7mQ=="
       }
     }
   }

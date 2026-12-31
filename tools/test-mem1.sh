@@ -15,8 +15,8 @@ else
     assembly="$project/bin/Release/net8.0/AnimalTown.Mem1Smoke.dll"
     dotnet "$assembly"
     sdk=$(dotnet msbuild game/AnimalTown.GameCube -nologo -getProperty:_DndPackageRoot)
-    dotnet "$sdk/tools/compiler/DolphinDotNet.Compiler.dll" --bundle "$assembly" "$native"
-    git apply --directory="$native" tools/sdk-dndm-v3.patch
+    # The host harness links STW and GC sources outside managed reachability.
+    dotnet "$sdk/tools/compiler/DolphinDotNet.Compiler.dll" --bundle "$assembly" "$native" --native-features full
     python3 tools/patch-managed-allocator.py "$native" --mem1-fixture
     python3 tools/patch-native-model-io.py "$native"
 fi

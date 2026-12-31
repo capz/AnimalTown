@@ -4,7 +4,6 @@ import re
 import shutil
 import sys
 from sdk_model_policy import keep_original_model_package
-from sdk_cmpr import patch_model_texture_format
 
 root=Path(sys.argv[1])
 header=root/'include/dnd_managed.h'
@@ -75,7 +74,6 @@ if graphics_source.exists():
     graphics_source.write_text(graphics.replace('static unsigned overlay_serial;', 'static unsigned overlay_serial;\nuint32_t animaltown_graphics_presentations(void){return overlay_serial;}'))
 # Retain exact resident geometry/skin/animation while dropping source textures.
 # All streaming/copy operations must reject the opt-in compact representation.
-patch_model_texture_format(root)
 model_source=root/'source/model.c'
 model=keep_original_model_package(model_source.read_text())
 anchor='/* Texture payloads are immutable and shared across independently loaded models.'

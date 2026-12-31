@@ -2,7 +2,18 @@ param([string]$Root,[string]$NativeDirectory='out/native',[switch]$SkipTests,[sw
 $ErrorActionPreference='Stop'
 $nativeRoot=[IO.Path]::GetFullPath((Join-Path $Root $NativeDirectory))
 if(!$nativeRoot.StartsWith([IO.Path]::GetFullPath($Root).TrimEnd([IO.Path]::DirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar,[StringComparison]::Ordinal)){throw 'Native bundle must stay inside the workspace'}
-& (Join-Path $PSScriptRoot 'apply-model-format.ps1') $nativeRoot
+# The game uses cooked models. Only the UV diagnostic needs the standalone
+# topology helper from the SDK's source import module. The generated Makefile
+# excludes unselected SDK filenames, so stage it as a game translation unit.
+$uvSource=Join-Path $Root 'out/sdk-native/source/model_uv_topology.c'
+Copy-Item -LiteralPath $uvSource -Destination (Join-Path $nativeRoot 'source/animaltown_uv_topology.c') -Force
+# Keep the loader and UV diagnostics small in permanent MEM1. Pose evaluation
+# and GX submission keep the normal speed optimizations.
+foreach($unit in @('model.c','animaltown_uv_topology.c')){
+    $path=Join-Path $nativeRoot "source/$unit"
+    $cold="#if defined(__GNUC__) && (defined(__PPC__) || defined(__powerpc__))`n#pragma GCC optimize (`"Os`")`n#endif`n"
+    [IO.File]::WriteAllText($path,$cold+[IO.File]::ReadAllText($path))
+}
 $generatedPath=Join-Path $nativeRoot 'source/generated_program.c'
 # Forward sparse acceptance markers before the SDK's overlay truncates them.
 & python3 (Join-Path $Root 'tools/patch-residency-trace.py') $nativeRoot

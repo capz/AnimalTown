@@ -44,7 +44,7 @@ assert read=='''int dnd_fs_read_native(int token, void *data, int count) {
   if (n < 0) { fail(errno, "Read failed."); return -1; }
   return (int)n;
 }''', 'Pinned native read boundary changed'
-barrier=function(storage,'static void storage_barrier(void) {')
+barrier=function(storage,'static void storage_barrier(void) {\n')
 assert barrier=='''static void storage_barrier(void) {
     while(atomic_load_explicit(&asset_io_busy,memory_order_acquire)) {
         if(dnd_async_wait_external)dnd_async_wait_external();

@@ -2225,6 +2225,15 @@
         "Keep lighting on the indexed GameCube drawing path for eligible meshes.",
         "Validate packed geometry, animation and shared textures during the build."
       ]
+    },
+    {
+      "id": "sdk-030-native-models",
+      "lines": [
+        "Use the new GameCube runtime for models and keyboard input.",
+        "Load packed models through DolphinDotNet 0.3.0.",
+        "Use the matching Hypercube renderer and asset converter.",
+        "Verify the native loader, model memory limits and controller input with the updated test suite."
+      ]
     }
   ]
 }

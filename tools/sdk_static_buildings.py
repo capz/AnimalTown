@@ -70,7 +70,7 @@ def patch_static_buildings(root, model):
     if(!copy)return false;
     memcpy(copy,data,t->size);
   }''', False)
-    patch('  int file = m->file;\n  m->file = 0;\n  drop_textures(m);', '  town_static_cleanup(m);')
+    patch('#ifdef DND_FEATURE_MODEL_FILES\n  int file = m->file;\n  m->file = 0;\n#endif\n  drop_textures(m);', '  town_static_cleanup(m);')
     patch('  Reader r[6];', '  TownStaticLoad *load=town_static_load(m);')
     patch('''    if (type != i + 1 || off % 32 || off < last || off > m->length ||''',
           '''    if(load){

@@ -50,9 +50,7 @@ function VerifyNativeNetworking([string]$Directory){
 }
 Run dotnet @('build', 'tools/AnimalTown.Tools', '-c', 'Release', '-v', 'quiet')
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','buildings',$projectRoot)
-& ./tools/stage-model-converter.ps1
-$modelConverter='out/model-converter/DolphinDotNet.Assets.dll'
-& ./tools/stage-model-validation.ps1
+Run dotnet @('tool','restore')
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','audit',$projectRoot)
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','prune-model-variants',$projectRoot)
 $buildingImports=Get-Content out/building-assets.json -Raw|ConvertFrom-Json -AsHashtable
@@ -112,7 +110,7 @@ if (!$SkipAssets) {
         # villager's stored maps at 128px, including the explicit 256 variant.
         if($assetMap[$name].StartsWith('villagers/')){$importEdge=128}
         if($buildingImports.ContainsKey($name) -and ($name.StartsWith('shop-') -or $name.StartsWith('koban-')) -and $textureEdge -eq 128){$importEdge=32}
-        $importArguments=@($modelConverter,'model',"out/prepared/$name.glb","out/disc/$name$suffix.dndmodel",'--texture-limit',"$importEdge",'--mip-levels','2','--compile-gx-materials')
+        $importArguments=@('tool','run','dnd-assets','--','model',"out/prepared/$name.glb","out/disc/$name$suffix.dndmodel",'--texture-limit',"$importEdge",'--mip-levels','2','--compile-gx-materials')
         if($assetMap[$name].StartsWith('villagers/villager_')){$importArguments+='--allow-material-approximation'}
         Run dotnet $importArguments
         Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-native',$projectRoot,"out/disc/$name$suffix.dndmodel")
@@ -125,7 +123,7 @@ $buildingVertexColorParts=foreach($name in ($buildingImports.Keys|Sort-Object)){
     if($name.EndsWith('-exterior-closed')){continue}
     $stem="$name-vertex-color"
     $output="out/disc/$stem.dndmodel"
-    Run dotnet @($modelConverter,'model',"out/derived-buildings/$stem.glb",$output,'--compile-gx-materials') | Out-Host
+    Run dotnet @('tool','run','dnd-assets','--','model',"out/derived-buildings/$stem.glb",$output,'--compile-gx-materials') | Out-Host
     Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-native',$projectRoot,$output) | Out-Host
     $output
 }
@@ -156,8 +154,8 @@ if($testBuildings){
     # Closed composites remain cooked comparison assets. Runtime reuses the seven
     # exterior/door/interior parts, so only those enter its retained memory budget.
     $buildingResidentParts=@($buildingNativeParts|Where-Object{$_ -notlike '*-exterior-closed-tex128.dndmodel'})
-    RunNative '.' 'python3' @('out/model-validation/building-closed-equivalence.py','out/disc','.')
-    RunNative '.' 'sh' (@('-c','cc -std=c11 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/sdk-native/include out/model-validation/native-building-assets.c out/sdk-native/source/model.c out/sdk-native/source/model_animation.c out/sdk-native/source/verified_copy.c out/sdk-native/source/aram.c -Wl,--gc-sections -lm -o /tmp/animaltown-building-assets && /tmp/animaltown-building-assets "$@"','building-assets')+$buildingNativeParts)
+    RunNative '.' 'python3' @('tests/building-closed-equivalence.py','out/disc')
+    RunNative '.' 'sh' (@('-c','cc -std=c11 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/sdk-native/include tests/native-building-assets.c out/sdk-native/source/model.c out/sdk-native/source/model_animation.c out/sdk-native/source/verified_copy.c out/sdk-native/source/aram.c -Wl,--gc-sections -lm -o /tmp/animaltown-building-assets && /tmp/animaltown-building-assets "$@"','building-assets')+$buildingNativeParts)
     # Exercise the opt-in static retention patch with the real cooked parts after
     # AOT/native patching below; the pinned SDK test above remains independent.
 }
@@ -166,7 +164,7 @@ if($testModels){
     $villagerModels=@(Get-ChildItem out/disc -Filter '*-tex64-mip0.bin' | ForEach-Object {"out/disc/"+$_.Name.Replace('-tex64-mip0.bin','-tex128.dndmodel')})
     $villagerModels+=@($lodAudit.models|ForEach-Object {"out/disc/$($_.species)-lod1-tex128.dndmodel"})
     $actorWindingParts=$villagerModels+$authoredModels
-    RunNative '.' 'sh' (@('-c','cc -std=c11 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/sdk-native/include out/model-validation/native-model-winding.c out/sdk-native/source/model.c out/sdk-native/source/model_animation.c out/sdk-native/source/verified_copy.c out/sdk-native/source/aram.c -Wl,--gc-sections -lm -o /tmp/animaltown-model-winding && /tmp/animaltown-model-winding "$@"','model-winding')+$actorWindingParts)
+    RunNative '.' 'sh' (@('-c','cc -std=c11 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/sdk-native/include tests/native-model-winding.c out/sdk-native/source/model.c out/sdk-native/source/model_animation.c out/sdk-native/source/verified_copy.c out/sdk-native/source/aram.c -Wl,--gc-sections -lm -o /tmp/animaltown-model-winding && /tmp/animaltown-model-winding "$@"','model-winding')+$actorWindingParts)
     RunNative '.' 'sh' (@('-c','cc -std=c11 -O2 -Wall -Wextra -Werror tools/test-native-model-metadata.c -o /tmp/animaltown-model-metadata && /tmp/animaltown-model-metadata "$@"','model-metadata')+$authoredModels)
 }
 # Validate admission peaks and sampled animation error with the exact shipped
@@ -176,7 +174,7 @@ foreach($species in @('fox','bunny','giraffe','cat','hamster','spaniel')){
     $modelPeakArguments+=@('--pair',"out/disc/$species-tex128.dndmodel","out/disc/$species-lod1-tex128.dndmodel","out/$species-lod1-map.bin")
 }
 foreach($species in @('tiger','chihuahua','wolf','horse')){$modelPeakArguments+="out/disc/$species-tex128.dndmodel"}
-RunNative '.' 'sh' (@('-c','cc -DANIMALTOWN_MODEL_PEAK_RETAIN -std=c11 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/sdk-native/include out/model-validation/native-model-memory-peaks.c out/sdk-native/source/model.c out/sdk-native/source/model_animation.c out/sdk-native/source/verified_copy.c out/sdk-native/source/aram.c -Wl,--gc-sections,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=aligned_alloc,--wrap=free -lm -o out/native-model-memory-peaks && out/native-model-memory-peaks "$@" > out/model-native-peak-audit.jsonl','model-memory-peaks')+$modelPeakArguments)
+RunNative '.' 'sh' (@('-c','cc -DANIMALTOWN_MODEL_PEAK_RETAIN -std=c11 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/sdk-native/include tests/native-model-memory-peaks.c out/sdk-native/source/model.c out/sdk-native/source/model_animation.c out/sdk-native/source/verified_copy.c out/sdk-native/source/aram.c -Wl,--gc-sections,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=aligned_alloc,--wrap=free -lm -o out/native-model-memory-peaks && out/native-model-memory-peaks "$@" > out/model-native-peak-audit.jsonl','model-memory-peaks')+$modelPeakArguments)
 # These appearances have their own package-specific admission catalog and UV
 # layouts. Exercise every supplied level without the playable-species catalog.
 RunNative '.' 'sh' (@('-c','out/native-model-memory-peaks "$@" > out/authored-model-native-peak-audit.jsonl','authored-model-memory-peaks')+$authoredModels)
@@ -215,14 +213,14 @@ Run dotnet @("$sdkRoot/tools/compiler/DolphinDotNet.Compiler.dll",'--bundle','ga
 VerifyNativeNetworking 'out/native'
 & (Join-Path $PSScriptRoot 'patch-native.ps1') -Root $projectRoot @memoryOptions -SkipTests:(!$testPatches)
 if($testBuildings){
-    RunNative '.' 'sh' (@('-c','cc -DANIMALTOWN_RETAIN_BUILDINGS -std=c11 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/native/include out/model-validation/native-building-assets.c out/native/source/model.c out/native/source/model_animation.c out/native/source/verified_copy.c out/native/source/aram.c -Wl,--gc-sections -lm -o out/native-building-retained && out/native-building-retained "$@"','building-retained')+$buildingResidentParts)
+    RunNative '.' 'sh' (@('-c','cc -DANIMALTOWN_RETAIN_BUILDINGS -std=c11 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/native/include tests/native-building-assets.c out/native/source/model.c out/native/source/model_animation.c out/native/source/verified_copy.c out/native/source/aram.c -Wl,--gc-sections -lm -o out/native-building-retained && out/native-building-retained "$@"','building-retained')+$buildingResidentParts)
     RunNative '.' './out/native-building-retained' $buildingVertexColorParts
     RunNative '.' 'bash' @('tools/test-mem1.sh','--staged','out/native','--buildings')
 }
 if($testModels){
     RunNative '.' 'sh' (@('-c','cc -std=c11 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/native/include -Iout/native/source tools/test-villager-mips.c out/native/source/model_animation.c out/native/source/verified_copy.c out/native/source/aram.c -Wl,--gc-sections -lm -o /tmp/animaltown-villager-mips && /tmp/animaltown-villager-mips "$@"','villager-mips')+$villagerModels)
     $residentNativeModels=@(@('fox','bunny','giraffe','cat','hamster','spaniel')|ForEach-Object{"out/disc/$($_)-tex128.dndmodel"})
-    RunNative '.' 'sh' (@('-c','cc -std=c11 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/native/include out/model-validation/native-resident-models.c out/native/source/model.c out/native/source/model_animation.c out/native/source/verified_copy.c out/native/source/aram.c -Wl,--gc-sections -lm -o /tmp/animaltown-resident-models && /tmp/animaltown-resident-models "$@"','resident-models')+$residentNativeModels)
+    RunNative '.' 'sh' (@('-c','cc -std=c11 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Iout/native/include tests/native-resident-models.c out/native/source/model.c out/native/source/model_animation.c out/native/source/verified_copy.c out/native/source/aram.c -Wl,--gc-sections -lm -o /tmp/animaltown-resident-models && /tmp/animaltown-resident-models "$@"','resident-models')+$residentNativeModels)
 }
 function CompileNative([string]$Directory,[string]$Target){
 $nativeOutput=[IO.Path]::GetFullPath((Join-Path $projectRoot $Directory))

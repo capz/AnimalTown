@@ -16,7 +16,7 @@ def replace_once(path,old,new):
     assert s.count(old)==1,(str(path),old,s.count(old))
     path.write_text(s.replace(old,new,1))
 
-for name in ('native-texture-preload.h','native-tmem-layout.h','dnd_gx_preload.h','dnd_gx_profile.h'):
+for name in ('native-texture-preload.h','native-tmem-layout.h'):
     shutil.copyfile(here/name,root/'include'/name)
 shutil.copyfile(here/'native-texture-preload.c',root/'source/animaltown_texture_preload.c')
 

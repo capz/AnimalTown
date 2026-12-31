@@ -51,11 +51,11 @@ deletion and legacy migration keep their synchronous checks.
 Oversized or fragmented batches use the ordered record writer. Changed
 inbox pages retain their own publication and repair order.
 
-The original record engine is from DolphinDotNet (SDK PR 187), pinned by the
-`vendor/card-store-sdk` gitlink. It is source-linked until a matching SDK package
-can be consumed; this avoids changing the game's pinned renderer/compiler and
-engine dependency versions. Its native adapter/bridge are included by the guarded
-native patch, rather than implementing a second record engine in AnimalTown.
+The game uses the record engine shipped with DolphinDotNet 0.3.0. The
+`vendor/card-store-sdk` gitlink tracks the same revision for the source-based
+card and controller checks. The guarded native build installs the game-specific
+card adapter and bridge.
+
 Initialize the submodule with `git submodule update --init vendor/card-store-sdk`.
 
 The shared archive reserves 34 standard 8 KiB card blocks: two for browser metadata and

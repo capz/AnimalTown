@@ -27,18 +27,16 @@ to preserve tiled UVs. Meshes with up to 65,536 vertices use 16-bit indices.
 Rebuild cooked assets before using `-SkipAssets` on an older checkout.
 Readers reject packages from earlier versions.
 
-The pinned SDK predates v3. `tools/stage-model-converter.ps1` builds the
-writer from a patched copy of the SDK submodule under `out/model-converter`.
-The build applies `tools/sdk-dndm-v3.patch` to staged native sources for host
-checks, disc and Depot builds. EyeStudy also uses the staged writer and
-reader. `tools/stage-model-validation.ps1` applies `tools/model-validation.patch`
-to a copy of the pinned probes under `out/model-validation`. These steps leave
-the installed packages, submodule and validation checkout unchanged.
+AnimalTown and EyeStudy use DolphinDotNet.Assets 0.3.0 to cook models and
+the matching SDK to read and draw them. Run `dotnet tool restore` for direct
+access to `dotnet tool run dnd-assets`. The console build restores the
+tool automatically. Run `pwsh tools/restore-validation.ps1` to install the
+matching host probes in `tests/`.
 
-Retire the writer and reader patches together when the SDK pin supports v3.
-Retire the probe patch when the validation pin supports v3. The game compiles
-the loader and UV diagnostics for size on PowerPC and keeps the normal compiler
-settings for animation and drawing.
+The game compiles the loader and UV diagnostics for size on PowerPC and keeps
+the normal compiler settings for animation and drawing. The diagnostics use
+the SDK's standalone topology helper, so the console bundle can omit the
+source-format importers.
 
 Run `bash tools/test-room-assets.sh` after cooking the assets and staging
 the native SDK to check direct file reads, model budgets and cleanup. After

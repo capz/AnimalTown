@@ -1,27 +1,26 @@
 # NuGet rendering services
 
-AnimalTown builds without engine or SDK source submodules. It consumes
-`Capz.Hypercube.GameCube` and `Capz.Hypercube.Core` **0.1.0-preview.58.1**, paired
+AnimalTown uses published engine and SDK packages. It consumes
+`Capz.Hypercube.GameCube` and `Capz.Hypercube.Core` **0.1.0-preview.61.1**, paired
 with `DolphinDotNet.Sdk`, GameCube/Core and the Assets tool
-**0.1.0-preview.441.1**. global.json pins the SDK; exact PackageReference versions,
+**0.3.0**. `global.json` pins the SDK. Exact PackageReference versions,
 committed package locks and the local tool manifest pin the runtime/tool graph.
 NuGet.Config uses NuGet.org only. Package licenses are GPL-2.0-only.
 
-The published engine packages come from `195340c32985ae7f39c62d537f3a21ca7679cf11`
-and require the exact SDK runtime from `0ec35c712d1b6e499bedc365cc487c9f1b1bd3bc`.
+The published engine packages come from `ba43f847069c52de62ceda07e4db26a01033d59e`
+and require the exact SDK runtime from `1d1ff97673ed4338f51817b82cd9bf57e4b22fb5`.
 The SDK's dedicated asynchronous DNMD worker lets AnimalTown's cooked-model
 loading discard unused source-format importers from the executable while
 preserving cancellation, loading budgets and memory guards.
 
 `tools/resolve-packages.ps1` resolves the installed SDK through MSBuild and copies
-native test support into out/. The packaged compiler generates a private native
-bundle; `patch-native.ps1` applies the game's RTC, card, font-page and debug
-bridges only there. It checks expected signatures and preserves the 4 MiB managed
-heap. No global package files are patched. Offline imaging references the Imaging
-assembly shipped inside the pinned Assets package via PackageDownload, with its
-matching SkiaSharp dependencies; it does not compile SDK sources. BUILD.txt
-records package versions, source commits and the game package-lock SHA256.
-The SDK managed-heap build setting retains AnimalTown's 4 MiB budget; package source arrays are not rewritten. Native object cache identity includes the SDK package content hash. Packaged
+native test support into `out/`. The packaged compiler generates a private
+native bundle. `patch-native.ps1` applies the game's RTC, card, font-page and
+debug bridges there and sets the managed heap to 6 MiB. The NuGet cache stays
+unchanged. Offline imaging uses the Imaging assembly in the pinned Assets
+package via PackageDownload. BUILD.txt records package versions, source commits
+and the game package-lock SHA256. Native object cache identity includes the
+SDK package content hash. Packaged
 source timestamps alone cannot invalidate objects after an SDK ABI change.
 
 ## Adopted services
