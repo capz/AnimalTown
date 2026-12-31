@@ -20,7 +20,7 @@ internal static class ModelTextureMipChecks
         byte[] rgba=new byte[64*64*4];
         for(int i=0;i<64*64;i++){rgba[i*4]=(byte)(i%64*4);rgba[i*4+1]=(byte)(i/64*4);rgba[i*4+3]=255;}
         TexturePixels.Encode(rgba,64,64,6).CopyTo(tx,32+65536);
-        return ModelLodCooker.Package(sections,2);
+        return ModelLodCooker.Package(sections);
     }
     internal static void Run()
     {
@@ -30,7 +30,7 @@ internal static class ModelTextureMipChecks
         var opaque=ModelLodCooker.Sections(original);
         for(int tile=32;tile<opaque[3].Length;tile+=64)
             for(int j=0;j<32;j+=2)opaque[3][tile+j]=255;
-        byte[] packed=ModelTextureCook.Cook(ModelLodCooker.Package(opaque,2),streamed:true);
+        byte[] packed=ModelTextureCook.Cook(ModelLodCooker.Package(opaque),streamed:true);
         Check(ModelTextureCook.Cook(packed,streamed:true)==packed,"Second cook changed the CMPR chain");
         byte[] resident=ModelTextureMips.Split(packed,out var medium,out var fine);
         var baseTexture=ModelLodCooker.Sections(resident)[3];
@@ -39,7 +39,7 @@ internal static class ModelTextureMipChecks
             BinaryPrimitives.ReadUInt32BigEndian(resident.AsSpan(116))==ModelMemoryPlan.Hash(medium)&&
             BinaryPrimitives.ReadUInt32BigEndian(resident.AsSpan(120))==ModelMemoryPlan.Hash(fine),"CMPR descriptor or page hash");
         opaque[3][32+65536]=0;
-        byte[] cutout=ModelLodCooker.Package(opaque,2);
+        byte[] cutout=ModelLodCooker.Package(opaque);
         Check(ModelTextureCook.Cook(cutout,streamed:true)==cutout,"Filtered cutout chain lost coverage");
         byte[] emissive=Fixture(emissionOnly:true);
         try{ModelTextureMips.Split(emissive,out _,out _);throw new Exception("Unlit atlas accepted");}catch(InvalidDataException){}
@@ -48,12 +48,12 @@ internal static class ModelTextureMipChecks
         var mixed=ModelLodCooker.Sections(original);
         void SetField(int at,int value)=>BinaryPrimitives.WriteInt32BigEndian(mixed[2].AsSpan(4+at),value);
         SetField(32,0);SetField(36,2);
-        byte[] combined=ModelLodCooker.Package(mixed,2);
+        byte[] combined=ModelLodCooker.Package(mixed);
         Check(!VillagerLighting.Normalize(combined),"A material with its own lit base lost its emission");
         SetField(20,3); // alpha test and unlit
-        byte[] flagged=ModelLodCooker.Package(mixed,2);
+        byte[] flagged=ModelLodCooker.Package(mixed);
         SetField(20,1);
-        Check(VillagerLighting.Normalize(flagged)&&flagged.SequenceEqual(ModelLodCooker.Package(mixed,2)),"Only the unlit flag should be cleared");
+        Check(VillagerLighting.Normalize(flagged)&&flagged.SequenceEqual(ModelLodCooker.Package(mixed)),"Only the unlit flag should be cleared");
         byte[] record=new byte[EyeRecord.Length];
         "ATEY"u8.CopyTo(record);record[4]=1;record[6]=2;record[8]=6;record[9]=20;
         record[43]=record[51]=record[57]=record[59]=50;

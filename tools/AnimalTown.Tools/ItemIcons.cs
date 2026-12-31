@@ -49,6 +49,7 @@ internal static class ItemIcons
         var data=new byte[32+512*256*2];BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(0),0x58544e44);BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(4),1);BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(8),5);BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(12),512);BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(16),256);BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(20),data.Length-32);
         int at=32;for(int ty=0;ty<256;ty+=4)for(int tx=0;tx<512;tx+=4)for(int y=ty;y<ty+4;y++)for(int x=tx;x<tx+4;x++)
         {var p=bitmap.GetPixel(x,y);ushort value=p.Alpha>=224?(ushort)(0x8000|((p.Red>>3)<<10)|((p.Green>>3)<<5)|(p.Blue>>3)):(ushort)(((p.Alpha>>5)<<12)|((p.Red>>4)<<8)|((p.Green>>4)<<4)|(p.Blue>>4));data[at++]=(byte)(value>>8);data[at++]=(byte)value;}
+        BrandTextureAssets.NormalizeAtlas(data);
         File.WriteAllBytes(Path.Combine(root,"out/disc/item-icons.dndtex"),data);
     }
 }

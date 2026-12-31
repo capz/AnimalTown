@@ -130,7 +130,8 @@ static void check_package(const char *path,DndArray *eyes){
     put(bytes+96,5);expect(eyes,saved,false);put(bytes+96,6);
     put(bytes+8,length-1);expect(eyes,saved,false);put(bytes+8,length);
     bytes[0]^=1;expect(eyes,saved,false);bytes[0]^=1;
-    put(bytes+4,3);expect(eyes,saved,false);put(bytes+4,2);
+    put(bytes+4,1);expect(eyes,saved,false);
+    put(bytes+4,2);expect(eyes,saved,false);put(bytes+4,3);
     fixture.nodes=0;expect(eyes,saved,false);
     fixture.nodes=dnd_model_u32(bytes+dnd_model_u32(bytes+20));
     fixture.ready=false;expect(eyes,saved,false);fixture.ready=true;

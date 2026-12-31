@@ -150,8 +150,8 @@ internal static class TextureCache
         int format=TexturePixels.Int(page,8);
         int width=TexturePixels.Width(page),height=TexturePixels.Height(page);
         byte[] pixels;
-        if(format==2){
-            // The font cooker already writes white GX IA4 tiles. Preserve them in
+        if(format==2||format==5){
+            // Fonts and color atlases are cooked into canonical GX tiles. Preserve them in
             // both MEM1 and ARAM without expanding the page into a temporary RGBA array.
             if(backing==null)return Texture2D.FromPackage(page,true);
             pixels=new byte[page.Length-32];

@@ -440,12 +440,9 @@ def generate(root):
         if data["type"]==2 and data["id"]!="koban":
             raise ValueError("Stable building type 2 is already assigned; do not renumber existing saves")
     png=atlas_png()
-    tex=root/"assets/textures/buildings/koban/koban-atlas.png"
-    tex.parent.mkdir(parents=True,exist_ok=True)
-    tex.write_bytes(png)
     out=root/"assets/models/buildings/koban"
     inside=root/"assets/models/interiors/koban"
-    meshes={out/"exterior.glb":exterior(),out/"door.glb":door(),inside/"door.glb":door(),inside/"floor.glb":floor()}
+    meshes={out/"exterior.glb":exterior(),out/"door.glb":door(),inside/"floor.glb":floor()}
     meshes.update({inside/(name+".glb"):wall(name) for name in ("north","east","south","west")})
     # Furniture collision must enclose its actual authored geometry, including
     # counter lips, labels and handles, without blocking the centre aisle.

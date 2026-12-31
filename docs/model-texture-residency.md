@@ -15,12 +15,9 @@ RGBA8, and 0x0e00 and 0x0e01 select CMPR. Every mip has independent 8×8 tile
 padding, including a 4×4 tail. Unknown formats and inconsistent byte counts
 are rejected.
 
-The SDK implementation is tracked in [DolphinDotNet #215](https://github.com/capz/DolphinDotNet/pull/215).
-With the pinned preview.441.1 package, the game
-build uses a local copy of the offline encoder, two GX headers, and a
-checked backport in `tools/sdk_cmpr.py`. The latter touches only the staged
-host and console runtimes. Remove those copies and the hooks together when
-upgrading to an SDK with native support.
+The game uses the CMPR encoder from the Imaging assembly shipped with
+DolphinDotNet.Assets 0.3.0. The matching SDK supplies the model texture
+reader, sampler and GX headers for texture preloading.
 
 ## Cooking and display quality
 

@@ -1,3 +1,4 @@
+using AnimalTown;
 using System.Buffers.Binary;
 
 // Normalize cooked DNMD faces to the same clockwise GX convention as generated
@@ -10,29 +11,30 @@ internal static class NativeModelWinding
     internal static int Normalize(byte[] bytes)
     {
         int Read(int at)=>checked((int)BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(at,4)));
-        float Float(int at)=>BitConverter.Int32BitsToSingle(unchecked((int)BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(at,4))));
-        void Put(int at,int value)=>BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(at,4),(uint)value);
         uint Hash(int at,int length){uint h=2166136261;for(int i=at;i<at+length;i++)h=unchecked((h^bytes[i])*16777619);return h;}
-        if(bytes.Length<160||Read(0)!=0x444e444d||Read(8)!=bytes.Length||Read(12)!=6)throw new InvalidDataException("Invalid model package");
+        if(bytes.Length<160||Read(0)!=0x444e444d||Read(4)!=3||Read(8)!=bytes.Length||Read(12)!=6)throw new InvalidDataException("Invalid model package");
         const int directory=32;int start=Read(directory+4),length=Read(directory+8);
-        if(start<160||length<4||start>bytes.Length-length||BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(directory+12,4))!=Hash(start,length))throw new InvalidDataException("Invalid model mesh section");
+        if(start<160||start%32!=0||length<4||start>bytes.Length-length||BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(directory+12,4))!=Hash(start,length))throw new InvalidDataException("Invalid model mesh section");
         int count=Read(start),at=start+4,changed=0;if(count<1||count>4096)throw new InvalidDataException("Model mesh count");
         for(int mesh=0;mesh<count;mesh++){
-            if(at>start+length-44)throw new InvalidDataException("Truncated model mesh");
-            int vertices=Read(at+12),indices=Read(at+16);if(vertices<1||vertices>65535||indices<3||indices>196605||indices%3!=0)throw new InvalidDataException("Model mesh bounds");
-            int data=at+44;at=checked(data+vertices*80);if(at>start+length-indices*4)throw new InvalidDataException("Truncated model indices");
-            for(int i=0;i<indices;i+=3){
-                int ia=Read(at+i*4),ib=Read(at+(i+1)*4),ic=Read(at+(i+2)*4);
-                if((uint)ia>=vertices||(uint)ib>=vertices||(uint)ic>=vertices)throw new InvalidDataException("Model vertex index");
-                int a=data+ia*80,b=data+ib*80,c=data+ic*80;
-                double ux=(double)Float(b)-Float(a),uy=(double)Float(b+4)-Float(a+4),uz=(double)Float(b+8)-Float(a+8);
-                double vx=(double)Float(c)-Float(a),vy=(double)Float(c+4)-Float(a+4),vz=(double)Float(c+8)-Float(a+8);
-                double nx=(double)Float(a+12)+Float(b+12)+Float(c+12),ny=(double)Float(a+16)+Float(b+16)+Float(c+16),nz=(double)Float(a+20)+Float(b+20)+Float(c+20);
+            var layout=new ModelMeshLayout(bytes,at,start+length);
+            var vertices=new ModelVertices(bytes,layout);
+            for(int i=0;i<layout.Indices;i+=3){
+                int ia=layout.Index(bytes,i),ib=layout.Index(bytes,i+1),ic=layout.Index(bytes,i+2);
+                var a=vertices.Position(ia);var b=vertices.Position(ib);var c=vertices.Position(ic);
+                var na=vertices.Normal(ia);var nb=vertices.Normal(ib);var nc=vertices.Normal(ic);
+                double ux=(double)b.X-a.X,uy=(double)b.Y-a.Y,uz=(double)b.Z-a.Z;
+                double vx=(double)c.X-a.X,vy=(double)c.Y-a.Y,vz=(double)c.Z-a.Z;
+                double nx=(double)na.X+nb.X+nc.X,ny=(double)na.Y+nb.Y+nc.Y,nz=(double)na.Z+nb.Z+nc.Z;
                 double dot=(uy*vz-uz*vy)*nx+(uz*vx-ux*vz)*ny+(ux*vy-uy*vx)*nz;
                 if(!double.IsFinite(dot))throw new InvalidDataException("Non-finite model triangle");
-                if(dot>0){Put(at+(i+1)*4,ic);Put(at+(i+2)*4,ib);changed++;}
+                if(dot>0){
+                    int width=layout.IndexSize,p=layout.IndexStart+(i+1)*width;
+                    for(int j=p;j<p+width;j++)(bytes[j],bytes[j+width])=(bytes[j+width],bytes[j]);
+                    changed++;
+                }
             }
-            at+=indices*4;
+            at=layout.End;
         }
         if(at!=start+length)throw new InvalidDataException("Model mesh trailing bytes");
         BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(directory+12,4),Hash(start,length));return changed;

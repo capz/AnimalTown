@@ -60,7 +60,7 @@ static bool town_static_begin(DndModel *m,const TownStaticAsset *asset){
 static bool town_static_directory(DndModel *m,TownStaticLoad *s){
     const unsigned char *p=s->metadata;
     unsigned version=dnd_model_u32(p+4);
-    if(dnd_model_u32(p)!=0x444e444du||(version!=1&&version!=2)||
+    if(dnd_model_u32(p)!=0x444e444du||version!=3||
        dnd_model_u32(p+8)!=m->length||dnd_model_u32(p+12)!=6||
        dnd_model_u32(p+112)==0x41544d33u)return false;
     unsigned end=160;

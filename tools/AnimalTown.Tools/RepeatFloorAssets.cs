@@ -14,8 +14,7 @@ internal static class RepeatFloorAssets
         string output=Path.Combine(root,"out/disc");Directory.CreateDirectory(output);
         string forced=(string)config["season"]!;int force=forced=="auto"?-1:Array.IndexOf(new[]{"spring","summer","fall","winter"},forced);if(force<0&&forced!="auto")throw new InvalidDataException("Unknown floor season");
         File.WriteAllBytes(Path.Combine(output,"terrain.cfg"),BitConverter.GetBytes(force));
-        string retired=Path.Combine(root,"out/retired-terrain");Directory.CreateDirectory(retired);
-        foreach(string pattern in new[]{"terrain-*.bin","terrain-*.dndtex","floor-*.bin","floor-*.dndtex"})foreach(string old in Directory.GetFiles(output,pattern))File.Move(old,Path.Combine(retired,Path.GetFileName(old)),true);
+        foreach(string pattern in new[]{"terrain-*.bin","terrain-*.dndtex","floor-*.bin","floor-*.dndtex"})foreach(string old in Directory.GetFiles(output,pattern))File.Delete(old);
         if(config["neutralFloor"]!=null){NeutralFloorAssets.Build(root,config,output);return;}
         var provenance=new List<object>();
         foreach(string season in new[]{"spring","summer","fall","winter"}){
@@ -34,7 +33,7 @@ internal static class RepeatFloorAssets
                 var slots=new List<int>();
                 for(int variant=0;variant<Math.Max(1,sources.Count);variant++){
                     byte[] package;string? imageFile=null,imageSha=null;int[]? crop=null;
-                    if(sources.Count==0){using var solid=new SKBitmap(4,4);solid.Erase(SKColor.Parse((string?)(style["color"]??baseStyle["color"])??"#808080"));package=Encode(solid,new SKRectI(0,0,4,4));}
+                    if(sources.Count==0){using var solid=new SKBitmap(4,4);solid.Erase(SKColor.Parse((string?)(style["color"]??baseStyle["color"])??"#808080"));package=CookFloor(solid,new SKRectI(0,0,4,4));}
                     else{
                         var source=sources[variant]!;imageFile=(string)source["file"]!;string path=Path.GetFullPath(Path.Combine(root,imageFile));
                         if(!path.StartsWith(Path.GetFullPath(root)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Floor source escapes repository");
@@ -44,7 +43,7 @@ internal static class RepeatFloorAssets
                         var rect=source["rect"]?.AsArray();int x=rect==null?0:(int)rect[0]!,y=rect==null?0:(int)rect[1]!,w=rect==null?image.Width:(int)rect[2]!,h=rect==null?image.Height:(int)rect[3]!;
                         if(x<0||y<0||w<4||h<4||x+w>image.Width||y+h>image.Height)throw new InvalidDataException("Invalid floor source crop");
                         if(center){if(w%3!=0||h%3!=0)throw new InvalidDataException("Nine-slice floor source needs a 3x3 grid");x+=w/3;y+=h/3;w/=3;h/=3;}
-                        crop=new[]{x,y,w,h};package=Encode(image,new SKRectI(x,y,x+w,y+h));
+                        crop=new[]{x,y,w,h};package=CookFloor(image,new SKRectI(x,y,x+w,y+h));
                     }
                     string digest=Convert.ToHexString(SHA256.HashData(package));
                     if(!identifiers.TryGetValue(digest,out int slot)){slot=packages.Count;identifiers.Add(digest,slot);packages.Add(package);File.WriteAllBytes(Path.Combine(output,$"floor-{season}-{slot}.dndtex"),package);}
@@ -58,15 +57,18 @@ internal static class RepeatFloorAssets
             var patches=config["patches"]!.AsArray();writer.Write(patches.Count);
             foreach(var p in patches){writer.Write(Array.IndexOf(Names,(string)p!["surface"]!));writer.Write(Array.IndexOf(Names,(string)p["terrain"]!));foreach(string field in new[]{"x","z","width","height","border"})writer.Write((int)p[field]!);}
             File.WriteAllBytes(Path.Combine(output,$"floor-{season}.bin"),stream.ToArray());
-            int nativeBytes=0;foreach(var package in packages)nativeBytes+=FloorTexture.Prepare(package,fullMipChain:true).Length-32;
+            int nativeBytes=0;foreach(var package in packages)nativeBytes+=package.Length-32;
             if(nativeBytes>2*1024*1024)throw new InvalidDataException("Active repeating floor exceeds 2 MiB budget");
-            Console.WriteLine($"Repeat floor {season}: {packages.Count} unique sources, {nativeBytes} resident bytes with load-time compression/mips");
+            Console.WriteLine($"Repeat floor {season}: {packages.Count} unique sources, {nativeBytes} resident bytes with prebuilt GX levels");
         }
         File.WriteAllText(Path.Combine(root,"out/floor-sources.json"),JsonSerializer.Serialize(provenance,new JsonSerializerOptions{WriteIndented=true}));
     }
-    internal static byte[] Encode(SKBitmap image,SKRectI source)
+    internal static byte[] CookFloor(SKBitmap image,SKRectI source)
+        =>FloorTexture.Prepare(Encode(image,source,64));
+
+    internal static byte[] Encode(SKBitmap image,SKRectI source,int maximum=1024)
     {
-        int w=4,h=4;while(w*2<=source.Width&&w<1024)w*=2;while(h*2<=source.Height&&h<1024)h*=2;
+        int w=4,h=4;while(w*2<=source.Width&&w<maximum)w*=2;while(h*2<=source.Height&&h<maximum)h*=2;
         for(int y=source.Top;y<source.Bottom;y++)for(int x=source.Left;x<source.Right;x++)if(image.GetPixel(x,y).Alpha!=255)throw new InvalidDataException("Floor source must be opaque");
         using var sized=new SKBitmap(w,h,SKColorType.Rgba8888,SKAlphaType.Opaque);
         using(var canvas=new SKCanvas(sized))using(var bitmap=SKImage.FromBitmap(image))canvas.DrawImage(bitmap,source,new SKRect(0,0,w,h),new SKSamplingOptions(SKFilterMode.Linear));

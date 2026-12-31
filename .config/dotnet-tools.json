@@ -3,7 +3,7 @@
   "isRoot": true,
   "tools": {
     "dolphindotnet.assets": {
-      "version": "0.1.0-preview.441.1",
+      "version": "0.3.0",
       "commands": [
         "dnd-assets"
       ]

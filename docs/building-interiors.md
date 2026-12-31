@@ -45,8 +45,7 @@ and its asset layout. The cottage below remains the reusable house kit.
 assets/definitions/buildings/cottage_small.json
 assets/definitions/interiors/cottage_small.json
 assets/models/buildings/cottage_small/{exterior,door}.glb
-assets/models/interiors/cottage_small/{floor,north,east,south,west,door}.glb
-assets/textures/buildings/cottage_small/cottage-atlas.png
+assets/models/interiors/cottage_small/{floor,north,east,south,west}.glb
 ```
 
 Building definitions reference interior definitions independently. Definitions

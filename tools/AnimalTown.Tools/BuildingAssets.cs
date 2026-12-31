@@ -14,13 +14,13 @@ internal static class BuildingAssets
     internal static void Native(string path)=>NativeModelWinding.ConvertFile(path);
     internal static void GenerateShop(string root)
     {
-        string exterior=Path.Combine(root,"assets/models/buildings/town_shop"),interior=Path.Combine(root,"assets/models/interiors/town_shop"),textures=Path.Combine(root,"assets/textures/buildings/town_shop");
-        Directory.CreateDirectory(exterior);Directory.CreateDirectory(interior);Directory.CreateDirectory(textures);
+        string exterior=Path.Combine(root,"assets/models/buildings/town_shop"),interior=Path.Combine(root,"assets/models/interiors/town_shop");
+        Directory.CreateDirectory(exterior);Directory.CreateDirectory(interior);
         using var atlas=new SKBitmap(128,128);
         SKColor[] palette={new(233,215,170),new(52,124,107),new(130,82,49),new(104,111,106),new(250,218,128),new(190,151,103),new(155,199,193),new(246,236,204),new(66,72,58),new(178,77,52),new(213,163,88),new(224,211,166),new(255,247,222),new(102,144,86),new(66,109,117),new(160,110,81)};
         for(int y=0;y<128;y++)for(int x=0;x<128;x++){var c=palette[y/32*4+x/32];atlas.SetPixel(x,y,c);}
         byte[] png;using(var image=SKImage.FromBitmap(atlas))using(var encoded=image.Encode(SKEncodedImageFormat.Png,100))png=encoded.ToArray();
-        File.WriteAllBytes(Path.Combine(textures,"shop-atlas.png"),png);
+
         var body=new MeshData();
         body.Box(0,0,0,3,2.35f,.12f,0);body.Box(0,0,0,.12f,2.35f,3,0);body.Box(2.88f,0,0,.12f,2.35f,3,0);
         body.Box(0,0,2.88f,.95f,2.35f,.12f,0);body.Box(2.05f,0,2.88f,.95f,2.35f,.12f,0);body.Box(.95f,2.15f,2.88f,1.1f,.2f,.12f,0);
@@ -36,7 +36,7 @@ internal static class BuildingAssets
         body.Triangle(new(0,2.4f,0),new(1.5f,3.2f,0),new(3,2.4f,0),0);body.Triangle(new(3,2.4f,3),new(1.5f,3.2f,3),new(0,2.4f,3),0);
         Write(Path.Combine(exterior,"exterior.glb"),body,png);
         var door=new MeshData();door.Box(0,0,0,1.1f,2.15f,.08f,1);door.Box(.12f,.72f,.085f,.86f,1.26f,.01f,6);door.Box(.92f,.85f,.1f,.07f,.1f,.04f,4);
-        Write(Path.Combine(exterior,"door.glb"),door,png);Write(Path.Combine(interior,"door.glb"),door,png);
+        Write(Path.Combine(exterior,"door.glb"),door,png);
         var floor=new MeshData();floor.Box(0,-.08f,0,4,.08f,4,5);floor.Box(1.55f,.003f,3.3f,.9f,.01f,.65f,1);
         // Interior source frame is 4m; the shared renderer scales X/Z to 8m.
         // One shared island replaces twelve separate pedestals. Tiered wall
@@ -82,11 +82,11 @@ internal static class BuildingAssets
     }
     internal static void Generate(string root)
     {
-        string exterior=Path.Combine(root,"assets/models/buildings/cottage_small"),interior=Path.Combine(root,"assets/models/interiors/cottage_small"),textures=Path.Combine(root,"assets/textures/buildings/cottage_small");
-        Directory.CreateDirectory(exterior);Directory.CreateDirectory(interior);Directory.CreateDirectory(textures);
+        string exterior=Path.Combine(root,"assets/models/buildings/cottage_small"),interior=Path.Combine(root,"assets/models/interiors/cottage_small");
+        Directory.CreateDirectory(exterior);Directory.CreateDirectory(interior);
         using var atlas=new SKBitmap(128,128);SKColor[] palette={new(223,194,142),new(66,125,118),new(133,80,48),new(102,110,111),new(251,213,119),new(183,139,91),new(137,164,157),new(244,224,183),new(89,66,52),new(211,138,102),new(100,146,157),new(194,170,133),new(239,232,211),new(111,139,89),new(80,104,114),new(174,103,78)};
         for(int y=0;y<128;y++)for(int x=0;x<128;x++){var c=palette[y/32*4+x/32];int noise=((x*17+y*31)%7)-3;atlas.SetPixel(x,y,new SKColor((byte)Math.Clamp(c.Red+noise,0,255),(byte)Math.Clamp(c.Green+noise,0,255),(byte)Math.Clamp(c.Blue+noise,0,255)));}
-        byte[] png;using(var encoded=SKImage.FromBitmap(atlas).Encode(SKEncodedImageFormat.Png,100))png=encoded.ToArray();File.WriteAllBytes(Path.Combine(textures,"cottage-atlas.png"),png);
+        byte[] png;using(var encoded=SKImage.FromBitmap(atlas).Encode(SKEncodedImageFormat.Png,100))png=encoded.ToArray();
         var body=new MeshData();body.Box(0,0,0,3,2.5f,.15f,0);body.Box(0,0,0,.15f,2.5f,3,0);body.Box(2.85f,0,0,.15f,2.5f,3,0);body.Box(0,0,2.85f,.95f,2.5f,.15f,0);body.Box(2.05f,0,2.85f,.95f,2.5f,.15f,0);body.Box(.95f,2.15f,2.85f,1.1f,.35f,.15f,0);
         body.Box(1,.012f,3.12f,1,.025f,.72f,9);
         body.Box(-.05f,-.1f,-.05f,3.1f,.15f,3.1f,3);body.Box(.87f,0,3.01f,.08f,2.24f,.1f,2);body.Box(2.05f,0,3.01f,.08f,2.24f,.1f,2);body.Box(.87f,2.15f,3.01f,1.26f,.09f,.1f,2);
@@ -94,7 +94,7 @@ internal static class BuildingAssets
         body.Quad(new(-.18f,2.5f,-.18f),new(-.18f,2.5f,3.18f),new(1.5f,3.55f,3.18f),new(1.5f,3.55f,-.18f),1);
         body.Quad(new(1.5f,3.55f,-.18f),new(1.5f,3.55f,3.18f),new(3.18f,2.5f,3.18f),new(3.18f,2.5f,-.18f),1);
         body.Triangle(new(0,2.5f,0),new(1.5f,3.55f,0),new(3,2.5f,0),0);body.Triangle(new(3,2.5f,3),new(1.5f,3.55f,3),new(0,2.5f,3),0);Write(Path.Combine(exterior,"exterior.glb"),body,png);
-        var door=new MeshData();door.Box(0,0,0,1.1f,2.15f,.09f,2);door.Box(.12f,1.05f,.095f,.86f,.85f,.015f,4);door.Box(.91f,.88f,.1f,.08f,.08f,.06f,4);Write(Path.Combine(exterior,"door.glb"),door,png);Write(Path.Combine(interior,"door.glb"),door,png);
+        var door=new MeshData();door.Box(0,0,0,1.1f,2.15f,.09f,2);door.Box(.12f,1.05f,.095f,.86f,.85f,.015f,4);door.Box(.91f,.88f,.1f,.08f,.08f,.06f,4);Write(Path.Combine(exterior,"door.glb"),door,png);
         var floor=new MeshData();floor.Box(0,-.08f,0,4,.08f,4,5);floor.Box(1.35f,.005f,2.85f,1.3f,.015f,1.1f,9);Write(Path.Combine(interior,"floor.glb"),floor,png);
         for(int wall=0;wall<4;wall++){
             var mesh=new MeshData();if(wall==0)mesh.Box(0,0,-.12f,4,2.8f,.12f,7);if(wall==1)mesh.Box(4,0,0,.12f,2.8f,4,7);if(wall==3)mesh.Box(-.12f,0,0,.12f,2.8f,4,7);
@@ -153,9 +153,7 @@ internal static class BuildingAssets
             var actual=BuildingCatalog.Get(1);var expected=ShopKit.Fixtures();
             if(actual.InteriorSize!=8||actual.Fixtures.Length!=expected.Length||actual.Fixtures.Where((f,i)=>Math.Abs(f-expected[i])>1f/1024).Any())throw new InvalidDataException("Shop fixtures must match shared model/collision/interaction layout");
         }
-        File.Copy(Path.Combine(root,"assets/models/furniture/furniture.bin"),Path.Combine(root,"out/disc/furniture.bin"),true);
-        foreach(string shopFile in new[]{"shop0.bin","shop1.bin","shop2.bin","shop3.bin","shops.rgb"})
-            File.Copy(Path.Combine(root,"assets/models/interiors/shops",shopFile),Path.Combine(root,"out/disc",shopFile),true);
+        RoomModels.Cook(root);
         File.WriteAllBytes(Path.Combine(root,"out/disc/buildings.bin"),bytes);File.WriteAllText(Path.Combine(root,"out/building-assets.json"),JsonSerializer.Serialize(imports,JsonOptions));Console.WriteLine($"Building catalog: {files.Length} definitions, {imports.Count} shared model parts, {bytes.Length} descriptor bytes");
         void Text(string value){ValidateName(value);byte[] data=Encoding.ASCII.GetBytes(value);writer.Write(data.Length);writer.Write(data);}
     }
@@ -211,7 +209,7 @@ internal static class BuildingAssets
     }
     private static void CheckFurniture(string root)
     {
-        using var bank=new BinaryReader(File.OpenRead(Path.Combine(root,"out/disc/furniture.bin")));
+        using var bank=new BinaryReader(File.OpenRead(Path.Combine(root,"assets/models/furniture/furniture.bin")));
         if(bank.ReadUInt32()!=0x32465441)throw new InvalidDataException("Expected ATF2 furniture bank");
         int models=0,triangles=0;
         foreach(var item in Catalog.Items.Where(i=>(i.Flags&ItemFlags.Place)!=0)){
@@ -270,7 +268,7 @@ internal static class BuildingAssets
             void Building(string key,object value){var node=System.Text.Json.Nodes.JsonNode.Parse(original)!;node[key]=JsonSerializer.SerializeToNode(value);File.WriteAllText(file,node.ToJsonString());}
             void Interior(string key,object value){var node=System.Text.Json.Nodes.JsonNode.Parse(interior)!;node[key]=JsonSerializer.SerializeToNode(value);File.WriteAllText(inside,node.ToJsonString());}
             Building("exterior","../outside.glb");Reject("source escape");Building("footprint",new[]{4,4});Reject("footprint mismatch");Building("hinge",new[]{20,0,3});Reject("door socket bounds");Building("type",2);Reject("type ID reorder");Interior("size",32);Reject("navigation grid overflow");Interior("activities",new[]{new[]{100,100}});Reject("activity bounds");Interior("fixtures",new[]{new{x=1.5,z=3,width=1,depth=.5,height=.5,kind=1}});Reject("blocked exit");
-            string model=Path.Combine(temp,"assets/models/buildings/cottage_small/exterior.glb");byte[] modelBytes=File.ReadAllBytes(model);var oversized=new MeshData();for(int i=0;i<70;i++)oversized.Box(0,0,0,1,1,1,0);Write(model,oversized,File.ReadAllBytes(Path.Combine(root,"assets/textures/buildings/cottage_small/cottage-atlas.png")));Reject("triangle budget");File.WriteAllBytes(model,modelBytes);
+            string model=Path.Combine(temp,"assets/models/buildings/cottage_small/exterior.glb");byte[] modelBytes=File.ReadAllBytes(model);ReadMergePart(model,out var fixturePng,out _);var oversized=new MeshData();for(int i=0;i<70;i++)oversized.Box(0,0,0,1,1,1,0);Write(model,oversized,fixturePng);Reject("triangle budget");File.WriteAllBytes(model,modelBytes);
             Cook(temp);
             var before=ReadMergePart(model,out var sourcePng,out _);var doorData=ReadMergePart(Path.Combine(temp,"assets/models/buildings/cottage_small/door.glb"),out _,out _);
             var combined=ReadMergePart(Path.Combine(temp,"out/derived-buildings/cottage-exterior-closed.glb"),out var mergedPng,out _,allowIndices:true);

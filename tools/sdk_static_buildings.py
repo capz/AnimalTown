@@ -9,7 +9,7 @@ def static_assets(root):
     # The patcher also runs in AOT-only tests without any cooked content.
     # Those builds must fail at compile time if they request this candidate.
     catalog = root.parent / 'building-assets.json'
-    rows = []
+    names = []
     if catalog.exists():
         for stem in sorted(json.loads(catalog.read_text())):
             if stem.endswith('-exterior-closed'):
@@ -17,15 +17,25 @@ def static_assets(root):
             if not re.fullmatch(r'[A-Za-z0-9_-]+', stem):
                 raise ValueError('Unsafe building asset name: ' + stem)
             for suffix in ('-tex128', '-vertex-color'):
-                name = stem + suffix + '.dndmodel'
-                path = root.parent / 'disc' / name
-                if not path.is_file():
-                    return '#error Missing cooked building part: ' + name + '\n'
-                data = path.read_bytes()
-                value = 2166136261
-                for byte in data:
-                    value = ((value ^ byte) * 16777619) & 0xffffffff
-                rows.append(f'    {{"{name}",{len(data)}u,0x{value:08x}u}},\n')
+                names.append(stem + suffix + '.dndmodel')
+        rooms = root.parent / 'room-assets.txt'
+        if rooms.exists():
+            for name in rooms.read_text().splitlines():
+                if not re.fullmatch(r'(?:interior-[0-3]-[0-3]|furniture-[0-9]+)\.dndmodel', name):
+                    raise ValueError('Unsafe room asset name: ' + name)
+                names.append(name)
+    rows = []
+    for name in names:
+        path = root.parent / 'disc' / name
+        if not path.is_file():
+            return '#error Missing cooked building part: ' + name + '\n'
+        data = path.read_bytes()
+        if data[:8] != b'DNDM\x00\x00\x00\x03':
+            raise ValueError(f'{path} must be recooked as DNDM v3')
+        value = 2166136261
+        for byte in data:
+            value = ((value ^ byte) * 16777619) & 0xffffffff
+        rows.append(f'    {{"{name}",{len(data)}u,0x{value:08x}u}},\n')
     return ''.join(rows) or '#error Static building loads require the cooked building catalog\n'
 
 
@@ -60,7 +70,7 @@ def patch_static_buildings(root, model):
     if(!copy)return false;
     memcpy(copy,data,t->size);
   }''', False)
-    patch('  int file = m->file;\n  m->file = 0;\n  drop_textures(m);', '  town_static_cleanup(m);')
+    patch('#ifdef DND_FEATURE_MODEL_FILES\n  int file = m->file;\n  m->file = 0;\n#endif\n  drop_textures(m);', '  town_static_cleanup(m);')
     patch('  Reader r[6];', '  TownStaticLoad *load=town_static_load(m);')
     patch('''    if (type != i + 1 || off % 32 || off < last || off > m->length ||''',
           '''    if(load){

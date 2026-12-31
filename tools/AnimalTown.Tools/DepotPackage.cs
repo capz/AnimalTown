@@ -65,10 +65,31 @@ internal static class DepotPackage
         Program.ValidateDol(File.ReadAllBytes(At(native,"Game.dol")));
         File.WriteAllText(At(root,"out/depot-build.json"),JsonSerializer.Serialize(new BuildReceipt("sd-app",id.Text,Hash(At(native,"Game.dol"))),Json)+"\n");
     }
+    // Disc and SD select exactly the same draw parts. Full villager sources
+    // and closed building comparisons are only inputs for the cook and tests.
+    internal static SortedSet<string> RuntimeModels(string directory)
+    {
+        var files=new SortedSet<string>(StringComparer.Ordinal);
+        files.UnionWith(RoomModels.Files());
+        var models=new SortedSet<string>(VillagerAppearance.Models,StringComparer.Ordinal);
+        foreach(string name in ModelLodCooker.Species)files.Add(name+"-lod1-tex128.dndmodel");
+        files.UnionWith(AuthoredVillagerModels.Files());
+        BuildingCatalog.Configure(File.ReadAllBytes(At(directory,"buildings.bin")));
+        for(int i=0;i<BuildingCatalog.Count;i++){
+            var d=BuildingCatalog.Get(i);
+            foreach(string name in new[]{d.Exterior,d.Door,d.Floor,d.North,d.East,d.South,d.West}){
+                models.Add(name);
+                files.Add(TexturePolicy.BuildingModelFile(name,textureFree:true));
+            }
+        }
+        foreach(string model in models)files.Add(model+"-tex128.dndmodel");
+        return files;
+    }
+
     internal static string[] Payload(string directory)
     {
         var files=new SortedSet<string>(StringComparer.Ordinal){
-            "default.dol","opening.bnr","BUILD.txt","version.md","version.json","content.id","runtime.cfg","terrain.cfg","buildings.bin","furniture.bin","shop0.bin","shop1.bin","shop2.bin","shop3.bin","shops.rgb",BuildingMemoryCatalog.FileName,ModelMemoryCooker.DiscName,"villager-appearance-memory.bin",ModelMemoryCooker.AuthoredDiscName,AnimalTown.TintPalette.FileName,
+            "default.dol","opening.bnr","BUILD.txt","version.md","version.json","content.id","runtime.cfg","terrain.cfg","buildings.bin",BuildingMemoryCatalog.FileName,ModelMemoryCooker.DiscName,"villager-appearance-memory.bin",ModelMemoryCooker.AuthoredDiscName,AnimalTown.TintPalette.FileName,
             "savebanner.rgb5a3","saveicon.rgb5a3","saving-card.dndtex","gorditas-bold.dndtex","gorditas-bold.metrics","Gorditas-OFL.txt","wordmark.dndtex","item-icons.dndtex",
             "splash-dolphindotnet.dndtex","splash-hypercube-engine.dndtex","cliff-soil.dndtex",PathAssets.DiscName,
             "THIRD-PARTY-NOTICES.txt","DolphinDotNet-LICENSE.txt","Hypercube-LICENSE.txt","Ryu-LICENSE.txt","ufbx-LICENSE.txt","Unicode-LICENSE.txt","DEPOT-README.txt"
@@ -77,31 +98,15 @@ internal static class DepotPackage
         foreach(string name in DroppedItemAssets.Names)files.Add(name+".dndtex");
         WaterTextureArt.AddPayload(directory,files);
         if(File.Exists(At(directory,MusicBank.Name)))files.Add(MusicBank.Name);
-        var models=new SortedSet<string>(new[]{"fox","bunny","giraffe","cat","hamster","spaniel","building","tent"},StringComparer.Ordinal);
-        models.UnionWith(VillagerAppearance.Models);
+        files.UnionWith(RuntimeModels(directory));
         foreach(string model in VillagerAppearance.Models.Where(model=>!VillagerAuthoredModels.Contains(model)))foreach(int edge in new[]{64,128})files.Add(ModelTextureMips.PageName(model,edge));
         foreach(string name in VillagerSpecies.Models)files.Add("picker-"+name+".dndtex");
-        foreach(string name in ModelLodCooker.Species)files.Add(name+"-lod1-tex128.dndmodel");
-        files.UnionWith(AuthoredVillagerModels.Files());
-        BuildingCatalog.Configure(File.ReadAllBytes(At(directory,"buildings.bin")));
-        for(int i=0;i<BuildingCatalog.Count;i++){
-            var d=BuildingCatalog.Get(i);
-            models.Add(d.Exterior+"-closed");
-            foreach(string name in new[]{d.Exterior,d.Door,d.Floor,d.North,d.East,d.South,d.West}){
-                models.Add(name);
-                files.Add(TexturePolicy.BuildingModelFile(name,textureFree:true));
-            }
-        }
-        foreach(string model in models){
-            var limits=new[]{128,256};
-            foreach(int limit in limits)files.Add(model+(limit==256?"":"-tex"+limit)+".dndmodel");
-        }
         foreach(string season in new[]{"spring","summer","fall","winter"}){
             string name="floor-"+season;files.Add(name+".bin");byte[] data=File.ReadAllBytes(At(directory,name+".bin"));FloorStrips.Validate(data);
             bool shared=FloorStrips.Read(data,4)==2;
             for(int slot=0;slot<FloorStrips.Read(data,12);slot++){
                 int source=FloorStrips.TextureSlot(data,slot);
-                if(shared&&source==0){files.Add(NeutralFloorAssets.FullTexture);files.Add(NeutralFloorAssets.HalfTexture);files.Add(FloorTexture.Outdoor64File);files.Add(FloorTexture.Outdoor32File);}
+                if(shared&&source==0){files.Add(FloorTexture.Outdoor64File);files.Add(FloorTexture.Outdoor32File);}
                 else files.Add(name+"-"+source+".dndtex");
             }
         }
@@ -200,7 +205,7 @@ internal static class DepotPackage
             if(!NetworkingNoticesIn(app).SequenceEqual(NetworkingNoticesIn(At(root,"out/disc"))))throw new InvalidDataException("Depot native networking notices differ from the disc build");
             var manifest=JsonSerializer.Deserialize<PackageManifest>(ReadSmall(At(app,Manifest),1024*1024))??throw new InvalidDataException("Missing package manifest");
             if(manifest.Schema!=1||manifest.Profile!="sd-app"||manifest.Commit!=id.Commit||manifest.Version!=id.Version||manifest.SourceDigest!=id.SourceDigest||manifest.RuntimeProfile!=id.RuntimeProfile||manifest.Files==null)throw new InvalidDataException("Depot manifest identity mismatch");
-            ModelTextureMips.Validate(app);
+            ModelTextureMips.Validate(app,At(root,"out/disc"));
             AuthoredVillagerModels.VerifyMatchingPayload(At(root,"out/disc"),app);
             string[] expected=Payload(app);
             if(!expected.SequenceEqual(manifest.Files.Keys.Order(StringComparer.Ordinal))||!expected.Append(Manifest).Order(StringComparer.Ordinal).SequenceEqual(Directory.GetFiles(app).Select(Path.GetFileName).Order(StringComparer.Ordinal)))throw new InvalidDataException("Depot archive differs from the runtime whitelist");

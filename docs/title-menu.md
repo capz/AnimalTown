@@ -42,13 +42,10 @@ released splash/title texture pages immediately, then collects their managed
 staging data before constructing the game; native model/terrain allocations do
 not share the texture cache's budget.
 
-The full-color logo includes the single right-hand acorn. Its 512×256 RGB5A3
-texture replaces the generated monochrome wordmark and separate tree emblem.
-It uses eight 128×128 atlas pages (256 KiB, half the previous wordmark's
-residency), drawn with a white tint and preserved aspect ratio. The title fits
-it into a 360×180 area above the tagline; profile selection and onboarding share
-the same texture in a 128×64 header. The existing cream, mint and honey UI
-colors remain in place. See the
+The full-color 256×128 RGB5A3 logo uses two 128×128 atlas pages (64 KiB).
+The title centers the logo at native size above the tagline. Profile selection
+and onboarding share the same texture in a 128×64 header. The existing cream,
+mint and honey UI colors remain in place. See the
 [approved sources and native-format checks](../assets/textures/branding/README.md).
 
 The title logo and menu buttons share a centered 360-pixel column. The cream

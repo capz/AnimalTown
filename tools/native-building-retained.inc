@@ -31,10 +31,10 @@ static int town_model_retain(int token,bool animated){
     }
     for(unsigned i=0;i<m->meshes;i++){
         DndMesh *mesh=&m->mesh[i];
-        if((!animated&&mesh->skin!=-1)||mesh->vertices>slices[0].length/80||
-           mesh->indices>slices[0].length/4||
-           !town_resident_span(&slices[0],mesh->data,(size_t)mesh->vertices*80)||
-           !town_resident_span(&slices[0],mesh->index,(size_t)mesh->indices*4))return -1;
+        if((!animated&&mesh->skin!=-1)||!mesh->stride||mesh->vertices>slices[0].length/mesh->stride||
+           mesh->indices>slices[0].length/(mesh->small_indices?2:4)||
+           !town_resident_span(&slices[0],mesh->data,(size_t)mesh->vertices*mesh->stride)||
+           !town_resident_span(&slices[0],mesh->index,(size_t)mesh->indices*(mesh->small_indices?2:4)))return -1;
     }
     for(unsigned i=0;i<m->skins;i++)if(m->skin[i].count<1||
         (unsigned)m->skin[i].count>slices[1].length/68||

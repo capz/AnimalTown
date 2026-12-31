@@ -52,7 +52,7 @@ static class Program
             else if(args[0]=="eye-study")EyeStudyAssets.Prepare(Root);
             else if(args[0]=="eye-study-pack")EyeStudyAssets.Pack(Root);
             else if(args[0]=="brand-check"){BrandTextureAssets.Check(Root);DiscBannerFile.Check();}
-            else if(args[0]=="dropped-item-import")DroppedItemAssets.Import(Root);
+            else if(args[0]=="dropped-item-import")DroppedItemAssets.Build(Root);
             else if(args[0]=="dropped-item-check")DroppedItemAssets.Check(Root);
             else if(args[0]=="splash-check")SplashAssets.Check(Root);
             else if(args[0]=="splash-import-engine")SplashAssets.ImportEngine(Root,args[2]);
@@ -206,7 +206,9 @@ static class Program
         byte[] dol=File.ReadAllBytes(dolPath),app=File.ReadAllBytes(Path.Combine(Root,"out/native/apploader.img"));ValidateDol(dol);
         SdkApploader.Validate(app);
         if(!File.Exists(Path.Combine(disc,"sdk-apploader-LICENSE.txt")))throw new InvalidDataException("SDK apploader license missing; run tools/build-game.ps1");
-        var files=Directory.GetFiles(disc,"*",SearchOption.AllDirectories).Where(p=>!p.EndsWith(".deps.json",StringComparison.Ordinal)).Select(p=>(path:p,name:Path.GetRelativePath(disc,p).Replace('\\','/'))).OrderBy(p=>p.name,StringComparer.Ordinal).ToArray();
+        var runtime=DepotPackage.Payload(disc).ToHashSet(StringComparer.Ordinal);
+        var files=Directory.GetFiles(disc,"*",SearchOption.AllDirectories).Where(p=>!p.EndsWith(".deps.json",StringComparison.Ordinal))
+            .Where(p=>Path.GetExtension(p) is not (".dndmodel" or ".dndtex" or ".bin" or ".rgb")||runtime.Contains(Path.GetFileName(p))).Select(p=>(path:p,name:Path.GetRelativePath(disc,p).Replace('\\','/'))).OrderBy(p=>p.name,StringComparer.Ordinal).ToArray();
         if(files.Any(p=>p.name.Contains('/')))throw new InvalidDataException("Disc assets must use flat filenames");
         long fstAt=Align(0x10000+dol.Length,32768);var names=new MemoryStream();names.WriteByte(0);var nameOffsets=new List<int>();
         foreach(var file in files){nameOffsets.Add((int)names.Length);names.Write(Encoding.ASCII.GetBytes(file.name));names.WriteByte(0);}
@@ -279,7 +281,7 @@ static class Program
                 byte[] version=new byte[size];f.Position=offset;f.ReadExactly(version);DiscVersionFile.Verify(version,discVersion);
             }
         }
-        foreach(string n in new[]{"opening.bnr","BUILD.txt","version.md","runtime.cfg","savebanner.rgb5a3","saveicon.rgb5a3","saving-card.dndtex","gorditas-bold.dndtex","gorditas-bold.metrics","wordmark.dndtex","item-icons.dndtex","dropped-item.dndtex","dropped-money.dndtex","dropped-tool.dndtex","dropped-clothing.dndtex","dropped-quest.dndtex","dropped-present.dndtex","cat.dndmodel","fox.dndmodel","bunny.dndmodel","giraffe.dndmodel","hamster.dndmodel","spaniel.dndmodel","building.dndmodel"})if(!seen.Contains(n))throw new InvalidDataException("Missing "+n);
+        foreach(string n in new[]{"opening.bnr","BUILD.txt","version.md","runtime.cfg","savebanner.rgb5a3","saveicon.rgb5a3","saving-card.dndtex","gorditas-bold.dndtex","gorditas-bold.metrics","wordmark.dndtex","item-icons.dndtex","dropped-item.dndtex","dropped-money.dndtex","dropped-tool.dndtex","dropped-clothing.dndtex","dropped-quest.dndtex","dropped-present.dndtex"})if(!seen.Contains(n))throw new InvalidDataException("Missing "+n);
         if(!seen.Contains(TintPalette.FileName))throw new InvalidDataException("Missing tint catalog");
         if(!seen.Contains("villager-appearance-memory.bin"))throw new InvalidDataException("Missing appearance memory plan");
         if(!seen.Contains(ModelMemoryCooker.AuthoredDiscName))throw new InvalidDataException("Missing authored LOD memory plan");
@@ -291,10 +293,10 @@ static class Program
         }
         foreach(string name in seen)if(ModelVariants.Oversized(name))throw new InvalidDataException("Oversized world/model variant must not ship: "+name);
         if(seen.Contains("deciduous.dndmodel")||seen.Contains("palm.dndmodel")||seen.Contains("pine.dndmodel"))throw new InvalidDataException("Retired high-poly trees must not ship");
-        if(!seen.Contains("tent.dndmodel"))throw new InvalidDataException("Missing supplied tent model");
-        foreach(string season in new[]{"spring","summer","fall","winter"})foreach(string extension in new[]{"bin","dndtex"})if(!seen.Contains(extension=="bin"?"floor-"+season+".bin":"floor-"+season+(seen.Contains("floor-outdoor-neutral.dndtex")?"-1.dndtex":"-0.dndtex")))throw new InvalidDataException("Missing seasonal terrain asset");
+        foreach(string file in RoomModels.Files())if(!seen.Contains(file))throw new InvalidDataException("Missing room mesh "+file);
+        foreach(string season in new[]{"spring","summer","fall","winter"})foreach(string extension in new[]{"bin","dndtex"})if(!seen.Contains(extension=="bin"?"floor-"+season+".bin":"floor-"+season+(seen.Contains(FloorTexture.Outdoor32File)?"-1.dndtex":"-0.dndtex")))throw new InvalidDataException("Missing seasonal terrain asset");
         if(!seen.Contains("terrain.cfg"))throw new InvalidDataException("Missing terrain configuration");
-        if(seen.Contains(NeutralFloorAssets.FullTexture)&&(!seen.Contains(FloorTexture.Outdoor32File)||!seen.Contains(FloorTexture.Outdoor64File)))
+        if(seen.Contains(FloorTexture.Outdoor32File)!=seen.Contains(FloorTexture.Outdoor64File))
             throw new InvalidDataException("Missing selectable outdoor ground texture");
         if(!seen.Contains(BuildingMemoryCatalog.FileName))throw new InvalidDataException("Missing building memory plan");
         if(!seen.Contains("buildings.bin"))throw new InvalidDataException("Missing building catalog");

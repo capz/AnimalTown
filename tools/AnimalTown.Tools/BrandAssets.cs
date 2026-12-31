@@ -116,6 +116,7 @@ internal static class BrandAssets
             int[] header={0x58544e44,1,5,edge,edge,pixels.Length,0,0};
             for(int i=0;i<header.Length;i++)BinaryPrimitives.WriteInt32LittleEndian(package.AsSpan(i*4),header[i]);
             pixels.CopyTo(package,32);TexturePixels.Validate(package);
+            BrandTextureAssets.NormalizeAtlas(package);
             File.WriteAllBytes(Path.Combine(root,"out/disc/picker-"+name+".dndtex"),package);
         }
     }

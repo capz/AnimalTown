@@ -10,9 +10,9 @@ using SkiaSharp;
 internal static class BrandTextureAssets
 {
     internal const string DiscName="wordmark.dndtex";
-    internal const int Width=512,Height=256,PixelBytes=Width*Height*2;
+    internal const int Width=256,Height=128,PixelBytes=Width*Height*2;
     private const string SourceDir="assets/textures/branding";
-    private const int NoiseAlpha=8,Padding=2;
+    private const int NoiseAlpha=8,Padding=1;
     private static readonly SKColor IconBackground=new(255,245,221);
 
     private static void VerifySources(string root)
@@ -127,7 +127,17 @@ internal static class BrandTextureAssets
         byte[] native=TexturePixels.Encode(Rgba(bitmap),bitmap.Width,bitmap.Height,5),result=new byte[32+native.Length];
         int[] header={0x58544e44,1,5,bitmap.Width,bitmap.Height,native.Length,0,0};
         for(int i=0;i<header.Length;i++)BinaryPrimitives.WriteInt32LittleEndian(result.AsSpan(i*4),header[i]);
-        native.CopyTo(result,32);return result;
+        native.CopyTo(result,32);NormalizeAtlas(result);return result;
+    }
+
+    // Match the old RGBA round trip before uploading native RGB5A3 pages.
+    // Preserve hidden RGB in unrelated cutout textures with edge bleed.
+    internal static void NormalizeAtlas(byte[] package)
+    {
+        TexturePixels.Validate(package);
+        if(TexturePixels.Int(package,8)!=5)throw new InvalidDataException("Expected RGB5A3 UI atlas");
+        for(int i=32;i<package.Length;i+=2)
+            if(package[i]<16)package[i]=package[i+1]=0;
     }
 
     private static void Save(SKBitmap bitmap,string path)
@@ -144,8 +154,8 @@ internal static class BrandTextureAssets
         using var icon=BannerBitmap(root,32);Save(icon,Path.Combine(root,"out/brand/save-icon.png"));
         File.WriteAllText(Path.Combine(root,"out/brand/brand-assets.json"),JsonSerializer.Serialize(new{
             title="Smalltown Forest",discFile=DiscName,width=Width,height=Height,format="GX_TF_RGB5A3",nativeBytes=PixelBytes,packageBytes=PixelBytes+32,
-            atlasPages=8,pageWidth=128,pageHeight=128,previousWordmarkBytes=1024*256*2,
-            contentBounds=new{x=2,y=10,width=508,height=236},bannerBytes=96*32*2,iconBytes=32*32*2
+            atlasPages=2,pageWidth=128,pageHeight=128,previousWordmarkBytes=512*256*2,
+            contentBounds=new{x=1,y=5,width=254,height=118},bannerBytes=96*32*2,iconBytes=32*32*2
         },new JsonSerializerOptions{WriteIndented=true})+"\n");
     }
 
@@ -153,7 +163,7 @@ internal static class BrandTextureAssets
     {
         Build(root);byte[] data=File.ReadAllBytes(Path.Combine(root,"out/disc",DiscName));TexturePixels.Validate(data);
         if(data.Length!=32+PixelBytes||TexturePixels.Int(data,4)!=1||TexturePixels.Int(data,8)!=5||TexturePixels.Width(data)!=Width||TexturePixels.Height(data)!=Height||TexturePixels.Int(data,24)!=0||TexturePixels.Int(data,28)!=0)
-            throw new InvalidDataException("Title logo violates the 512x256 RGB5A3 native budget/header");
+            throw new InvalidDataException("Title logo violates the 256x128 RGB5A3 native budget/header");
         byte[] card=File.ReadAllBytes(Path.Combine(root,"out/disc/saving-card.dndtex"));
         TexturePixels.Validate(card);
         if(TexturePixels.Width(card)!=32||TexturePixels.Height(card)!=32||TexturePixels.Int(card,8)!=5||
@@ -172,9 +182,9 @@ internal static class BrandTextureAssets
             if((x<Padding||x>=Width-Padding||y<Padding||y>=Height-Padding)&&actual.Alpha!=0)
                 throw new InvalidDataException("Logo must retain transparent padding on every edge");
         }
-        if(clear<10000||opaque<60000||smooth<100)throw new InvalidDataException("Logo must retain visible color, a transparent background and antialiased edge pixels");
+        if(clear<6000||opaque<20000||smooth<100)throw new InvalidDataException("Logo must retain visible color, a transparent background and antialiased edge pixels");
         Save(decoded,Path.Combine(root,"out/brand/wordmark-native.png"));
-        // Exercise exactly the runtime's 128px atlas decoder/re-encoder. Color
+        // Compare direct upload with the previous 128px page round trip. Color
         // and alpha must survive without falling back to double-size RGBA8.
         var page=new byte[128*128*4];int residentBytes=0;
         for(int py=0;py<Height;py+=128)for(int px=0;px<Width;px+=128){
@@ -197,6 +207,6 @@ internal static class BrandTextureAssets
                     throw new InvalidDataException("Banner/icon tiled RGB555 round trip failed");
             }
         }
-        Console.WriteLine($"Brand assets: 512x256 RGB5A3, {residentBytes} native bytes in eight atlas pages (50% below old wordmark); {clear} clear, {smooth} smooth-alpha texels; approved 96x32 banner and 32x32 acorn icon passed native round trips");
+        Console.WriteLine($"Brand assets: 256x128 RGB5A3, {residentBytes} native bytes in two atlas pages (75% below old wordmark); {clear} clear, {smooth} smooth-alpha texels; approved 96x32 banner and 32x32 acorn icon passed native round trips");
     }
 }

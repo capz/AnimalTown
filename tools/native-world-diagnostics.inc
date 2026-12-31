@@ -41,6 +41,10 @@ static TownDebugPoint town_debug_position(const TownDebugDraw *draw,unsigned at)
     unsigned index=at;
     if(draw->index_size==2){uint16_t value;memcpy(&value,draw->indices+at*2,2);index=value;}
     if(draw->index_size==4){uint32_t value;memcpy(&value,draw->indices+at*4,4);index=value;}
+    if(draw->stride==16){
+        int16_t v[3];memcpy(v,draw->vertices+index*16,sizeof(v));
+        return (TownDebugPoint){v[0]*.001f,v[1]*.001f,v[2]*.001f};
+    }
     TownDebugPoint p;
     memcpy(&p,draw->vertices+index*draw->stride,sizeof(p));
     return p;

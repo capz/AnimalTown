@@ -20,26 +20,18 @@ pinecone marker for unclassified drops.
 All six sprites are cooked by `DroppedItemAssets.Build` as **GX-tiled RGB5A3**
 native texture packages, exactly **64×64, seven mip levels down to 1×1**,
 **10,976 pixel bytes** (11,008 bytes per package). This is the format and
-resolution of the original `dropped-item.dndtex` committed fallback.
+resolution of the original `dropped-item.dndtex` fallback.
 The offline cooker alpha-weights mip filtering and bleeds RGB into transparent
 texels to avoid black edges; the engine uses trilinear minification with clamp
 wrapping. Only the six native packages are placed into the disc's asset root,
 so the PNG sources are not loaded on the console.
 
-The fallback `dropped-item.dndtex` remains checked in and validated against
-its PNG source to prevent regressions. The other five packages are reproducibly
-generated directly into `out/disc` by `art` / the normal ISO build.
+All six packages are generated directly into `out/disc` by `art`.
 
 Check native textures and all mip levels:
 
 ```sh
 dotnet run --project tools/AnimalTown.Tools -c Release -- dropped-item-check .
-```
-
-After changing the *generic fallback*, recook its tracked native package with:
-
-```sh
-dotnet run --project tools/AnimalTown.Tools -c Release -- dropped-item-import .
 ```
 
 The texture audit records all source/native hashes, format, dimensions, mip

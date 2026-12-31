@@ -2198,6 +2198,42 @@
         "The menu restores its texture if launch fails.",
         "Normal town loading and save memory stay unchanged."
       ]
+    },
+    {
+      "id": "native-room-assets-20261231",
+      "lines": [
+        "Use a smaller title logo and lighter floor textures.",
+        "Load furniture and shop walls as native models.",
+        "Prepare menu and pocket graphics before launch.",
+        "Leave unused models and oversized floors off the disc."
+      ]
+    },
+    {
+      "id": "compact-room-models-20261231",
+      "lines": [
+        "Reduce memory use in furnished rooms and shops.",
+        "Store room models with smaller vertices and indices.",
+        "Read model data directly into native memory.",
+        "Share shop textures across the floor and walls."
+      ]
+    },
+    {
+      "id": "v3-only-models-20261231",
+      "lines": [
+        "Reduce model memory use for villagers and buildings.",
+        "Pack all shipped models in DNDM v3.",
+        "Keep lighting on the indexed GameCube drawing path for eligible meshes.",
+        "Validate packed geometry, animation and shared textures during the build."
+      ]
+    },
+    {
+      "id": "sdk-030-native-models",
+      "lines": [
+        "Use the new GameCube runtime for models and keyboard input.",
+        "Load packed models through DolphinDotNet 0.3.0.",
+        "Use the matching Hypercube renderer and asset converter.",
+        "Verify the native loader, model memory limits and controller input with the updated test suite."
+      ]
     }
   ]
 }
