@@ -4,19 +4,19 @@
     "net8.0": {
       "DolphinDotNet.Core": {
         "type": "Direct",
-        "requested": "[0.4.0, 0.4.0]",
-        "resolved": "0.4.0",
-        "contentHash": "+BiObGoj6YibdgsHgrIlOi+Tm+8UedhN5mokjOyNDTpxAegK9P1CJBCfOVXpRHTqJ6SNp9GEf4Ji5iIZ6b8RHQ=="
+        "requested": "[0.6.0, 0.6.0]",
+        "resolved": "0.6.0",
+        "contentHash": "+XjYiUZ5nsrbLOIYu4MtBRIy1xsGIfhYPkG7I/cikTqvg5t5koOEEOtIu9vB6wI9O0lNM5OqasqlMoivpodyMg=="
       },
       "Capz.Hypercube.Core": {
         "type": "Transitive",
-        "resolved": "0.1.0-preview.64.1",
-        "contentHash": "2BTlr3a24pm5gEQW8Ti1q0rCcAQQbJtbtzx/PQxPigm9evtJqUkZ1NeR4OKU3YmlI4vB+TyMB2NRjORJn14Eag=="
+        "resolved": "0.1.0-preview.69.1",
+        "contentHash": "rVPCcpBGN9Vjx8VCZib7WmcA7bptsMYAMf7utAH09pr+jOdtyySr9zG3XXu1/ecuWMCg9UcH+cJdikhfUfoNsw=="
       },
       "animaltown.domain": {
         "type": "Project",
         "dependencies": {
-          "Capz.Hypercube.Core": "[0.1.0-preview.64.1, 0.1.0-preview.64.1]"
+          "Capz.Hypercube.Core": "[0.1.0-preview.69.1, 0.1.0-preview.69.1]"
         }
       }
     }

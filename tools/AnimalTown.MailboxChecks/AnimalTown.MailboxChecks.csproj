@@ -2,7 +2,7 @@
   <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../shared/AnimalTown.Domain/AnimalTown.Domain.csproj" />
-    <PackageReference Include="DolphinDotNet.Core" Version="[0.4.0]" />
+    <PackageReference Include="DolphinDotNet.Core" Version="[0.6.0]" />
     <Compile Include="../../game/AnimalTown.GameCube/TownCardRecords.cs" Link="TownCardRecords.cs" />
   </ItemGroup>
 </Project>

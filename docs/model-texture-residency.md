@@ -16,7 +16,7 @@ padding, including a 4×4 tail. Unknown formats and inconsistent byte counts
 are rejected.
 
 The game uses the CMPR encoder from the Imaging assembly shipped with
-DolphinDotNet.Assets 0.4.0. The matching SDK supplies the model texture
+DolphinDotNet.Assets 0.6.0. The matching SDK supplies the model texture
 reader, sampler and GX headers for texture preloading.
 
 ## Cooking and display quality
