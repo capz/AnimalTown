@@ -179,6 +179,9 @@ $gx=$gx.Replace($directEnd,"    GX_End();`n    if(primitive==GX_TRIANGLES)town_d
 $meshPath=Join-Path $nativeRoot 'include/dnd_indexed_mesh.inc';$mesh=[IO.File]::ReadAllText($meshPath)
 $meshHook='    if(!draw_state(texture,material,world,&state))return true;'
 if(([regex]::Matches($mesh,[regex]::Escape($meshHook))).Count -ne 1){throw 'Pinned indexed ground shadow hook changed'}
+# The edge collector and ground projection consume each individual world matrix.
+# Ordinary object draws retain their shared environment tint on the first matrix.
+$mesh=$mesh.Replace($meshHook,"    if(replay&&replay->copies>1&&(town_debug_collecting||animaltown_shadows_mode()!=0))return false;`n"+$meshHook)
 $mesh=$mesh.Replace($meshHook,$meshHook+"`n    town_shadow_ground(vertices,indices,count,texture,material,world,&state.bindings);`n    if(town_debug_collecting&&!(material->flags&27))animaltown_diagnostics_capture(vertices,sizeof(*vertices),indices,indices?2:0,count,&state.modelview[0][0],town_debug_mirrored(world),0);")
 $indexedEnd='    /* Preserve material state across indexed draws.'
 if(([regex]::Matches($mesh,[regex]::Escape($indexedEnd))).Count -ne 1){throw 'Pinned indexed diagnostic geometry hook changed'}

@@ -1,17 +1,26 @@
 # NuGet rendering services
 
 AnimalTown uses published engine and SDK packages. It consumes
-`Capz.Hypercube.GameCube` and `Capz.Hypercube.Core` **0.1.0-preview.64.1**, paired
+`Capz.Hypercube.GameCube` and `Capz.Hypercube.Core` **0.1.0-preview.69.1**, paired
 with `DolphinDotNet.Sdk`, GameCube/Core and the Assets tool
-**0.4.0**. `global.json` pins the SDK. Exact PackageReference versions,
+**0.6.0**. `global.json` pins the SDK. Exact PackageReference versions,
 committed package locks and the local tool manifest pin the runtime/tool graph.
 NuGet.Config uses NuGet.org only. Package licenses are GPL-2.0-only.
 
-The published engine packages come from `d483d2c3e3613599f5616197c8e4f4d0f21d6def`
-and require the exact SDK runtime from `a1bb4a879a812a249e009daab0083f1ded2dcf0f`.
+The published engine packages come from `571d512833688e23fe39d80272804aae90fb9b36`
+and require the exact SDK runtime from `b4fc187b431cbe56cfc662d2fe9c93e6ab59fb27`.
 The SDK's dedicated asynchronous DNMD worker lets AnimalTown's cooked-model
 loading discard unused source-format importers from the executable while
 preserving cancellation, loading budgets and memory guards.
+
+The game prepares GX commands only after the required mesh is resident.
+Each visible tree kind can reuse a single display list across poses and
+seasonal vertex uploads. The shared box mesh also supports groups of ten
+boxes with independent transforms and a common tint. Its two lists
+take 1,184 bytes. Both paths charge command storage and allocator overhead
+against the optional visual budget, preserving the 800 KiB reserve. A refused
+allocation leaves ordinary drawing available. Shadow projection and diagnostic
+geometry collection still process each object separately.
 
 `tools/resolve-packages.ps1` resolves the installed SDK through MSBuild and copies
 native test support into `out/`. The packaged compiler generates a private

@@ -2243,6 +2243,15 @@
         "Keep save space protected and stream large legacy mail records in pages.",
         "Use /stats on and /stats off in local debug chat for the SDK overlay."
       ]
+    },
+    {
+      "id": "gx-static-instancing",
+      "lines": [
+        "Reduce repeated drawing work for trees and small scenery.",
+        "Reuse GameCube drawing commands for each visible tree type.",
+        "Draw compatible groups of ten boxes with one matrix palette.",
+        "Keep ordinary rendering available when memory is tight or diagnostic views need individual objects."
+      ]
     }
   ]
 }

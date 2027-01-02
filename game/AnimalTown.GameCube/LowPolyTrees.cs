@@ -3,6 +3,7 @@ using AnimalTown;
 using Dolphin.Graphics;
 using Dolphin.Timing;
 using Dolphin.Diagnostics;
+using Hypercube.GameCube;
 
 // Shared meshes combine season and ambient shading with grain from either
 // one mipmapped texture or the existing vertex colors.
@@ -21,6 +22,8 @@ internal sealed class LowPolyTrees : IDisposable
     private const long IndoorGraceUs=3000000;
     internal const int ColdPeakBytes=LowPolyTree.KindCount*(LowPolyTree.TriangleBudget*3*36+512)+LowPolyTree.DetailBytes+512+8192;
     internal VisualMemoryPressure? Memory;
+    // One POS/CLR/TEX list per kind. Keep palette storage for smaller props.
+    internal const int CommandBudget=(3+LowPolyTree.TriangleBudget*3*6+31)&~31;
     private long retryAt;
     private readonly Transform[] poses=new Transform[Capacity],batchTransforms=new Transform[Capacity];
     private readonly Mesh[] batchMeshes=new Mesh[Capacity];
@@ -71,7 +74,7 @@ internal sealed class LowPolyTrees : IDisposable
         if(changed==0&&!loadDetail)return true;
         int peak=loadDetail?LowPolyTree.DetailBytes+512+8192:0;
         for(int kind=0;kind<geometry.Length;kind++)if((changed&(1<<kind))!=0&&geometry[kind]==null)peak+=LowPolyTree.TriangleBudget*3*36+512;
-        int ticket=0;
+        int ticket=0,created=0;
         if(Memory!=null&&!Memory.TryReserve(peak,now,true,out ticket))return false;
         try{
             if(loadDetail){
@@ -87,16 +90,27 @@ internal sealed class LowPolyTrees : IDisposable
                 var tree=LowPolyTree.Build(kind);
                 var vertices=streams[kind];if(vertices==null){vertices=new VertexPositionColorTexture[tree.Triangles*3];streams[kind]=vertices;}
                 WriteVertices(tree,kind,season,1,vertices,bloom,textureFree);
-                if(geometry[kind]==null)geometry[kind]=DynamicMesh.Create(vertices);else geometry[kind].SetVertices(vertices);
+                if(geometry[kind]==null){
+                    geometry[kind]=DynamicMesh.Create(vertices);
+                    created|=1<<kind;
+                }else geometry[kind].SetVertices(vertices);
                 kindSeason[kind]=season;
             }
-            preparedSeason=season;if((changed&(1<<LowPolyTree.Cherry))!=0)preparedBloom=bloom;Memory?.Complete(ticket);return true;
+            preparedSeason=season;if((changed&(1<<LowPolyTree.Cherry))!=0)preparedBloom=bloom;Memory?.Complete(ticket);
         }catch(Exception error){
             if(cold)Dispose();else if(loadDetail)ReleaseDetail();
             Memory?.Cancel(ticket);Memory?.AllocationFailed(peak,now);
             retryAt=now+VisualMemoryPressure.FailureBackoffUs;
             DebugOverlay.WriteLine("ANIMALTOWN TREE VISUAL RETRY "+error.Message);return false;
         }
+        // Optional commands never prevent a tree from appearing. Seasonal
+        // uploads retain topology. A different texture layout falls back.
+        for(int kind=0;kind<geometry.Length;kind++){
+            if((created&(1<<kind))==0||Memory==null||!Memory.TryReserve(CommandBudget+96,now,false,out int commands))continue;
+            if(MeshBatch.PrepareInstances(geometry[kind],material,CommandBudget)>0)Memory.Complete(commands);
+            else Memory.Cancel(commands);
+        }
+        return true;
     }
     internal static void WriteVertices(LowPolyTree tree,int kind,int season,float uvScale,VertexPositionColorTexture[] vertices,bool bloom=false,bool vertexNoise=false)
     {
