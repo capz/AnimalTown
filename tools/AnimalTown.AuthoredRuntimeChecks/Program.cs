@@ -43,7 +43,7 @@ internal static class Program
             }
             Swap=new VillagerVisualSwap(Actors,Memory,lengths,peaks,Loader,lodLengths,lodPeaks);Observe();
         }
-        internal void Observe(int free=12*1024*1024)=>Memory.Observe(free,0,0,Now);
+        internal void Observe(int free=12*1024*1024)=>Memory.Observe(free,0,Now);
         internal Model Finish(int bytes=65536,bool failInstance=false)
         {
             var model=new Model{PackageBytes=bytes,FailInstance=failInstance};Loader.Last.Completion.SetResult(model);return model;
