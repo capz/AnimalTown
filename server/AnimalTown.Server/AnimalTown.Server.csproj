@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="../../shared/AnimalTown.Domain/AnimalTown.Domain.csproj" />
     <PackageReference Include="Npgsql" Version="10.0.3" />
+    <PackageReference Include="Sqids" Version="[3.2.1]" PrivateAssets="all" />
     <Content Include="Schema.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

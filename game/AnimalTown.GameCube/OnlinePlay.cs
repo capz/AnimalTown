@@ -51,7 +51,7 @@ internal sealed partial class OnlinePlay:IDisposable
         try{return flow.ConfirmClosure()&&flow.Show(false)&&flow.closureCompleted;}
         catch(Exception error){flow.ReleaseUi();flow.Message("Last resident",Describe(error),"The resident has been kept.");return false;}
     }
-    internal static bool Run(DevConfig config,TownSession session,bool recoveryOnly=false)
+    internal static bool Run(DevConfig config,TownSession session,bool recoveryOnly=false,bool manageTowns=false)
     {
         if(!SaveCards.Enabled)return true;
         using var flow=new OnlinePlay(config,session);
@@ -62,7 +62,7 @@ internal sealed partial class OnlinePlay:IDisposable
                 session.PostcardsRequested = false;
                 return flow.ShowPostcards();
             }
-            return flow.Show(recoveryOnly);
+            return flow.Show(recoveryOnly,manageTowns);
         }
         catch(Exception error)
         {
@@ -138,7 +138,7 @@ internal sealed partial class OnlinePlay:IDisposable
     }
     void Message(string title,string detail,string subtitle="")
     {Ui.Set(title,subtitle,detail,new[]{"Continue"},"A: continue");Ui.Choose(serviceTick,false);}
-    bool Show(bool recoveryOnly)
+    bool Show(bool recoveryOnly,bool manageTowns=false)
     {
         journal=OnlineTravelCard.Load(home);
         auditRequired=OnlineAuditCard.Pending(home);
@@ -173,6 +173,12 @@ internal sealed partial class OnlinePlay:IDisposable
         if(recoveryOnly&&!recoveringAudit)return journal==null||Sync();
         if(recoveringAudit&&auditRequired&&!Sync())return false;
         if(closingTown)return closureCompleted=CloseTown();
+        if(manageTowns)
+        {
+            if(!Sync())return false;
+            ChooseFriendlyTown(allowVisit:false);
+            return !toTitle;
+        }
         while(!toTitle)
         {
             Ui.Set("Online","Linked as "+home.Name,"",new[]{open?"Join my open town":"Open gate","Friendly towns","Sync town","Account and service"},"A: choose   B: back");

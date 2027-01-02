@@ -30,8 +30,11 @@ Run -Action Status -TunnelHostname YOUR-HOSTNAME after adding the route.
 Without named tunnel settings, the launcher uses a temporary Quick Tunnel.
 Keep the computer and tunnel running for unattended guests. Enter the printed hostname using
 Online > Link account / service on the console and approve its /link page.
-Create an account and establish mutual friends using the included
-online-account.ps1; it prompts for a password and never saves account tokens:
+For town visits, open Friendly towns at the helipad, share one short code,
+then use Add by code and accept the invitation under Requests on the other
+console. Open the destination gate separately.
+The optional online-account.ps1 helper manages account friendships. It prompts
+for a password and never saves account tokens.
   ./online-account.ps1 -Origin https://YOUR-SERVICE -Name Mira -Action Register
   ./online-account.ps1 -Origin https://YOUR-SERVICE -Name Mira -Action AddFriend -Target OTHER-ACCOUNT-ID
 Each friend adds the other's account ID. Use -Action Friends to check mutual

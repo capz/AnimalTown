@@ -78,6 +78,12 @@ internal static class Program
                 if(session.NpcVisitCheckpointPending)session.CommitNpcVisitCheckpoint();
                 if(action==TownGame.NpcVisitCheckpointRestart)continue;
 #if ANIMALTOWN_ONLINE_PAIRING
+#if ANIMALTOWN_ONLINE_PLAY
+                if(action==TownGame.KobanFriendsRestart){
+                    if(!OnlinePlay.Run(config,session,manageTowns:true))break;
+                    continue;
+                }
+#endif
                 if(action==TownGame.OnlinePairingRestart){
 #if ANIMALTOWN_ONLINE_PLAY
                     if(!OnlinePlay.Run(config,session))break;
@@ -121,6 +127,7 @@ internal static class Program
                 var pad=PlayerController.Read();game.Input(pad);
 #if ANIMALTOWN_ONLINE_PLAY
                 game.OnlineFrame(pad);
+                if(game.KobanFriendsRequested)return TownGame.KobanFriendsRestart;
                 if(session.Online!=null&&(!session.Online.Connected||session.Online.ReturnRequested||session.Online.ControlRequested!=0))return TownGame.OnlinePairingRestart;
 #endif
 #if ANIMALTOWN_ONLINE_PAIRING
@@ -770,9 +777,11 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     }
     // Gameplay saves require this explicit menu action. The profile picker's
     // separately confirmed Delete action also commits, via TownSession.
+    private bool savingAtKoban;
     private void SaveFromMenu(bool quit=false,Action? afterTravelSave=null)
     {
         if(Saving)return;
+        savingAtKoban=screen=="lost";
         if(!SaveCards.Enabled)saveStatus="Saving is disabled for this session. Restart to choose a card.";
         else if(damagedSave)saveStatus="Damaged saves preserved. Use another card.";
         else{
@@ -784,7 +793,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
                 return;
             }catch(Exception error){SaveFailed(error,"start",afterTravelSave!=null);}
         }
-        if(afterTravelSave!=null&&!quit){travelStatus=saveStatus;screen="travel-menu";}
+        if(savingAtKoban)Say("Koban",saveStatus);
+        else if(afterTravelSave!=null&&!quit){travelStatus=saveStatus;screen="travel-menu";}
     }
 
     private void SaveFailed(Exception error,string phase,bool travel)
@@ -792,7 +802,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         string detail=error.Message??"Native save error (no message)";
         if(detail.Length>64)detail=detail.Substring(0,61)+"...";
         saveStatus=phase=="close"?"Could not close the memory card. Try saving again.":
-            (travel?"Trip save failed: ":"Save failed: ")+detail;
+            (travel&&!savingAtKoban?"Trip save failed: ":"Save failed: ")+detail;
         DebugOverlay.WriteLine("SAVE ERROR: "+phase+" (code "+NativeCalendar.CardError()+"): "+detail);
     }
 
@@ -805,7 +815,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         try{saveStatus=save.Finish();}
         catch(Exception error){
             SaveFailed(error,save.Phase,save.AfterTravelSave!=null);
-            if(save.AfterTravelSave!=null&&!save.Quit)travelStatus=saveStatus;
+            if(savingAtKoban)Say("Koban",saveStatus);
+            else if(save.AfterTravelSave!=null&&!save.Quit)travelStatus=saveStatus;
             return;
         }
         // ARAM transfers and card maintenance share one background worker.
@@ -968,6 +979,12 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(p.Y.WasPressed){screen=screen=="map"?"world":"map";return;}
         if(p.B.WasPressed&&screen=="item"){screen="menu";menuTab=0;selected=slot;return;}
         if(p.B.WasPressed&&screen!="world"){screen="world";return;}
+#if ANIMALTOWN_ONLINE_PLAY
+        if(CanManageTownFriends&&p.Z.WasPressed&&!chord){
+            SaveFromMenu(afterTravelSave:()=>KobanFriendsRequested=true);
+            return;
+        }
+#endif
         if(screen=="lost"&&p.X.WasPressed){
             int index=LostIndex(selected),id=state.Town.LostAndFound.RecoveryIdAt(index);
             bool restored=CanCollectLost&&TownItemActions.RestoreRecovery(state,state,TownItemActor.ForActivePlayer(state),id);
@@ -1916,6 +1933,9 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             Text("Left/Right: page   Up/Down: choose   A: open   B: close",65,392,ink,1);
             return;
         }
+#if ANIMALTOWN_ONLINE_PLAY
+        if(CanManageTownFriends)Text("Z: Save & manage friendly towns",65,363,ink,.95f);
+#endif
         Text(screen=="lost"?(state.Visiting?"Town residents may collect these items. B close":"A collect   X undo visitor removal   B close"):
             TestingFocused(TextureFreeTreesOption)||TestingFocused(TextureFreeBuildingsOption)||TestingFocused(CliffVisibilityOption)?"A toggle and save    B close":
             TestingFocused(VillagerTintOption)?"A toggle    B close":

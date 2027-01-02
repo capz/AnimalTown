@@ -165,20 +165,25 @@ Choose **Local** to read the other memory card. The game checks both cards
 before departure and uses the existing handoff for returning or recovering
 a trip. No online account or friendly listing is needed for local flights.
 
-Choose **Online → Friendly towns** to display the town’s eight-character
-public code. Each town must be synced on the same service. Keep the 32-character
-permanent restore code private. Account friend codes manage social connections
-separately and do not authorize a hosted visit.
+At the Koban, talk to the officer and press **Z** in Lost and Found to save
+and manage friendships. You can also use **Helipad → Online → Friendly towns**.
+The public town code appears next to your town name. Both towns must sync with
+the same service. Keep your 32-character recovery code private.
 
-1. Exchange public codes. Choose **Enter town code**, type the other town’s
-   code and press **START**. A dash between the two groups is optional.
-2. Open **Recent towns**. A saved town shows **Waiting** until someone there
-   saves your code. All residents of the same town share one list.
-3. At the destination, choose **Open gate**. Select the open town in the
-   traveller’s list and choose **Visit**. Closed and full towns stay listed.
-4. To free a slot, select a town and confirm **Remove**. This ends visits
-   between the two towns. Each town can save 20 destinations. Saving a code
-   again or reserving a visit moves the town to the top without using a slot.
+1. Share your short code with a friend. Only one person needs to enter a code.
+   Choose **Add by code** and use **L** or **shift** to switch case. Press
+   **START** to check the town name, then choose **Send request**. Old
+   eight-character codes still work with or without the dash.
+2. The receiving town opens **Requests** and chooses **Accept** or **Decline**.
+   Accepting adds the town to both lists. All residents share the same list.
+   **Recent towns** shows **Waiting** for outgoing requests. Select one to
+   cancel it. A declined or cancelled request frees the sender’s slot.
+3. For a visit, the destination chooses **Open gate**. At the helipad, select
+   the open town in **Recent towns** and choose **Visit**. Closed and full
+   towns stay listed. Account friendships alone do not authorize a visit.
+4. Both accepted towns and outgoing requests count toward the 20 slots.
+   Confirm **Remove** to end a friendship and any visits in both directions.
+   A visit moves the town to the top of the list.
 
 The service stores codes and directed entries by imported town identity.
 Removing a hosted save removes its code and all links to it. Replacing the

@@ -21,6 +21,13 @@ internal sealed partial class TownGame
     private bool OfficerPresent=>kobanActor!=null&&kobanAppearance==kobanDuty.Model&&kobanDuty.Officer.Space==room;
     private bool OfficerInReach=>OfficerPresent&&kobanDuty.InReach(state);
 
+#if ANIMALTOWN_ONLINE_PLAY
+    internal const int KobanFriendsRestart=31;
+    internal bool KobanFriendsRequested {get;private set;}
+    private bool CanManageTownFriends=>screen=="lost"&&!debugLostProperty&&!state.Visiting&&session.Online==null&&
+        SaveCards.Enabled&&session.Loaded&&!damagedSave&&state.Town.Jobs.Initialized&&
+        !state.Town.Jobs.NpcMove.Pending&&!state.Town.Jobs.Trip.Pending;
+#endif
     private bool debugLostProperty;
     private bool CanCollectLost=>OfficerInReach||(debugLostProperty&&DebugMenuSettings.Visible);
     private void OpenLostProperty(bool debug)

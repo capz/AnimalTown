@@ -20,7 +20,7 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
     string title="Online",subtitle="",details="",hint="";
     string[] rows=new string[0];string[]? rowDetails;int selected;
     ChatEntry? entry;
-    bool friendCodeEntry,townCodeEntry;
+    bool friendCodeEntry,townMenu;
     CachedTexture? icons;int preview;
     TownGame? reviewWorld;string reviewSubject="Current town";bool reviewLoading,reviewFrameReady,reviewComparison,reviewHasBefore;
     Action<int>? selectionChanged;
@@ -35,7 +35,7 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
 
     internal void Set(string title,string subtitle,string details,string[]? rows=null,string hint="B: back",bool unreachable=false)
     {
-        restorePanel=null;unavailable=unreachable;
+        restorePanel=null;unavailable=unreachable;townMenu=false;
         if(title!="Town review"&&icons!=null){TextureCache.Release(icons);icons=null;}
         auditDialogue="";
         preview=0;selectionChanged=null;reviewComparison=reviewHasBefore=false;
@@ -131,6 +131,7 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
         }
         if(postcards!=null){DrawPostcards();FinishFrame();return;}
         TitleArt.Panel(ui,44,24,552,432);
+        if(townCode!=null){DrawTownCode();FinishFrame();return;}
         if(entry!=null){DrawEntry();FinishFrame();return;}
         float scale=Math.Min(.95f,(showClock?368:500)/heading.Measure(title));heading.Draw(ui,title,74,45,TitleArt.Ink,scale);
         if(showClock){
@@ -154,8 +155,14 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
         {
             TitleArt.Rounded(ui,64,start+i*53,512,43,16,i==selected?new Color32(221,231,188):new Color32(236,226,197));
             string tag=rowDetails!=null&&i<rowDetails.Length?rowDetails[i]:"";
-            Text(rows[i],84,start+10+i*53,.9f,tag.Length==0?472:315,TitleArt.Ink);
-            if(tag.Length!=0)Text(tag,413,start+12+i*53,.68f,141,TitleArt.Leaf);
+            if(townMenu&&i==selected)
+            {
+                float y=start+i*53+21;
+                ui.FillTriangle(new Vector2(78,y-8),new Vector2(90,y),new Vector2(78,y+8),TitleArt.Ink);
+            }
+            float left=townMenu?100:84;
+            Text(rows[i],left,start+10+i*53,.9f,(tag.Length==0?556:399)-left,TitleArt.Ink);
+            if(tag.Length!=0)Text(tag,townMenu?554-Math.Min(141,font.Measure(tag,.68f)):413,start+12+i*53,.68f,141,TitleArt.Leaf);
         }
         Text(hint,74,429,.68f,500,TitleArt.Ink);FinishFrame();
     }
@@ -212,10 +219,9 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
     }
     internal string? EditService(string current)=>EditEntry(current.StartsWith("https://")?current.Substring(8):"",false);
     internal string? EnterFriendCode(string current)=>EditEntry(current,true);
-    internal string? EnterTownCode(string current)=>EditEntry(current,true,true);
-    string? EditEntry(string current,bool friendCode,bool townCode=false)
+    string? EditEntry(string current,bool friendCode)
     {
-        townCodeEntry=townCode;friendCodeEntry=friendCode;entry=new ChatEntry(friendCode?9:63);entry.RestoreDraft(current);
+        friendCodeEntry=friendCode;entry=new ChatEntry(friendCode?9:63);entry.RestoreDraft(current);
         if(friendCode)entry.ToggleCase();
         try
         {
@@ -229,7 +235,7 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
                     {
                         string code=entry.Text.Trim();
                         if(code.Length==8||code.Length==9&&code[4]=='-')return code;
-                        entry.Status=townCode?"Enter the eight characters in the town code.":"Enter the eight characters in the friend code.";continue;
+                        entry.Status="Enter the eight characters in the friend code.";continue;
                     }
                     string origin="https://"+entry.Text;
                     if(OnlineCardCredential.ValidOrigin(origin))return origin;
@@ -243,8 +249,8 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
     }
     void DrawEntry()
     {
-        heading.Draw(ui,townCodeEntry?"Add a friendly town":friendCodeEntry?"Add a friend":"Online service",74,45,TitleArt.Ink,.95f);
-        Text(townCodeEntry?"Enter their public town code. Keep restore codes private.":friendCodeEntry?"Enter the code the other player shared":"Use the HTTPS hostname from your hosted service.",76,94,.72f,488,TitleArt.Leaf);
+        heading.Draw(ui,friendCodeEntry?"Add a friend":"Online service",74,45,TitleArt.Ink,.95f);
+        Text(friendCodeEntry?"Enter the code the other player shared":"Use the HTTPS hostname from your hosted service.",76,94,.72f,488,TitleArt.Leaf);
         TitleArt.Rounded(ui,64,126,512,56,16,new Color32(236,226,197));Text((friendCodeEntry?"":"https://")+entry!.Text,76,144,.82f,488,TitleArt.Ink);
         Text(entry.Status,76,187,.65f,488,TitleArt.Ink);
         for(int i=0;i<ChatEntry.Columns*ChatEntry.Rows;i++)
@@ -253,7 +259,7 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
             TitleArt.Rounded(ui,x,y,47,31,11,i==entry.Selected?TitleArt.Leaf:new Color32(221,231,188));
             Text(entry.Label(i),x+12,y+8,.75f,42,i==entry.Selected?TitleArt.Cream:TitleArt.Ink);
         }
-        Text(townCodeEntry?"A: type   X: erase   START: save   B: back":friendCodeEntry?"A: type   X: erase   START: look up   B: back":"A: type   X: erase   START: save   B: back",74,429,.68f,500,TitleArt.Ink);
+        Text(friendCodeEntry?"A: type   X: erase   START: look up   B: back":"A: type   X: erase   START: save   B: back",74,429,.68f,500,TitleArt.Ink);
     }
     public void Dispose(){ClearPostcards();saveIndicator.Dispose();lostIcon.Dispose();EndReview();if(icons!=null)TextureCache.Release(icons);icons=null;heading.Release();font.Release();ui.Dispose();}
 }

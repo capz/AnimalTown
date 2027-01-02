@@ -259,12 +259,27 @@ newer versions are read-only errors; migrations must preserve a backup.
 The [helipad](online-play-poc.md#helipad-travel) selects local or online travel
 before checking a second card. Pending local trips go directly to recovery
 or return. Online travel uses the authenticated device’s bound town identity.
-`GET /v1/online/towns?page=0` returns the public code, total and three recent
-entries. POST a code to save or refresh an entry. DELETE the selected entry
-at `/v1/online/towns/{id}`. The server locks both participants in a consistent
-order and enforces 20 unique slots per home town in PostgreSQL. The reservation,
-heartbeat and live session checks require both directed entries, an open gate,
-and no block or gate removal.
+`GET /v1/online/towns?page=0` returns the public code, total, incoming request
+count and three recent entries. The server encodes a stable positive integer
+from `town_visit_codes.public_id` using Sqids with a minimum length of four.
+An encoded Int32 needs at most seven characters. Verify the canonical encoding
+after decoding. Keep the package version, alphabet and block list stable to
+preserve existing codes. The old eight-character codes remain lookup aliases.
+No recovery credential or card serial is encoded.
+
+Under `/v1/online/towns`, POST a code to `/lookup` to preview a name, then POST
+the returned code to the group root to send. A single directed entry is a
+pending invitation and reserves one sender slot. GET `/requests?page=0` lists
+incoming entries with an opaque request ID. POST to `/requests/{id}/accept`
+to insert the reciprocal entry or `/requests/{id}/decline` to remove the
+invitation. Recheck the request ID under both town locks so a stale prompt
+cannot approve a later resend. DELETE `/{playerId}` cancels a sent request
+or removes both sides of a friendship and recalls visits.
+
+The server locks both participants in a consistent order and enforces 20
+unique slots per home town in PostgreSQL. The reservation, heartbeat and
+live session checks require both directed entries, an open gate, and no
+block or gate removal.
 
 ## Online movement and reconciliation
 

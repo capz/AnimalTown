@@ -2279,6 +2279,15 @@
         "The map and helicopter follow the local landing site when you visit another town.",
         "Existing towns keep their original helipad."
       ]
+    },
+    {
+      "id": "friendly-town-code-requests",
+      "lines": [
+        "Add a friendly town with a short code and accept requests at the Koban or helipad.",
+        "Press Z at Lost and Found to save and manage friendly towns.",
+        "Use L to switch case and check the town name before sending a request.",
+        "Existing codes still work. Accepting adds both towns and leaves gate controls unchanged."
+      ]
     }
   ]
 }

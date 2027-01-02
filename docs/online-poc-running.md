@@ -85,9 +85,11 @@ and password (12–128 characters). Approve only the code on your own console.
 The QR fragment carries the code, never the console polling secret. The
 console saves the credentials on the selected card after approval.
 
-You can also register with the helper. Skip Register for an existing account.
-Establish mutual friends using the same public origin. The helper prompts for its password without saving it or displaying
-account tokens:
+For town visits, use [Friendly towns](online-play-poc.md#helipad-travel).
+Share the short code and accept the incoming request on the other console.
+
+The helper manages separate account friendships. Skip Register for an existing
+account. It prompts for the password without saving it or displaying account tokens.
 
 ```powershell
 ./tools/online-account.ps1 -Origin https://YOUR-SERVICE -Name Mira -Action Register
