@@ -20,12 +20,50 @@ public static class JobCalendar
     }
     public static bool Season(JobTemplate template,long now,bool starting=false)
     {
-        Date(now,out _,out int month,out int day);int date=month*100+day;
+        if(template!=JobTemplate.FavorInsect&&template!=JobTemplate.FavorFlowers&&template!=JobTemplate.FavorSnowman)return true;
+        // Calendar availability follows the town day, but offer hours are civil.
+        Date(CalendarMath.Day(now)*86400L,out _,out int month,out int day);int date=month*100+day;
         if(template==JobTemplate.FavorInsect)return date>=301&&date<=1128;
         if(template==JobTemplate.FavorFlowers)return date>=225&&date<=831;
         if(template==JobTemplate.FavorSnowman){long time=(now%86400+86400)%86400;return (date>=1225||date<=217)&&(!starting||time>=8*3600&&time<17*3600);}
         return true;
     }
+    // Existing job records store local seconds. Resolve elapsed deadlines at
+    // creation, keeping the same timestamps on every subsequent load.
+    internal static long AfterDays(long now,int days,int zone)
+    {
+        long seconds=days*86400L;
+        return zone<=0?now+seconds:CalendarMath.FromUtc(CalendarMath.ToUtc(now,zone)+seconds,zone).LocalSeconds;
+    }
+
+    internal static long VisitStart(long start,int zone)
+    {
+        if(zone<=0)return start;
+        // Keep a full, displayable hour even when the spring clock skips
+        // part of the promised window. A gap maps forward by its size.
+        long instant=CalendarMath.ToUtc(start,zone);
+        start=CalendarMath.FromUtc(instant,zone).LocalSeconds;
+        if(CalendarMath.FromUtc(instant+3600,zone).LocalSeconds<=start+3600)return start;
+        // Earliest minute after the transition, bounded to six probes.
+        int lo=1,hi=60;
+        while(lo<hi){
+            int mid=(lo+hi)/2;
+            if(CalendarMath.FromUtc(instant+mid*60,zone).LocalSeconds==start+mid*60)lo=mid+1;
+            else hi=mid;
+        }
+        return CalendarMath.FromUtc(instant+lo*60,zone).LocalSeconds;
+    }
+
+    internal static bool RepeatedHour(long previous,long now,int zone)
+    {
+        if(zone<=0||previous-now>86400)return false;
+        // A saved local watermark may have been in the first occurrence of
+        // the repeated hour. Compare that instant to the later sample.
+        int minute=(int)(previous/60)-CalendarMath.EpochDay*1440;
+        int early=DaylightLocations.Get(zone).Zone.ToUtc(minute,minute-1440);
+        return previous+(early-minute)*60L<=CalendarMath.ToUtc(now,zone);
+    }
+
     public static string Display(long time)
     {
         Date(time,out _,out int month,out int day);long seconds=(time%86400+86400)%86400;

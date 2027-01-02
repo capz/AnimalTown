@@ -34,26 +34,26 @@ internal sealed partial class TownGame
         var service=state.ResidentJobs;
         var p=service.Progress;
         string pay=UiFont.Money(service.WorkPay(kind));
-        if(kind==WorkKind.Order)return state.Jobs>=2?"Both orders filled! New orders arrive at 06:00.":
+        if(kind==WorkKind.Order)return state.Jobs>=2?"Both orders filled! New orders arrive at 05:00.":
             "Order "+(state.Jobs+1)+" of 2. Bring one "+Catalog.Items[service.OrderItem].Name+" to Hearth's counter. Press A here to trade it for "+pay+".";
-        if(kind==WorkKind.Cafe)return p.Cups==3?"You matched "+p.Correct+" of 3 orders. You have finished "+p.CafeShifts+" shifts. Come back after 06:00.":
+        if(kind==WorkKind.Cafe)return p.Cups==3?"You matched "+p.Correct+" of 3 orders. You have finished "+p.CafeShifts+" shifts. Come back after 05:00.":
             "Press A here at Hearth's counter to serve three drinks. Earn "+(service.WorkPay(kind)-200*p.Correct)+" acorns plus 200 per correct order.";
-        if(kind==WorkKind.Decorating)return p.Decorated?"Your sample room was a hit! You have finished "+p.Designs+" designs. The next brief arrives at 06:00.":
+        if(kind==WorkKind.Decorating)return p.Decorated?"Your sample room was a hit! You have finished "+p.Designs+" designs. The next brief arrives at 05:00.":
             "In your main room, put a "+Catalog.Items[service.DecorItem].Name+" beside a different piece of furniture. Press A here for "+pay+".";
         if(kind==WorkKind.Post){
-            if(p.Route==4)return "All letters delivered! You have finished "+p.Routes+" routes. Come back after 06:00.";
-            if(p.Route==0)return "At town hall, press A here to collect two letters. Return before 06:00 for "+pay+".";
-            if(p.Route==3)return "Both delivered! Press A here at town hall before 06:00 for "+pay+".";
+            if(p.Route==4)return "All letters delivered! You have finished "+p.Routes+" routes. Come back after 05:00.";
+            if(p.Route==0)return "At town hall, press A here to collect two letters. Return before 05:00 for "+pay+".";
+            if(p.Route==3)return "Both delivered! Press A here at town hall before 05:00 for "+pay+".";
             int npc=service.PostalRecipient;
             if(npc<0)return "Your next recipient is away. Check again soon.";
             if(screen=="job-actions")return "Press A to hand over the letter from town hall.";
             return "Take a letter to "+state.Town.Residents[npc].Name+". Choose My errands, then Postal route.";
         }
-        if(p.ProjectPaid)return "You helped finish the town project! A new one starts at 06:00.";
+        if(p.ProjectPaid)return "You helped finish the town project! A new one starts at 05:00.";
         if(service.ProjectTotal==VillagerJobService.ProjectGoal)return p.Contribution>0?
-            "Project complete! Press A here at town hall before 06:00 to collect "+pay+".":"Project complete! Help with the next one after 06:00.";
+            "Project complete! Press A here at town hall before 05:00 to collect "+pay+".":"Project complete! Help with the next one after 05:00.";
         return (service.BeachDay?"Gather seashells from the beach.":"Plant wildflowers on clear grass.")+
-            " You added "+p.Contribution+". Contributors collect "+pay+" at town hall before 06:00.";
+            " You added "+p.Contribution+". Contributors collect "+pay+" at town hall before 05:00.";
     }
 
     private void ActivateTownWork(WorkKind kind)

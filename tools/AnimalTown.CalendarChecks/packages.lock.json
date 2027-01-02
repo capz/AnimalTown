@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net8.0": {
+      "Capz.Hypercube.Core": {
+        "type": "Transitive",
+        "resolved": "0.1.0-preview.69.1",
+        "contentHash": "rVPCcpBGN9Vjx8VCZib7WmcA7bptsMYAMf7utAH09pr+jOdtyySr9zG3XXu1/ecuWMCg9UcH+cJdikhfUfoNsw=="
+      },
+      "animaltown.domain": {
+        "type": "Project",
+        "dependencies": {
+          "Capz.Hypercube.Core": "[0.1.0-preview.69.1, 0.1.0-preview.69.1]"
+        }
+      }
+    }
+  }
+}

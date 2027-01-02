@@ -271,8 +271,9 @@ internal static class TownWorkChecks
                     float sx=state.Shopkeeper.X-camera.EyeX(size),sz=ShopkeeperDuty.Back-camera.EyeZ(size);
                     float depth=(-sx*dx-sz*dz+(previous-1.35f)*drop)/MathF.Sqrt(back*back+drop*drop);
                     float screenX=.5f+.5f*(sx*dz-sz*dx)/(back*depth*RenderView.TanX);
-                    Require(Math.Abs(screenX-.7f)<.001f&&camera.Sphere(state.Shopkeeper.X,1.35f,ShopkeeperDuty.Back,.2f,size),
-                        "Hearth is visible in the right half at every angle and aspect");
+                    Require(camera.ShopMenuOnRight==(side<0)&&Math.Abs(screenX-(side<0?.3f:.7f))<.001f&&
+                            camera.Sphere(state.Shopkeeper.X,1.35f,ShopkeeperDuty.Back,.2f,size),
+                        "Hearth is visible opposite the menu at every angle and aspect");
                     camera.TickShopConversation(true);
                     Require(camera.EyeY(size)==previous,"Changing submenus keeps the view");
                     for(int i=0;i<15;i++){

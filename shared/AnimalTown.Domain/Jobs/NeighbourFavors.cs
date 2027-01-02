@@ -57,7 +57,8 @@ public sealed partial class VillagerJobService
     {
         job.Claimant=ledger.Player(state.ActiveProfile);
         job.Evidence=evidence;
-        job.EvidenceAt=job.StageAt=Now;
+        job.EvidenceAt=Now;
+        job.StageAt=Math.Max(Now,job.AcceptedAt);
         job.Target=default;
         job.Status=JobStatus.ReadyToReport;
         job.Revision++;
@@ -85,7 +86,7 @@ public sealed partial class VillagerJobService
         if(at<0)return false;
         report=ledger.Jobs[at];
         report.Status=JobStatus.Seeking;
-        report.StageAt=Now;
+        report.StageAt=Math.Max(Now,report.AcceptedAt);
         report.Revision++;
         ledger.Jobs[at]=report;
         ledger.Revision++;

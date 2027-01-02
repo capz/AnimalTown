@@ -324,7 +324,7 @@ public sealed partial class GameState
         if(Town.Jobs.Work!=null){Town.Jobs.Work.NewDay();Town.Jobs.Revision++;}
         CaptureProfile();
         for(int p=0;p<ProfileCount;p++)if(Profiles[p].Created){CompleteGardenExpansion(p,day);Profiles[p].Rollover(day,month,Town.Month);}
-        RestoreProfile(ActiveProfile);Town.Month=month;Town.Day=day;
+        RestoreProfile(ActiveProfile);Town.Month=Math.Max(month,Town.Month);Town.Day=day;
         int saleSlots=TownShop.SaleSlots(this);
         if(!HostedCommerceLocked){
             Town.StockCount=Town.Spending>=100000?12:Town.Spending>=25000?9:6;

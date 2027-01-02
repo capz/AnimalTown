@@ -25,11 +25,11 @@ public sealed class DebugWeather
         hash=unchecked((hash^(hash>>15))*0x846ca68bu);
         return hash^(hash>>16);
     }
-    public void Update(int seed,int day,int minute,int season)
+    public void Update(int seed,int day,int minute,int season,bool clear=false)
     {
-        scheduledRain=ScheduledRain(seed,day,minute,season);
+        scheduledRain=!clear&&ScheduledRain(seed,day,minute,season);
         scheduledSnow=false;
-        if(season!=WinterSeason)return;
+        if(clear||season!=WinterSeason)return;
         int duration=MinimumSnowMinutes+(int)(ScheduleHash(seed,day,WinterSeason)%(MaximumSnowMinutes-MinimumSnowMinutes+1));
         // A clear final minute keeps consecutive days' snowfall windows distinct.
         int snowStartMinute=(int)(ScheduleHash(seed,day,WinterSeason+1)%(uint)(MinutesPerDay-duration));

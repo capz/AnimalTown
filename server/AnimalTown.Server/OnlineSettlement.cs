@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 using AnimalTown;
 using Npgsql;
 
-sealed record OnlineReservationRequest(Guid Id, Guid Host, Guid Visit, long Revision, string Fingerprint, int Profile);
+sealed record OnlineReservationRequest(Guid Id, Guid Host, Guid Visit, long Revision, string Fingerprint, int Profile, int CalendarProtocol = 0, long LocalSeconds = 0);
 sealed record OnlinePublicationAck(string Fingerprint);
 
 static class OnlineSettlementRoutes
@@ -67,7 +67,12 @@ sealed partial class GameDatabase
         if (device.Player == request.Host) await LockTown(c, t, device.Player);
         else await LockVisitParticipants(c, t, request.Host, device.Player);
         await RequireActiveDevice(c, t, device);
-        string fingerprint = Hash("online-reservation:" + System.Text.Json.JsonSerializer.Serialize(request));
+        // Preserve the original idempotency key across migration and retries.
+        // A later clock sample is metadata, not a second reservation.
+        string fingerprint = Hash("online-reservation:" + System.Text.Json.JsonSerializer.Serialize(new
+        {
+            request.Id, request.Host, request.Visit, request.Revision, request.Fingerprint, request.Profile
+        }));
         if (await ReadPlacementReceipt(c, t, device.Player, request.Id, fingerprint) is { } prior) return prior;
         await RequireAuditCheckpointPublished(c, t, device);
         await using(var review=Cmd(c,t,"SELECT EXISTS(SELECT 1 FROM offline_resident_reviews WHERE player=$1)",device.Player))
@@ -83,6 +88,27 @@ sealed partial class GameDatabase
         await using (var row = await read.ExecuteReaderAsync())
             if (!await row.ReadAsync() || row.GetInt64(0) != request.Revision || row.GetString(1) != request.Fingerprint.ToUpperInvariant())
                 throw new GameError(409, "card-lineage-changed");
+        // The uploaded card remains the exact hash baseline. Bind only the
+        // canonical state, then publish the zone through the normal return.
+        if (request.CalendarProtocol == 1)
+        {
+            if (state.Town.CalendarZone == 0)
+            {
+                int zone = state.Town.DaylightLocation;
+                if (zone == 0)
+                {
+                    if (request.LocalSeconds is < 946684800 or >= 4102444800)
+                        throw new GameError(409, "check-console-clock");
+                    zone = CalendarMath.BindOffset(request.LocalSeconds, UnixNow());
+                    if (zone == 0) throw new GameError(409, "check-console-clock");
+                }
+                state.Town.CalendarZone = zone;
+                await WriteParts(c, t, device.Player, state, false);
+                await InvalidateHostedNpcRoster(c, t, device.Player);
+            }
+        }
+        else if (request.CalendarProtocol != 0 || state.Town.CalendarZone != 0 || state.Town.EventReceipts.Any(day => day != 0))
+            throw new GameError(409, "calendar-update-required");
         await using (var create = Cmd(c, t, """
             INSERT INTO online_travel(id,player,device,town_identity,profile,host,visit,parent_revision,fingerprint)
             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
@@ -102,7 +128,7 @@ sealed partial class GameDatabase
             """, id, device.Player, device.Id, device.Town);
         if (await update.ExecuteNonQueryAsync() != 1) throw new GameError(409, "card-reservation-ended");
         var state=(await Load(c,t,device.Player,false)).State;
-        if(await AdvanceHostedPersonalCalendar(c,t,device.Player,state))await Save(c,t,device.Player,state);
+        await AdvancePublicationClock(c,t,device.Player,state);
         await t.CommitAsync(); return new { id, phase = "active" };
     }
 
@@ -144,7 +170,7 @@ sealed partial class GameDatabase
                 if (await pending.ExecuteScalarAsync() is true) throw new GameError(409, "placement-review-required");
             var state = (await Load(c, t, device.Player, false)).State;
             if (state.ActiveProfile != profile) throw new GameError(409, "selected-villager-changed");
-            if(await AdvanceHostedPersonalCalendar(c,t,device.Player,state))await Save(c,t,device.Player,state);
+            await AdvancePublicationClock(c,t,device.Player,state);
             if(await SuspendHostedJobParcels(c,t,device.Player,profile,state))await Save(c,t,device.Player,state);
             // Mark the same collectible on the verified card and the hosted
             // town, so an offline copy cannot grant it during a hosted visit.

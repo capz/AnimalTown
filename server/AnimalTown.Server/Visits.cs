@@ -168,7 +168,7 @@ sealed partial class GameDatabase
         if (device != null)
         {
             var town = (await Load(connection, transaction, host, false)).State;
-            capacity = town.NpcVisitSeatLimit(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            capacity = town.NpcVisitSeatLimit(Calendar(town, UnixNow()).LocalSeconds);
         }
         if (await HostedGuestCount(connection, transaction, host) >= capacity)
             throw new GameError(409, "town-full");

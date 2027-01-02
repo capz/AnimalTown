@@ -132,6 +132,7 @@ internal sealed partial class TownGame
         if(kind==OnlineCommandKind.AbandonJob){OnlineNotice("The request has ended.");return;}
         if(kind==OnlineCommandKind.AskJob||kind==OnlineCommandKind.AcceptJob||kind==OnlineCommandKind.CompleteJob)
         {
+            if(visit.Status==205){string greeting=r.Text(200);r.End();OnlineNotice(greeting);return;}
             if(visit.Status==204||visit.ExtraCount==0){OnlineNotice("No eligible request is available right now. Try another resident.");return;}
             onlineJob=OnlineJobRow.Read(r);r.End();ShowOnlineJob();return;
         }

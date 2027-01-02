@@ -16,6 +16,10 @@ if($hasChecks){
 # Managed/backend/docs checks do not need a GameCube SDK restore or native copy.
 if(@($plan.native | Where-Object {$_ -in @('texture','voices','shadows','patched','content','jobs','online')}).Count){. ./tools/resolve-packages.ps1}
 function Run([string]$file,[string[]]$arguments){& $file @arguments;if($LASTEXITCODE){throw "$file checks failed"}}
+if('life' -in $plan.managed -or 'ui' -in $plan.managed){
+    Run python3 @('tools/compile-town-events.py','--check')
+    Run dotnet @('run','--project','tools/AnimalTown.CalendarChecks','-c','Release')
+}
 if('voices' -in $plan.native){
     if($IsLinux -and (Get-Command ffmpeg -ErrorAction SilentlyContinue)){
         Run python3 @('tools/AnimalTown.Music/checks/test.py')

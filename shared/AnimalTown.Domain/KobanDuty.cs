@@ -70,7 +70,7 @@ public sealed class KobanDuty
     {
         Walking=false;
         if(!state.Town.Koban.Enabled||state.Town.Day<0)return;
-        // Finish a transaction with the same officer even over a 6 am shift change.
+        // Finish a transaction with the same officer even over a 5 am shift change.
         if(browsing)return;
         if(shift!=state.Town.Day)StartShift(state.Town.Day);
         // Give approaching players time to press A without pinning a patrol

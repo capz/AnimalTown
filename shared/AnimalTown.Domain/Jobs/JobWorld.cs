@@ -88,11 +88,14 @@ public sealed partial class VillagerJobService
     public void TickWorld(float playerBeforeX,float playerBeforeZ)
     {
         if(!Enabled)return;
-        int day=(int)(Now/86400);bool winter=JobCalendar.Season(JobTemplate.FavorSnowman,Now);
-        if(day!=ledger.ObjectDay){
+        int day=CalendarMath.Day(Now);
+        // Old saves may already have spawned today's objects at midnight.
+        // Never replay that spawn on migration or after setting the clock back.
+        if(day>ledger.ObjectDay){
+            bool winter=JobCalendar.Season(JobTemplate.FavorSnowman,Now);
             ledger.ObjectDay=day;
             for(int i=0;i<ledger.World.Length;i++){
-                var o=ledger.World[i];if(o.Kind==JobWorldKind.Snowman&&Now-o.CreatedAt>=3*86400)DestroyWorldObject(i);
+                var o=ledger.World[i];if(o.Kind==JobWorldKind.Snowman&&day-CalendarMath.Day(o.CreatedAt)>=3)DestroyWorldObject(i);
                 if(!winter&&(o.Kind==JobWorldKind.Snowball||o.Kind==JobWorldKind.Snowman))DestroyWorldObject(i);
             }
             SpawnWorldObjects(winter);

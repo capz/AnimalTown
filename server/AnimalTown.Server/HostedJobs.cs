@@ -88,9 +88,9 @@ sealed partial class GameDatabase
             TargetIdentity = job.TargetIdentity ?? HostedJobResident(town, job.Target) };
 
     async Task<(byte[] Reply, bool Town, bool Inventory)> HostedJobCommand(NpgsqlConnection c, NpgsqlTransaction t,
-        HostedAuthority authority, HostedSeat seat, GameState town, GameState player, OnlineCommand command)
+        HostedAuthority authority, HostedSeat seat, GameState town, GameState player, OnlineCommand command, long now)
     {
-        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        long hostLocal = Calendar(town, now).LocalSeconds;
         string identity = ReviewDeviceVillager(player, authority.Device);
         var jobs = await ReadHostedJobs(c, t, authority.Host, authority.Player, identity);
         if (command.Kind == OnlineCommandKind.Jobs)
@@ -125,6 +125,16 @@ sealed partial class GameDatabase
                 if (bound != existing) await WriteHostedJob(c, t, bound);
                 return (CommandResult(command, 200, bound.Version, extra: w => WriteHostedJobView(w, bound, player)), false, restored);
             }
+            // Existing requests take priority. Event receipts and the item
+            // are committed together with the command idempotency record.
+            if (player.Town.CalendarZone != 0)
+            {
+                var events = new TownEventCalendar();
+                events.Update(town, hostLocal);
+                string greeting = events.TryCelebrate(town, player, npc);
+                if (greeting.Length != 0)
+                    return (CommandResult(command, 205, extra: w => w.Text(greeting, 200)), true, true);
+            }
             var staleOffer = jobs.FirstOrDefault(j => j.Requester == npc && j.Phase == 0 &&
                 (j.Due <= now || !HostedJobResidentsMatch(town, j)));
             if (staleOffer is not null)
@@ -133,7 +143,7 @@ sealed partial class GameDatabase
             if (!available.CanStartConversation || !available.FreshGenerationEnabled) return (CommandResult(command, 204), false, false);
             bool rolled = JobSelection.RollTemplate(town.Town.JobState.Offers, out var template);
             available.ConversationCompleted();
-            if (!rolled || !OnlineJobPolicy.CanOffer(town, player, npc, template, now))
+            if (!rolled || !OnlineJobPolicy.CanOffer(town, player, npc, template, hostLocal))
             { available.StartNoJobCooldown(); return (CommandResult(command, 204), true, false); }
             bool favor = JobRulesV1.Definition(template).Family == JobFamily.Favor;
             if (favor && town.Town.Jobs.Job(OfflineJobLedger.SharedStart + npc).Occupying) return (CommandResult(command, 204), true, false);
@@ -176,7 +186,7 @@ sealed partial class GameDatabase
         if (command.Kind == OnlineCommandKind.AcceptJob)
         {
             await RequireHostedConversation(c, t, authority, town, seat, job.Requester);
-            if (job.Phase != 0 || !OnlineJobPolicy.CanOffer(town, player, job.Requester, job.Template, now) ||
+            if (job.Phase != 0 || !OnlineJobPolicy.CanOffer(town, player, job.Requester, job.Template, hostLocal) ||
                 job.Target >= 0 && !OnlineJobPolicy.IsPresentLocalResident(town, job.Target)) throw new GameError(409, "job-unavailable");
             var family = JobRulesV1.Definition(job.Template).Family;
             if(job.Template==JobTemplate.FavorFruit&&player.Find(job.Item)<0)throw new GameError(409,"job-supply-required");
@@ -215,7 +225,7 @@ sealed partial class GameDatabase
         {
             if (job.Reward is null) throw new GameError(409, "reward-not-ready");
             var rewardId = ParseJobKey(job.Reward);
-            player.ResidentJobs.EnableOnlineAdapter(now);
+            player.ResidentJobs.EnableOnlineAdapter(Calendar(player,now).LocalSeconds);
             var outcome = player.ResidentJobs.CollectOnlineReward(rewardId);
             if (outcome.Result == JobResult.NotAvailable) throw new GameError(409, "reward-already-collected");
             if (player.Town.Jobs.FindReward(rewardId) < 0 && job.Phase == 5)
@@ -230,7 +240,7 @@ sealed partial class GameDatabase
                 if (player.Pockets[job.ParcelPocket] != JobContent.Parcel || player.IsJobItem(job.ParcelPocket)) throw new GameError(409, "parcel-binding-changed");
                 player.Pockets[job.ParcelPocket] = 0;
             }
-            player.ResidentJobs.EnableOnlineAdapter(now);
+            player.ResidentJobs.EnableOnlineAdapter(Calendar(player,now).LocalSeconds);
             if (HostedJobResident(town, job.Requester) is { } issuer && (job.RequesterIdentity is null || job.RequesterIdentity == issuer))
                 player.ResidentJobs.RecordOnlineFriendship(town.Town.Jobs.Npc(job.Requester), town.Town.Jobs.TownId,
                     town.Town.Residents[job.Requester].Name, JobRulesV1.AbandonFriendship);
@@ -281,7 +291,7 @@ sealed partial class GameDatabase
         int oldOutfit = town.Town.Jobs.Outfit(npc);
         if (job.Template == JobTemplate.DeliveryClothing)
         {
-            town.ResidentJobs.EnableOnlineAdapter(now);
+            town.ResidentJobs.EnableOnlineAdapter(Calendar(town,now).LocalSeconds);
             town.ResidentJobs.ApplyOnlineOutfit(npc, job.Item);
         }
         job = await AwardHostedJob(c, t, authority.Host, authority.Player, town, player, job, npc, oldOutfit, now);
@@ -308,17 +318,17 @@ sealed partial class GameDatabase
         int item = letter || category == JobRewardCategory.Currency ? 0 : category == JobRewardCategory.WornClothing && JobContent.Matches(oldOutfit, JobRewardCategory.Clothing) ? oldOutfit :
             JobContent.PickCategory(random, category == JobRewardCategory.WornClothing ? JobRewardCategory.Clothing : category, category == JobRewardCategory.WornClothing ? player.Shirt : 0);
         if(job.Template==JobTemplate.FavorLetter)
-        { town.ResidentJobs.EnableOnlineAdapter(now); item=town.ResidentJobs.OnlineLetterPresent(letterRank); }
+        { town.ResidentJobs.EnableOnlineAdapter(Calendar(town,now).LocalSeconds); item=town.ResidentJobs.OnlineLetterPresent(letterRank); }
         if (currency == 0 && item == 0)
         {
             if(job.Template!=JobTemplate.FavorLetter)throw new GameError(409,"reward-content-unavailable");
             job=job with {Phase=4,Version=checked(job.Version+1),Due=checked(job.Due+JobRulesV1.RetentionDays*86400L)};
             await WriteHostedJob(c,t,job);return job;
         }
-        player.ResidentJobs.EnableOnlineAdapter(now);
+        player.ResidentJobs.EnableOnlineAdapter(Calendar(player,now).LocalSeconds);
         var npc = town.Town.Jobs.Npc(giver); string name = town.Town.Residents[giver].Name;
         var sourceJob=await NextHostedIdentity(c,t);var sourceReceipt=await NextHostedIdentity(c,t);
-        var reward = player.ResidentJobs.RecordOnlineReward(npc, town.Town.Jobs.TownId, name, item, currency, now,sourceJob,sourceReceipt);
+        var reward = player.ResidentJobs.RecordOnlineReward(npc, town.Town.Jobs.TownId, name, item, currency, player.ResidentJobs.Now,sourceJob,sourceReceipt);
         if(!letter)player.ResidentJobs.RecordOnlineFriendship(npc, town.Town.Jobs.TownId, name, JobRulesV1.SuccessFriendship);
         await using(var online=Cmd(c,t,"SELECT EXISTS(SELECT 1 FROM online_travel WHERE player=$1 AND profile=$2 AND phase=1)",owner,job.Profile))
             if(await online.ExecuteScalarAsync() is true)player.ResidentJobs.CollectOnlineReward(reward);

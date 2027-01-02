@@ -22,11 +22,13 @@ internal sealed partial class TownGame
     private bool JobsLive=>state.Town.Jobs.Initialized&&state.ResidentJobs.Enabled;
     private bool NpcHasErrands()
     {if(jobNpc>=0&&state.ResidentJobs.PostalRecipient==jobNpc)return true;var result=state.ResidentJobs.BestInteraction(jobNpc).Result;return result!=JobResult.NoWork&&result!=JobResult.ExistingOffer;}
-    private void InitializeJobs()
+    partial void InitializeJobs()
     {
         if(state.IsOnlineProjection)return;
         if(session.Draft!=null)return;
-        state.ResidentJobs.Enable(TownSession.NewTownId(state),JobNow);state.ResidentJobs.Travel=new RememberedTownRoutes(state.Town.Jobs);
+        long start=townClock.Valid?JobNow:state.Town.Jobs.Watermark;
+        if(start==long.MinValue)return;
+        state.ResidentJobs.Enable(TownSession.NewTownId(state),start);state.ResidentJobs.Travel=new RememberedTownRoutes(state.Town.Jobs);
     }
     private string JobNpcName(JobIdentity id)
     {int npc=state.Town.Jobs.FindNpc(id);return npc>=0?state.Town.Residents[npc].Name:state.Town.Jobs.KnownName(id);}
@@ -86,6 +88,10 @@ internal sealed partial class TownGame
         var favor=state.Town.Jobs.Job(OfflineJobLedger.SharedStart+npc);
         if(favor.Template==JobTemplate.FavorMedicine&&favor.Status!=JobStatus.CompletedRetained){JobSay("Sniff... I'm staying in today. Thanks for checking on me.",1);return true;}
         if(favor.Template==JobTemplate.FavorVisit&&favor.Status==JobStatus.Active&&state.ResidentJobs.Now>=favor.StageAt&&state.Space==BuildingWorld.Space(npc+1)){JobSay("You made it! Come in and make yourself at home.",1);return true;}
+        string celebration=events.TryCelebrate(state,npc);
+        if(celebration.Length!=0){JobSay(celebration,1);return true;}
+        string rumour=events.Rumour(npc);
+        if(rumour.Length!=0){JobSay(rumour,1);return true;}
         var patience=state.Town.JobState.Resident(npc);JobSay(patience.ConversationCount>=JobRulesV1.Personality(patience.Personality).MildAnnoyanceCount?"Back again? Let's keep this a little shorter. What is it?":"Good to see you! What brings you over?",1);return true;
     }
     private void ShowJobOffer(JobIdentity id)

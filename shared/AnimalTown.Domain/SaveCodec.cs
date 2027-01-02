@@ -27,6 +27,7 @@ public static class SaveCodec
     {
         if(s.Species>=VillagerSpecies.OriginalCount)throw new InvalidOperationException("Legacy export cannot represent this villager species");
         if(s.Town.ChosenName.Length!=0)throw new InvalidOperationException("Legacy export cannot discard the town name");
+        if(s.Town.HasCalendar)throw new InvalidOperationException("Legacy export cannot discard calendar data");
         if(s.Town.DaylightLocation!=0)throw new InvalidOperationException("Legacy export cannot discard the daylight location");
         if(!s.Town.JobState.IsPristine)throw new InvalidOperationException("Legacy export cannot discard job availability or random streams");
         if(s.Town.Traffic.Snow?.HasCheckpoint==true)throw new InvalidOperationException("Legacy export cannot discard snow dents");
@@ -48,7 +49,7 @@ public static class SaveCodec
         var snow=profiles?s.Town.Traffic.Snow?.EncodeCheckpoint():null;
         int elevationRuns=1;for(int i=1;i<Town.Cells;i++)if(s.Town.Elevation[i]!=s.Town.Elevation[i-1])elevationRuns++;
         int jobWords=profiles&&s.Town.Jobs.Initialized?s.Town.Jobs.CountWords(externalInbox):0;
-        int version=!profiles?7:s.Town.ChosenName.Length==0?16:17;
+        int version=!profiles?7:s.Town.HasCalendar?18:s.Town.ChosenName.Length==0?16:17;
         var recovery=profiles?s.Town.LostAndFound.Encode():null;
         var profileRecords=profiles?new byte[GameState.ProfileCount][]:null;
         if(profileRecords!=null)for(int i=0;i<profileRecords.Length;i++)profileRecords[i]=ProfileCodec.Encode(s,i);
@@ -87,6 +88,10 @@ public static class SaveCodec
             Put(b,ref p,recovery!.Length);for(int i=0;i<recovery.Length;i++)Put(b,ref p,recovery[i]);
         }
         if(version>=17)Text(b,ref p,s.Town.ChosenName);
+        if(version>=18){
+            Put(b,ref p,s.Town.CalendarZone);
+            for(int i=0;i<Town.ReceiptCount;i++)Put(b,ref p,s.Town.EventReceipts[i]);
+        }
         if(profiles&&s.Town.DarkRooms!=0)Put(b,ref p,Town.LightTag|s.Town.DarkRooms);
         if(b!=null){int h=16;Put(b,ref h,p);Put(b,ref h,(int)Crc(b,24,p-24));}return p;
         }
@@ -111,7 +116,7 @@ public static class SaveCodec
         if(b.Length<160||b.Length>MaximumBytes)throw new InvalidOperationException("Invalid save size");int p=0;
         if(Get(b,ref p)!=0x41544f57)throw new InvalidOperationException("Invalid save magic");int version=Get(b,ref p);
         int catalogVersion=Get(b,ref p);
-        if((version<4||version>17)||!Catalog.SupportsVersion(catalogVersion))throw new InvalidOperationException("Unsupported save version");
+        if((version<4||version>18)||!Catalog.SupportsVersion(catalogVersion))throw new InvalidOperationException("Unsupported save version");
         if(snapshot!=null&&version<11)throw new InvalidOperationException("Readback requires current save format");
         int seq=Range(b,ref p,0,int.MaxValue);if(Get(b,ref p)!=b.Length||(uint)Get(b,ref p)!=Crc(b,24,b.Length-24))throw new InvalidOperationException("Save checksum failed");
         // Town dimensions must match exactly. Old larger towns are not cropped
@@ -204,7 +209,12 @@ public static class SaveCodec
             var recovery=new int[words];for(int i=0;i<words;i++)recovery[i]=Get(b,ref p);s.Town.LostAndFound.Decode(recovery);
             s.Town.Koban.Validate(s);
         }else s.Town.Koban.Migrate(s);
-        if(version>=17)s.Town.RestoreName(Text(b,ref p,16));
+        s.Town.ClearCalendar();
+        if(version>=18){
+            s.Town.RestoreCalendarName(Text(b,ref p,16));
+            s.Town.CalendarZone=Get(b,ref p);
+            for(int i=0;i<Town.ReceiptCount;i++)s.Town.EventReceipts[i]=Range(b,ref p,0,50000);
+        }else if(version>=17)s.Town.RestoreName(Text(b,ref p,16));
         s.Town.DarkRooms=0;
         if(version>=16&&p<b.Length)s.Town.ReadLights(Get(b,ref p));
         int placedCount=s.Town.PlacedCount;s.Town.PlacedCount=0;

@@ -16,6 +16,7 @@ internal sealed partial class TownGame
     partial void AnimateKobanOfficer();
     partial void StepShopkeeper();
     partial void RetireSnowResources();
+    partial void InitializeJobs();
     partial void RecordFallFootstep(float beforeX,float beforeZ);
 
     internal void Step(ControllerState pad)
@@ -31,7 +32,7 @@ internal sealed partial class TownGame
         tick++;
         if(tick%30==0||simulateWorld&&!weatherClockStarted)ReadWeatherClock();
         if(simulateWorld&&tick%30==0&&(tick%900==0||townClock.TownDay>state.Town.Day)){
-            ReadCalendarDate();state.Rollover(day,month);
+            ReconcileDay();
         }
         if(simulateWorld){
             UpdateWeather();
@@ -78,7 +79,7 @@ internal sealed partial class TownGame
         if(simulateWorld){
             RefreshResidencyDemand(Clock.Timestamp);
             int oldRoom=room;villagers.Tick(state);
-            kobanDuty.Tick(state,screen=="lost",villagers.Doors.Owner(KobanSite.Building)>=0);
+            kobanDuty.Tick(state,screen=="lost"||screen=="dialogue",villagers.Doors.Owner(KobanSite.Building)>=0);
             AnimateKobanOfficer();
             StepShopkeeper();
             if(room!=oldRoom){walkingTicks=0;facingYaw=state.Facing;faceX=0;faceZ=room==0?1:-1;indoorCamera.Reset();}
@@ -123,30 +124,74 @@ internal sealed partial class TownGame
     private void UpdateWeather()
     {
         int season=terrain.SeasonAt(month,renderDebug.SeasonOverride);
-        weather.Update(state.Town.Seed,weatherDay,EnvironmentMinute,season);
+        weather.Update(state.Town.Seed,weatherDay,EnvironmentMinute,season,events.Weather==0);
         var traffic=state.Town.Traffic;
         bool hadSnow=traffic.Winter;
         traffic.UpdateSnow(season==3,weather.SnowAllowed);
         if(hadSnow&&!traffic.Winter)RetireSnowResources();
         weatherClockStarted=true;
     }
+    private readonly TownEventCalendar events=new TownEventCalendar();
+#if ANIMALTOWN_ONLINE_PLAY
+    private int calendarRevision=-1;
+    private long receivedAt;
+#endif
     private int jobClockSecond;
     private long JobNow=>(long)weatherDay*86400+townClock.MinuteOfDay*60+jobClockSecond;
     private void ReadWeatherClock()
     {
-        townClock.Update(NativeCalendar.ReadClock());
-        jobClockSecond=NativeCalendar.ReadSecond();
-        weatherDay=10957+townClock.CivilDay; // Local days since 1970, for weather.
-        state.AdvanceNpcVisitClock(JobNow);
+        bool missingClock=!townClock.Valid;
+#if ANIMALTOWN_ONLINE_PLAY
+        var online=session.Online?.State;
+        if(online!=null&&online.CalendarRevision>0){
+            long now=Clock.Timestamp;
+            if(online.CalendarRevision!=calendarRevision){
+                receivedAt=now;calendarRevision=online.CalendarRevision;
+            }
+            // Never project a new day's offers ahead of the host's checkpoint.
+            long utc=Math.Min(online.HostBoundaryUtc-1,online.CalendarUtc+(now-receivedAt)/1000000);
+            long local=CalendarMath.FromUtc(utc,online.HostZone).LocalSeconds;
+            townClock.UpdateLocal(local);
+            jobClockSecond=(int)(local%60);
+        }else
+#endif
+        {
+            // The native bridge latches seconds alongside the packed date.
+            townClock.Update(NativeCalendar.ReadClock());
+            if(townClock.Valid)jobClockSecond=NativeCalendar.ReadSecond();
+        }
+        weatherDay=CalendarMath.EpochDay+townClock.CivilDay;
         UpdateDaylight();
-        if(state.Town.Jobs.Initialized&&state.ResidentJobs.Enabled)state.ResidentJobs.AdvanceTo(JobNow);
+        if(state.IsOnlineProjection){
+            day=state.Town.Day;month=state.Town.Month;
+            events.Preview(state,JobNow);
+        }else if(!townClock.Valid){
+            events.Preview(state,JobNow);
+        }else if(session.Draft==null){
+            if(state.Town.CalendarZone==0&&state.Town.DaylightLocation!=0)
+                state.Town.CalendarZone=state.Town.DaylightLocation;
+            if(missingClock&&resourcesReady&&!JobsLive)InitializeJobs();
+            state.AdvanceNpcVisitClock(JobNow);
+            if(state.Town.Jobs.Initialized&&state.ResidentJobs.Enabled)state.ResidentJobs.AdvanceTo(JobNow);
+            events.Update(state,JobNow);
+        }
+        TownMusic.SelectDay(events.Music>=0?events.Music:Math.Max(day,state.Town.Day));
+    }
+    private void ReconcileDay()
+    {
+        if(!townClock.Valid)return;
+        int prior=state.Town.Day;
+        ReadCalendarDate();
+        state.Rollover(day,month);
+        if(prior!=state.Town.Day){
+            TownMusic.SelectDay(events.Music>=0?events.Music:day);
+        }
     }
     private void ReadCalendarDate()
     {
-        // Town rollover is still 06:00, independent of sunrise and of UTC.
-        day=townClock.TownDay;
-        TownMusic.SelectDay(day);
-        month=townClock.CalendarMonth;
+        if(state.IsOnlineProjection)return;
+        day=Math.Max(townClock.TownDay,state.Town.Day);
+        month=CalendarMath.Month(day);
     }
     private void ReadCalendar(){ReadWeatherClock();ReadCalendarDate();}
     private float PlayerHeight()=>room==0?TerrainElevation.At(state.Town,state.X,state.Z):0;

@@ -9,7 +9,7 @@ internal sealed partial class TownGame
 
     private void PrepareReleaseNoticeLayout()
     {
-        string markdown=releasePosts![noticeSelection].Markdown;
+        string markdown=releasePosts![ReleaseIndex].Markdown;
         if(laidOutMarkdown!=markdown){releaseNoticeLayout=null;laidOutMarkdown=markdown;}
         releaseNoticeLayout??=new ReleaseNoteLayout(markdown,NoticeBodyWidth,ReleaseItemIndent,
             NoticeBodyScale/1.5f,ReleaseHeadingScale,font.MeasureGlyph,headingFont.MeasureGlyph);

@@ -75,6 +75,8 @@ internal sealed partial class TownGame
     private void RunDebugCommand(TownChatLine line)
     {
         switch(line.Kind){
+            case TownChatKind.Calendar:
+            case TownChatKind.Event:Say("Calendar preview",CalendarPreview.Describe(state,JobNow,line));break;
             case TownChatKind.Time:renderDebug.SetTime(line.Value);UpdateDaylight();break;
             case TownChatKind.Season:renderDebug.SetSeason(line.Value);UpdateDaylight();break;
             case TownChatKind.Stats:

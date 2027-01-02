@@ -50,7 +50,7 @@ internal sealed partial class TownSession
             if(QueueNpcVisitOrphanCleanup(now,quit))return;
             DebugOverlay.WriteLine("ANIMALTOWN NPC VISIT ROUTE " + error.Message); return;
         }
-        long day = (now - TownClock.DayRolloverMinute * 60) / 86400;
+        long day = CalendarMath.Day(now);
         if (checkedVisitPartner == partner && checkedVisitDay == day &&
             requestedVisitPartner != partner && !State.Town.Jobs.HasVisitReturn(partner, now)) return;
         visitCheckpointAt = now;
@@ -97,7 +97,7 @@ internal sealed partial class TownSession
             if (requestedVisitPartner == checkedVisitPartner) requestedVisitPartner = 0;
             // A pre-opening checkpoint may finish an old visit. Let an
             // ordinary daytime save still consider today's departure.
-            if (now % 86400 >= 8 * 3600) checkedVisitDay = (now - TownClock.DayRolloverMinute * 60) / 86400;
+            if (now % 86400 >= 8 * 3600) checkedVisitDay = CalendarMath.Day(now);
             return updated;
         }
         catch (Exception error)

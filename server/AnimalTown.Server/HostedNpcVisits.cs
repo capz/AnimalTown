@@ -234,10 +234,6 @@ sealed partial class GameDatabase
     {
         var routes = new List<(Guid Home, Guid Host)>(NpcScheduleBatch);
         var notices = new List<(Guid Id, Guid Home, Guid Host)>(NpcScheduleBatch);
-        long offset = 60L * HostedNpcUtcOffsetMinutes;
-        long localNow = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + offset;
-        long day = (localNow - 21600) / 86400;
-        bool departWindow = localNow % 86400 is >= 28800 and < 57600;
         await using (var connection = await source.OpenConnectionAsync(cancellation))
         {
             await using (var returns = Cmd(connection, null, """
@@ -263,7 +259,8 @@ sealed partial class GameDatabase
                 """, NpcScheduleBatch))
             await using (var rows = await pending.ExecuteReaderAsync(cancellation))
                 while (await rows.ReadAsync(cancellation)) notices.Add((rows.GetGuid(0), rows.GetGuid(1), rows.GetGuid(2)));
-            if (departWindow)
+            // The departure window belongs to each origin. Filter in the
+            // locked transaction after resolving its saved time zone.
             {
                 await using var candidates = Cmd(connection, null, """
                 WITH origins AS (
@@ -274,7 +271,7 @@ sealed partial class GameDatabase
                     AND NOT EXISTS(SELECT 1 FROM online_town_closures c WHERE c.player=a.home)
                     AND NOT EXISTS(SELECT 1 FROM hosted_npc_visits v WHERE v.home=a.home AND v.ended_at IS NULL)
                     AND NOT EXISTS(SELECT 1 FROM town_review_leases r WHERE r.host=a.home AND r.expires>clock_timestamp())
-                  ORDER BY random() LIMIT $2
+                  ORDER BY random() LIMIT $1
                 )
                 SELECT origin.home,route.host FROM origins origin
                 CROSS JOIN LATERAL (
@@ -283,8 +280,6 @@ sealed partial class GameDatabase
                     AND EXISTS(SELECT 1 FROM friendly_towns WHERE home=origin.town_identity AND destination=host.town_identity)
                     AND EXISTS(SELECT 1 FROM friendly_towns WHERE home=host.town_identity AND destination=origin.town_identity)
                     AND NOT EXISTS(SELECT 1 FROM online_town_closures c WHERE c.player=g.host)
-                    AND NOT EXISTS(SELECT 1 FROM hosted_npc_visit_decisions v WHERE v.home=origin.home AND v.host=g.host
-                      AND v.home_town=origin.town_identity AND v.host_town=host.town_identity AND v.visit_day=$1)
                     AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.blocker=origin.home AND b.blocked=g.host) OR (b.blocker=g.host AND b.blocked=origin.home))
                     AND NOT EXISTS(SELECT 1 FROM gate_removals r WHERE r.host=g.host AND r.guest=origin.home)
                     AND (SELECT count(*) FROM visits v WHERE v.host=g.host AND NOT v.ended AND v.expires>clock_timestamp())
@@ -293,7 +288,7 @@ sealed partial class GameDatabase
                     AND NOT EXISTS(SELECT 1 FROM town_review_leases r WHERE r.host=g.host AND r.expires>clock_timestamp())
                   ORDER BY random() LIMIT 1
                 ) route
-                """, day, NpcScheduleBatch);
+                """, NpcScheduleBatch);
                 await using var rows = await candidates.ExecuteReaderAsync(cancellation);
                 while (await rows.ReadAsync(cancellation)) routes.Add((rows.GetGuid(0), rows.GetGuid(1)));
             }
@@ -301,7 +296,7 @@ sealed partial class GameDatabase
         foreach (var notice in notices)
             await NotifyHostedNpcReturn(notice.Id, notice.Home, notice.Host, cancellation);
         foreach (var route in routes)
-            await ScheduleHostedNpcVisit(route.Home, route.Host, day, localNow, offset, cancellation);
+            await ScheduleHostedNpcVisit(route.Home, route.Host, cancellation);
     }
 
     private async Task NotifyHostedNpcReturn(Guid id, Guid home, Guid host, CancellationToken cancellation)
@@ -320,12 +315,24 @@ sealed partial class GameDatabase
         await transaction.CommitAsync(cancellation);
     }
 
-    private async Task ScheduleHostedNpcVisit(Guid home, Guid host, long day, long now, long offset, CancellationToken cancellation)
+    // Keep the older deployment offset for unbound cards. Once a zone
+    // has been selected only its transition table can determine an instant.
+    private long NpcLocal(GameState world, long utc) => Zone(world) == 0
+        ? utc + HostedNpcUtcOffsetMinutes * 60L : Calendar(world, utc).LocalSeconds;
+    private long NpcUtc(GameState world, long local) => Zone(world) == 0
+        ? local - HostedNpcUtcOffsetMinutes * 60L : CalendarMath.ToUtc(local, Zone(world));
+
+    private async Task ScheduleHostedNpcVisit(Guid home, Guid host, CancellationToken cancellation)
     {
         await using var connection = await source.OpenConnectionAsync(cancellation);
         await using var transaction = await connection.BeginTransactionAsync(cancellation);
         await LockVisitParticipants(connection, transaction, host, home);
         if (await ReviewActive(connection, transaction, home) || await ReviewActive(connection, transaction, host)) return;
+        long utc = UnixNow();
+        var homeWorld = (await Load(connection, transaction, home, false)).State;
+        long now = NpcLocal(homeWorld, utc);
+        int day = CalendarMath.Day(now);
+        if (now % 86400 is < 28800 or >= 57600 || day < homeWorld.Town.Day) return;
         Guid authority, gate;
         string homeTown, hostTown;
         await using (var current = Cmd(connection, transaction, """
@@ -346,12 +353,11 @@ sealed partial class GameDatabase
             authority = row.GetGuid(0); gate = row.GetGuid(1);
             homeTown = row.GetString(2); hostTown = row.GetString(3);
         }
-        var homeWorld = (await Load(connection, transaction, home, false)).State;
         var hostWorld = (await Load(connection, transaction, host, false)).State;
-        int capacity = hostWorld.NpcVisitSeatLimit(now - offset);
+        int capacity = hostWorld.NpcVisitSeatLimit(NpcLocal(hostWorld, utc));
         int taken = await HostedGuestCount(connection, transaction, host);
         if (taken >= capacity || homeWorld.Town.Jobs.HostedNpcAuthorityId != authority.ToString("D")) return;
-        int busyResidents = await HostedNpcJobCommitments(connection, transaction, home, homeWorld, now - offset);
+        int busyResidents = await HostedNpcJobCommitments(connection, transaction, home, homeWorld, utc);
         bool considered = homeWorld.Town.Jobs.ConsiderHostedSightseeing(homeWorld, hostWorld, now, busyResidents, out var planned);
         await using (var decision = Cmd(connection, transaction, """
             INSERT INTO hosted_npc_visit_decisions(home,host,home_town,host_town,visit_day) VALUES($1,$2,$3,$4,$5)
@@ -370,7 +376,7 @@ sealed partial class GameDatabase
                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,to_timestamp($15),to_timestamp($16),$17)
                 """, id, home, host, authority, gate, homeTown, hostTown, guest.Slot, Hex(guest.Identity.Town),
                 Hex(guest.Identity.Serial), guest.Name, guest.Catchphrase, guest.Species, guest.Outfit,
-                (double)(planned.Departure-offset), (double)(planned.ReturnAt-offset), CapturePostcardScene(hostWorld));
+                (double)utc, (double)NpcUtc(homeWorld, planned.ReturnAt), CapturePostcardScene(hostWorld));
             await arrival.ExecuteNonQueryAsync(cancellation);
             await InvalidateHostedNpcRoster(connection, transaction, home);
             await InvalidateHostedNpcRoster(connection, transaction, host);
@@ -432,7 +438,7 @@ sealed partial class GameDatabase
     }
 
     private static async Task<HostedNpcVisitRoster> HydrateHostedNpcRoster(NpgsqlConnection connection,
-        NpgsqlTransaction transaction, Guid host, GameState world)
+        NpgsqlTransaction transaction, Guid host, GameState world, long? utc = null)
     {
         var roster = await ReadHostedNpcVisitors(connection, transaction, host);
         var guests = new SavedVisitor[roster.Visitors.Length];
@@ -442,7 +448,7 @@ sealed partial class GameDatabase
             guests[i] = new SavedVisitor(ParseHex(guest.HomeTown), guest.Slot, Identity(guest),
                 guest.Name, guest.Catchphrase, guest.Species, guest.Outfit);
         }
-        world.AdvanceNpcVisitClock(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        world.AdvanceNpcVisitClock(Calendar(world, utc ?? UnixNow()).LocalSeconds);
         int overnight = await ReadGuestNpcAbsences(connection, transaction, host, world);
         world.SetHostedNpcVisitors(guests, roster.Away is { } outbound ? Identity(outbound) : default,
             roster.HumanGuests, overnightResidents: overnight);

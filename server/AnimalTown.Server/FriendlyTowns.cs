@@ -86,7 +86,7 @@ sealed partial class GameDatabase
             var state=row.Blocked?null:(await Load(c,t,row.Id,false)).State;
             bool mutual=row.Mutual&&!row.Blocked;
             bool full=mutual&&row.Open&&await HostedGuestCount(c,t,row.Id)>=
-                state!.NpcVisitSeatLimit(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                state!.NpcVisitSeatLimit(Calendar(state, UnixNow()).LocalSeconds);
             towns.Add(new{id=row.Id,name=state?.Town.Name??"Unavailable",code=row.Blocked?"":row.Code,mutual,
                 open=mutual&&row.Open&&!full,full,unavailable=row.Blocked});
         }

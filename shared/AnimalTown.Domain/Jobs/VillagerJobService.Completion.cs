@@ -55,11 +55,11 @@ public sealed partial class VillagerJobService
             bool continueChain=j.Borrowers<JobRulesV1.MaximumBorrowers&&OfferRandom.NextInt(JobRulesV1.ContinueDenominator)==JobRulesV1.ContinueOutcome;
             var next=continueChain?PickTarget(npc,j):default;j.ChainDecision=next.IsEmpty?2:1;j.NextBorrower=next;j.Revision++;ledger.Jobs[at]=j;
         }
-        if(j.ChainDecision==1){j.Target=j.NextBorrower;j.SetBorrower(j.Borrowers++,j.Target);j.NextBorrower=default;j.ChainDecision=0;j.StageAt=Now;j.DueAt=Now+2*86400;j.Revision++;ledger.Jobs[at]=j;return new JobOutcome(JobResult.ExistingJob,j.Id);}
+        if(j.ChainDecision==1){j.Target=j.NextBorrower;j.SetBorrower(j.Borrowers++,j.Target);j.NextBorrower=default;j.ChainDecision=0;j.StageAt=Math.Max(Now,j.AcceptedAt);j.DueAt=JobCalendar.AfterDays(Now,2,state.Town.CalendarZone);j.Revision++;ledger.Jobs[at]=j;return new JobOutcome(JobResult.ExistingJob,j.Id);}
         int pocket=state.FreeSlot();if(pocket<0)return new JobOutcome(JobResult.FullPockets,j.Id);
         if(!ledger.CanAllocate(1))return new JobOutcome(JobResult.InvalidIdentity,j.Id);
         j.Binding=ledger.Allocate();state.Pockets[pocket]=JobContent.Parcel;ledger.SetBinding(state.ActiveProfile,pocket,j.Binding);
-        j.Target=j.Requester;j.Status=JobStatus.Returning;j.StageAt=Now;j.DueAt=Now+2*86400;j.Revision++;ledger.Jobs[at]=j;return new JobOutcome(JobResult.Ok,j.Id);
+        j.Target=j.Requester;j.Status=JobStatus.Returning;j.StageAt=Math.Max(Now,j.AcceptedAt);j.DueAt=JobCalendar.AfterDays(Now,2,state.Town.CalendarZone);j.Revision++;ledger.Jobs[at]=j;return new JobOutcome(JobResult.Ok,j.Id);
     }
     private VillagerJobReward ResolveReward(VillagerJobRecord job,JobIdentity player,JobIdentity giver,int oldOutfit)
     {
@@ -88,7 +88,7 @@ public sealed partial class VillagerJobService
     {
         j.Claimant=claimant;RecordEnd(j,JobEndReason.Success);
         int rewardSlot=ledger.FindReward(j.Obligation);ledger.Rewards[rewardSlot]=reward;j.Claimant=claimant;j.CompletedAt=Now;j.Revision++;
-        if(j.Shared){j.Status=JobStatus.CompletedRetained;j.RetainedUntil=j.OriginalDueAt+3*86400;}else j.Status=JobStatus.RewardOwed;
+        if(j.Shared){j.Status=JobStatus.CompletedRetained;j.RetainedUntil=JobCalendar.AfterDays(j.OriginalDueAt,3,state.Town.CalendarZone);}else j.Status=JobStatus.RewardOwed;
         ledger.Jobs[at]=j;Friendship(claimant,giver,3);return Collect(reward.Id,ledger.FindNpc(giver));
     }
     private JobOutcome Collect(JobIdentity id,int npc,bool recovery=false)

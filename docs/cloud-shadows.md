@@ -78,7 +78,7 @@ The game samples a single local clock snapshot. It interpolates the solar terms
 at neighboring UTC midnights and updates tint, lamp strength and shadow opacity
 on minute changes. The lighting curve follows solar elevation through civil
 twilight and the apparent horizon, including at polar locations with no crossing.
-The game calendar still rolls over at 06:00 local. The city table is compiled from
+The game calendar still rolls over at 05:00 local. The city table is compiled from
 IANA tzdb 2026f for the console RTC's 2000–2099 range. Regenerate the table with
 `tools/generate-daylight-zones.py` and a compiled IANA zoneinfo directory.
 

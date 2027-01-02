@@ -168,12 +168,12 @@ internal static class BuildingAssets
         static void Require(bool ok,string reason){if(!ok)throw new InvalidDataException("Koban duty: "+reason);}
         var clock=new TownClock();
         int date=27<<23|7<<16|15<<11;
-        clock.Update(date|5<<6|59);
+        clock.Update(date|4<<6|59);
         int before=clock.TownDay;
-        clock.Update(date|6<<6);
-        Require(clock.TownDay==before+1,"shift must change at 06:00");
+        clock.Update(date|5<<6);
+        Require(clock.TownDay==before+1,"shift must change at 05:00");
         var s=new GameState(2204);
-        s.Rollover(before,clock.CalendarMonth);
+        s.Rollover(before,clock.TownMonth);
         var duty=new KobanDuty();
         duty.Tick(s,false,false);
         var officer=duty.Officer;
@@ -184,7 +184,7 @@ internal static class BuildingAssets
         s.X=4.65f;s.Z=1.65f;
         Require(!duty.InReach(s),"shelves alone cannot open lost property");
         s.X=1.45f;s.Z=2.95f;
-        s.Rollover(before+1,clock.CalendarMonth);
+        s.Rollover(before+1,clock.TownMonth);
         duty.Tick(s,true,false);
         Require(duty.Model==first&&duty.InReach(s),"keep the officer during an open transaction");
         duty.Tick(s,false,false);

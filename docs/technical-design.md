@@ -156,7 +156,7 @@ Implement buy/sell, catalog ownership and next-day ordering, mail (10 visible
 slots plus held overflow), savings/deposit/withdraw, monthly 0.5% interest with
 integer rounding and an applied-month marker, interest-free loan, all six house
 tiers and five garden tiers. Expansion requires debt zero, prerequisites and
-one pending construction; apply once at the next 06:00 rollover. Relocation
+one pending construction; apply once at the next 05:00 rollover. Relocation
 translates house/garden objects together after maximum-footprint validation and
 charges 50,000 up front. Placement checks every rotated footprint cell, flags,
 ownership, terrain, fence/mailbox/house occupancy and existing items. Drop,
@@ -181,7 +181,7 @@ garden stall; server purchases credit seller savings and enqueue buyer grants.
 
 ## Time, controls, UI and sound
 
-Use console RTC/local calendar; logical day begins 06:00. Persist last processed
+Use console RTC/local calendar; logical day begins 05:00. Persist last processed
 day/month. Forward jumps process bounded aggregate growth and expire old state;
 backward jumps never pay interest/rewards twice. Online session uses host time,
 but server UTC enforces economy reward caps and ticket expiry.

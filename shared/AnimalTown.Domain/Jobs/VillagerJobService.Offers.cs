@@ -96,12 +96,13 @@ public sealed partial class VillagerJobService
         int reward=ledger.FreeReward();if(reward<0)return new JobOutcome(JobResult.FullRewards,id);
         if(!ledger.CanAllocate(definition.ParcelOnAcceptance?3:2))return new JobOutcome(JobResult.InvalidIdentity,id);
         int pocket=definition.ParcelOnAcceptance?state.FreeSlot():-1;if(definition.ParcelOnAcceptance&&pocket<0)return new JobOutcome(JobResult.FullPockets,id);
+        long deadline=JobCalendar.AfterDays(Now,definition.DeadlineDays,state.Town.CalendarZone);
         var j=new VillagerJobRecord{Id=ledger.Allocate(),Owner=definition.Family==JobFamily.Favor?default:offer.Owner,AcceptedBy=offer.Owner,Requester=offer.Requester,Target=offer.Target,
-            Template=offer.Template,Status=offer.Template==JobTemplate.RetrievalBorrowed?JobStatus.Seeking:JobStatus.Active,Item=offer.Item,AcceptedAt=Now,StageAt=Now,OriginalDueAt=Now+(long)definition.DeadlineDays*86400,DueAt=Now+(long)definition.DeadlineDays*86400,Revision=1};
+            Template=offer.Template,Status=offer.Template==JobTemplate.RetrievalBorrowed?JobStatus.Seeking:JobStatus.Active,Item=offer.Item,AcceptedAt=Now,StageAt=Now,OriginalDueAt=deadline,DueAt=deadline,Revision=1};
         j.Obligation=ledger.Allocate();
         if(j.Template==JobTemplate.FavorVisit){
             // Match the minute displayed on the town clock, including before 1970.
-            j.StageAt=Now-(Now%60+60)%60+10*60;
+            j.StageAt=JobCalendar.VisitStart(Now-(Now%60+60)%60+10*60,state.Town.CalendarZone);
             j.DueAt=j.OriginalDueAt=j.StageAt+3600;
         }
         if(offer.Template==JobTemplate.RetrievalBorrowed){j.Borrowers=1;j.Borrower1=j.Target;}

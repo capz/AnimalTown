@@ -51,7 +51,7 @@ sealed partial class GameDatabase
         bool closed;await using(var read=Cmd(c,t,"SELECT EXISTS(SELECT 1 FROM online_town_closures WHERE player=$1 AND town_identity=$2)",device.Player,device.Town))closed=await read.ExecuteScalarAsync() is true;
         bool retired;await using(var read=Cmd(c,t,"SELECT EXISTS(SELECT 1 FROM retired_online_towns WHERE player=$1 AND town_identity=$2)",device.Player,device.Town))retired=await read.ExecuteScalarAsync() is true;
         var (auditCheckpoint,auditProgress)=await AuditCheckpointState(c,t,device);
-        await t.CommitAsync();return new{revision,sha256,pending,residentReview,auditCheckpoint,auditProgress,closed,retired,groundReview=true,groundConflicts=true};
+        await t.CommitAsync();return new{calendarProtocol=1,revision,sha256,pending,residentReview,auditCheckpoint,auditProgress,closed,retired,groundReview=true,groundConflicts=true};
     }
 
     public async Task<object> OpenOnlineFriends(DevicePrincipal device,int page)
@@ -83,7 +83,7 @@ sealed partial class GameDatabase
         foreach(var town in towns)
         {
             var state=(await Load(c,t,town.Id,false)).State;
-            friends.Add(new{id=town.Id,name=state.Town.Name,guests=town.Guests,capacity=state.NpcVisitSeatLimit(now)});
+            friends.Add(new{id=town.Id,name=state.Town.Name,guests=town.Guests,capacity=state.NpcVisitSeatLimit(Calendar(state,now).LocalSeconds)});
         }
         await t.CommitAsync();return new{friends,more};
     }

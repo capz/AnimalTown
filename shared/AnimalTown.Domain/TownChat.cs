@@ -1,6 +1,6 @@
 namespace AnimalTown;
 
-public enum TownChatKind { Player,Attend,Error,Time,Season,Stats,Cloud,Network,Home,Cash,Helipad,Shop,Koban }
+public enum TownChatKind { Player,Attend,Error,Time,Season,Stats,Cloud,Network,Home,Cash,Helipad,Shop,Koban,Calendar,Event }
 
 // Parsing has no side effects. The game applies debug actions only after
 // checking the live debug flag on submission.
@@ -25,6 +25,13 @@ public static class TownChat
         TownChatKind kind;
         int value=0;
         switch(command){
+            case "/calendar":
+                if(argument.Length!=0&&!CalendarPreview.TryDate(argument,out _))return Error("Use /calendar YYYY-MM-DD HH:MM");
+                kind=TownChatKind.Calendar;break;
+            case "/event":
+                value=CalendarPreview.EventId(argument);
+                if((uint)value>=TownEventCalendar.EventCount)return Error("Use /event 0 to /event "+(TownEventCalendar.EventCount-1)+".");
+                kind=TownChatKind.Event;break;
             case "/tod":
                 if(argument.Length!=5||argument[2]!=':')return Error("Use /tod HH:MM (00:00 to 23:59).");
                 for(int i=0;i<5;i++)

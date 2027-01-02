@@ -132,19 +132,30 @@ internal sealed partial class TownGame
     private void OpenNoticeBoard()
     {
         releasePosts=ReleasePost.ForTown(state.Town.Jobs,currentRelease,priorReleases);
-        screen="notice-board";noticeSelection=0;RefreshNotice();
+        // Freeze the ordered posts while the player is reading across a boundary.
+        boardCalendar.Preview(state,JobNow);
+        // Auto-open the unread update itself. Closing an event must not
+        // immediately reopen the board because the update is still unseen.
+        screen="notice-board";
+        noticeSelection=releaseNoticeUnseen?boardCalendar.NoticeCount:0;
+        RefreshNotice();
     }
+    private readonly TownEventCalendar boardCalendar=new TownEventCalendar();
+    private int ReleaseIndex=>noticeSelection-boardCalendar.NoticeCount;
     private int ReleaseNoticeSlots=>releasePosts?.Count??0;
-    private bool ReadingReleaseNotice=>noticeSelection<ReleaseNoticeSlots;
-    private bool ReadingFormattedNotice=>ReadingReleaseNotice&&releasePosts![noticeSelection].Markdown.Length!=0;
+    private bool ReadingReleaseNotice=>ReleaseIndex>=0&&ReleaseIndex<ReleaseNoticeSlots;
+    private bool ReadingFormattedNotice=>ReadingReleaseNotice&&releasePosts![ReleaseIndex].Markdown.Length!=0;
     private void RefreshNotice()
     {
-        if(ReadingReleaseNotice){
-            var post=releasePosts![noticeSelection];
+        if(ReleaseIndex<0){
+            noticeHeading=boardCalendar.NoticeHeading(noticeSelection);
+            letterBody=boardCalendar.NoticeBody(noticeSelection);
+        }else if(ReadingReleaseNotice){
+            var post=releasePosts![ReleaseIndex];
             noticeHeading="What's new in AnimalTown "+post.Version;
             letterBody=post.Summary;
         }else{
-            var n=state.Town.Jobs.Notice(noticeSelection-ReleaseNoticeSlots);
+            var n=state.Town.Jobs.Notice(ReleaseIndex-ReleaseNoticeSlots);
             letterBody=n.Id.IsEmpty?"Leave a message for your neighbours.":n.Text;
             noticeHeading=n.Id.IsEmpty?"Nothing posted here yet.":JobPlayerName(n.Author)+" · "+JobCalendar.Display(n.At);
         }
@@ -187,7 +198,7 @@ internal sealed partial class TownGame
         if(screen=="notice-board"){
             if(p.B.WasPressed){ReleaseReadLetter();screen="world";return true;}
             if(change!=0){
-                int count=OfflineJobLedger.NoticeCapacity+ReleaseNoticeSlots;
+                int count=OfflineJobLedger.NoticeCapacity+ReleaseNoticeSlots+boardCalendar.NoticeCount;
                 noticeSelection=(noticeSelection+count+change)%count;
                 RefreshNotice();
             }
@@ -264,7 +275,7 @@ internal sealed partial class TownGame
             if(ReadingFormattedNotice)DrawReleaseNoticeLayout(ink);
             else Text(letterPage,62,NoticeBodyTop,ink,NoticeBodyScale);
             DrawNoticeControls(ink);
-            if(noticeSelection==0&&releaseNoticeUnseen){
+            if(ReleaseIndex==0&&releaseNoticeUnseen){
                 state.Town.Jobs.MarkReleaseNoteSeen(currentRelease.Version);
                 releaseNoticeUnseen=false;
             }

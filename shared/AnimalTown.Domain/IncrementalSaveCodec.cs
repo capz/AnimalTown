@@ -150,7 +150,7 @@ internal static class IncrementalSaveCodec
         positions[at++]=r.Offset;r.Int();for(int i=0;i<(r.Version>=11?BuildingWorld.Count:BuildingSave.ProfileBuildingCount);i++)r.Int();
         for(int i=0;i<42;i++){positions[at++]=r.Offset;r.Int();}
         int layout=r.TownLayout();
-        if(layout!=13&&layout!=15){
+        if(layout!=13&&layout!=15&&layout!=17){
             if(r.Version>=6)r.Paths(new TownPaths());
             if(r.Version>=7)r.Traffic(null);
             if(r.Version>=10)r.SnowCheckpoint(null,r.Version>=11);
@@ -168,6 +168,7 @@ internal static class IncrementalSaveCodec
             r.SkipText(32);
             if(r.Range(0,1)==1)r.SkipWords(2);
         }
+        if(layout>=16)r.SkipWords(1+Town.ReceiptCount);
         if(r.Version>=11&&r.HasMore)r.Range(Town.LightTag,Town.LightTag+65535);
         r.End();return positions;
     }

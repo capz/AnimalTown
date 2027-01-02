@@ -132,9 +132,18 @@ A successful card sync can delegate resident departures to the test host.
 Residents decide independently whether to visit. Human and NPC guests share
 the two available places. An explicit gate closure recalls trips at that end,
 and residents return at their scheduled time when consoles disconnect. The
-test host schedules trips using UTC by default. To use a fixed local offset,
-set `ONLINE_POC_NPC_UTC_OFFSET_MINUTES` for Compose or
-`OnlineGameplay__NpcVisitUtcOffsetMinutes` for runtime hosting.
+town day starts at 05:00 in the town's saved zone. Departures follow the
+home town's clock. Shared stock and festivals follow the destination's clock.
+The first calendar-aware sync binds a Classic town to the difference between
+the console clock and server UTC, rounded to the nearest 15 minutes. Check the
+console date and time if that sync fails. Classic offsets stay fixed. A named
+city uses its saved daylight-saving transitions. Changing the lighting preset
+later leaves the town calendar in its original zone.
+
+For older towns without a zone, the NPC scheduler uses UTC by default.
+`ONLINE_POC_NPC_UTC_OFFSET_MINUTES` for Compose or
+`OnlineGameplay__NpcVisitUtcOffsetMinutes` for runtime hosting can override
+this legacy NPC fallback until the town is bound.
 
 A named tunnel keeps the configured hostname across connector restarts. When
 switching from a Quick Tunnel or another hostname, explicitly configure the

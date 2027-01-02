@@ -14,6 +14,23 @@ public static class OnlineTownMerge
         if(town==0||local.Town.Jobs.TownId!=town||hosted.Town.Jobs.TownId!=town||
             local.Visiting||baseline.Visiting||hosted.Visiting||local.IsOnlineProjection||baseline.IsOnlineProjection||hosted.IsOnlineProjection)
             throw new InvalidOperationException("These cards do not share one home lineage.");
+        if(hosted.Town.CalendarZone!=0)
+        {
+            if(local.Town.CalendarZone!=0&&hosted.Town.CalendarZone!=local.Town.CalendarZone)
+                throw new InvalidOperationException("The town calendar changed outside this card lineage.");
+            local.Town.CalendarZone=hosted.Town.CalendarZone;
+        }
+        // Never lose a hosted announcement or prize while accepting a newer
+        // offline checkpoint. A replaced resident does not inherit old claims.
+        for(int i=0;i<local.Town.EventReceipts.Length;i++)
+        {
+            if(i>=TownEventCalendar.EventCount)
+            {
+                int p=i/TownEventCalendar.EventCount-1;
+                if(!local.Profiles[p].Created||local.Town.Jobs.Player(p)!=hosted.Town.Jobs.Player(p))continue;
+            }
+            local.Town.EventReceipts[i]=Math.Max(local.Town.EventReceipts[i],hosted.Town.EventReceipts[i]);
+        }
         local.CaptureProfile();baseline.CaptureProfile();hosted.CaptureProfile();
         local.Town.Jobs.MergeHostedVisitCooldowns(hosted.Town.Jobs);
         if(residents!=null)residents.Validate(local,baseline,hosted);
@@ -84,6 +101,23 @@ public static class OnlineTownMerge
         }
         local.Town.LostAndFound.MergeHostedAdditions(baseline.Town,hosted.Town);
         local.RestoreProfile(local.ActiveProfile);
+        // A linked offline card advances personal time with commerce locked.
+        // Match the adopted public shop to the day already applied on either
+        // side. Never refill a display sold on that very day, or let a future
+        // card force an early restock on the hosted clock.
+        if(residents!=null||remoteShop||!localShop)
+        {
+            int today=CalendarMath.Day(now);
+            if(local.Town.Day>hosted.Town.Day&&local.Town.Day<=today)
+                local.RefreshHostedStock(local.Town.Day);
+            else if(hosted.Town.Day>local.Town.Day&&hosted.Town.Day<=today)
+            {
+                int month=Math.Max(local.Town.Month,CalendarMath.Month(hosted.Town.Day));
+                local.AdvanceHostedPersonalCalendar(hosted.Town.Day,month,local.Town.Month);
+                local.Town.Day=hosted.Town.Day;
+                local.Town.Month=month;
+            }
+        }
         local.ResidentJobs.MergeHostedReceipts(baseline,hosted,now,residents);
         local.Town.NotifyObjectsChanged();
     }

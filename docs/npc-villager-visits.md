@@ -104,7 +104,7 @@ memory card. **Save & Quit** returns to the title screen.
 
 An arriving human guest sends one local villager on an overnight trip. Two
 guests can send two villagers away in the same day. The villagers stay away
-until the next day even if a guest leaves early. Their closed doors display
+until 05:00 in their home town even if a guest leaves early. Their closed doors display
 an **Out of town** notice. Each returning villager sends a travel postcard.
 When every other town is unavailable, the villager visits the guest's town
 and sends its outdoor scenery. The postcard can be used to visit once that

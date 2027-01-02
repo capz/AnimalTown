@@ -11,21 +11,37 @@ public sealed class TownClock
     public string MonthDay {get;private set;}="";
     public string Weekday {get;private set;}="";
     public int MinuteOfDay {get;private set;}
+    public bool Valid {get;private set;}
     public int CivilDay {get;private set;} // Days since 2000-01-01, at local midnight.
-    public int CalendarMonth {get;private set;} // Year * 12 + zero-based month, for saves.
-    public const int DayRolloverMinute=6*60;
-    public int TownDay=>10957+CivilDay-(MinuteOfDay<DayRolloverMinute?1:0);
+    public int CalendarMonth {get;private set;} // Year * 12 + zero-based month, civil display only.
+    public const int DayRolloverMinute=5*60;
+    public int TownMonth=>CalendarMath.Month(TownDay);
+    public int TownDay=>CalendarMath.EpochDay+CivilDay-(MinuteOfDay<DayRolloverMinute?1:0);
     public bool CherryBlossomsBloom
     {
         get
         {
-            int day=(previous>>11&31)-(MinuteOfDay<DayRolloverMinute?1:0);
-            return CalendarMonth%12==2&&day>=1&&day<=10;
+            Jobs.JobCalendar.Date(TownDay*86400L,out _,out int month,out int day);
+            return month==3&&day<=10;
         }
+    }
+    public void UpdateLocal(long seconds)
+    {
+        Jobs.JobCalendar.Date(seconds,out int year,out int month,out int day);
+        int minute=(int)(seconds%86400)/60;
+        int weekday=(int)((seconds/86400+4)%7);
+        Update((year-2000)<<23|weekday<<20|month<<16|day<<11|minute/60<<6|minute%60);
     }
     public string DayMonth=>(previous>>11&31)+" "+fullMonths[(previous>>16&15)-1];
     public void Update(int packed)
     {
+        Valid=packed!=0;
+        if(!Valid){
+            // Hold the most recent display. A cold start needs a safe date for
+            // daylight and UI only, never for advancing town or job state.
+            if(previous!=-1)return;
+            packed=(1<<11)|(1<<16)|(6<<20);
+        }
         if(packed==previous)return;int minute=packed&63,hour=packed>>6&31,day=packed>>11&31,month=packed>>16&15,weekday=packed>>20&7;
         int year=2000+(packed>>23&127);
         if(minute>59||hour>23||day<1||day>31||month<1||month>12||weekday>6||year>2099)throw new InvalidOperationException("Invalid console clock");

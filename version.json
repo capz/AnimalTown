@@ -2288,6 +2288,15 @@
         "Use L to switch case and check the town name before sending a request.",
         "Existing codes still work. Accepting adds both towns and leaves gate controls unchanged."
       ]
+    },
+    {
+      "id": "town-calendar-0500",
+      "lines": [
+        "Town days now start at 05:00, with markets, festivals and birthdays.",
+        "Check the notice board and talk to neighbours for news and prizes.",
+        "Daily work, deliveries and appointments follow the town calendar.",
+        "Online visits use the host town's clock for public events."
+      ]
     }
   ]
 }
