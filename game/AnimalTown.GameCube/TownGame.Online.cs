@@ -193,8 +193,8 @@ internal sealed partial class TownGame
     bool OnlineHelicopterInReach()
     {
         return session.Online is { Owner: false } && room == 0 && resourcesReady && terrain.Ready &&
-            HelipadSite.Exists(state.Town) && HelipadSite.ArrivalLaneContains((int)state.X, (int)state.Z) &&
-            HelipadSite.AtGate((int)state.X, (int)state.Z);
+            state.Town.Helipad.ArrivalLaneContains((int)state.X, (int)state.Z) &&
+            state.Town.Helipad.AtGate((int)state.X, (int)state.Z);
     }
 
     private string pendingSpeech="";

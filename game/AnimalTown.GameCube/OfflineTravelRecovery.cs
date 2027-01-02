@@ -33,7 +33,7 @@ internal sealed class OfflineTravelRecovery : IDisposable,Hypercube.GameCube.IFr
         using var view=new OfflineTravelRecovery();
         if(initial.Length!=0)view.status=initial;
         while(true){
-            UiNoise.Prepare();view.backdrop.Prepare();Hypercube.GameCube.FrameRenderer.Draw(GraphicsDevice.Default,TitleBackdrop.Color,view);RuntimeOptions.Wait();Controller.Update();var p=Controller.GetState(0);
+            UiNoise.Prepare();view.backdrop.Prepare();Hypercube.GameCube.FrameRenderer.Draw(GraphicsDevice.Default,TitleBackdrop.Color,view);RuntimeOptions.Wait();var p=PlayerController.Read();
             if(p.B.WasPressed)return false;
             if(p.A.WasPressed||p.X.WasPressed)return true;
         }

@@ -5,9 +5,10 @@ using Dolphin.Input;
 
 internal sealed partial class TownGame
 {
-    // Keep the entire shop, including the shadow, inside the left half.
-    private const float ShopPanelLeft=34,ShopPanelWidth=270,ShopPanelTop=59,ShopPanelHeight=356;
-    private const float ShopTextLeft=ShopPanelLeft+17,ShopTextRight=ShopPanelLeft+ShopPanelWidth-17,ShopFooterY=383;
+    private const float ShopPanelWidth=270,ShopPanelTop=59,ShopPanelHeight=356,ShopFooterY=383;
+    private float ShopPanelLeft=>indoorCamera.ShopMenuOnRight?640-34-ShopPanelWidth:34;
+    private float ShopTextLeft=>ShopPanelLeft+17;
+    private float ShopTextRight=>ShopPanelLeft+ShopPanelWidth-17;
     private static readonly string[] StoreActions={
         "Essentials cabinet","Sell / return parcel","Part-time job","House expansion","Garden expansion",
         "Repay loan","Daily job","Expand backpack","Reclaim stored sale items"
@@ -175,8 +176,9 @@ internal sealed partial class TownGame
         float scale=Math.Min(.85f,(ShopTextRight-ShopTextLeft)/Math.Max(1,headingFont.Measure(title,1)));
         Heading(title,ShopTextLeft,y+13,ink,scale);
     }
-    private void ShopText(string text,float x,float y,Color32 ink,float scale,bool strong=false,float right=ShopTextRight)
+    private void ShopText(string text,float x,float y,Color32 ink,float scale,bool strong=false,float right=-1)
     {
+        if(right<0)right=ShopTextRight;
         var type=strong?strongFont:font;
         float width=type.Measure(text,scale/1.5f);
         type.Draw(ui,text,x,y,ink,scale/1.5f*Math.Min(1,(right-x)/Math.Max(1,width)));
@@ -210,7 +212,7 @@ internal sealed partial class TownGame
         const float gridTop=116;
         float details=gridTop+(state.Capacity/5)*34+11;
         DrawShopFrame("Sell items",ink,ShopPanelTop,details+84-ShopPanelTop);
-        const float walletCenter=ShopTextRight-52;
+        float walletCenter=ShopTextRight-52;
         Rounded(walletCenter-54,75,108,24,12,new Color32(232,183,86));
         string wallet=UiFont.Money(state.Wallet);
         Strong(wallet,walletCenter-strongFont.Measure(wallet,1.05f/1.5f)*.5f,76,ink,1.05f);

@@ -84,7 +84,7 @@ internal static class CliffGeneration
         int x=cell%Columns*2,z=cell/Columns*2;
         if(x<2||z<2||x>=Town.Width-2||z>=Town.Height-42)return false;
         for(int dz=0;dz<2;dz++)for(int dx=0;dx<2;dx++)
-            if(town.At(x+dx,z+dz)!=(int)Terrain.Grass||town.InReserve(x+dx,z+dz)||x+dx<80&&z+dz<42||TerrainElevation.Mode(town,x+dx,z+dz)!=mode)return false;
+            if(town.At(x+dx,z+dz)!=(int)Terrain.Grass||town.InReserve(x+dx,z+dz)||town.Helipad.ArrivalLaneContains(x+dx,z+dz)||x+dx<80&&z+dz<42||TerrainElevation.Mode(town,x+dx,z+dz)!=mode)return false;
         return true;
     }
     internal static void Generate(Town town)

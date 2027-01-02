@@ -85,7 +85,7 @@ sealed partial class GameDatabase
             RequireToolReach(town, seat, x, z, ground, guest);
             if (command.Kind == OnlineCommandKind.Plant)
             {
-                if(command.B!=2&&HelipadSite.ArrivalLaneContains(x,z))throw new GameError(409,"planting-spot-blocked");
+                if(command.B!=2&&town.Town.Helipad.ArrivalLaneContains(x,z))throw new GameError(409,"planting-spot-blocked");
                 if (!TownItemActions.AddGround(town, player, actor, command.A, x, z, 2))
                     throw new GameError(409, "planting-spot-blocked");
                 await MarkHostedGroundChange(c, t, authority.Host, x, z);

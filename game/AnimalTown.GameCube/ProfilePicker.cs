@@ -39,7 +39,7 @@ internal static class ProfilePicker
         while(true){
             DebugOverlay.TextVisible=false;
             view.Draw();RuntimeOptions.Wait();
-            Controller.Update();var pad=Controller.GetState(0);int direction=navigation.Read(view.Modal==0?"villager-profile":"delete-profile",0,pad.Stick.X,pad.Stick.Y,(int)pad.PressedButtons,Clock.Timestamp,true);
+            var pad=PlayerController.Read();int direction=navigation.Read(view.Modal==0?"villager-profile":"delete-profile",0,pad.Stick.X,pad.Stick.Y,(int)pad.PressedButtons,Clock.Timestamp,true);
             if(view.Modal==ProfilePickerUi.Failure){if(pad.A.WasPressed||pad.B.WasPressed||pad.Start.WasPressed)return 0;continue;}
             if(view.Modal==ProfilePickerUi.Confirm){
                 if(pad.B.WasPressed){view.Modal=0;continue;}

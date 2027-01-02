@@ -60,15 +60,54 @@ public sealed partial class Town
         }
     }
 
-    // Give the player a starting area and rotate independent NPC starting areas
-    // by town seed. The original positions from saved towns are read back later.
+    // Use the same sectors for cottages and their residents. Leave the starting
+    // sector free for player plots and place buildings before cliffs and trees.
+    private int PlotSector(int npc)
+    {
+        int offset=(int)((uint)Seed%(PopulationSectors-1));
+        int sector=(npc+offset)%(PopulationSectors-1);
+        return sector>=Sector(PlayerStartX,PlayerStartZ)?sector+1:sector;
+    }
+
+    private void PlaceTownPlots()
+    {
+        const int width=Width/PopulationColumns,depth=PopulationLandDepth/PopulationRows;
+        const int columns=width-10,rows=depth-12;
+        uint random=unchecked((uint)Seed^0xd3c58a71u);
+        // The last non-player sector gets the pad after all cottage draws.
+        for(int plot=0;plot<=SavedVillagerCount;plot++){
+            bool pad=plot==SavedVillagerCount;
+            int sector=PlotSector(plot);
+            int w=pad?HelipadSite.Width:3,depthWithApproach=pad?HelipadSite.Depth+4:5;
+            random=unchecked(random*1664525u+1013904223u);
+            int start=(int)((random>>8)%(columns*rows));
+            // Walk every candidate once, spreading retries across the sector.
+            for(int attempt=0;;attempt++){
+                if(attempt==columns*rows)throw new InvalidOperationException("No clear town plot");
+                int cell=(start+attempt*37)%(columns*rows);
+                int x=sector%PopulationColumns*width+4+cell%columns;
+                int z=sector/PopulationColumns*depth+4+cell/columns;
+                if(!ClearTownPlot(x,z,w,depthWithApproach))continue;
+                if(pad)helipad=new HelipadPlot(x,z);
+                else{Residents[plot].HomeX=x;Residents[plot].HomeZ=z;}
+                Building(x,z,w,pad?HelipadSite.Depth:3);
+                break;
+            }
+        }
+    }
+
+    private bool ClearTownPlot(int x,int z,int width,int depthWithApproach)
+    {
+        for(int j=z-2;j<=z+depthWithApproach;j++)for(int i=x-2;i<=x+width+1;i++)
+            if(At(i,j)!=(int)Terrain.Grass||InReserve(i,j)||Koban.Contains(i,j-2)||
+                (Math.Abs(i-43)<2&&Math.Abs(j-13)<2))return false;
+        return true;
+    }
+
     private void DistributeNewPopulation()
     {
-        int playerSector=Sector(PlayerStartX,PlayerStartZ);
-        int offset=(int)((uint)Seed%(PopulationSectors-1));
         for(int npc=0;npc<SavedVillagerCount;npc++){
-            int sector=(npc+offset)%(PopulationSectors-1);
-            if(sector>=playerSector)sector++;
+            int sector=PlotSector(npc);
             if(TrySpawn(sector,null,out int x,out int z))SetOutdoor(Residents[npc],x,z);
         }
     }
@@ -126,7 +165,7 @@ public sealed partial class Town
 
     private bool ClearSpawn(int x,int z,GameState? state)
     {
-        if((state==null?InReserve(x,z):state.AnyHomeReservationContains(x,z))||At(x,z)!=(int)Terrain.Grass||TerrainElevation.Mode(this,x,z)>1)return false;
+        if(Helipad.ArrivalLaneContains(x,z)||(state==null?InReserve(x,z):state.AnyHomeReservationContains(x,z))||At(x,z)!=(int)Terrain.Grass||TerrainElevation.Mode(this,x,z)>1)return false;
         if(!Walkable(x-1,z)||!Walkable(x+1,z)||!Walkable(x,z-1)||!Walkable(x,z+1))return false;
         return state==null?FindGround(x,z,3)<0:state.CanWalk(x+.5f,z+.5f,0);
     }

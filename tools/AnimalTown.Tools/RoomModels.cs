@@ -102,7 +102,11 @@ internal static class RoomModels
         for(int i=0;i<indices;i++){
             ushort index=input.ReadUInt16();
             if(index>=count)throw new InvalidDataException("Invalid index in "+name);
-            BinaryPrimitives.WriteUInt16BigEndian(mesh.AsSpan(indexStart+2*i),index);
+            // The textured shop banks retain glTF CCW triangles. Convert
+            // to GX clockwise here while preserving baked lighting and UVs.
+            int slot=i;
+            if(texture!=null&&i%3!=0)slot+=i%3==1?1:-1;
+            BinaryPrimitives.WriteUInt16BigEndian(mesh.AsSpan(indexStart+2*slot),index);
         }
         var material=new byte[44];Put(material,0,1);
         for(int i=4;i<=16;i+=4)Float(material,i,1);

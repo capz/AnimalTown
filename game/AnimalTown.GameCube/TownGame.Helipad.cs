@@ -13,6 +13,7 @@ internal sealed partial class TownGame
         facingYaw=state.Facing=(float)System.Math.PI;
         walkingTicks=0;moveClip=0;desiredPlayerSpeed=.85f;playerRunning=false;animationClock.Reset(0);
         screen="world";
+        session.Flight.SetSite(state.Town.Helipad);
         session.Flight.Board(leaveView||SaveCards.Device==4?1:-1,leaveView);
         DebugOverlay.WriteLine("ANIMALTOWN FLIGHT BOARD "+state.Town.Seed);
     }
@@ -42,17 +43,20 @@ internal sealed partial class TownGame
 
     private void PrepareHelipad()
     {
-        helipadVisible=room==0&&HelipadSite.Exists(state.Town)&&
-            (session.Flight.Active||Visible(HelipadSite.CenterX,HelipadSite.CenterZ,3.1f));
+        var pad=state.Town.Helipad;
+        helipadVisible=room==0&&pad.Exists&&
+            (session.Flight.Active||Visible(pad.CenterX,pad.CenterZ,3.1f));
         if(helipadVisible){helipad.PreparePad();helipad.PrepareCraft();}
     }
 
     private void DrawHelipad(int tint)
     {
         if(!helipadVisible)return;
-        const float z=HelipadSite.CenterZ;
-        helipad.DrawPad(renderer,SurfacePoint(HelipadSite.CenterX,z),SurfaceRotation(z),tint);
+        var pad=state.Town.Helipad;
+        float z=pad.CenterZ;
+        helipad.DrawPad(renderer,SurfacePoint(pad.CenterX,z),SurfaceRotation(z),tint);
         var flight=session.Flight;
+        flight.SetSite(pad);
         flight.CraftPose(out float x,out float height,out float yaw,out float door);
         float rotor=flight.PlayerOnboard?Clock.Timestamp%2000000/125000f:.28f;
         helipad.DrawCraft(renderer,SurfacePoint(x,z,height),SurfaceRotation(z,yaw),door,rotor,tint);
