@@ -32,7 +32,7 @@ sealed partial class GameDatabase
         {
             if (command.Kind == OnlineCommandKind.Snapshot)
             {
-                var snapshot = await SnapshotHostedTown(authority);
+                var snapshot = await SnapshotHostedTown(authority,command.A==1);
                 return new(CommandResult(command, 200, snapshot.Cursor), snapshot);
             }
             if (command.Kind == OnlineCommandKind.Replay)
@@ -66,7 +66,7 @@ sealed partial class GameDatabase
                 {
                     var started=JsonSerializer.SerializeToElement(await BeginPlacementReview(authority.Device,authority),PlacementJson);
                     Guid lease=started.GetProperty("lease").GetGuid();
-                    return new(CommandResult(command,200,extra:w=>w.Id(WireId(lease))),await SnapshotHostedTown(authority),ReviewLease:lease);
+                    return new(CommandResult(command,200,extra:w=>w.Id(WireId(lease))),await SnapshotHostedTown(authority,command.A==1),ReviewLease:lease);
                 }
                 if(command.Kind==OnlineCommandKind.ReviewEnd)
                 {
@@ -84,25 +84,35 @@ sealed partial class GameDatabase
         catch (InvalidOperationException) { return new(CommandResult(command, 400, error: "invalid-gameplay-command")); }
     }
 
-    internal async Task<HostedSnapshot> SnapshotHostedTown(HostedAuthority authority)
+    internal async Task<HostedSnapshot> SnapshotHostedTown(HostedAuthority authority,bool withCalendar=false)
     {
         await using var c = await source.OpenConnectionAsync();
-        await using var t = await c.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead);
+        await using var t = await c.BeginTransactionAsync();
+        if (authority.Player == authority.Host) await LockTown(c, t, authority.Host);
+        else await LockVisitParticipants(c, t, authority.Host, authority.Player);
         await RequireHostedActor(c, t, authority);
-        var town = (await Load(c, t, authority.Host, false)).State;
-        await HydrateHostedNpcRoster(c, t, authority.Host, town);
-        var player = authority.Player == authority.Host ? town : (await Load(c, t, authority.Player, false)).State;
+        long utc = UnixNow();
+        var (loaded, personal) = await LoadCurrentCalendars(c, t, authority, utc);
+        var town = loaded.State;
+        var player = personal.State;
+        await HydrateHostedNpcRoster(c, t, authority.Host, town, utc);
         var placements = await ReadPlacements(c, t, authority.Host, Guid.Empty, PlacementLimit + 1);
         ProjectPlacements(town, placements);
         var world = new byte[OnlineTownProjection.MaximumBytes]; int length = OnlineTownProjection.Write(town, world);
         long cursor;
         await using (var head = Cmd(c, t, "SELECT cursor FROM hosted_towns WHERE host=$1", authority.Host)) cursor = (long)(await head.ExecuteScalarAsync())!;
-        byte[] inventory = InventoryPacket(player, (await Load(c, t, authority.Player, false)).Revision);
+        byte[] inventory = InventoryPacket(player, personal.Revision);
         var bytes = new byte[OnlineTownProjection.MaximumBytes + 8192]; var w = new OnlinePacketWriter(bytes);
-        w.Byte(1); w.Long(cursor); w.Int(length); w.Bytes(world, 0, length); w.Int(inventory.Length); w.Bytes(inventory, 0, inventory.Length);
+        w.Byte(withCalendar ? (byte)2 : (byte)1); w.Long(cursor); w.Int(length); w.Bytes(world, 0, length); w.Int(inventory.Length); w.Bytes(inventory, 0, inventory.Length);
         w.Int(placements.Count);
         foreach (var placement in placements)
         { w.Id(WireId(placement.Id)); w.Id(WireId(placement.Guest)); w.Int(placement.Version); }
+        if (withCalendar)
+        {
+            // Host day/month already travel in the public projection. Never
+            // expose other profiles' rewards or their home clocks.
+            OnlineVisitState.WriteCalendar(w, utc, town.Town, player.Town);
+        }
         await t.CommitAsync(); return new(bytes[..w.Count], cursor);
     }
 
@@ -120,9 +130,10 @@ sealed partial class GameDatabase
         if (!query && await ReadPlacementReceipt(c, t, authority.Player, id, fingerprint) is { } receipt)
             return new(Convert.FromBase64String(receipt.GetProperty("wire").GetString()!));
         if (!query) await RequireNoHostReview(c, t, authority.Host);
-        var loaded = await Load(c, t, authority.Host, false); var town = loaded.State;
-        await HydrateHostedNpcRoster(c, t, authority.Host, town);
-        var personal = authority.Player == authority.Host ? loaded : await Load(c, t, authority.Player, false);
+        long utc = UnixNow();
+        var (loaded, personal) = await LoadCurrentCalendars(c, t, authority, utc);
+        var town = loaded.State;
+        await HydrateHostedNpcRoster(c, t, authority.Host, town, utc);
         var player = personal.State;
         byte[] reply; HostedSeat? changedPose = null; bool townChanged = false, inventoryChanged = false;
         switch (command.Kind)
@@ -157,7 +168,7 @@ sealed partial class GameDatabase
             case OnlineCommandKind.CompleteJob:
             case OnlineCommandKind.AbandonJob:
             case OnlineCommandKind.CollectReward:
-                (reply, townChanged, inventoryChanged) = await HostedJobCommand(c, t, authority, seat, town, player, command);
+                (reply, townChanged, inventoryChanged) = await HostedJobCommand(c, t, authority, seat, town, player, command, utc);
                 break;
             case OnlineCommandKind.EnterRoom:
                 ProjectPlacements(town, await ReadPlacements(c, t, authority.Host, Guid.Empty, PlacementLimit + 1));
@@ -255,8 +266,7 @@ sealed partial class GameDatabase
                 await RequireUnboundOnlinePocket(c, t, authority.Player, command.A);
                 await using (var count = Cmd(c, t, "SELECT count(*) FROM hosted_mail WHERE sender=$1 AND NOT replied", authority.Player))
                     if ((long)(await count.ExecuteScalarAsync())! >= 32) throw new GameError(409, "outbox-full");
-                long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), due = now / 86400 * 86400 + 8 * 3600;
-                if (due <= now) due += 86400;
+                long due = NextDelivery(town, utc);
                 await using (var send = Cmd(c, t, """
                     INSERT INTO hosted_mail(id,host,sender,sender_identity,recipient_identity,recipient_profile,recipient_npc,body,due,next_attempt)
                     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9)

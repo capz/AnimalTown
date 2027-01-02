@@ -49,7 +49,6 @@ sealed partial class GameDatabase
             ORDER BY coalesce(h.simulated_at,0),g.host LIMIT 32
             """,worker))
         await using(var rows=await read.ExecuteReaderAsync(stop))while(await rows.ReadAsync(stop))opened.Add((rows.GetGuid(0),rows.GetGuid(1)));
-        long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         foreach(var entry in opened)
         {
             stop.ThrowIfCancellationRequested();
@@ -60,15 +59,17 @@ sealed partial class GameDatabase
             var commerceHomes=HostedNpcVisitsEnabled?await FindHostedNpcCommerceHomes(c,t,entry.Host,stop):[];
             foreach(var participant in commerceHomes.Append(entry.Host).Order())await LockTown(c,t,participant);
             await RequireHostedWriter(c,t,new(entry.Host,entry.Host,Guid.Empty,Guid.Empty,worker,epoch,null!));
+            long now=UnixNow();
             long previous;
             await using(var read=Cmd(c,t,"SELECT simulated_at FROM hosted_towns WHERE host=$1",entry.Host))previous=(long)(await read.ExecuteScalarAsync(stop))!;
             if(previous>=now)continue;
             var loaded=await Load(c,t,entry.Host,false);var world=loaded.State;
-            var npcRoster=await HydrateHostedNpcRoster(c,t,entry.Host,world);
+            var npcRoster=await HydrateHostedNpcRoster(c,t,entry.Host,world,now);
             int previousShopRevision=world.Town.Shop.Revision;
             byte[] personalBefore=InventoryPacket(world,loaded.Revision);
-            int day=(int)(now/86400);bool newDay=world.AdvanceHostedCalendar(day,Month);
-            world.ResidentJobs.EnableOnlineAdapter(now);
+            bool newDay=AdvancePublic(world,now);
+            int day=world.Town.Day;
+            world.ResidentJobs.EnableOnlineAdapter(Calendar(world,now).LocalSeconds);
             bool groundGrew=false;
             if(!await ReviewActive(c,t,entry.Host))
             {
@@ -208,17 +209,18 @@ sealed partial class GameDatabase
         var town=(await Load(c,t,host,false)).State;
         var home=host==sender?town:(await Load(c,t,sender,false)).State;
         var recipient=ParseJobKey(recipientKey);var author=ParseJobKey(senderKey);
-        town.ResidentJobs.EnableOnlineAdapter(now);home.ResidentJobs.EnableOnlineAdapter(now);
+        town.ResidentJobs.EnableOnlineAdapter(Calendar(town,now).LocalSeconds);
+        home.ResidentJobs.EnableOnlineAdapter(Calendar(home,now).LocalSeconds);
         bool townChanged=false,homeChanged=false,replied=false;
         if(returned)
         {
-            if(!home.ResidentJobs.DeliverOnlineText(recipient,author,body,now,await NextHostedIdentity(c,t),returned:true))return;
+            if(!home.ResidentJobs.DeliverOnlineText(recipient,author,body,home.ResidentJobs.Now,await NextHostedIdentity(c,t),returned:true))return;
             replied=delivered=homeChanged=true;
         }
         else if(npc<0)
         {
             if((uint)profile>=GameState.ProfileCount||town.Town.Jobs.Player(profile)!=recipient)return;
-            if(!town.ResidentJobs.DeliverOnlineText(author,recipient,body,due,await NextHostedIdentity(c,t)))return;
+            if(!town.ResidentJobs.DeliverOnlineText(author,recipient,body,Calendar(town,due).LocalSeconds,await NextHostedIdentity(c,t)))return;
             delivered=replied=townChanged=true;
         }
         else
@@ -237,7 +239,7 @@ sealed partial class GameDatabase
             }
             if(now>=due+86400)
             {
-                replied=home.ResidentJobs.DeliverOnlineText(recipient,author,VillagerJobService.OnlineLetterReply(grade.Rank),due+86400,await NextHostedIdentity(c,t));
+                replied=home.ResidentJobs.DeliverOnlineText(recipient,author,VillagerJobService.OnlineLetterReply(grade.Rank),Calendar(home,due+86400).LocalSeconds,await NextHostedIdentity(c,t));
                 homeChanged|=replied;
             }
             if(active!=owner){home.CaptureProfile();home.SelectProfile(active);}

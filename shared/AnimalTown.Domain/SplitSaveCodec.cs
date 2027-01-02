@@ -7,7 +7,7 @@ public static class SplitSaveCodec
     internal const int Magic=0x50535441;
     public const int TownData=0,HousePositions=1,ShopStates=2,PlayerVillager=3,Commit=4,MailData=9,JobData=10;
     public const int PartCount=7;
-    internal static bool IsProfileTownVersion(int version)=>version==4||version>=6&&version<=15;
+    internal static bool IsProfileTownVersion(int version)=>version==4||version>=6&&version<=17;
     // Schema 5 is independent for house anchors and vacant profile slots.
     // These records still participate in the v4 split snapshot family.
     internal static bool IsSlotKind(int kind)=>kind==PlayerVillager||kind>=5&&kind<=7;
@@ -90,7 +90,7 @@ public static class SplitSaveCodec
             bytes=source;if(bytes.Length<32||bytes.Length>SaveCodec.MaximumBytes)throw new InvalidOperationException("Invalid save record size");
             if(Int()!=Magic)throw new InvalidOperationException("Wrong save record magic");Version=Int();
             CatalogVersion=Int();
-            if((Version<1||Version>15||Version>=6&&kind!=TownData&&!(kind==Commit&&Version==6))||!Catalog.SupportsVersion(CatalogVersion)||Int()!=kind)throw new InvalidOperationException("Wrong save record type or version");
+            if((Version<1||Version>17||Version>=6&&kind!=TownData&&!(kind==Commit&&Version==6))||!Catalog.SupportsVersion(CatalogVersion)||Int()!=kind)throw new InvalidOperationException("Wrong save record type or version");
             family=Version>=6||Version==5&&(kind==HousePositions||IsSlotKind(kind))?4:Version;
             Sequence=Range(0,int.MaxValue);Seed=Int();if(Int()!=(verifiedLength==0?bytes.Length:verifiedLength))throw new InvalidOperationException("Save record length mismatch");
             if(verifiedLength==0){int crc=0;for(int i=0;i<4;i++)crc|=bytes[bytes.Length-4+i]<<(i*8);if((uint)crc!=SaveCodec.Crc(bytes,0,bytes.Length-4))throw new InvalidOperationException("Save record checksum failed");Checksum=crc;}
@@ -156,15 +156,17 @@ public static class SplitSaveCodec
         if(part==0){
         bool bound=t.TownLinkCode.Length!=0;
         // Named towns use v14 for full snapshots and v15 for local menu saves.
-        bool named=t.ChosenName.Length!=0;
+        // Calendar snapshots always carry the optional name and binding flags.
+        bool calendar=t.HasCalendar;
+        bool named=calendar||t.ChosenName.Length!=0;
         bool checkpoint=bound&&separateTraffic;
-        int version=named?(checkpoint?15:14):checkpoint?13:bound?12:11;
+        int version=calendar?(checkpoint?17:16):named?(checkpoint?15:14):checkpoint?13:bound?12:11;
         var snow=checkpoint?null:t.Traffic.Snow?.EncodeCheckpoint();
         var recovery=t.LostAndFound.Encode();
         int names=0;for(int i=0;i<6;i++)names+=t.Residents[i].Name.Length;
         // Exact capacity keeps Finish from retaining a second terrain/snow
         // record beside both maximum towns during card return.
-        int capacity=400+(t.DarkRooms==0?0:4)+(bound?152:0)+(named?8+4*t.ChosenName.Length:0)+(checkpoint?0:TownPaths.PackedBytes+TileTraffic.Bytes)+24*(t.GroundCount+t.PlacedCount)+
+        int capacity=400+(calendar?4*(1+Town.ReceiptCount):0)+(t.DarkRooms==0?0:4)+(bound?152:0)+(named?8+4*t.ChosenName.Length:0)+(checkpoint?0:TownPaths.PackedBytes+TileTraffic.Bytes)+24*(t.GroundCount+t.PlacedCount)+
             4*(s.BuildingTypes.Length+names+Runs(t.Tiles)+Runs(t.Elevation)+(snow?.Length??0)+Jobs.TownJobState.EncodedWordCount+recovery.Length);
         var w=new Writer(s,TownData,capacity,version);
         w.Int(Town.Width);w.Int(Town.Height);w.Int(TownGenerator.Version);w.Int(t.Day);w.Int(t.Month);w.Rle(t.Tiles);w.Rle(t.Elevation);
@@ -189,6 +191,10 @@ public static class SplitSaveCodec
             w.Text(t.TownLinkCode);
             w.Int(t.OfflineCardContainerId.HasValue?1:0);
             if(t.OfflineCardContainerId.HasValue)WriteCardSerial(w,t.OfflineCardContainerId.Value);
+        }
+        if(calendar){
+            w.Int(t.CalendarZone);
+            for(int i=0;i<Town.ReceiptCount;i++)w.Int(t.EventReceipts[i]);
         }
         if(t.DarkRooms!=0)w.Int(Town.LightTag|t.DarkRooms);
         return w.Finish();
@@ -263,7 +269,7 @@ public static class SplitSaveCodec
         int active=r.Range(0,3);for(int i=0;i<(r.Version>=11?BuildingWorld.Count:BuildingSave.ProfileBuildingCount);i++)s.BuildingTypes[i]=(byte)r.Range(0,255);
         for(int i=0;i<6;i++){var v=t.Residents[i];v.Space=r.Range(0,43);v.JourneyBuilding=r.Range(-1,BuildingWorld.Count-1);v.JourneyPhase=r.Range(0,5);v.Dwell=r.Range(0,36000);v.Yaw=r.Range(-6434,6434)/1024f;v.JourneyNextX=r.Range(-1,Town.Width-1);v.JourneyNextZ=r.Range(-1,Town.Height-1);if(!BuildingWorld.ValidSpace(v.Space)||(v.JourneyNextX<0)!=(v.JourneyNextZ<0)||v.JourneyPhase==1&&v.JourneyBuilding<0)throw new InvalidOperationException("Invalid shared NPC journey");}
         int layout=r.TownLayout();
-        if(layout!=13&&layout!=15){
+        if(layout!=13&&layout!=15&&layout!=17){
             if(r.Version>=6)r.Paths(t.Paths,snapshot!=null);else if(snapshot!=null&&t.Paths.Count!=0)throw new InvalidOperationException("Legacy snapshot contains paths");
             if(r.Version>=7)r.Traffic(t.Traffic,snapshot!=null);
             if(r.Version>=10)r.SnowCheckpoint(t.Traffic,r.Version>=11);
@@ -275,11 +281,17 @@ public static class SplitSaveCodec
             int count=r.Range(4,TownLostAndFound.MaximumEncodedWords);if(count>(records[0].Length-r.Offset-4)/4)throw new InvalidOperationException("Truncated lost-property records");
             var recovery=new int[count];for(int i=0;i<count;i++)recovery[i]=r.Int();t.LostAndFound.Decode(recovery);
         }
-        if(layout>=14)t.RestoreName(r.Text(16));
+        if(layout>=16)t.RestoreCalendarName(r.Text(16));
+        else if(layout>=14)t.RestoreName(r.Text(16));
         if(layout==12||layout==13||layout>=14&&r.Range(0,1)==1)
         {
             t.SetCardBinding(ReadCardSerial(r),r.Text(32));
             if(r.Range(0,1)==1)t.OfflineCardContainerId=ReadCardSerial(r);
+        }
+        t.ClearCalendar();
+        if(layout>=16){
+            t.CalendarZone=r.Int();
+            for(int i=0;i<Town.ReceiptCount;i++)t.EventReceipts[i]=r.Range(0,50000);
         }
         t.DarkRooms=0;
         if(r.Version>=11&&r.HasMore)t.ReadLights(r.Int());

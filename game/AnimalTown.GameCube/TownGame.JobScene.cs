@@ -58,6 +58,13 @@ internal sealed partial class TownGame
             jobScene.Ball(renderer,SurfacePoint(o.X,o.Z,o.Radius),SurfaceRotation(o.Z),o.Radius,o.Kind!=JobWorldKind.Ball);
             if(o.Kind==JobWorldKind.Snowman){jobScene.Ball(renderer,SurfacePoint(o.X,o.Z,o.Radius*2.5f),SurfaceRotation(o.Z),o.Radius*.7f,true);Box(o.X-.11f,o.Radius*2.6f,o.Z+o.Radius*.6f,.06f,.06f,.07f,new Color32(47,57,59));Box(o.X+.07f,o.Radius*2.6f,o.Z+o.Radius*.6f,.06f,.06f,.07f,new Color32(47,57,59));}
         }
+        // Temporary festival bunting hangs from the board, clear of walkable tiles.
+        if(events.Decoration!=0){
+            var ribbon=events.Market?new Color32(68,161,139):new Color32(205,80,54);
+            Box(42.18f,1.71f,12.79f,1.64f,.09f,.22f,ribbon);
+            for(int i=0;i<5;i++)Box(42.29f+i*.31f,1.5f,13.01f,.19f,.24f,.04f,
+                (i&1)==0?ribbon:new Color32(244,192,82));
+        }
         // The notice board reuses the existing wood/paper colours and box batch.
         Box(42.4f,0,12.9f,.12f,1.65f,.12f,NoticeBoardWood);Box(43.5f,0,12.9f,.12f,1.65f,.12f,NoticeBoardWood);Box(42.25f,.8f,12.85f,1.5f,.9f,.12f,NoticeBoardWood);Box(42.4f,.92f,12.98f,1.18f,.6f,.025f,NoticeBoardPaper);
     }

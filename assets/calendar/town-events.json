@@ -1,0 +1,74 @@
+[
+  {
+    "id": 0, "title": "Bloom walks", "annual": "03-01",
+    "start": "05:00", "duration": 14400, "announce": 3, "priority": 20,
+    "channel": "trees", "blossoms": true, "prize": 26,
+    "hint": "Walk beneath the pink trees! Ask a neighbour for a cherry sapling."
+  },
+  {
+    "id": 1, "title": "Sunday market", "weekly": "Sun",
+    "start": "08:00", "duration": 240, "announce": 1, "priority": 50,
+    "channel": "plaza", "market": true, "decor": 13, "prize": 40,
+    "hint": "The fruit stall has a free orange. Ask the market host for yours."
+  },
+  {
+    "id": 2, "title": "Seed swap", "generated": true,
+    "start": "12:00", "duration": 300, "announce": 1, "priority": 30,
+    "channel": "plaza", "market": true, "decor": 13, "prize": 3,
+    "hint": "This week's stall has pine saplings. Find the host for a free one!"
+  },
+  {
+    "id": 3, "title": "River round", "nth": [0,2,"Sat"],
+    "start": "08:00", "duration": 540, "announce": 2, "priority": 60,
+    "channel": "plaza", "decor": 11, "show": 14, "prize": 43, "music": 1,
+    "hint": "Catch a river fish and show a neighbour to win a sky shirt. You keep the fish!"
+  },
+  {
+    "id": 4, "title": "Harvest supper", "nth": [11,3,"Sat"],
+    "start": "10:00", "duration": 660, "announce": 7, "prepare": 2, "after": 12, "priority": 80,
+    "channel": "plaza", "decor": 11, "show": 1, "prize": 38, "music": 2, "clear": true,
+    "hint": "Bring a peach to show a neighbour at supper. There is sunset wallpaper to win!"
+  },
+  {
+    "id": 5, "title": "Midnight bells", "annual": "12-31", "civil": true,
+    "start": "23:00", "duration": 120, "announce": 3, "prepare": 1, "after": 8, "priority": 99,
+    "channel": "plaza", "decor": 12, "prize": 12, "music": 3, "clear": true,
+    "hint": "Count down to midnight with a neighbour and take home a clay chime."
+  },
+  {
+    "id": 6, "title": "Winter lights", "annual": "12-24",
+    "start": "17:00", "duration": 420, "announce": 3, "prepare": 1, "after": 8, "priority": 80,
+    "channel": "plaza", "decor": 12, "prize": 25, "music": 4,
+    "hint": "Talk to a neighbour after sundown to bring a warm reading lamp home."
+  },
+  {
+    "id": 7, "title": "Wing watch", "nth": [7,1,"Sat"],
+    "start": "09:00", "duration": 540, "announce": 3, "priority": 80,
+    "channel": "plaza", "decor": 10, "show": 15, "prize": 30, "clear": true,
+    "hint": "Show a neighbour a butterfly to earn a leaf shirt."
+  },
+  {
+    "id": 8, "title": "Orchard fair", "annual": "09-20",
+    "start": "10:00", "duration": 480, "announce": 3, "prepare": 1, "priority": 80,
+    "channel": "plaza", "decor": 13, "prize": 27, "music": 2,
+    "hint": "Celebrate the first harvest with a neighbour. Try a pear from the orchard!"
+  },
+  {
+    "id": 9, "title": "May picnic", "annual": "05-01",
+    "start": "11:00", "duration": 300, "announce": 2, "priority": 80,
+    "channel": "plaza", "decor": 11, "prize": 36, "clear": true,
+    "hint": "Find a neighbour at lunchtime to collect a meadow floor for your room."
+  },
+  {
+    "id": 10, "title": "Birthday", "birthday": true,
+    "start": "05:00", "duration": 1440, "announce": 1, "priority": 90,
+    "channel": "resident", "prize": 2,
+    "hint": "Visit the birthday neighbour today. They have a flower saved for you!"
+  },
+  {
+    "id": 15, "title": "Beachcomber day", "annual": "08-09",
+    "start": "06:00", "duration": 840, "announce": 2, "priority": 80,
+    "channel": "plaza", "decor": 10, "show": 17, "prize": 39, "music": 1,
+    "hint": "Show a neighbour a seashell from the beach to earn a linen shirt."
+  }
+]

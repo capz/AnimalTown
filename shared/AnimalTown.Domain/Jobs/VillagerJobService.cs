@@ -23,6 +23,20 @@ public sealed partial class VillagerJobService
     {
         bool migrating=!ledger.Initialized;JobContent.Validate();state.EnsureJobIdentities(ledger.Initialized?ledger.TownId:townNonce);
         if(migrating){for(int p=0;p<GameState.ProfileCount;p++)for(int n=0;n<6;n++)state.ProfileAt(p).Relationships[n*4+1]=0;for(int n=0;n<6;n++)state.Town.Residents[n].Request=0;}
+        // An older card may promise an hour the town's clock skips. Repair
+        // only pending appointments, before expiring jobs on the first load.
+        if(state.Town.CalendarZone>0){
+            for(int i=OfflineJobLedger.SharedStart;i<ledger.Jobs.Length;i++){
+                ref var j=ref ledger.Jobs[i];
+                if(j.Template!=JobTemplate.FavorVisit||j.Status!=JobStatus.Active||ledger.Watermark>=j.StageAt)continue;
+                long start=JobCalendar.VisitStart(j.StageAt,state.Town.CalendarZone);
+                if(start==j.StageAt)continue;
+                j.StageAt=start;
+                j.DueAt=j.OriginalDueAt=start+3600;
+                j.Revision++;
+                ledger.Revision++;
+            }
+        }
         Enabled=true;AdvanceTo(now);RecoverBindings();RecoverOpeningParcel();
     }
     public bool BeginConversation(int npc,out JobConversation context)=>StartConversation(npc,false,out context);
@@ -88,16 +102,21 @@ public sealed partial class VillagerJobService
     {
         if(!Enabled)return;
         JobCalendar.Date(now,out int year,out _,out _);if(year<1600||year>2399)throw new ArgumentOutOfRangeException(nameof(now));
-        if(ledger.Watermark!=long.MinValue&&now<ledger.Watermark){ShiftTimes(now-ledger.Watermark);ledger.Watermark=now;}
+        if(ledger.Watermark!=long.MinValue&&now<ledger.Watermark){
+            if(!JobCalendar.RepeatedHour(ledger.Watermark,now,state.Town.CalendarZone))
+                ShiftTimes(now-ledger.Watermark);
+            ledger.Watermark=now;
+        }
         Now=now;ProcessScheduledMail(now);Reconcile(now);ledger.Watermark=now;
     }
     private void ShiftTimes(long delta)
     {
-        for(int i=0;i<ledger.Jobs.Length;i++)if(ledger.Jobs[i].Occupying){ref var j=ref ledger.Jobs[i];j.AcceptedAt+=delta;j.StageAt+=delta;j.OriginalDueAt+=delta;j.DueAt+=delta;if(j.CompletedAt!=0)j.CompletedAt+=delta;if(j.RetainedUntil!=0)j.RetainedUntil+=delta;if(j.EvidenceAt!=0)j.EvidenceAt+=delta;}
+        // Relative deadlines retain their remaining time. Appointments,
+        // scheduled post and world objects remain on the town calendar.
+        for(int i=0;i<ledger.Jobs.Length;i++)if(ledger.Jobs[i].Occupying&&ledger.Jobs[i].Template!=JobTemplate.FavorVisit){
+            ref var j=ref ledger.Jobs[i];j.AcceptedAt+=delta;j.StageAt+=delta;j.OriginalDueAt+=delta;j.DueAt+=delta;if(j.CompletedAt!=0)j.CompletedAt+=delta;if(j.RetainedUntil!=0)j.RetainedUntil+=delta;if(j.EvidenceAt!=0)j.EvidenceAt+=delta;}
         for(int i=0;i<ledger.Offers.Length;i++)if(!ledger.Offers[i].Id.IsEmpty)ledger.Offers[i].CreatedAt+=delta;
         for(int i=0;i<ledger.Rewards.Length;i++)if(ledger.Rewards[i].State==JobRewardState.Owed)ledger.Rewards[i].ResolvedAt+=delta;
-        for(int i=0;i<ledger.World.Length;i++)if(ledger.World[i].Kind!=JobWorldKind.Empty)ledger.World[i].CreatedAt+=delta;
-        ShiftScheduledMail(delta);
     }
     private void Reconcile(long now)
     {
@@ -171,5 +190,4 @@ public sealed partial class VillagerJobService
     {if(npc==PostalRecipient)return true;var best=BestInteraction(npc);if(best.Result!=JobResult.ExistingJob)return false;if(ledger.FindReward(best.Job)>=0)return true;int at=ledger.FindJob(best.Job);if(at<0)return false;var j=ledger.Jobs[at];return j.Target==ledger.Npc(npc)||j.Shared&&j.Status!=JobStatus.CompletedRetained;}
     // Implementations live beside their adapters, not in presentation code.
     partial void ProcessScheduledMail(long now);
-    partial void ShiftScheduledMail(long delta);
 }

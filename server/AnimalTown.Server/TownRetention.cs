@@ -56,7 +56,7 @@ sealed partial class GameDatabase
             }
             // Keep the account, login and friends, with the same empty state as registration.
             var fresh=new GameState(RandomNumberGenerator.GetInt32(1,int.MaxValue)){Name=name};
-            fresh.Rollover(Day,Month);
+            RolloverLegacy(fresh,UnixNow());
             await WriteParts(c,t,player,fresh,false);
             await t.CommitAsync(stop);
             removed++;

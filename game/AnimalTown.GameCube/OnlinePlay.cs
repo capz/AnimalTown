@@ -268,6 +268,7 @@ internal sealed partial class OnlinePlay:IDisposable
                 Remember(OnlineTravelPhase.Reserved,journal.Record.Revision,journal.Record.Fingerprint,journal.Record.Reservation);
             return FinishReturn();
         }
+        if(status.Optional("calendarProtocol")?.Number!=1)throw new IOException("calendar-update-required");
         var npcAuthority=NpcAuthorityRequest("GET","");
         bool hostNpcVisits=allowHostedNpcVisits&&npcAuthority.Field("available").Flag;
         bool releasedNpcAuthority=RecoverNpcAuthorityMarker(npcAuthority,hostNpcVisits);
@@ -325,7 +326,7 @@ internal sealed partial class OnlinePlay:IDisposable
         if(journal==null||journal.Record.Phase!=OnlineTravelPhase.Ready)throw new IOException("card-reservation-required");
         string id=Await(OnlineApi.NewId(stopping.Token),"Travelling","Preparing your home card…");
         Remember(OnlineTravelPhase.Ready,journal.Record.Revision,journal.Record.Fingerprint,id);
-        Request("POST","/v1/online/reservations","{\"id\":"+OnlineApi.Quote(id)+",\"host\":"+OnlineApi.Quote(host)+",\"visit\":"+OnlineApi.Quote(visit)+",\"revision\":"+journal.Record.Revision+",\"fingerprint\":"+OnlineApi.Quote(journal.Record.Fingerprint)+",\"profile\":"+home.ActiveProfile+"}",saving:true);
+        Request("POST","/v1/online/reservations","{\"id\":"+OnlineApi.Quote(id)+",\"host\":"+OnlineApi.Quote(host)+",\"visit\":"+OnlineApi.Quote(visit)+",\"revision\":"+journal.Record.Revision+",\"fingerprint\":"+OnlineApi.Quote(journal.Record.Fingerprint)+",\"profile\":"+home.ActiveProfile+",\"calendarProtocol\":1,\"localSeconds\":"+PostcardUnixTime()+"}",saving:true);
         Remember(OnlineTravelPhase.Reserved,journal.Record.Revision,journal.Record.Fingerprint,id);
         Request("POST","/v1/online/reservations/"+id+"/activate","{}",saving:true);
         Remember(OnlineTravelPhase.Active,journal.Record.Revision,journal.Record.Fingerprint,id);
@@ -773,6 +774,8 @@ internal sealed partial class OnlinePlay:IDisposable
     {
         string code=error.Message??"";
         if(code==OnlineCredentialCard.PendingNpcVisits||code=="offline-npc-visit-unsettled")return OnlineCredentialCard.PendingNpcVisits;
+        if(code=="calendar-update-required")return "Update the game and online service before synchronizing the town calendar.";
+        if(code=="check-console-clock")return "Check the date and time on your console, then sync your town again.";
         if(code=="town-full")return "That town is full. Choose another open town.";
         if(code=="town-in-review")return "The owner is reviewing the town. Your visit will resume shortly.";
         if(code=="card-lineage-changed"||code=="offline-reconciliation-required"||code=="offline-ground-conflict")return "This card needs reconciliation. Keep the original card and return to title.";

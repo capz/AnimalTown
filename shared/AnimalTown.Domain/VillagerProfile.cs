@@ -132,7 +132,7 @@ public sealed partial class GameState
             for(int i=0;i<Town.PlacedCount;i++)if(Town.Placed[i].Owner==owner||BuildingWorld.RoomProfile(Town.Placed[i].Room)==profile)pending++;
             if(!Town.LostAndFound.CanAddReceipts(pending))throw new InvalidOperationException("Make room in Koban before removing this resident.");
         }
-        CaptureProfile();Town.Shop.DeleteSeller(profile);Town.JobState.ForgetProfileLocation(profile);if(Town.Jobs.Initialized){ResidentJobs.RemoveProfileData(profile);Town.Jobs.ForgetPlayer(profile);}
+        CaptureProfile();Town.ClearEventProfile(profile);Town.Shop.DeleteSeller(profile);Town.JobState.ForgetProfileLocation(profile);if(Town.Jobs.Initialized){ResidentJobs.RemoveProfileData(profile);Town.Jobs.ForgetPlayer(profile);}
         BuildingWorld.Entrance(this,building,out float outsideX,out float outsideZ);
         int active=ActiveProfile,kept=0;
         for(int i=0;i<Town.PlacedCount;i++){

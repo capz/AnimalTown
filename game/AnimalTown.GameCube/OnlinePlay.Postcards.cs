@@ -187,8 +187,11 @@ internal sealed partial class OnlinePlay
     internal static long PostcardUnixTime()
     {
         var clock = new TownClock();
-        clock.Update(NativeCalendar.ReadClock());
-        return (10957L + clock.CivilDay) * 86400 + clock.MinuteOfDay * 60 + NativeCalendar.ReadSecond();
+        int packed = NativeCalendar.ReadClock(), second = NativeCalendar.ReadSecond();
+        int after = NativeCalendar.ReadClock();
+        if (after != packed) second = NativeCalendar.ReadSecond();
+        clock.Update(after);
+        return (CalendarMath.EpochDay + (long)clock.CivilDay) * 86400 + clock.MinuteOfDay * 60 + second;
     }
 }
 #endif

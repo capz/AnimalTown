@@ -56,7 +56,7 @@ older status document are historical rather than current validation claims.
   cabinet, 3/5/7 local-player sale stands along the walls, a central stock island and persistent NPC shopping.
   Shared purchase rules and atomic backend guest purchases are implemented;
   console guest transport remains unavailable. See [town shop](town-shop.md).
-* Native RTC bridge, 06:00 day rollover, stock and monthly interest rules,
+* Native RTC bridge, 05:00 day rollover, stock and monthly interest rules,
   dropped-item sweep and Lost & Found owner/retention checks.
 * Schema 4 binary saves record the 8×8 world dimensions; old towns crop to the
   northwest retained region, with home/furniture relocation and Lost & Found

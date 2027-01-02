@@ -4,7 +4,7 @@ public enum WorkKind { Order,Cafe,Decorating,Post,Project }
 public enum WorkResult { Unavailable,WrongPlace,MissingItem,WalletFull,Finished,Progress,Correct,Incorrect,Paid }
 
 // Daily work is local to this town. Only the completed shift counts carry
-// across 06:00. No letter or customer order occupies a parcel or mailbox slot.
+// across 05:00. No letter or customer order occupies a parcel or mailbox slot.
 public struct WorkProgress
 {
     public int Cups,Correct,Route,FirstRecipient,Contribution;

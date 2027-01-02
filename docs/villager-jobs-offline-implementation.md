@@ -37,7 +37,7 @@ rules cover friendship, expiry, full pockets and retained rewards.
 ## Town work
 
 After the tutorial, open **Jobs** in your local town and select **Errands**.
-The town changes assignments at 06:00. Finish and collect wages before then.
+The town changes assignments at 05:00. Finish and collect wages before then.
 The usual two daily orders are separate from the other shifts.
 
 | Work | What to do | Pay in acorns |

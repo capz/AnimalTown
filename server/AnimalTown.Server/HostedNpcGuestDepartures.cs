@@ -10,9 +10,7 @@ sealed partial class GameDatabase
     // day's highest occupancy owns the departures, even across reconnects.
     private async Task StartGuestNpcDepartures(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid home, Guid visitor)
     {
-        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        long offset = 60L * HostedNpcUtcOffsetMinutes;
-        long tomorrow = ((now + offset) / 86400 + 1) * 86400 - offset;
+        long now = UnixNow();
         int seats;
         await using (var guests = Cmd(connection, transaction, """
             SELECT count(*)::int FROM hosted_actors
@@ -22,6 +20,8 @@ sealed partial class GameDatabase
 
         var world = (await Load(connection, transaction, home, false)).State;
         if (!world.Town.Jobs.Initialized) return;
+        long local = NpcLocal(world, now);
+        long tomorrow = NpcUtc(world, (CalendarMath.Day(local) + 1L) * 86400 + CalendarMath.Boundary);
         string town = Hex(world.Town.Jobs.TownId);
         int departed = 0;
         var away = new HashSet<string>();
@@ -38,7 +38,7 @@ sealed partial class GameDatabase
             }
         if (departed >= seats) return;
 
-        world.AdvanceNpcVisitClock(now);
+        world.AdvanceNpcVisitClock(local);
         int busy = await HostedNpcJobCommitments(connection, transaction, home, world, now);
         var residents = Enumerable.Range(0, Town.LocalResidentCount)
             .Where(npc => world.NpcPresent(npc) && !away.Contains(JobKey(world.Town.Jobs.Npc(npc))))
@@ -96,7 +96,7 @@ sealed partial class GameDatabase
                 gate = row.GetGuid(1);
             }
             var world = (await Load(connection, transaction, host, false)).State;
-            if (await HostedGuestCount(connection, transaction, host) < world.NpcVisitSeatLimit(now))
+            if (await HostedGuestCount(connection, transaction, host) < world.NpcVisitSeatLimit(NpcLocal(world, now)))
                 return new(host, gate, world);
             tried.Add(host);
         }

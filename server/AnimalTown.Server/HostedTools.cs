@@ -100,7 +100,7 @@ sealed partial class GameDatabase
             bool townChanged = false, inventoryChanged = false;
             if (ground?.Kind == 3 && tool != Catalog.Axe)
             {
-                await TakeToolYield(c, t, authority.Host, 1, x, z, Day);
+                await TakeToolYield(c, t, authority.Host, 1, x, z, town.Town.Day);
                 item = TownItemActions.TreeFruit(town, ground);
                 bool portable = !guest || IsWildTree(town.Town, ground);
                 if (portable ? !player.Receive(item) : !TownItemActions.Harvest(town, player, actor, index))

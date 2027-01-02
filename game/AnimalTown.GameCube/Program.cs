@@ -113,7 +113,7 @@ internal static class Program
         using var game=new TownGame(config,session);
         AnimalTown.GameCube.NativeTexturePages.Collect();
         try{
-            TownMusic.Start(clock.TownDay);
+            TownMusic.Start(game.MusicSelection);
 #if ANIMALTOWN_TMEM_GAME
             game.PinTownTextures(bootPreloadKiB);
 #endif
@@ -124,7 +124,9 @@ internal static class Program
                 game.AdvanceResidency();
                 long now=Clock.Timestamp;game.ObserveTextureFrame(now,now-previous);
                 accumulator+=(now-previous)/1000000.0;previous=now;if(accumulator>.1334)accumulator=.1334;
-                var pad=PlayerController.Read();game.Input(pad);
+                var pad=PlayerController.Read();
+                if(pad.A.WasPressed)game.CheckActionDate();
+                game.Input(pad);
 #if ANIMALTOWN_ONLINE_PLAY
                 game.OnlineFrame(pad);
                 if(game.KobanFriendsRequested)return TownGame.KobanFriendsRestart;
@@ -313,7 +315,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         state=session.State;
         ReadCalendar();
         debugConfig=config;
-        loaded=session.Loaded;damagedSave=session.Damaged;saveStatus=session.Status;day=Math.Max(day,state.Town.Day);month=Math.Max(month,state.Town.Month);
+        loaded=session.Loaded;damagedSave=session.Damaged;saveStatus=session.Status;
         BuildingCatalog.Configure(File.ReadAllBytes(ContentPaths.Asset("buildings.bin")));
         LoadingScreen.Pulse();
         screen=session.Draft!=null?"plot":"world";
@@ -1058,7 +1060,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
     private void PrepareFoliage(int tint)
     {
         int season=terrain.RenderSeason;
-        bool bloom=season==0&&townClock.CherryBlossomsBloom;
+        bool bloom=season==0&&events.Blossoms;
         if(!FoliageScene||(!bloom&&season!=2)){foliage.Dispose();return;}
         if(villagers.Doors.Busy(0)){foliage.Clear();return;}
         float seconds=FoliageSeconds();
@@ -1078,8 +1080,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         if(selected==1&&JobsLive&&state.Tutorial==3){Say("Hearth",state.ResidentJobs.OpeningReturn()?"Good work! Use this paper to write a letter at town hall.":"Collect the parcel from "+state.Town.Residents[4].Name+" first.");return;}
         if(selected==1){int i=state.Find(18);if(state.Tutorial==3&&i>=0){state.Pockets[i]=0;state.CreditTutorial(3);state.Receive(Catalog.WritingPaper);Say("Hearth","Good work! Use this paper to write a letter at town hall.");return;}screen="sell";selected=0;return;}
         if(selected==2){Say("Hearth",TutorialText());return;}
-        if(selected==3){Say("Hearth",state.Expand(false,day,godMode)?"Your house expansion arrives after 06:00.":godMode?"No expansion is available yet.":"Pay off your debt before expanding.");return;}
-        if(selected==4){Say("Hearth",state.Expand(true,day,out string reason,godMode)?"Your garden expands after 06:00.":reason);return;}
+        if(selected==3){Say("Hearth",state.Expand(false,day,godMode)?"Your house expansion arrives after 05:00.":godMode?"No expansion is available yet.":"Pay off your debt before expanding.");return;}
+        if(selected==4){Say("Hearth",state.Expand(true,day,out string reason,godMode)?"Your garden expands after 05:00.":reason);return;}
         if(selected==5){Say("Hearth",RepayLoan()?"Thank you for your repayment!":"No repayment is possible.");return;}
         if(state.Tutorial<7){Say("Hearth",TutorialText());return;}
         ActivateTownWork(AnimalTown.Jobs.WorkKind.Order);
@@ -1483,7 +1485,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         shopInterior.Prepare(state,room,visualMemory.Pressure);
         objectCandidates.Prepare(state,state.X,state.Z,cachedPlayerHeight,room);
         if(room==0){
-            if(!trees.Prepare(terrain.RenderSeason,townClock.CherryBlossomsBloom,objectCandidates.TreeKinds)){DrawLoading("Loading trees");return;}
+            if(!trees.Prepare(terrain.RenderSeason,events.Blossoms,objectCandidates.TreeKinds)){DrawLoading("Loading trees");return;}
             fences.Prepare(state);
             if(!droppedItems.Prepare(state,cachedPlayerHeight)){DrawLoading("Loading dropped items");return;}
         }

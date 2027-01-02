@@ -37,7 +37,7 @@ sealed partial class GameDatabase
             return new(town,head);
         }
         MergeHostedGround(upload.State,ground);
-        try { OnlineTownMerge.Apply(upload.State,baseline,current.State,DateTimeOffset.UtcNow.ToUnixTimeSeconds()); }
+        try { OnlineTownMerge.Apply(upload.State,baseline,current.State,Calendar(current.State,UnixNow()).LocalSeconds); }
         catch(InvalidOperationException){throw new GameError(409,"offline-reconciliation-required");}
         await AcceptOfflineCheckpoint(connection,transaction,owner,parent,upload,cancellation);
         return new(town,checked(head+1));
@@ -60,7 +60,8 @@ sealed partial class GameDatabase
         await using(var advance=Cmd(connection,transaction,"UPDATE online_card_heads SET revision=$2,fingerprint=$3,save_commit=$4,save_records=$5 WHERE player=$1",owner,revision,upload.Fingerprint,upload.Commit,upload.Records))await advance.ExecuteNonQueryAsync(cancellation);
         await using(var calendar=Cmd(connection,transaction,"""
             INSERT INTO hosted_personal_calendar(player,day,month) VALUES($1,$2,$3)
-            ON CONFLICT(player) DO UPDATE SET day=excluded.day,month=excluded.month
+            ON CONFLICT(player) DO UPDATE SET day=greatest(hosted_personal_calendar.day,excluded.day),
+              month=greatest(hosted_personal_calendar.month,excluded.month)
             """,owner,upload.State.Town.Day,upload.State.Town.Month))await calendar.ExecuteNonQueryAsync(cancellation);
         await WriteParts(connection,transaction,owner,upload.State,true);
         await using(var clear=Cmd(connection,transaction,"DELETE FROM offline_resident_reviews WHERE player=$1",owner))await clear.ExecuteNonQueryAsync(cancellation);

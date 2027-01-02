@@ -269,7 +269,7 @@ Deliver:
   bridge if needed: the current minute-resolution packed clock cannot verify
   completion at `dueAt` versus `dueAt + 1 second`.
 * Deadline intervals of exactly 86,400 game seconds per day, independently of
-  the 06:00 town rollover and operating-system daylight-saving transitions.
+  the 05:00 town rollover and operating-system daylight-saving transitions.
 * Chronological catch-up: process queued mail/world/migration events before
   expiry at the final load time. At event time T, expire deadlines strictly
   earlier than T, apply season closures at/before T, then handle the event.

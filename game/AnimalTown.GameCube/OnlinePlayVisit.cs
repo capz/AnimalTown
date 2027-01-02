@@ -39,6 +39,8 @@ internal sealed class OnlinePlayVisit:IDisposable
     readonly byte[] commandBytes=new byte[4096],replyBytes=new byte[512];
     bool snapshotPending,queued,replayNeeded;long replayWatermark=-1;
     OnlineCommand? retryAfterReplay;
+    int calendarRevision;
+    long nextCalendarSync=long.MaxValue;
     internal bool Reviewing=>Connection.Reviewing;
     internal byte Slot=>Connection.LocalSlot;
     internal GameState? World=>State.World;
@@ -109,19 +111,38 @@ internal sealed class OnlinePlayVisit:IDisposable
                     EquippedTool=item;unlockedTools=mask;ToolsKnown=true;
                 }
                 if(RepliedKind==OnlineCommandKind.Replay&&Recovering)
-                {replayWatermark=status==200?revision:State.Cursor;if(status!=200)State.ExpectSnapshot();}
+                {replayWatermark=status==200?revision:State.Cursor;State.ExpectSnapshot();}
                 if(RepliedKind==OnlineCommandKind.Snapshot&&status!=200)snapshotPending=false;
             }
             Array.Clear(replyBytes,0,count);
         }
-        if(!State.NeedsSnapshot)snapshotPending=false;
+        if(!State.NeedsSnapshot)
+        {
+            // Gate the next command on a fresh authority snapshot even if
+            // nobody is moving or the boundary notification was delayed.
+            long now=Clock.Timestamp;
+            if(State.CalendarRevision!=calendarRevision)
+            {
+                calendarRevision=State.CalendarRevision;
+                long boundary=Math.Min(State.HomeBoundaryUtc,State.HostBoundaryUtc);
+                nextCalendarSync=now+(boundary-State.CalendarUtc)*1000000L;
+            }
+            else if(snapshotPending&&calendarRevision==0)
+            {
+                // Older snapshots rely on the server's new-day event.
+                // Periodically refresh in case that event was missed.
+                nextCalendarSync=now+300000000L;
+            }
+            snapshotPending=false;
+            if(now>=nextCalendarSync)State.ExpectSnapshot();
+        }
         if(Recovering&&replayNeeded&&Connection.Epoch!=0)
         {replayNeeded=false;Send(new OnlineCommand{Kind=OnlineCommandKind.Replay,Revision=State.Cursor});}
         bool replayComplete=!Recovering||replayWatermark>=0&&(State.Cursor>=replayWatermark||State.ReplayGap);
         if(Recovering&&replayComplete&&!State.NeedsSnapshot&&Pending==null)
         {Recovering=false;if(retryAfterReplay!=null){Pending=retryAfterReplay;retryAfterReplay=null;queued=false;}}
         if(Pending==null&&State.NeedsSnapshot&&replayComplete&&!snapshotPending&&Connection.Epoch!=0)
-        {if(Send(new OnlineCommand{Kind=OnlineCommandKind.Snapshot})){snapshotPending=true;State.ExpectSnapshot();}}
+        {if(Send(new OnlineCommand{Kind=OnlineCommandKind.Snapshot,A=1})){snapshotPending=true;State.ExpectSnapshot();}}
         if(Pending==null&&!State.NeedsSnapshot&&!Recovering&&!Reviewing&&refreshTools&&State.World!=null)
         {if(Send(new OnlineCommand{Kind=OnlineCommandKind.ToolStatus}))refreshTools=false;}
         if(Pending!=null&&!queued)

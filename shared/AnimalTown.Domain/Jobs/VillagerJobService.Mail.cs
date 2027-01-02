@@ -129,11 +129,6 @@ public sealed partial class VillagerJobService
     }
     private JobOutcome CollectReply(int rewardSlot)
     {var reward=ledger.Rewards[rewardSlot];if(reward.AutomaticReply&&Now<reward.ReplyAt)return new JobOutcome(JobResult.NotReady,reward.Job);return InsertReply(rewardSlot,state.ActiveProfile);}
-    partial void ShiftScheduledMail(long delta)
-    {
-        for(int i=0;i<ledger.Mail.Length;i++){var message=ledger.Mail[i];if(message.State==JobMailState.Queued){message.SentAt+=delta;message.DueAt+=delta;ledger.Mail.Set(i,message);}}
-        for(int i=0;i<ledger.Rewards.Length;i++)if(ledger.Rewards[i].State==JobRewardState.Owed&&ledger.Rewards[i].IsReply)ledger.Rewards[i].ReplyAt+=delta;
-    }
     public string ReadLetter(int slot)
     {
         if((uint)slot>=state.MailCount)return "";var message=ledger.Letter(state.ActiveProfile,slot);

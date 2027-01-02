@@ -112,7 +112,7 @@ public sealed partial class SaveRepository
         var parts=IncrementalSaveCodec.Restore(m,wire,out bool hasClock,out long clock,verified:true);
         var decoded=SplitSaveCodec.DecodeProfiles(parts,snapshot,textMemo,m.Sequences[2],hasClock,clock,
             m.Parts==IncrementalSaveCodec.Count?wire:null,m.Inbox,m.Inbox==null?null:MailboxReader());
-        if(snapshot==null&&(wire[0][4]==15||wire[0][4]==13&&decoded.Town.ChosenName.Length==0))
+        if(snapshot==null&&(wire[0][4]==17||wire[0][4]==15||wire[0][4]==13&&decoded.Town.ChosenName.Length==0))
             FootstepCheckpoint.Restore(storage,decoded);
         return decoded;
     }

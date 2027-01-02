@@ -215,6 +215,8 @@ public static class OnlineTownProjection
         bool pathsChanged=false;for(int i=0;i<TownPaths.PackedBytes;i++)if(a.Paths.Packed[i]!=b.Paths.Packed[i]){pathsChanged=true;break;}
         if(pathsChanged){a.Paths.Clear();Array.Copy(b.Paths.Packed,a.Paths.Packed,TownPaths.PackedBytes);}
         Array.Copy(b.Traffic.Visits,a.Traffic.Visits,a.Traffic.Visits.Length);
+        a.CalendarZone=b.CalendarZone;
+        Array.Copy(b.EventReceipts,a.EventReceipts,TownEventCalendar.EventCount);
         a.Day=b.Day;a.Month=b.Month;a.DaylightLocation=b.DaylightLocation;a.Koban.Restore(b.Koban.X,b.Koban.Z);
         for(int i=0;i<GameState.ProfileCount;i++)
         {

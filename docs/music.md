@@ -89,7 +89,7 @@ Before gameplay, AnimalTown reads every track through one temporary 4 KiB
 buffer, checks each checksum and uploads all PCM to one ARAM allocation.
 The file closes before playback. The DSP reads selected ranges directly from
 ARAM. A small track index stays in main memory. The game selects tracks in
-ordinal filename order by town day and switches at 06:00 without reopening
+ordinal filename order by town day and switches at 05:00 without reopening
 the bank. Exiting town stops the voice before releasing the allocation.
 
 The loader leaves room for 4 MiB of model data and 512 KiB of headroom.

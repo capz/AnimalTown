@@ -165,7 +165,7 @@ sealed partial class GameDatabase
         try
         {
             bool reconcileResidents=residentsChanged||local.Town.LostAndFound.HasPendingDeletedPlacements;
-            OnlineTownMerge.Apply(local,baseline,hosted,DateTimeOffset.UtcNow.ToUnixTimeSeconds(),reconcileResidents?decisions:null);
+            OnlineTownMerge.Apply(local,baseline,hosted,Calendar(hosted,UnixNow()).LocalSeconds,reconcileResidents?decisions:null);
             if(automatic&&residentsChanged)await SettleResidentPlacementConflicts(c,t,device.Player,baseline,local);
         }
         catch(InvalidOperationException){throw new GameError(409,"resident-review-capacity");}

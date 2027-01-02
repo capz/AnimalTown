@@ -23,6 +23,14 @@ public sealed class OnlineVisitState : IOnlineMessageSink, IDisposable
     public const int SnapshotLimit = OnlineTownProjection.MaximumBytes + 8192;
     public readonly OnlineMovementPrediction Movement = new();
     public GameState? World { get; private set; }
+    public long CalendarUtc { get; private set; }
+    public int CalendarRevision { get; private set; }
+    public int HostZone { get; private set; }
+    public int HomeZone { get; private set; }
+    public int HomeDay { get; private set; }
+    public int HomeMonth { get; private set; }
+    public long HostBoundaryUtc { get; private set; }
+    public long HomeBoundaryUtc { get; private set; }
     public long Cursor { get; private set; }
     public long WorldCursor { get; private set; }
     public bool NeedsSnapshot { get; private set; } = true;
@@ -116,6 +124,17 @@ public sealed class OnlineVisitState : IOnlineMessageSink, IDisposable
         catch (InvalidOperationException) { return false; }
     }
 
+    public static void WriteCalendar(OnlinePacketWriter w, long utc, Town host, Town home)
+    {
+        int hostZone = host.CalendarZone != 0 ? host.CalendarZone : host.DaylightLocation;
+        int homeZone = home.CalendarZone != 0 ? home.CalendarZone : home.DaylightLocation;
+        w.Long(utc); w.Int(hostZone); w.Int(homeZone);
+        w.Int(home.Day); w.Int(home.Month);
+        w.Long(CalendarMath.FromUtc(utc, hostZone).NextBoundaryUtc);
+        w.Long(CalendarMath.FromUtc(utc, homeZone).NextBoundaryUtc);
+        for (int i = 0; i < TownEventCalendar.EventCount; i++) w.Int(host.EventReceipts[i]);
+    }
+
     bool Snapshot(byte[] bytes, int offset, int count)
     {
         var r = new OnlinePacketReader(bytes, offset, count);
@@ -131,7 +150,8 @@ public sealed class OnlineVisitState : IOnlineMessageSink, IDisposable
         int take = r.Remaining; r.Bytes(snapshot, snapshotAt, take); snapshotAt += take;
         if (snapshotAt != snapshotLength) return true;
         var decoded = new OnlinePacketReader(snapshot, 0, snapshotLength);
-        if (decoded.Byte() != 1 || decoded.Long() != cursor) return false;
+        int version = decoded.Byte();
+        if (version is not (1 or 2) || version == 1 && CalendarRevision != 0 || decoded.Long() != cursor) return false;
         int worldLength = decoded.Int(); if (worldLength < 1 || worldLength > OnlineTownProjection.MaximumBytes) return false;
         var worldBytes = new byte[worldLength]; decoded.Bytes(worldBytes, 0, worldLength);
         var world = OnlineTownProjection.Read(worldBytes, worldLength); Array.Clear(worldBytes, 0, worldBytes.Length);
@@ -142,6 +162,28 @@ public sealed class OnlineVisitState : IOnlineMessageSink, IDisposable
         for (int i = 0; i < placements; i++)
         { Placements[i] = decoded.Id(); PlacementOwners[i] = decoded.Id(); PlacementVersions[i] = decoded.Int(); if (Placements[i].IsEmpty || PlacementOwners[i].IsEmpty || PlacementVersions[i] < 1) return false; }
         for (int i = placements; i < Placements.Length; i++) { Placements[i] = default; PlacementOwners[i] = default; PlacementVersions[i] = 0; }
+        if (version == 2)
+        {
+            long utc = decoded.Long();
+            int hostZone = decoded.Int(), homeZone = decoded.Int(), day = decoded.Int(), month = decoded.Int();
+            long hostBoundary = decoded.Long(), homeBoundary = decoded.Long();
+            if (utc < 946684800 || utc >= 4102444800 || !CalendarMath.ValidZone(hostZone) || !CalendarMath.ValidZone(homeZone) ||
+                day < -1 || day > 47482 || month < -1 || month > 25199 ||
+                CalendarMath.FromUtc(utc, hostZone).NextBoundaryUtc != hostBoundary ||
+                CalendarMath.FromUtc(utc, homeZone).NextBoundaryUtc != homeBoundary) return false;
+            world.Town.CalendarZone = hostZone;
+            for (int i = 0; i < TownEventCalendar.EventCount; i++)
+            {
+                int anchor = decoded.Int();
+                if ((uint)anchor > 50000) return false;
+                world.Town.EventReceipts[i] = anchor;
+            }
+            decoded.End();
+            CalendarUtc = utc; HostZone = hostZone; HomeZone = homeZone;
+            HomeDay = day; HomeMonth = month;
+            HostBoundaryUtc = hostBoundary; HomeBoundaryUtc = homeBoundary;
+            CalendarRevision++;
+        }
         decoded.End(); PlacementCount = placements;
         if(World==null)World=world;else OnlineTownProjection.Update(World,world);
         Cursor = WorldCursor = cursor; NeedsSnapshot = false;ReplayGap=false;

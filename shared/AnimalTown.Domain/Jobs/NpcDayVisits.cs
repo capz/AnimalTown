@@ -25,7 +25,6 @@ public sealed partial class OfflineJobLedger
 {
     private const int VisitDecisionCapacity = 8;
     private const int SecondsPerDay = 86400;
-    private const int RolloverSeconds = TownClock.DayRolloverMinute * 60;
     private int visitDecisionDay = -1;
     private readonly ulong[] visitDecisions = new ulong[VisitDecisionCapacity];
     private readonly int[] lastVisitDay = new int[Town.LocalResidentCount];
@@ -79,7 +78,7 @@ public sealed partial class OfflineJobLedger
 
     internal bool AwayOnVisit(int npc, long now) => OutboundVisit?.Guest.Slot == npc && OutboundVisit.Active(now);
     internal bool VisitBelongingsReserved(int npc) => OutboundVisit?.Guest.Slot == npc;
-    private static int VisitDay(long now) => (int)((now - RolloverSeconds) / SecondsPerDay);
+    private static int VisitDay(long now) => CalendarMath.Day(now);
     private static bool DepartureWindow(long now) => now % SecondsPerDay >= 8 * 3600 && now % SecondsPerDay < 16 * 3600;
 
     public bool HasVisitReturn(ulong otherTown, long now) =>
