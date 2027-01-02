@@ -138,7 +138,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
             title.selected=title.UpdateIndex;
         }
         while(true){
-            title.Draw();RuntimeOptions.Wait();Controller.Update();var p=Controller.GetState(0);
+            title.Draw();RuntimeOptions.Wait();var p=PlayerController.Read();
 #if ANIMALTOWN_ONLINE_PAIRING
             if(!title.cardOpen){
                 title.onlineStatus.Update(title.onlineOrigin,Clock.Timestamp);

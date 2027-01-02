@@ -89,7 +89,7 @@ public sealed partial class Town
     // once after changing coordinates/rooms; this value is not saved gameplay.
     public void NotifyObjectsChanged(){ObjectVersion++;}
     // Bulk importers that write Tiles directly call this once after committing.
-    public void NotifyTerrainChanged(){TerrainVersion++;}
+    public void NotifyTerrainChanged(){LocateHelipad();TerrainVersion++;}
     public bool SetTerrain(int x,int z,Terrain terrain)
     {if(!Inside(x,z)||(uint)terrain>(uint)Terrain.CoastWest||Tiles[z*Width+x]==(byte)terrain)return false;Tiles[z*Width+x]=(byte)terrain;NotifyTerrainChanged();return true;}
     public readonly Villager[] Residents=new Villager[SavedVillagerCount];
@@ -195,8 +195,8 @@ public sealed partial class Town
         // reserve. Their placement constraints are part of this template set.
         for(int z=29;z<=35;z++)for(int x=30;x<=37;x++)Tiles[z*Width+x]=(byte)Terrain.Plaza;
         for(int z=47;z<56;z++)for(int x=62;x<71;x++)Tiles[z*Width+x]=(byte)Terrain.Camp;
-        Building(30,25,5,3);Building(48,25,5,3);Building(HelipadSite.X,HelipadSite.Z,HelipadSite.Width,HelipadSite.Depth);
-        for(int i=0;i<SavedVillagerCount;i++)Building(Residents[i].HomeX,Residents[i].HomeZ,3,3);
+        Building(30,25,5,3);Building(48,25,5,3);
+        PlaceTownPlots();
         TerrainElevation.Generate(this);
         TownGenerator.Populate(this);
         DistributeNewPopulation();

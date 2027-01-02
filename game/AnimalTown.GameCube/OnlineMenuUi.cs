@@ -103,8 +103,7 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
         tick?.Invoke();
         Draw();
         RuntimeOptions.Wait();
-        Controller.Update();
-        return Controller.GetState(0);
+        return PlayerController.Read();
     }
     internal void DrawReviewLoading()
     {

@@ -43,8 +43,7 @@ internal static class VideoOptions
         requestedAa=options.EdgeSmoothing;
         // The sample's recovery shortcut avoids trapping a different TV in a
         // persisted mode. It does not overwrite the user's saved preference.
-        Controller.Update();
-        if(Controller.GetState(0).X.IsHeld){requestedAa=false;Status="Saved video bypassed (X held).";SetAspect();return;}
+        if(PlayerController.Read().X.IsHeld){requestedAa=false;Status="Saved video bypassed (X held).";SetAspect();return;}
         // AA changes the framebuffer size, not the user's scan preference.
         // Auto must retain 480i on analogue cables. A legacy AA/576p pair
         // still resolves to 480p, matching its explicitly saved progressive mode.

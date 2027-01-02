@@ -156,6 +156,11 @@ letter rules.
 
 ## Helipad travel
 
+Find the helipad on the town map. In new towns the seed selects a clear
+plot in the sector left over after placing the six cottages and reserving
+the player’s starting area. The pad occupies four by three tiles with a
+four-row approach in front. Existing towns keep their saved location.
+
 Choose **Local** to read the other memory card. The game checks both cards
 before departure and uses the existing handoff for returning or recovering
 a trip. No online account or friendly listing is needed for local flights.

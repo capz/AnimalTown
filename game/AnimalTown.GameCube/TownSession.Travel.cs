@@ -16,6 +16,7 @@ internal sealed partial class TownSession
             LoadingScreen.Finish();
             return;
         }
+        Flight.SetSite(State.Town.Helipad);
         BuildingWorld.SetLocation(State, 0, new ActorLocation(0, x, z, 0));
         DebugOverlay.WriteLine("ANIMALTOWN FLIGHT DESTINATION " + State.Town.Seed);
     }

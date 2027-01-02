@@ -66,7 +66,7 @@ internal static class Program
 #else
             if(session.OnlineRecoveryRequired){
                 var recoveryFont=UiFont.FromSystem();
-                try{while(true){LoadingScreen.Draw("Keep this home card.\nFinish the online return using an online-enabled build.\nA / B: return to title",recoveryFont);RuntimeOptions.Wait();Controller.Update();var recoveryPad=Controller.GetState(0);if(recoveryPad.A.WasPressed||recoveryPad.B.WasPressed)return;}}
+                try{while(true){LoadingScreen.Draw("Keep this home card.\nFinish the online return using an online-enabled build.\nA / B: return to title",recoveryFont);RuntimeOptions.Wait();var recoveryPad=PlayerController.Read();if(recoveryPad.A.WasPressed||recoveryPad.B.WasPressed)return;}}
                 finally{LoadingScreen.Finish();recoveryFont.Release();}
             }
 #endif
@@ -118,7 +118,7 @@ internal static class Program
                 game.AdvanceResidency();
                 long now=Clock.Timestamp;game.ObserveTextureFrame(now,now-previous);
                 accumulator+=(now-previous)/1000000.0;previous=now;if(accumulator>.1334)accumulator=.1334;
-                Controller.Update();var pad=Controller.GetState(0);game.Input(pad);
+                var pad=PlayerController.Read();game.Input(pad);
 #if ANIMALTOWN_ONLINE_PLAY
                 game.OnlineFrame(pad);
                 if(session.Online!=null&&(!session.Online.Connected||session.Online.ReturnRequested||session.Online.ControlRequested!=0))return TownGame.OnlinePairingRestart;
@@ -1244,8 +1244,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             if(room==25){screen="post";selected=0;return;}
             return;
         }
-        if(HelipadSite.AtGate(x,z)&&JobsLive){OpenTravel();return;}
-        if(HelipadSite.AtGate(x,z)){Say("Gate","Complete your town introduction to visit another town.");return;}
+        if(state.Town.Helipad.AtGate(x,z)&&JobsLive){OpenTravel();return;}
+        if(state.Town.Helipad.AtGate(x,z)){Say("Gate","Complete your town introduction to visit another town.");return;}
         if(TalkToOfficer()||TalkNearby())return;
         if(JobsLive&&state.Tool==Catalog.Shovel)for(int i=0;i<AnimalTown.Jobs.OfflineJobLedger.WorldCapacity;i++){var o=state.Town.Jobs.WorldObject(i);float dx=o.X-state.X,dz=o.Z-state.Z;if(o.Kind==AnimalTown.Jobs.JobWorldKind.Snowman&&dx*dx+dz*dz<2.25f){state.ResidentJobs.DestroyWorldObject(i);Say("Snow","The snowman crumbles back into the snow.");return;}}
         if(state.Pickup(tx,tz)||state.Pickup(x,z)){Say(state.Visiting?"Koban":"Backpack",state.Visiting?"The item is safe in this town's lost and found.":"Picked up!");return;}
@@ -2082,7 +2082,8 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         ui.FillRectangle(new RectF(left+32*scale,top+26*scale,4,4),storeColor);
         ui.FillRectangle(new RectF(left+50*scale,top+26*scale,4,4),postOfficeColor);
         if(state.Town.Koban.Enabled)ui.FillRectangle(new RectF(left+(state.Town.Koban.X+1.5f)*scale-2,top+(state.Town.Koban.Z+1.5f)*scale-2,4,4),kobanColor);
-        ui.FillRectangle(new RectF(left+36*scale,top+9*scale,4,4),helipadColor);
+        var pad=state.Town.Helipad;
+        if(pad.Exists)ui.FillRectangle(new RectF(left+pad.CenterX*scale-2,top+pad.CenterZ*scale-2,4,4),helipadColor);
         for(int p=0;p<GameState.ProfileCount;p++)if(state.HomePlaced(p))ui.FillRectangle(new RectF(left+state.HomeX(p)*scale,top+state.HomeZ(p)*scale,GameState.GardenWidths[state.HomeGardenTier(p)]*scale,GameState.GardenHeights[state.HomeGardenTier(p)]*scale),homeColor);
         foreach(var villager in state.Town.Residents)
             ui.FillRectangle(new RectF(left+(villager.HomeX+1.5f)*scale-2,top+(villager.HomeZ+1.5f)*scale-2,4,4),villagerHouseColor);

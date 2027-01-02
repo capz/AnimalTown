@@ -129,8 +129,7 @@ internal sealed class OnlinePairing
                     LoadingScreen.Draw(panel:panel);
                 }else LoadingScreen.Draw(display,font);
                 RuntimeOptions.Wait();
-                Controller.Update();
-                var pad=Controller.GetState(0);
+                var pad=PlayerController.Read();
                 if(finished&&(pad.A.WasPressed||pad.B.WasPressed))return;
                 if(relinkOffered&&pad.A.WasPressed)
                 {

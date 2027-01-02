@@ -11,6 +11,8 @@ public sealed class InteriorCamera
     private float target;private bool armed=true;
     private const int ConversationTicks=15; // Half a second at 30 Hz.
     private bool talking;
+    public bool ShopMenuOnRight=>talking&&shopOnRight;
+    private bool shopOnRight;
     private int conversationTick;
     private float blend,shopAngle,shopTargetX,shopTargetZ;
     public bool FramingShopkeeper=>talking||conversationTick>0;
@@ -34,18 +36,20 @@ public sealed class InteriorCamera
     {
         if(state.Space!=TownShop.Room)return;
         talking=true;
-        if(conversationTick!=0)return; // Reopening mid-return reverses the tween.
         float x=state.Shopkeeper.X,dx=state.X-x,dz=state.Z-ShopkeeperDuty.Back;
-        // Project Hearth's face at 70% of the screen width in both aspect
+        // Reverse a returning shot unless the player crossed the counter.
+        if(conversationTick!=0&&shopOnRight==(dx<0))return;
+        shopOnRight=dx<0;
+        // Project Hearth opposite the panel at 30% or 70% in both aspect
         // ratios. Place the aim point one metre in front of the duck.
         const float lead=1,faceHeight=1.35f;
         float size=BuildingWorld.Size(state,TownShop.Room),back=Back(size,1),height=Height(size,1);
         float drop=height-TargetY;
         float depth=(back*(back+lead)+drop*(height-faceHeight))/(float)Math.Sqrt(back*back+drop*drop);
-        float offset=RenderView.TanX*.4f*depth;
+        float offset=RenderView.TanX*(shopOnRight?-.4f:.4f)*depth;
         // Offset from the customer's line of sight so their head cannot
         // hide the duck when standing directly across the counter.
-        float bearing=PlayerMovement.Yaw(dx,dz)+(dx<=0?.8f:-.8f);
+        float bearing=PlayerMovement.Yaw(dx,dz)+(shopOnRight?.8f:-.8f);
         float yaw=bearing+(float)Math.Atan2(offset,back+lead);
         float sin=(float)Math.Sin(yaw),cos=(float)Math.Cos(yaw);
         shopTargetX=x+lead*sin-offset*cos;

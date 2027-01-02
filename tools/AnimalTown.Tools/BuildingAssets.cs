@@ -22,8 +22,10 @@ internal static class BuildingAssets
         byte[] png;using(var image=SKImage.FromBitmap(atlas))using(var encoded=image.Encode(SKEncodedImageFormat.Png,100))png=encoded.ToArray();
 
         var body=new MeshData();
-        body.Box(0,0,0,3,2.35f,.12f,0);body.Box(0,0,0,.12f,2.35f,3,0);body.Box(2.88f,0,0,.12f,2.35f,3,0);
-        body.Box(0,0,2.88f,.95f,2.35f,.12f,0);body.Box(2.05f,0,2.88f,.95f,2.35f,.12f,0);body.Box(.95f,2.15f,2.88f,1.1f,.2f,.12f,0);
+        // Full-depth side panels own the corners. End panels butt up against
+        // them so no coplanar faces compete for depth at oblique angles.
+        body.Box(.12f,0,0,2.76f,2.35f,.12f,0);body.Box(0,0,0,.12f,2.35f,3,0);body.Box(2.88f,0,0,.12f,2.35f,3,0);
+        body.Box(.12f,0,2.88f,.83f,2.35f,.12f,0);body.Box(2.05f,0,2.88f,.83f,2.35f,.12f,0);body.Box(.95f,2.15f,2.88f,1.1f,.2f,.12f,0);
         body.Box(-.05f,-.08f,-.05f,3.1f,.1f,3.1f,3);body.Box(1,.01f,3.12f,1,.03f,.7f,9);
         // A striped canopy, large shop windows and an acorn plaque distinguish it from homes.
         for(int i=0;i<6;i++){body.Box(-.12f+i*.54f,2.2f,2.8f,.54f,.12f,.48f,(i&1)==0?1:7);body.Box(-.12f+i*.54f,2.06f,3.2f,.54f,.14f,.06f,(i&1)==0?1:7);}
@@ -31,9 +33,13 @@ internal static class BuildingAssets
         body.Box(2.18f,.55f,3.01f,.7f,1.2f,.04f,2);body.Box(2.24f,.62f,3.055f,.58f,1.05f,.01f,6);
         body.Box(.92f,2.42f,2.92f,1.16f,.52f,.12f,2);body.Box(1,2.47f,3.05f,1,.42f,.02f,7);
         body.Box(1.36f,2.5f,3.08f,.28f,.21f,.02f,10);body.Box(1.32f,2.71f,3.08f,.36f,.08f,.02f,2);
+        // Seal the gap above the 2.35 m walls. Both gables follow the
+        // actual roof slopes all the way to the overhanging eaves.
+        body.Box(-.17f,2.35f,-.17f,3.34f,.05f,3.34f,1);
         body.Quad(new(-.17f,2.4f,-.17f),new(-.17f,2.4f,3.17f),new(1.5f,3.2f,3.17f),new(1.5f,3.2f,-.17f),1);
         body.Quad(new(1.5f,3.2f,-.17f),new(1.5f,3.2f,3.17f),new(3.17f,2.4f,3.17f),new(3.17f,2.4f,-.17f),1);
-        body.Triangle(new(0,2.4f,0),new(1.5f,3.2f,0),new(3,2.4f,0),0);body.Triangle(new(3,2.4f,3),new(1.5f,3.2f,3),new(0,2.4f,3),0);
+        body.Triangle(new(-.17f,2.4f,0),new(1.5f,3.2f,0),new(3.17f,2.4f,0),0);
+        body.Triangle(new(3.17f,2.4f,3),new(1.5f,3.2f,3),new(-.17f,2.4f,3),0);
         Write(Path.Combine(exterior,"exterior.glb"),body,png);
         var door=new MeshData();door.Box(0,0,0,1.1f,2.15f,.08f,1);door.Box(.12f,.72f,.085f,.86f,1.26f,.01f,6);door.Box(.92f,.85f,.1f,.07f,.1f,.04f,4);
         Write(Path.Combine(exterior,"door.glb"),door,png);

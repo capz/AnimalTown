@@ -41,7 +41,7 @@ internal static class OnboardingFlow
         using var view=new OnboardingUi(OnboardingUi.Review,species);string error="";
         bool daylightShortcut=!session.Loaded&&!session.Damaged;
         while(true){
-            view.DrawReview(species,slot,name,town,error,false,daylightShortcut);RuntimeOptions.Wait();Controller.Update();var p=Controller.GetState(0);
+            view.DrawReview(species,slot,name,town,error,false,daylightShortcut);RuntimeOptions.Wait();var p=PlayerController.Read();
             if(daylightShortcut&&p.X.WasPressed){EditDaylight(view,state.Town);continue;}
             if(p.B.WasPressed){
                 int x=state.Town.HouseX,z=state.Town.HouseZ;session.Draft!.ClearHome();
@@ -74,7 +74,7 @@ internal static class OnboardingFlow
             long now=Clock.Timestamp;
             if(now>=nextRead){clock.Update(NativeCalendar.ReadClock());nextRead=now+1000000;}
             menu.Prepare(clock);view.DrawDaylightLocation(menu);
-            RuntimeOptions.Wait();Controller.Update();var p=Controller.GetState(0);
+            RuntimeOptions.Wait();var p=PlayerController.Read();
             if(p.B.WasPressed)return;
             menu.Move(navigation.Read(DaylightLocationMenu.Screen,0,p.Stick.X,p.Stick.Y,(int)p.PressedButtons,Clock.Timestamp,true));
             if(p.A.WasPressed){town.DaylightLocation=menu.Location;return;}
@@ -104,7 +104,7 @@ internal static class OnboardingFlow
             if(stage==OnboardingUi.Look)view.DrawLook(state.Name,state.Species);
             else if(stage==OnboardingUi.Tint)view.DrawTint(state.Name,state.Species,state.Palette);
             else view.DrawCounter(stage,input,state,exit,discard,message);
-            RuntimeOptions.Wait();Controller.Update();var p=Controller.GetState(0);
+            RuntimeOptions.Wait();var p=PlayerController.Read();
             long now=Clock.Timestamp;physical.Poll((int)Math.Clamp((now-lastSample)/1000,0L,100L));lastSample=now;
             bool acceptName=false,backName=false;
             if(!exit&&(stage==OnboardingUi.Name||stage==OnboardingUi.Destination)){

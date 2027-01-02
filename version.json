@@ -2261,6 +2261,24 @@
         "Draw compatible groups of ten boxes with one matrix palette.",
         "Keep ordinary rendering available when memory is tight or diagnostic views need individual objects."
       ]
+    },
+    {
+      "id": "any-port-shop-cottages",
+      "lines": [
+        "Play with one controller in any port and move it between ports during play.",
+        "Hearth's menu opens opposite the conversation close-up.",
+        "The shop has continuous side walls and sealed roof edges.",
+        "New towns spread villagers' cottages across the map. Existing homes stay in place."
+      ]
+    },
+    {
+      "id": "seeded-helipad-site",
+      "lines": [
+        "Look for the helipad in a different part of each new town.",
+        "The helipad gets its own plot using the same placement rules as villagers' homes.",
+        "The map and helicopter follow the local landing site when you visit another town.",
+        "Existing towns keep their original helipad."
+      ]
     }
   ]
 }
