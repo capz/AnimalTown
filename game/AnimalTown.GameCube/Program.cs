@@ -107,7 +107,7 @@ internal static class Program
         LoadingScreen.Draw();TextureCache.TrimUnused();
         AnimalTown.GameCube.NativeTexturePages.Collect();
         var clock=new TownClock();clock.Update(NativeCalendar.ReadClock());
-        session.RefreshVisitors((clock.CivilDay+10957L)*86400+clock.MinuteOfDay*60+NativeCalendar.ReadSecond());
+        if(clock.Valid)session.RefreshVisitors((clock.CivilDay+10957L)*86400+clock.MinuteOfDay*60+NativeCalendar.ReadSecond());
         if(!Aram.Initialize(2*1024*1024))throw new InvalidOperationException("Audio ARAM reservation failed");
         LoadingScreen.Pulse();
         using var game=new TownGame(config,session);
@@ -331,7 +331,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
         releaseNoticeUnseen=currentRelease.Summary.Length!=0&&JobsLive&&!state.Visiting&&
             !state.Town.Jobs.HasSeenReleaseNote(currentRelease.Version);
         if(session.Draft==null&&!state.IsOnlineProjection){
-            state.Rollover(day,month);
+            if(townClock.Valid)state.Rollover(day,month);
             kobanDuty.Tick(state,false,false);
         }
         if(room==0&&state.HousePlaced&&!state.CanWalk(state.X,state.Z,0))state.MoveToHouseEntrance();

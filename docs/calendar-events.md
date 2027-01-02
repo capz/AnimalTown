@@ -53,3 +53,9 @@ The shared day boundary is 05:00 local, including online. The HUD, weather and c
 Set the GameCube clock to the town's time. A city preset supplies its time zone on first binding. Classic towns estimate a fixed offset in 15-minute steps on the first online reservation. Samples more than two minutes from that grid or outside UTC−12 to UTC+14 are rejected. Fixed offsets do not follow daylight saving. Once bound, a lighting preset change leaves the calendar zone intact. During hosted play, public events use the host's zone and personal progression uses the home zone.
 
 Calendar data occupies 324 extra bytes in the town record. Split versions 16 and 17 carry full and menu snapshots respectively. Portable saves use version 18. Older readers cannot safely edit these records. Preserve an original backup when testing migration. The ledger contains one notice marker per event and one prize marker per profile and event. Keep IDs stable when editing the catalog.
+
+## Errands and appointments
+
+Seasonal errands, daily work and missing ball or snowball replacements turn over at 05:00. Snowman requests still start between 08:00 and 17:00, the post arrives at 08:00, and sightseeing departures run from 08:00 until 16:00. These hours use the town clock. When loading an older save, a replacement already made at midnight counts for that day.
+
+Home visits keep their booked local times through a clock edit. If daylight saving skips part of a future appointment, the game moves it to a reachable full hour. This also repairs a pending older booking before checking whether it expired. Existing errands keep their saved identities, deadlines and reward reservations. Newly issued elapsed deadlines account for daylight saving in the town's named zone. Moving the clock back manually preserves the time remaining on relative errands, while an autumn clock change leaves the ledger in place. Active-play cooldowns still count simulation ticks.

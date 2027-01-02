@@ -92,7 +92,9 @@ internal static class NeighbourFavorChecks
         Require(!Job(missed).Occupying&&missed.Town.Jobs.FindReward(job.Obligation)<0&&
             Reload(missed).Town.Jobs.Terminal(0).Reason==JobEndReason.Expired,"Missed visit frees the reservation");
         state.ResidentJobs.AdvanceTo(job.StageAt-1);
-        Require(Job(state).StageAt==job.StageAt-1&&Job(state).DueAt==job.DueAt-1,"Clock rollback preserves the time left");
+        Require(Job(state).StageAt==job.StageAt&&Job(state).DueAt==job.DueAt,"Clock rollback preserves the booked wall times");
+        Require(Handoff(state,0)==JobResult.NotReady,"Rolling back before the booked time closes the visit window");
+        state.ResidentJobs.AdvanceTo(job.StageAt);
         Finish(state);
     }
 

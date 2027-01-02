@@ -8,6 +8,14 @@ static partial class Program
     {
         JobChecks();
         var clock=new TownClock();
+        clock.Update(0);
+        Check(!clock.Valid&&clock.CivilDay==0,"missing RTC has a display date only");
+        long instant=JobCalendar.At(2028,2,29,5);
+        clock.UpdateLocal(instant);
+        clock.Update(0);
+        Check(!clock.Valid&&clock.TownDay==instant/86400,"invalid RTC cannot rewind time");
+        clock.UpdateLocal(instant);
+        Check(clock.Valid,"clock recovers even during the same minute");
         foreach(int zone in new[]{0,1,6,-1051,-1,-1561}){
             foreach(var date in new[]{(2000,1,1),(2028,2,29),(2028,3,1),(2027,1,1),(2099,12,31)}){
                 long local=JobCalendar.At(date.Item1,date.Item2,date.Item3,5);

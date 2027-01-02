@@ -11,6 +11,7 @@ public sealed class TownClock
     public string MonthDay {get;private set;}="";
     public string Weekday {get;private set;}="";
     public int MinuteOfDay {get;private set;}
+    public bool Valid {get;private set;}
     public int CivilDay {get;private set;} // Days since 2000-01-01, at local midnight.
     public int CalendarMonth {get;private set;} // Year * 12 + zero-based month, civil display only.
     public const int DayRolloverMinute=5*60;
@@ -34,6 +35,13 @@ public sealed class TownClock
     public string DayMonth=>(previous>>11&31)+" "+fullMonths[(previous>>16&15)-1];
     public void Update(int packed)
     {
+        Valid=packed!=0;
+        if(!Valid){
+            // Hold the most recent display. A cold start needs a safe date for
+            // daylight and UI only, never for advancing town or job state.
+            if(previous!=-1)return;
+            packed=(1<<11)|(1<<16)|(6<<20);
+        }
         if(packed==previous)return;int minute=packed&63,hour=packed>>6&31,day=packed>>11&31,month=packed>>16&15,weekday=packed>>20&7;
         int year=2000+(packed>>23&127);
         if(minute>59||hour>23||day<1||day>31||month<1||month>12||weekday>6||year>2099)throw new InvalidOperationException("Invalid console clock");

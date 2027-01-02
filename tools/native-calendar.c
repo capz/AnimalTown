@@ -5,7 +5,7 @@ int animaltown_clock(void) {
     time_t now=time(0);struct tm local;
     if(!localtime_r(&now,&local)||local.tm_year<100||local.tm_year>199) {
         animaltown_clock_second_value=0;
-        return (1<<11)|(1<<16)|(6<<20); /* 2000-01-01 00:00, Saturday */
+        return 0; /* Invalid sample. Never pass it off as an RTC rollback. */
     }
     animaltown_clock_second_value=local.tm_sec>=0&&local.tm_sec<60?local.tm_sec:59;
     return local.tm_min|(local.tm_hour<<6)|(local.tm_mday<<11)|((local.tm_mon+1)<<16)|(local.tm_wday<<20)|((local.tm_year-100)<<23);

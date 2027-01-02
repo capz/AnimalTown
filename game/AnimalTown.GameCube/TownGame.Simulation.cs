@@ -139,6 +139,7 @@ internal sealed partial class TownGame
     private long JobNow=>(long)weatherDay*86400+townClock.MinuteOfDay*60+jobClockSecond;
     private void ReadWeatherClock()
     {
+        bool missingClock=!townClock.Valid;
 #if ANIMALTOWN_ONLINE_PLAY
         var online=session.Online?.State;
         if(online!=null&&online.CalendarRevision>0){
@@ -156,16 +157,19 @@ internal sealed partial class TownGame
         {
             // The native bridge latches seconds alongside the packed date.
             townClock.Update(NativeCalendar.ReadClock());
-            jobClockSecond=NativeCalendar.ReadSecond();
+            if(townClock.Valid)jobClockSecond=NativeCalendar.ReadSecond();
         }
         weatherDay=CalendarMath.EpochDay+townClock.CivilDay;
         UpdateDaylight();
         if(state.IsOnlineProjection){
             day=state.Town.Day;month=state.Town.Month;
             events.Preview(state,JobNow);
+        }else if(!townClock.Valid){
+            events.Preview(state,JobNow);
         }else if(session.Draft==null){
             if(state.Town.CalendarZone==0&&state.Town.DaylightLocation!=0)
                 state.Town.CalendarZone=state.Town.DaylightLocation;
+            if(missingClock&&resourcesReady&&!JobsLive)InitializeJobs();
             state.AdvanceNpcVisitClock(JobNow);
             if(state.Town.Jobs.Initialized&&state.ResidentJobs.Enabled)state.ResidentJobs.AdvanceTo(JobNow);
             events.Update(state,JobNow);
@@ -174,6 +178,7 @@ internal sealed partial class TownGame
     }
     private void ReconcileDay()
     {
+        if(!townClock.Valid)return;
         int prior=state.Town.Day;
         ReadCalendarDate();
         state.Rollover(day,month);

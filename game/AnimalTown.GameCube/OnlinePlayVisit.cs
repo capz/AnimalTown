@@ -111,7 +111,7 @@ internal sealed class OnlinePlayVisit:IDisposable
                     EquippedTool=item;unlockedTools=mask;ToolsKnown=true;
                 }
                 if(RepliedKind==OnlineCommandKind.Replay&&Recovering)
-                {replayWatermark=status==200?revision:State.Cursor;State.ExpectSnapshot();}
+                {replayWatermark=status==200?revision:State.Cursor;if(status!=200||State.CalendarRevision>0)State.ExpectSnapshot();}
                 if(RepliedKind==OnlineCommandKind.Snapshot&&status!=200)snapshotPending=false;
             }
             Array.Clear(replyBytes,0,count);

@@ -25,11 +25,12 @@ sealed partial class GameDatabase
         string town = Hex(world.Town.Jobs.TownId);
         int departed = 0;
         var away = new HashSet<string>();
+        // An existing trip can have a legacy midnight return or have begun
+        // before zone binding. It still occupies its overnight seat.
         await using (var active = Cmd(connection, transaction, """
-            SELECT npc_town,npc_serial,
-              CASE WHEN return_at=to_timestamp($3) THEN COALESCE(overnight_seat,0) ELSE 0 END
+            SELECT npc_town,npc_serial,COALESCE(overnight_seat,0)
             FROM hosted_npc_visits WHERE home=$1 AND home_town=$2 AND ended_at IS NULL AND return_at>clock_timestamp()
-            """, home, town, (double)tomorrow))
+            """, home, town))
         await using (var rows = await active.ExecuteReaderAsync())
             while (await rows.ReadAsync())
             {
