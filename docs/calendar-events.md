@@ -40,6 +40,8 @@ The default date begins at 05:00 town time. For a start earlier than 05:00, the 
 
 The managed checks cover each transition from 2000 through 2099, cold versus cached evaluation, visitor rewards, saved receipts, inventory failure, conflicts and profile reuse. They also measure allocations across a day of per-second updates. These managed checks do not measure GameCube memory or prove hardware performance.
 
+The local PowerPC build gives a first estimate of resident data. The generated type has 96 bytes of fields plus an 8-byte object header. Each of three arrays adds a 24-byte header and 16 four-byte elements. That is 368 bytes per resolver or 736 for the live and board copies together. The catalog arrays use 712 bytes and one town's receipts use 344. The 24 distinct title and hint strings add about 2,220 bytes. This puts those data structures near 4 KiB, excluding code, runtime metadata, allocator overhead, temporary debug previews, other loaded towns and text produced on demand. No additional models or textures are loaded for events.
+
 ## Playing and testing
 
 The notice board shows event pages before update posts. Switch posts with Up and Down. Talk to neighbours to ask about upcoming dates, receive a sample or show a competition item. Existing appointments and medicine requests retain priority. A prize is saved with the town when you save the game.
@@ -50,7 +52,7 @@ With debug options enabled, type `/calendar` in chat to inspect the live schedul
 
 The shared day boundary is 05:00 local, including online. The HUD, weather and countdown use civil dates. The shop, officer, daily work and interest use the gameplay date. A January 1 midnight celebration can run while December 31 stock is still on display. A skipped month grants the existing single interest payment. A backward clock edit never rolls the committed town marker back.
 
-Set the GameCube clock to the town's time. A city preset supplies its time zone on first binding. Classic towns estimate a fixed offset in 15-minute steps on the first online reservation. Samples more than two minutes from that grid or outside UTC−12 to UTC+14 are rejected. Fixed offsets do not follow daylight saving. Once bound, a lighting preset change leaves the calendar zone intact. During hosted play, public events use the host's zone and personal progression uses the home zone.
+Set the GameCube clock to the town's time. A failed clock read pauses calendar advancement until a valid sample arrives. A city preset supplies its time zone on first binding. Classic towns estimate a fixed offset in 15-minute steps on the first online reservation. Samples more than two minutes from that grid or outside UTC−12 to UTC+14 are rejected. Fixed offsets do not follow daylight saving. Once bound, a lighting preset change leaves the calendar zone intact. During hosted play, public events use the host's zone and personal progression uses the home zone.
 
 Calendar data occupies 324 extra bytes in the town record. Split versions 16 and 17 carry full and menu snapshots respectively. Portable saves use version 18. Older readers cannot safely edit these records. Preserve an original backup when testing migration. The ledger contains one notice marker per event and one prize marker per profile and event. Keep IDs stable when editing the catalog.
 

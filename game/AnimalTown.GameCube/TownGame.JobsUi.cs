@@ -22,7 +22,7 @@ internal sealed partial class TownGame
     private bool JobsLive=>state.Town.Jobs.Initialized&&state.ResidentJobs.Enabled;
     private bool NpcHasErrands()
     {if(jobNpc>=0&&state.ResidentJobs.PostalRecipient==jobNpc)return true;var result=state.ResidentJobs.BestInteraction(jobNpc).Result;return result!=JobResult.NoWork&&result!=JobResult.ExistingOffer;}
-    private void InitializeJobs()
+    partial void InitializeJobs()
     {
         if(state.IsOnlineProjection)return;
         if(session.Draft!=null)return;

@@ -16,6 +16,7 @@ internal sealed partial class TownGame
     partial void AnimateKobanOfficer();
     partial void StepShopkeeper();
     partial void RetireSnowResources();
+    partial void InitializeJobs();
     partial void RecordFallFootstep(float beforeX,float beforeZ);
 
     internal void Step(ControllerState pad)
