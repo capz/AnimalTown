@@ -6,6 +6,7 @@ $identity=Get-BuildVersion (Get-Location).Path
 Write-VersionMetadata $identity (Get-Location).Path
 dotnet publish server/AnimalTown.Server -c Release -o out/server
 if ($LASTEXITCODE -ne 0) { throw 'Server publish failed' }
+if (!(Test-Path -LiteralPath 'out/server/Sqids.dll')) { throw 'Published server is missing the town code encoder' }
 Copy-Item -LiteralPath tools/online-poc.ps1 -Destination out/server/online-poc.ps1 -Force
 Copy-Item -LiteralPath tools/online-account.ps1 -Destination out/server/online-account.ps1 -Force
 $publishedCompose=[IO.File]::ReadAllText((Join-Path $Root 'build/online.compose.yml'))
