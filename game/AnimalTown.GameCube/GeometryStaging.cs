@@ -13,9 +13,9 @@ internal static class GeometryStaging
     }
     // preview.4.1 Reserve preserves the last committed count. During a rebuild
     // the new prefix may be longer, so preserve that prefix on geometric growth.
-    internal static VertexPositionColorTexture[] Reserve(DynamicMeshBuffer mesh,VertexPositionColorTexture[] previous,int written,int required,Hypercube.RenderCounters? counters=null)
+    internal static VertexPositionColorTexture[] Reserve(DynamicMeshBuffer mesh,VertexPositionColorTexture[] previous,int written,int required)
     {
-        var next=mesh.Reserve(required,counters);
+        var next=mesh.Reserve(required);
         if(!ReferenceEquals(previous,next)&&written>0)Array.Copy(previous,next,written);
         return next;
     }

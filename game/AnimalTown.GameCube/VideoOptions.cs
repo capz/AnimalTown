@@ -2,7 +2,6 @@ using System;
 using AnimalTown;
 using Dolphin.Graphics;
 using Dolphin.Input;
-using Dolphin.Diagnostics;
 
 internal static class VideoOptions
 {
@@ -26,7 +25,7 @@ internal static class VideoOptions
                 Resolution=requestedAa?GraphicsResolution.R640x480:display.Resolution,
                 Scan=display.Scan,Widescreen=display.Widescreen,
                 AntialiasingMode=requestedAa?AntialiasingMode.FullResolution:AntialiasingMode.None});
-            AaStudy.Reset();SetAspect();Status="";LogAa();return true;
+            SetAspect();Status="";return true;
         }catch(OutOfMemoryException){Status="Not enough memory; edge smoothing is unchanged.";}
         catch(InvalidOperationException){Status="Edge smoothing needs 640 x 480 output.";}
         requestedAa=before;return false;
@@ -67,17 +66,10 @@ internal static class VideoOptions
                 AntialiasingMode=requestedAa?AntialiasingMode.FullResolution:AntialiasingMode.None,
                 Widescreen=widescreen
             });
-            SetAspect();LogAa();Status="";
-            var display=GraphicsDevice.Default.Display;
-            DebugOverlay.WriteLine("ANIMALTOWN VIDEO "+ActiveResolution+" "+(display.Widescreen?1:0)+" output "+(int)display.OutputSize.X+"x"+(int)display.OutputSize.Y);
+            SetAspect();Status="";
             return true;
         }catch(OutOfMemoryException){Status="Not enough memory; video is unchanged.";return false;}
         catch(InvalidOperationException){Status="Progressive mode needs a compatible cable and display.";return false;}
-    }
-    private static void LogAa()
-    {
-        var device=GraphicsDevice.Default;
-        DebugOverlay.WriteLine("ANIMALTOWN AA "+(FullResolutionAa?1:0)+" render "+device.Width+" "+device.Height+" parts "+device.FramePartCount);
     }
     private static void SetAspect()=>RenderView.SetWidescreen(GraphicsDevice.Default.Display.Widescreen);
 }

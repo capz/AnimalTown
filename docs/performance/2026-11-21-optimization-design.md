@@ -1,5 +1,8 @@
 # LOD, streaming, culling and hardware profiling: audit and implementation design
 
+> Historical experiment. The current game has no profiling recorder or export.
+> See the [current memory policy](../game-memory.md) for verification.
+
 Audit baseline: AnimalTown main **f5cc386df683827899bfab62479488603a0ecc92**,
 published as **0.82.0**. The consumed SDK is **0.1.0-preview.376.1** and
 Hypercube is **0.1.0-preview.52.1**. This document is a design; it does not

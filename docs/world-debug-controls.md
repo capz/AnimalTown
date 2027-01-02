@@ -52,27 +52,12 @@ session. Then open **START → Settings → Debug / testing**.
   angular response. Strength scales brightness; spread scales the angular reach.
   The 100% spread default preserves the original response, including when
   loading older console preferences.
-- **SDK performance overlay** shows the SDK panel with FPS, frame time,
-  triangles and memory. It starts off each time the game boots
-  and can be toggled from the title or town debug menu. **Performance display**
-  controls the separate frame-capture telemetry.
-
-  The panel samples memory every quarter second while visible. The following
-  readings overlap, so adding them together would count some memory twice.
-
-  | Reading | Meaning |
-  | --- | --- |
-  | MAIN | Physical main memory in use, including the whole managed heap reservation. |
-  | HEAP | Occupied object spans, including headers and alignment, out of the managed reservation. Garbage collection can lower this while MAIN stays steady. |
-  | FREE BLOCK | Largest current managed allocation for ordinary objects and for large save buffers, in KiB. Each includes the object header. The allocator protects space for saves. |
-  | IDLE TEX | Resident texture bytes with no active application references. These pages can be evicted. |
-  | IDLE ARCHIVE | Unused capacity in the native terrain archive cache, excluding pending transfers. The classic rolling terrain renderer can run with no archive cache. |
-  | ARAM | Auxiliary RAM usage, including reserved space. |
-  | ARAM FREE BLOCK | Largest contiguous free span in ARAM. |
-
-  A dash means the reading is unavailable. The platform exposes total native
-  MAIN memory headroom but no exact largest free block for its native allocator.
-  A large total alone cannot guarantee a contiguous allocation.
+- **SDK performance overlay** starts off. Press Z three times to enable debug
+  commands, then send `/stats on` in local chat. Send `/stats off` to hide it.
+  The panel hides while you edit settings. Returning to the title resets it. Neither debug menu has a switch.
+  The SDK displays FPS, frame time, triangles, MAIN, ARAM and network status.
+  MAIN includes the entire managed allocation. It cannot tell you whether
+  a single contiguous allocation will fit.
 
 - **Ground mipmaps** uses full and half resolution. Turn it off to sample full
   resolution at every distance.

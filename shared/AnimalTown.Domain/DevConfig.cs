@@ -3,14 +3,13 @@ namespace AnimalTown;
 // Independent of town saves. Location actions 14/15 are never startup settings.
 public sealed class DevConfig
 {
-    public const int Count=38,SnowEnabledIndex=37,SnowDarknessIndex=34,SnowRimStrengthIndex=35,SnowRimSpreadIndex=36,RetiredFullResolutionAaIndex=30,GroundMipBandsIndex=31,RetiredWarmTerrainPrefetchIndex=32,ProfilingModeIndex=33,SdkPerformanceIndex=21,TreeNoiseStrength=27,TreeNoiseScale=28,RetiredTerrainCacheIndex=29;
+    public const int Count=38,SnowEnabledIndex=37,SnowDarknessIndex=34,SnowRimStrengthIndex=35,SnowRimSpreadIndex=36,RetiredFullResolutionAaIndex=30,GroundMipBandsIndex=31,RetiredWarmTerrainPrefetchIndex=32,TreeNoiseStrength=27,TreeNoiseScale=28,RetiredTerrainCacheIndex=29;
     public const int RetiredGroundRingIndex=26,RetiredProductiveWaitsIndex=12,RetiredFrameClearIndex=13,RequiredRuntimeFlags=6;
-    public const int SettingCount=Count-19;
+    public const int SettingCount=Count-22;
     public readonly int[] Values=new int[Count];
     // Migration input only. New debug records never store the player's video
     // preference; UserOptions owns it after the old record has been imported.
     public bool? LegacyEdgeSmoothing {get;private set;}
-    public bool SdkPerformanceOverlay {get;private set;}
     public bool TextureFreeTrees {get;set;}
     public bool TextureFreeBuildings {get;set;}
     // Explicit, persisted opt-in while the additional cliff visibility path is experimental.
@@ -27,11 +26,8 @@ public sealed class DevConfig
         3=>"Texture preload: High (512 KiB)",
         _=>"Texture preload: Off"
     };
-    private int profilingMode=-1;
-    public int ProfilingMode=>profilingMode<0?(Values[0]==0?0:2):profilingMode;
-    public void SelectProfilingMode(int mode){if(mode<0||mode>3)throw new ArgumentOutOfRangeException(nameof(mode));profilingMode=mode;}
-    public static string ProfilingLabel(int mode)=>mode==0?"Off":mode==1?"Counters":mode==2?"Overlay":"Capture";
-    public static bool SessionOnly(int row)=>row==SdkPerformanceIndex||row==ProfilingModeIndex;
+    // Keep ATD offsets and the original value ranges for existing cards.
+    private static bool RetiredProfilerSlot(int row)=>row==0||row==21||row==33;
     public DevConfig(int runtimeMode=RequiredRuntimeFlags)
     {
         Values[1]=Values[4]=Values[5]=Values[6]=Values[7]=Values[22]=1;
@@ -43,20 +39,17 @@ public sealed class DevConfig
         Values[11]=runtimeMode&1;Values[RetiredProductiveWaitsIndex]=Values[RetiredFrameClearIndex]=1;
     }
     // Retired fields keep their historic value ranges for old cards.
-    public static bool IsSetting(int row)=>row>=0&&row<Count&&row!=1&&row!=4&&row!=5&&row!=6&&
+    public static bool IsSetting(int row)=>row>=0&&row<Count&&!RetiredProfilerSlot(row)&&row!=1&&row!=4&&row!=5&&row!=6&&
         row!=7&&row!=8&&row!=9&&row!=10&&row!=RetiredProductiveWaitsIndex&&row!=RetiredFrameClearIndex&&row!=14&&row!=15&&row!=20&&row!=RetiredGroundRingIndex&&row!=TreeNoiseStrength&&row!=TreeNoiseScale&&row!=RetiredTerrainCacheIndex&&row!=RetiredFullResolutionAaIndex&&row!=RetiredWarmTerrainPrefetchIndex;
     public static bool IsSnowSlider(int row)=>row==SnowDarknessIndex||row==SnowRimStrengthIndex||row==SnowRimSpreadIndex;
     public static bool IsSlider(int row)=>row==23||IsSnowSlider(row);
-    public static int Maximum(int row)=>row==SnowDarknessIndex?50:row==SnowRimStrengthIndex||row==SnowRimSpreadIndex?20:row==ProfilingModeIndex?3:row==TreeNoiseStrength?30:row==TreeNoiseScale?15:row==8?2:row==10?5:row==18?4:row==20?200:row==23?RenderDebugOptions.MaximumGroundMipDistance:row==14||row==15?0:1;
+    public static int Maximum(int row)=>row==SnowDarknessIndex?50:row==SnowRimStrengthIndex||row==SnowRimSpreadIndex?20:row==33?3:row==TreeNoiseStrength?30:row==TreeNoiseScale?15:row==8?2:row==10?5:row==18?4:row==20?200:row==23?RenderDebugOptions.MaximumGroundMipDistance:row==14||row==15?0:1;
     public void Reset(int row){if(IsSlider(row))Values[row]=row==SnowDarknessIndex?RenderDebugOptions.DefaultSnowDarkness:row==SnowRimStrengthIndex?RenderDebugOptions.DefaultSnowRimStrength:row==SnowRimSpreadIndex?RenderDebugOptions.DefaultSnowRimSpread:0;}
     public void Adjust(int row,int direction)
     {
         if(row==TexturePreloadOption){TexturePreloadLevel=(TexturePreloadLevel+(direction<0?3:1))%4;return;}
         if(row==Mem1Option){Mem1Enabled=!Mem1Enabled;return;}
         if(!IsSetting(row))return;
-        if(row==SdkPerformanceIndex){SdkPerformanceOverlay=!SdkPerformanceOverlay;return;}
-        if(row==ProfilingModeIndex){profilingMode=(ProfilingMode+(direction<0?3:1))%4;return;}
-        if(row==0)profilingMode=-1;
         int max=Maximum(row),next=Values[row]+(direction<0?-1:1);
         Values[row]=IsSlider(row)?Math.Max(0,Math.Min(max,next)):(next+max+1)%(max+1);
     }
@@ -69,7 +62,7 @@ public sealed class DevConfig
         int version=!Mem1Enabled?15:TexturePreloadLevel!=0?14:EnableCliffVisibility?13:TextureFreeBuildings?12:TextureFreeTrees?11:10;
         int checksum=version>=13?48:44;
         var data=new byte[checksum+4];data[0]=65;data[1]=84;data[2]=68;data[3]=(byte)version;
-        for(int i=0;i<Count;i++){if(SessionOnly(i)||i==RetiredGroundRingIndex||i==RetiredFullResolutionAaIndex)continue;if(Values[i]<0||Values[i]>Maximum(i)||i==20&&Values[i]%5!=0)throw new InvalidOperationException("Invalid dev config");data[4+i]=(byte)Values[i];}
+        for(int i=0;i<Count;i++){if(RetiredProfilerSlot(i)||i==RetiredGroundRingIndex||i==RetiredFullResolutionAaIndex)continue;if(Values[i]<0||Values[i]>Maximum(i)||i==20&&Values[i]%5!=0)throw new InvalidOperationException("Invalid dev config");data[4+i]=(byte)Values[i];}
         if(TextureFreeTrees)data[4+Count]=1;
         if(TextureFreeBuildings)data[5+Count]=1;
         if(EnableCliffVisibility)data[6+Count]=1;
@@ -96,7 +89,7 @@ public sealed class DevConfig
         var config=new DevConfig{TextureFreeTrees=hasTreeMode&&data[4+Count]!=0,TextureFreeBuildings=hasBuildingMode&&data[5+Count]!=0,EnableCliffVisibility=hasCliffMode&&data[6+Count]!=0};for(int i=0;i<count;i++){
             if(data[4+i]>Maximum(i)||i==20&&data[4+i]%5!=0||data[3]>=7&&i==RetiredFullResolutionAaIndex&&data[4+i]!=0)throw new IOException("Invalid dev option");
             if(i==RetiredFullResolutionAaIndex){if(data[3]<7)config.LegacyEdgeSmoothing=data[4+i]!=0;}
-            else if(!SessionOnly(i)&&i!=RetiredGroundRingIndex)config.Values[i]=data[4+i];
+            else if(!RetiredProfilerSlot(i)&&i!=RetiredGroundRingIndex)config.Values[i]=data[4+i];
         }
         if(hasPreload)config.TexturePreloadLevel=data[7+Count];
         if(hasMem1)config.Mem1Enabled=data[8+Count]==0;

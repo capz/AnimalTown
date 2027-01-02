@@ -2,7 +2,7 @@ using AnimalTown;
 using Dolphin.Storage;
 using Dolphin.Timing;
 
-internal sealed class CardSaveStorage : ISaveStorage,ISaveBatchStorage,ISaveSnapshotStorage,ISaveVerifiedPrefixStorage,ISaveVerifiedRecordStorage,ISaveWritePreparationStorage,ITownCardBindingStorage,IPagedMailboxStorage
+internal sealed class CardSaveStorage : ISaveStorage,ISaveMirrorStorage,ISaveBatchStorage,ISaveSnapshotStorage,ISaveVerifiedPrefixStorage,ISaveVerifiedRecordStorage,ISaveWritePreparationStorage,ITownCardBindingStorage,IPagedMailboxStorage
 {
     private readonly CardArchive archive;
     private readonly MemoryCard mountedCard;
@@ -47,6 +47,7 @@ internal sealed class CardSaveStorage : ISaveStorage,ISaveBatchStorage,ISaveSnap
     }
     public bool TryWriteBatch(string[] names,byte[][] values,int count)=>archive.TryWriteBatch(names,values,count);
     public void PrepareWrite()=>archive.PrepareWrite();
+    public bool TryCopyMirror(string source,string mirror,int length)=>archive.TryCopyMirror(source,mirror,length);
     public byte[] Read(string name)=>archive.Read(name);
     public byte[] ReadVerifiedPrefix(string name,int count,int sequence,int length,uint checksum)=>archive.ReadVerifiedPrefix(name,count,sequence,length,checksum);
     public ISaveWordReader OpenVerifiedRecord(string name,int sequence,int length,uint checksum)=>archive.OpenVerifiedRecord(name,sequence,length,checksum);

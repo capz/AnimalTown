@@ -38,13 +38,11 @@ internal sealed class ModelTextureResidency : IDisposable
     private bool stopped;
     internal VisualMemoryPressure? Memory;
     internal IModelTextureBudget? ComponentBudget {get;set;}
-    internal int Reads,Upgrades,Cancellations,Failures;
     internal int PendingSlot=>active;
     private void Detail(int slot,int bytes)
     {
         int delta=bytes-detailBytes[slot];detailBytes[slot]=bytes;if(delta!=0)ComponentBudget?.DetailChanged(slot,delta);
         if(delta<0)Memory?.RequestObservation();
-        if(delta<0)DebugOverlay.WriteLine("ANIMALTOWN MODEL MIP RETIRE slot "+slot+" bytes "+(-delta));
     }
     internal void Demand(int slot,Model? model,string? name,float targetEdge)
     {
@@ -89,7 +87,7 @@ internal sealed class ModelTextureResidency : IDisposable
         if(pending!=null){
             bool wanted=allowRead&&models[active]==readingModel&&generation[active]==readingGeneration&&edges[active]>0&&!reclaim;
             if(models[active]!=null)wanted=State(active)==readingTexture&&wanted;
-            if(!wanted&&!cancellation!.IsCancellationRequested){cancellation.Cancel();Cancellations++;}
+            if(!wanted&&!cancellation!.IsCancellationRequested){cancellation.Cancel();}
             if(!pending.IsCompleted||wanted&&Clock.Timestamp>=deadline)return;
             try{
                 byte[] source=pending.GetAwaiter().GetResult();
@@ -97,12 +95,11 @@ internal sealed class ModelTextureResidency : IDisposable
                     int result=NativeModelTextures.Apply(readingModel!,readingTexture,source);
                     if(result==-2)throw new OutOfMemoryException("Fine texture allocation deferred");
                     if(result<0)throw new InvalidOperationException("Fine texture publication failed: "+result);
-                    if(result>0){Upgrades++;State(active);Memory?.Complete(ticket);ticket=0;
-                        DebugOverlay.WriteLine("ANIMALTOWN MODEL MIP READY slot "+active+" texture "+readingTexture+" bytes "+source.Length);}
+                    if(result>0){State(active);Memory?.Complete(ticket);ticket=0;}
                 }
             }catch(OperationCanceledException){}
             catch(Exception error){
-                Failures++;retryAt[active]=error is OutOfMemoryException?now+1000000:long.MaxValue;
+                retryAt[active]=error is OutOfMemoryException?now+1000000:long.MaxValue;
                 if(error is OutOfMemoryException)Memory?.AllocationFailed(reservedPeak,now);
                 DebugOverlay.WriteLine("ANIMALTOWN MODEL MIP FALLBACK slot "+active+": "+error.Message);
             }
@@ -136,10 +133,10 @@ internal sealed class ModelTextureResidency : IDisposable
             active=slot;readingGeneration=generation[slot];readingTexture=texture;readingModel=models[slot];cancellation=new CancellationTokenSource();
             try{
                 string path=ContentPaths.Root+names[slot]+"-tex"+texture+"-mip0.bin";
-                pending=cache.Read(path,info[3],cancellation.Token);Reads++;
+                pending=cache.Read(path,info[3],cancellation.Token);
                 DebugOverlay.WriteLine("ANIMALTOWN MODEL MIP BEGIN slot "+slot+" texture "+texture+" source "+path);
             }catch(Exception error){
-                Failures++;retryAt[slot]=now+1000000;Memory?.Cancel(ticket);ticket=0;cancellation.Dispose();cancellation=null;readingModel=null;active=-1;
+                retryAt[slot]=now+1000000;Memory?.Cancel(ticket);ticket=0;cancellation.Dispose();cancellation=null;readingModel=null;active=-1;
                 DebugOverlay.WriteLine("ANIMALTOWN MODEL MIP ADMISSION: "+error.Message);
             }
             return;

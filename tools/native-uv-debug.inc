@@ -47,8 +47,7 @@ static void town_uv_draw(DndInstance *in,const float world[16],int filter,int on
     Mtx matrix;for(int r=0;r<3;r++)for(int c=0;c<4;c++)matrix[r][c]=mv[c*4+r];GX_LoadPosMtxImm(matrix,GX_PNMTX0);GX_SetCurrentMtx(GX_PNMTX0);
     float determinant=object[0]*(object[5]*object[10]-object[9]*object[6])-object[4]*(object[1]*object[10]-object[9]*object[2])+object[8]*(object[1]*object[6]-object[5]*object[2]);GX_SetCullMode(mat->two?GX_CULL_NONE:determinant<0?GX_CULL_FRONT:GX_CULL_BACK);
     DndModelUvTopology *t=&cache->mesh[mi];unsigned total=lines?t->edges*2:mesh->indices;
-    if(!lines)dnd_performance_add_triangles(mesh->indices/3);
-    for(unsigned first=0;first<total;){unsigned count=total-first,limit=lines?65534:65535;if(count>limit)count=limit;GX_Begin(lines?GX_LINES:GX_TRIANGLES,GX_VTXFMT0,(u16)count);dnd_performance_add_draw(0);
+    for(unsigned first=0;first<total;){unsigned count=total-first,limit=lines?65534:65535;if(count>limit)count=limit;GX_Begin(lines?GX_LINES:GX_TRIANGLES,GX_VTXFMT0,(u16)count);
       for(unsigned j=0;j<count;j++){unsigned n=first+j,index=lines?t->edge[n]:dnd_mesh_index(mesh,n);GXColor c=lines?(GXColor){20,24,32,255}:town_uv_color(t->island[n/3],mi);town_uv_position(in,mi,index,lines?.001f:0);GX_Color4u8(c.r,c.g,c.b,c.a);}GX_End();first+=count;
     }
   }

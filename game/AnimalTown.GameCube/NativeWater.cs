@@ -10,5 +10,9 @@ internal static class NativeWater
     internal static int Scope(int mode)=>throw new System.PlatformNotSupportedException("Native water optics bridge required");
     internal static int Capture()=>throw new System.PlatformNotSupportedException("Native water optics bridge required");
     internal static int Shutdown()=>throw new System.PlatformNotSupportedException("Native water optics bridge required");
-    internal static int Stats(int kind)=>throw new System.PlatformNotSupportedException("Native water optics bridge required");
+    internal static int ResidentBytes=>Stats(0);
+    internal static int SourceWidth=>Stats(12);
+    internal static int SourceHeight=>Stats(13);
+    internal static bool LastAllocationFailed=>Stats(18)!=0;
+    private static int Stats(int kind)=>throw new System.PlatformNotSupportedException("Native water optics bridge required");
 }

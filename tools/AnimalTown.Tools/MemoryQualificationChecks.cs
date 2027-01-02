@@ -13,8 +13,8 @@ internal static class MemoryQualificationChecks
         Settings();
         Admission();
         Reservations();
-        TraceAndExport(root);
-        Console.WriteLine("MEM1 checks passed for debug settings, managed staging, reservation lifetime, sparse samples and frozen packets.");
+        RefreshAndRetry();
+        Console.WriteLine("MEM1 checks passed for debug settings, managed staging, reservation lifetime, reserve recovery and failure delivery.");
     }
 
     private static void Settings()
@@ -31,7 +31,7 @@ internal static class MemoryQualificationChecks
             catch(IOException){return;}
             Check(false,"Invalid dev config accepted.");
         }
-        Check(new DevConfig().Mem1Enabled&&!DevConfig.SessionOnly(DevConfig.Mem1Option),
+        Check(new DevConfig().Mem1Enabled,
             "MEM1 should be enabled by default and persist across sessions.");
         for(int version=1;version<=9;version++){
             var old=new byte[version==1?36:version<6?40:version<9?44:48];
@@ -79,10 +79,6 @@ internal static class MemoryQualificationChecks
     {
         var pressure=new VisualMemoryPressure();
         Check(!pressure.CanStageManagedArray(65536,63488),"Fragmented ordinary space cannot use save-only bytes.");
-#if ANIMALTOWN_MEMORY_DIAGNOSTICS
-        Check(pressure.LastDenial==6&&pressure.ManagedRequestBytes==65560&&pressure.ManagedLargestBytes==63488,
-            "The failed managed request must include the PPC array header.");
-#endif
         Check(pressure.CanStageManagedArray(65536,65560)&&!pressure.CanStageManagedArray(65537,65560),
             "The largest eligible payload must fit an eight-byte aligned array.");
         Check(pressure.CanStageManagedArray(0,24)&&!pressure.CanStageManagedArray(1,24),
@@ -91,10 +87,7 @@ internal static class MemoryQualificationChecks
             "Invalid array lengths must fail before alignment.");
         Check(!pressure.CanStageManagedArray(0,-1),
             "Invalid heap statistics cannot authorize optional staging.");
-#if ANIMALTOWN_MEMORY_DIAGNOSTICS
-        Check(pressure.LastDenial==5&&pressure.ManagedLargestBytes==-1,"Invalid contiguity must remain unknown.");
-#endif
-        pressure.Observe(4<<20,0,0,0);
+        pressure.Observe(4<<20,0,0);
         Check(pressure.ReservedBytes==0&&pressure.TryReserve(1<<20,0,false,out _),
             "Managed fragmentation must not reject an independently affordable native allocation.");
     }
@@ -102,12 +95,13 @@ internal static class MemoryQualificationChecks
     private static void Reservations()
     {
         var memory=new VisualMemoryPressure();
-        Check(memory.TryReserve(int.MaxValue,0,true,out int huge)&&memory.SpendableBytes==0&&
-            !memory.TryReserve(1,0,true,out int denied)&&denied==0&&memory.ReservedBytes==int.MaxValue,
-            "Unsampled totals must never wrap or return a ticket on overflow.");
-        memory.Cancel(huge);
+        Check(!memory.TryReserve(1,0,false,out int denied)&&denied==0&&memory.SpendableBytes==0,
+            "An unavailable allocator cannot grant a speculative ticket.");
+        memory.Observe(int.MaxValue,0,0);
+        Check(!memory.TryReserve(int.MaxValue,0,true,out denied)&&denied==0&&memory.ReservedBytes==0,
+            "A widened grant cannot wrap past the reserve.");
         memory=new VisualMemoryPressure();
-        memory.Observe(4<<20,0,0,0);
+        memory.Observe(4<<20,0,0);
         var tickets=new int[32];
         Check(memory.TryReserve(32,0,false,out tickets[0]),"Initial reservation failed.");
         // Force one full ticket cycle while an old request remains in flight.
@@ -118,14 +112,11 @@ internal static class MemoryQualificationChecks
             "Wrapped tickets must skip outstanding owners.");
         Check(!memory.TryReserve(32,0,true,out int refused)&&refused==0&&memory.ReservedBytes==1024,
             "Slot exhaustion must preserve all existing charges.");
-#if ANIMALTOWN_MEMORY_DIAGNOSTICS
-        Check(memory.Denials==1&&memory.LastDenial==3&&memory.DeniedBytes==32,"Ticket exhaustion needs a distinct cause.");
-#endif
         memory.Complete(tickets[0]);
         for(int i=1;i<tickets.Length;i++)memory.Cancel(tickets[i]);
         Check(memory.ReservedBytes==32&&memory.HasReservation(tickets[0])&&memory.RequiresObservation,
             "Completion must stay charged until a physical sample.");
-        memory.Observe(VisualMemoryPressure.SafetyBytes+32,0,0,1);
+        memory.Observe(VisualMemoryPressure.ReserveBytes+32,0,1);
         Check(!memory.HasReservation(tickets[0])&&memory.ReservedBytes==0&&memory.SpendableBytes==32,
             "The fresh sample must reconcile completed tickets exactly once.");
         bool rejected=false;
@@ -135,74 +126,34 @@ internal static class MemoryQualificationChecks
             "Budget pressure must request reclamation without allocator backoff.");
         memory.AllocationFailed(32,3);
         Check(!memory.TryReserve(32,4,true,out _),"An allocator refusal must enforce backoff.");
-#if ANIMALTOWN_MEMORY_DIAGNOSTICS
-        Check(memory.Denials==3&&memory.LastDenial==1,"Allocator backoff must remain distinct from admission failure.");
-#endif
     }
 
-    private static int[] Sample(int index)
+    private static void RefreshAndRetry()
     {
-        int[] s=new int[ProfileMemoryTrace.SampleWords];
-        s[0]=2;s[1]=3;s[2]=3<<20;s[4]=6<<20;s[7]=s[8]=26*65536;
-        s[6]=index==2?63488:512*1024;s[9]=index==1?128*1024:2<<20;s[10]=(24<<20)-s[9];
-        s[12]=-400000+250000*index;s[13]=10+index;s[14]=1;s[15]=s[2];
-        s[17]=s[8]+16;s[18]=32+index;s[19]=s[8];s[3]=s[4]-s[17];
-        s[16]=s[3]-s[2]-16*s[18];s[5]=s[16]+s[19];
-        s[20]=2;s[21]=300;s[22]=200;s[23]=65560;
-        s[24]=9;s[25]=s[26]=s[9]/2;s[34]=16560;s[35]=10;
-        for(int i=0;i<10;i++){
-            int owner=i+1,bytes=(10-i)*4096;
-            s[36+2*owner]=s[37+2*owner]=bytes;
-            s[60+2*i]=owner;s[61+2*i]=bytes;s[32]+=bytes;
-        }
-        s[33]=s[32];s[80]=16<<20;s[81]=2<<20;s[82]=13<<20;s[83]=8;
-        s[90]=16384;s[91]=32768;s[92]=index==3?524288:0;s[99]=1+25*index;
-        s[100]=index;s[101]=-1;
-        return s;
-    }
-
-    private static void TraceAndExport(string root)
-    {
-        var trace=new ProfileMemoryTrace();
-        trace.Reset();
-        trace.Observe(new int[16]);
-        var bad=Sample(0);bad[24]|=2;
-        trace.Observe(bad);
-        bad[14]++;bad[12]--;
-        trace.Observe(bad);
-        Check(trace.Data[1]==15&&trace.Data[2]==2,"Truncation, ledger overflow, epoch changes and invalid clock gaps must be flagged.");
-
-        var samples=Enumerable.Range(0,5).Select(Sample).ToArray();
-        trace.Reset();
-        long before=GC.GetAllocatedBytesForCurrentThread();
-        foreach(var sample in samples)trace.Observe(sample);
-        Check(before==GC.GetAllocatedBytesForCurrentThread(),"Sparse observation allocated storage.");
-        Check(trace.Data[0]==1&&trace.Data[1]==0&&trace.Data[2]==5&&trace.Data[3]==250000&&trace.Data[4]==14&&trace.Data[9]==36,
-            "Duration below reserve must span unsigned clock wrap and reset must discard invalid samples.");
-        for(int i=0;i<5;i++)
-            Check(trace.Data.AsSpan(ProfileMemoryTrace.HeaderWords+i*ProfileMemoryTrace.SampleWords,ProfileMemoryTrace.SampleWords)
-                .SequenceEqual(samples[i]),"Each extreme must retain its complete simultaneous observation.");
-
-        var capture=new ProfileCapture(0x12345678);
-        var wire=new int[16];
-        const int count=ProfileQualificationExport.MemoryPacketCount;
-        bool Write(int index)=>ProfileQualificationExport.WriteMemoryPacket(capture,trace,101,index,wire);
-        Check(!Write(0),"Unfrozen captures must not export.");
-        capture.Freeze();
-        Check(!Write(-1)&&!Write(count)&&!ProfileQualificationExport.WriteMemoryPacket(capture,trace,101,0,new int[15]),
-            "Invalid memory packet requests must fail.");
-        Check(count*3==trace.Data.Length&&Write(0),"Packet count must cover the entire trace.");
-        before=GC.GetAllocatedBytesForCurrentThread();
-        for(int i=0;i<count;i++)Check(Write(i),"Frozen memory packet failed.");
-        Check(before==GC.GetAllocatedBytesForCurrentThread(),"Packet writing allocated storage.");
-        Directory.CreateDirectory(Path.Combine(root,"out"));
-        using var log=File.CreateText(Path.Combine(root,"out","mem1-fixture.log"));
-        for(int i=0;i<count;i++){
-            Check(Write(i)&&wire[0]==0x4148&&wire[1]==1&&wire[2]==0x5678&&wire[3]==0x1234&&wire[4]==101&&wire[5]==0&&
-                wire[6]==i&&wire[7]==count&&wire[8]==3&&wire[15]==ProfileCapture.Crc(65535,wire,15),"Invalid packet header or CRC.");
-            for(int j=0;j<3;j++)
-                Check((wire[9+2*j]|wire[10+2*j]<<16)==trace.Data[3*i+j],"Payload word did not round-trip.");
-            log.WriteLine("ANIMALTOWN MEM1 PACKET "+string.Join(" ",wire.Select(value=>value.ToString("x4"))));
-        }
+        const int grant=128*1024,floor=819200;
+        int free=floor+grant-1,failed=0;
+        VisualMemoryPressure? policy=null;
+        policy=new VisualMemoryPressure(now=>{policy!.Observe(free,failed,now);failed=0;});
+        Check(!policy.TryReserve(grant,1,true,out int denied)&&denied==0&&policy.ReservedBytes==0,
+            "A one-byte shortfall must leave no orphan commitment.");
+        free++;
+        Check(policy.TryReserve(grant,2,true,out int ticket)&&policy.SpendableBytes==0,
+            "An exact-fit grant must succeed immediately after reclamation.");
+        policy.Complete(ticket);
+        free=-1;
+        Check(!policy.TryReserve(grant,3,true,out denied)&&denied==0&&policy.HasReservation(ticket)&&
+            policy.RequiresObservation&&!policy.Available,"Unavailable reads must retain completed debt.");
+        free=floor+grant*2;
+        Check(policy.TryReserve(grant,4,true,out int first)&&!policy.HasReservation(ticket)&&
+            policy.SpendableBytes==grant,"Fresh reads must only charge outstanding work.");
+        Check(policy.TryReserve(grant,5,true,out int second)&&policy.SpendableBytes==0,
+            "Concurrent grants may consume the exact available headroom.");
+        failed=grant;
+        Check(policy.ReservationFailed(second,6)&&policy.ReservationFailed(first,7)&&
+            policy.RetryAt==6+VisualMemoryPressure.FailureBackoffUs,"A pending failure must reach both affected owners exactly once.");
+        policy.Cancel(first);policy.Cancel(second);
+        Check(!policy.TryReserve(grant,8,true,out denied)&&denied==0&&
+            policy.TryReserve(grant,policy.RetryAt,true,out ticket),"A failed allocation must be retryable after backoff.");
+        policy.Cancel(ticket);
     }
 }

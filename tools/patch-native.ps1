@@ -1,4 +1,4 @@
-param([string]$Root,[string]$NativeDirectory='out/native',[switch]$SkipTests,[switch]$MemoryDiagnostics=$true,[switch]$StaticRetainCandidate=$true)
+param([string]$Root,[string]$NativeDirectory='out/native',[switch]$SkipTests,[switch]$StaticRetainCandidate=$true)
 $ErrorActionPreference='Stop'
 $nativeRoot=[IO.Path]::GetFullPath((Join-Path $Root $NativeDirectory))
 if(!$nativeRoot.StartsWith([IO.Path]::GetFullPath($Root).TrimEnd([IO.Path]::DirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar,[StringComparison]::Ordinal)){throw 'Native bundle must stay inside the workspace'}
@@ -15,9 +15,6 @@ foreach($unit in @('model.c','animaltown_uv_topology.c')){
     [IO.File]::WriteAllText($path,$cold+[IO.File]::ReadAllText($path))
 }
 $generatedPath=Join-Path $nativeRoot 'source/generated_program.c'
-# Forward sparse acceptance markers before the SDK's overlay truncates them.
-& python3 (Join-Path $Root 'tools/patch-residency-trace.py') $nativeRoot
-if($LASTEXITCODE){throw 'Pinned residency trace bridge patch failed'}
 if($IsLinux -and !$SkipTests){
     $keyboardFixture=Join-Path $Root 'tools/AnimalTown.KeyboardChecks'
     $check=Join-Path $Root 'out/native-keyboard-check'
@@ -25,15 +22,6 @@ if($IsLinux -and !$SkipTests){
     if($LASTEXITCODE){throw 'Native keyboard fixture compilation failed'}
     & $check
     if($LASTEXITCODE){throw 'Native keyboard report queue checks failed'}
-    foreach($target in @('host','gekko')){
-        $check=Join-Path $Root "out/native-residency-trace-$target-check"
-        [string[]]$traceFlags=@()
-        if($target -eq 'gekko'){$traceFlags=@('-DGEKKO',"-I$(Join-Path $Root 'tests/residency-trace-sdk')")}
-        & cc -std=c11 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections @traceFlags "-I$(Join-Path $nativeRoot 'include')" "-I$(Join-Path $nativeRoot 'source')" (Join-Path $Root 'tests/native-residency-trace.c') '-Wl,--gc-sections' -lm -o $check
-        if($LASTEXITCODE){throw "Native residency trace $target compilation failed"}
-        & $check
-        if($LASTEXITCODE){throw "Native residency trace $target fixture failed"}
-    }
 }
 # Keep the existing DNDREC01 format while allowing a bounded large mail archive.
 $cardBlocks=Join-Path $nativeRoot 'include/dnd_card_blocks.inc'
@@ -41,6 +29,8 @@ $cardSource=[IO.File]::ReadAllText($cardBlocks)
 if(([regex]::Matches($cardSource,'page>256|count>256')).Count -ne 2){throw 'Pinned card-container bounds changed'}
 $cardSource=$cardSource.Replace('page>256','page>2048').Replace('count>256','count>2048')
 [IO.File]::WriteAllText($cardBlocks,$cardSource)
+& python3 (Join-Path $Root 'tools/sdk_save_staging.py') $nativeRoot
+if($LASTEXITCODE){throw 'Card scratch allocation and legacy page bridge failed'}
 if($IsLinux -and !$SkipTests){
     $check=Join-Path $Root 'out/native-job-card-growth-check'
     & cc -std=c11 -Wall -Wextra -Werror "-I$(Join-Path $nativeRoot 'include')" (Join-Path $Root 'tests/native-job-card-growth.c') -o $check
@@ -115,7 +105,7 @@ $generated="extern int animaltown_uv_mode(int);`n"+$generated
 [IO.File]::WriteAllText($generatedPath,$generated)
 # Pinned, game-owned coverage union bridge. All buffers use SDK resource
 # accounting; shader hooks shade existing ground geometry exactly once.
-$shadowArgs=@{Init=3;Cloud=1;CloudMask=1;Snow=15;SnowView=9;Lights=3;Points=2;Objects=1;Environment=2;Shutdown=0;Terrain=3;Begin=3;Mesh=5;Active=3;Prepare=1;Scope=1;Stats=1}
+$shadowArgs=@{Init=3;Cloud=1;CloudMask=1;Snow=15;SnowView=9;Lights=3;Points=2;Objects=1;Environment=2;Shutdown=0;Terrain=3;Begin=3;Mesh=5;Active=3;Prepare=1;Scope=1;MaskBytes=0;VisualBytes=0;SnapshotBytes=0}
 foreach($method in $shadowArgs.Keys){
     $n=$shadowArgs[$method];$argsPattern=if($n){((1..$n|ForEach-Object {'intptr_t (\w+)'}) -join ', ')}else{'void'}
     $p='intptr_t (dnd_value_AnimalTown_GameCube_NativeShadows_'+$method+'_[a-z0-9]+)\('+$argsPattern+'\) \{.*?\r?\n\}'
@@ -144,7 +134,9 @@ extern int animaltown_shadows_mesh(int,int,int,DndArray*,DndArray*);
 extern int animaltown_shadows_active(int,int,DndArray*);
 extern int animaltown_shadows_prepare(int);
 extern int animaltown_shadows_scope(int);
-extern int animaltown_shadows_stats(int);
+extern int animaltown_shadows_maskbytes(void);
+extern int animaltown_shadows_visualbytes(void);
+extern int animaltown_shadows_snapshotbytes(void);
 '@+"`n"+$generated
 [IO.File]::WriteAllText($generatedPath,$generated)
 $pathPattern='intptr_t (dnd_value_AnimalTown_GameCube_NativePaths_Prepare_[a-z0-9]+)\(intptr_t ([a-zA-Z0-9_]+), intptr_t ([a-zA-Z0-9_]+), intptr_t ([a-zA-Z0-9_]+), intptr_t ([a-zA-Z0-9_]+), intptr_t ([a-zA-Z0-9_]+)\) \{.*?\r?\n\}'
@@ -265,7 +257,7 @@ Copy-Item -LiteralPath (Join-Path $Root 'tools/native-uv-debug.inc') -Destinatio
 $entryPath=Join-Path $nativeRoot 'source/main.c'
 $entrySource=[IO.File]::ReadAllText($entryPath)
 # Reserve the full heap at startup, after the IPL has transferred control.
-# A six-MiB static BSS reservation would overlap the disc apploader as the
+# A static managed BSS reservation would overlap the disc apploader as the
 # executable grows. Allocate before platform setup to keep it contiguous.
 $heapArray='static uint8_t managed_heap_memory[DND_MANAGED_HEAP_BYTES];'
 $heapInit='dnd_managed_heap_init(&heap,managed_heap_memory,sizeof(managed_heap_memory));'
@@ -288,9 +280,9 @@ $makePath=Join-Path $nativeRoot 'Makefile'
 $makeSource=[IO.File]::ReadAllText($makePath)
 $heapSetting='DND_MANAGED_HEAP_BYTES ?= 262144'
 if(([regex]::Matches($makeSource,[regex]::Escape($heapSetting))).Count -ne 1){throw 'Pinned SDK managed heap setting changed'}
-# Maximum text mail plus two-card transfer readback is qualified at 6 MiB.
-$heapFlags='DND_MANAGED_HEAP_BYTES ?= 6291456'
-if($MemoryDiagnostics){$heapFlags+="`nCFLAGS += -DANIMALTOWN_MEMORY_DIAGNOSTICS=1"}
+# 5,248 KiB including the 512 KiB save staging span.
+$heapFlags='DND_MANAGED_HEAP_BYTES ?= 5373952'
+$heapFlags+="`nDND_HEAP_STORAGE := dynamic"
 if($StaticRetainCandidate){$heapFlags+="`nCFLAGS += -DANIMALTOWN_STATIC_RETAIN_CANDIDATE=1"}
 $makeSource=$makeSource.Replace($heapSetting,$heapFlags)
 # Generated managed exceptions and GC use explicit runtime frames, not the C
@@ -328,7 +320,6 @@ if(([regex]::Matches($resourceSource,'#define SLOTS 512')).Count -ne 1){throw 'P
 $resourceSource=$resourceSource.Replace('#define SLOTS 512',"#include `"native-resource-limits.h`"`n#define SLOTS ANIMALTOWN_DRAW_RESOURCE_SLOTS")
 [IO.File]::WriteAllText($resourcePath,$resourceSource)
 Copy-Item -LiteralPath (Join-Path $Root 'tools/native-resource-limits.h') -Destination (Join-Path $nativeRoot 'include/native-resource-limits.h') -Force
-Copy-Item -LiteralPath (Join-Path $Root 'tools/native-frame-counters.h') -Destination (Join-Path $nativeRoot 'include/native-frame-counters.h') -Force
 if($IsLinux -and !$SkipTests){
     $resourceCheck=Join-Path $Root 'out/native-resource-slots-check'
     & cc -std=c11 -Wall -Wextra -Werror -ffunction-sections -fdata-sections "-I$(Join-Path $nativeRoot 'include')" (Join-Path $Root 'tests/native-resource-slots.c') $resourcePath '-Wl,--gc-sections' -lm -o $resourceCheck
@@ -436,11 +427,9 @@ if($IsLinux -and !$SkipTests){
     if($LASTEXITCODE){throw 'Background memory-card fixture compilation failed'}
     & $cardBackgroundCheck
     if($LASTEXITCODE){throw 'Background memory-card fixture failed'}
-    & python3 (Join-Path $Root 'tests/profile-capture-size.py') --source-root $Root --native-root $nativeRoot --output "$nativeRoot-capture-size-proof"
-    if($LASTEXITCODE){throw 'Capture PPC layout/constructor storage proof failed'}
 }
 & python3 (Join-Path $Root 'tools/patch-managed-allocator.py') $nativeRoot
-if($LASTEXITCODE){throw 'Pinned allocation/frame profiling patch failed'}
+if($LASTEXITCODE){throw 'Pinned allocation and rendering bindings failed'}
 & python3 (Join-Path $Root 'tools/patch-native-model-io.py') $nativeRoot
 if($LASTEXITCODE){throw 'Pinned owned DNMD I/O patch failed'}
 if($IsLinux -and !$SkipTests){
@@ -458,20 +447,14 @@ if($IsLinux -and !$SkipTests){
     if($LASTEXITCODE){throw 'Native ground ring fixture compilation failed'}
     & $ringCheck
     if($LASTEXITCODE){throw 'Native ground ring fixture failed'}
-    foreach($fixture in @('managed-allocator','mesh-allocation','terrain-recycle','terrain-archive','terrain-reset','profile')){
+    foreach($fixture in @('managed-allocator','mesh-allocation','terrain-recycle','terrain-archive','terrain-reset')){
         $check=Join-Path $Root "out/native-$fixture-check"
         [string[]]$extra=@()
         if($fixture -eq 'managed-allocator'){$extra=@((Join-Path $nativeRoot 'source/managed_runtime.c'))}
         if($fixture -eq 'terrain-archive'){$extra=@((Join-Path $nativeRoot 'source/aram.c'))}
-        if($fixture -eq 'profile'){$extra=@((Join-Path $nativeRoot 'source/animaltown_frame_counters.c'))}
         & cc -std=c11 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections "-I$(Join-Path $nativeRoot 'include')" "-I$(Join-Path $nativeRoot 'source')" (Join-Path $Root "tests/native-$fixture.c") @extra '-Wl,--gc-sections' -lm -o $check
         if($LASTEXITCODE){throw "Native $fixture compilation failed"}
-        if($fixture -eq 'profile'){
-            $profileDump=Join-Path $Root 'out/native-profile.log'
-            & $check | Set-Content -LiteralPath $profileDump
-            if($LASTEXITCODE){throw 'Native profiling fixture failed'}
-            & python3 (Join-Path $Root 'tools/read-profile-dump.py') $profileDump --platform unknown | Set-Content -LiteralPath (Join-Path $Root 'out/native-profile.json')
-        }else{& $check}
+        & $check
         if($LASTEXITCODE){throw "Native $fixture checks failed"}
     }
 }
@@ -523,39 +506,11 @@ if($IsLinux -and !$SkipTests){
     if($LASTEXITCODE){throw 'Water optics production GX/capture fixture failed'}
 }
 
-& python3 (Join-Path $Root 'tools/patch-water-probe.py') $nativeRoot
-if($LASTEXITCODE){throw 'Pinned water draw probe patch failed'}
-if($IsLinux -and !$SkipTests){
-    $waterProbeCheck=Join-Path $Root 'out/native-water-probe-check'
-    & cc -std=c11 -Wall -Wextra -Werror "-I$(Join-Path $nativeRoot 'include')" (Join-Path $Root 'tests/native-water-probe.c') -lm -o $waterProbeCheck
-    if($LASTEXITCODE){throw 'Water probe forwarding fixture compilation failed'}
-    & $waterProbeCheck
-    if($LASTEXITCODE){throw 'Water probe forwarding fixture failed'}
-}
-
 # Apply after the pinned host fixtures: console allocations report failures to
 # the system-pressure controller, without altering their owning resource APIs.
 & python3 (Join-Path $Root 'tools/patch-memory-pressure.py') $nativeRoot
-if($LASTEXITCODE){throw 'Native MEM1 sampling/instrumentation patch failed'}
-& python3 (Join-Path $Root 'tools/patch-network-profile.py') $nativeRoot
-if($LASTEXITCODE){throw 'Native network resource instrumentation patch failed'}
+if($LASTEXITCODE){throw 'Native MEM1 admission patch failed'}
 if($IsLinux -and !$SkipTests){
-    $networkProfileCheck=Join-Path $Root 'out/native-network-profile-check'
-    & cc -std=c11 -O2 -Wall -Wextra -Werror -DDND_TLS "-I$(Join-Path $Root 'tools')" "-I$(Join-Path $nativeRoot 'include')" (Join-Path $Root 'tests/native-network-profile.c') -o $networkProfileCheck
-    if($LASTEXITCODE){throw 'Native network resource fixture compilation failed'}
-    foreach($scenario in @('normal','wrappers','overflow','unknown-free','clock','calloc-overflow')){
-        & $networkProfileCheck $scenario
-        if($LASTEXITCODE){throw "Native network resource $scenario fixture failed"}
-    }
-    & python3 (Join-Path $Root 'tests/test-network-profile-patch.py') $Root (Join-Path $Root 'out/sdk-native') (Join-Path $nativeRoot 'scripts/build_tls.py')
-    if($LASTEXITCODE){throw 'Native network resource binding fixture failed'}
-}
-if($IsLinux){
-    $overlayCheck=Join-Path $Root 'out/native-memory-overlay-check'
-    & cc -std=c11 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections "-I$(Join-Path $nativeRoot 'include')" (Join-Path $Root 'tools/test-memory-overlay.c') (Join-Path $nativeRoot 'source/performance.c') (Join-Path $nativeRoot 'source/managed_runtime.c') '-Wl,--gc-sections' -lm -o $overlayCheck
-    if($LASTEXITCODE){throw 'Memory overlay fixture compilation failed'}
-    & $overlayCheck
-    if($LASTEXITCODE){throw 'Memory overlay fixture failed'}
     $memoryCheck=Join-Path $Root 'out/native-memory-pressure-check'
     & cc -std=c11 -O2 -Wall -Wextra -Werror "-I$(Join-Path $Root 'tests/memory-pressure-sdk')" "-I$(Join-Path $Root 'tools')" "-I$(Join-Path $nativeRoot 'include')" (Join-Path $Root 'tests/native-memory-pressure.c') -o $memoryCheck
     if($LASTEXITCODE){throw 'Native MEM1 fixture compilation failed'}
@@ -588,8 +543,7 @@ if($IsLinux -and !$SkipTests){
     & $tintCheck
     if($LASTEXITCODE){throw 'Villager tint fixture failed'}
 }
-
-if($MemoryDiagnostics){
-    & python3 (Join-Path $Root 'tools/patch-memory-pressure.py') $nativeRoot --diagnostics
-    if($LASTEXITCODE){throw 'Native MEM1 ownership attribution patch failed'}
-}
+& python3 (Join-Path $Root 'tools/sdk_overlay.py') $nativeRoot
+if($LASTEXITCODE){throw 'SDK overlay isolation failed'}
+& python3 (Join-Path $Root 'tools/check-runtime.py') $nativeRoot
+if($LASTEXITCODE){throw 'Native runtime policy check failed'}

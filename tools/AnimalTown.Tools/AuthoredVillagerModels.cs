@@ -188,6 +188,41 @@ internal static class AuthoredVillagerModels
         }
     }
 
+    // Inspect has already checked every source track, including its stride,
+    // key times and bounds. Compare the three translation scalars bitwise.
+    // Retaining the first complete key leaves the clip's time range intact.
+    private static byte[] CompactTranslations(byte[] clips)
+    {
+        var result=new byte[clips.Length];
+        int read=0,write=0;
+        void Copy(int length)
+        {
+            Array.Copy(clips,read,result,write,length);
+            read+=length;write+=length;
+        }
+        Copy(4);
+        for(int clip=0;clip<Int(clips,0);clip++){
+            Copy(72);
+            int payload=write,tracks=Int(clips,read);
+            Copy(4);
+            for(int track=0;track<tracks;track++){
+                int property=Int(clips,read+4),mode=Int(clips,read+8),keys=Int(clips,read+12);
+                int stride=4+4*(property==1?4:3)*(mode==2?3:1);
+                Copy(16);
+                bool constant=property==0&&mode==1&&keys>1;
+                for(int i=1;constant&&i<keys;i++)
+                    constant=clips.AsSpan(read+4,12).SequenceEqual(clips.AsSpan(read+i*stride+4,12));
+                if(constant){
+                    Put(result,write-4,1);
+                    Copy(stride);
+                    read+=(keys-1)*stride;
+                }else Copy(keys*stride);
+            }
+            Put(result,payload-4,write-payload);
+        }
+        return result.AsSpan(0,write).ToArray();
+    }
+
     private static byte[] Normalize(byte[] source,string name,int lod,out int flipped)
     {
         Inspect(source,name,lod,false);
@@ -198,6 +233,9 @@ internal static class AuthoredVillagerModels
         flipped=NativeModelWinding.Normalize(result);
         if(NativeModelWinding.Normalize(result)!=0)throw new InvalidDataException("Authored model winding is not stable.");
         result=ModelTextureCook.Cook(result,true);
+        byte[][] sections=ModelLodCooker.Sections(result);
+        sections[5]=CompactTranslations(sections[5]);
+        result=ModelEyes.Preserve(result,ModelLodCooker.Package(sections));
         Inspect(result,name,lod);
         return result;
     }
@@ -265,6 +303,34 @@ internal static class AuthoredVillagerModels
         string temporary=Path.Combine(Path.GetTempPath(),"animaltown-authored-check-"+Guid.NewGuid().ToString("N"));
         int checks=0;
         void Check(bool value,string message){checks++;if(!value)throw new InvalidDataException("Authored model check: "+message);}
+        void CheckAnimations(byte[] source,byte[] cooked)
+        {
+            Check(Int(source,0)==Int(cooked,0),"clip count changed");
+            int a=4,b=4;
+            for(int clip=0;clip<Int(source,0);clip++){
+                Check(source.AsSpan(a,68).SequenceEqual(cooked.AsSpan(b,68)),"clip name or duration changed");
+                int sourceEnd=a+72+Int(source,a+68),cookedEnd=b+72+Int(cooked,b+68);
+                a+=72;b+=72;
+                int tracks=Int(source,a);
+                Check(tracks==Int(cooked,b),"track count changed");
+                a+=4;b+=4;
+                for(int track=0;track<tracks;track++){
+                    Check(source.AsSpan(a,12).SequenceEqual(cooked.AsSpan(b,12)),"track binding or interpolation changed");
+                    int property=Int(source,a+4),mode=Int(source,a+8),keys=Int(source,a+12),retained=Int(cooked,b+12);
+                    int stride=4+(property==1?16:12)*(mode==2?3:1);
+                    a+=16;b+=16;
+                    if(retained!=keys){
+                        Check(property==0&&mode==1&&retained==1,"only linear translations can lose keys");
+                        for(int k=1;k<keys;k++)
+                            Check(source.AsSpan(a+k*stride+4,12).SequenceEqual(cooked.AsSpan(b+4,12)),"removed a changing translation");
+                    }
+                    Check(source.AsSpan(a,retained*stride).SequenceEqual(cooked.AsSpan(b,retained*stride)),"key time or value changed");
+                    a+=keys*stride;b+=retained*stride;
+                }
+                Check(a==sourceEnd&&b==cookedEnd,"clip data length changed unexpectedly");
+            }
+            Check(a==source.Length&&b==cooked.Length,"unverified animation data");
+        }
         void Reject(Action action,string message){bool refused=false;try{action();}catch(InvalidDataException){refused=true;}Check(refused,message);}
         try{
             foreach(string name in VillagerAuthoredModels.Names)for(int lod=0;lod<VillagerAuthoredModels.Levels(name);lod++){
@@ -281,7 +347,10 @@ internal static class AuthoredVillagerModels
                 string sourcePath=VillagerAuthoredModels.SourceFile(name,lod);byte[] source=File.ReadAllBytes(Path.Combine(root,sourcePath)),cooked=first[VillagerAuthoredModels.ModelFile(name,lod)];
                 Check(source.SequenceEqual(File.ReadAllBytes(Path.Combine(temporary,sourcePath))),"source export changed");
                 byte[][] original=ModelLodCooker.Sections(source),result=ModelLodCooker.Sections(cooked);
-                foreach(int section in new[]{4,5})Check(original[section].SequenceEqual(result[section]),"skin or animation bytes changed");
+                Check(original[4].SequenceEqual(result[4]),"skin changed");
+                CheckAnimations(original[5],result[5]);
+                Check(result[5].Length<original[5].Length,"expected constant translations in authored model");
+                Check(CompactTranslations(result[5]).SequenceEqual(result[5]),"animation compaction is not idempotent");
                 int second=4+28+Int(original[3],28);
                 byte[] encoded=ModelTexture.Compress(original[3].AsSpan(second));
                 Check(Int(result[3],0)==1&&result[3].AsSpan(4).SequenceEqual(encoded),"incorrect body atlas retained");

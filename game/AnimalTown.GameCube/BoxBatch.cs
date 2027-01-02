@@ -13,7 +13,7 @@ internal sealed class BoxBatch
     internal void Add(Vector3 position,Vector3 scale,Quaternion rotation,Color32 color)
     {
         if(batch.Count==batch.Capacity)Flush();
-        if(!batch.TryAdd(mesh,material,position,rotation,scale,color,FrameProfile.Counters))throw new System.InvalidOperationException("Box batch full after flush");
+        if(!batch.TryAdd(mesh,material,position,rotation,scale,color))throw new System.InvalidOperationException("Box batch full after flush");
     }
-    internal void Flush()=>batch.Flush(renderer,FrameProfile.Counters);
+    internal void Flush()=>batch.Flush(renderer);
 }

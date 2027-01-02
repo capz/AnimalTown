@@ -56,7 +56,6 @@ internal static class DevConfigStorage
     }
     internal static void ApplyGlobal(DevConfig config)
     {
-        RuntimeOptions.Apply(config.RuntimeMode);FrameProfile.SetMode(config.ProfilingMode);
-        Dolphin.Diagnostics.DebugOverlay.PerformanceVisible=config.SdkPerformanceOverlay;
+        RuntimeOptions.Apply(config.RuntimeMode);
     }
 }

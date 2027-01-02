@@ -39,10 +39,6 @@ public sealed class OnlinePosePump : IDisposable
     public byte LocalSlot { get; private set; }
     public bool Reviewing { get; private set; }
     public bool Closed { get; private set; }
-    public bool RosterObserved {get;private set;}
-    public uint PongHeader0 {get;private set;}
-    public uint PongHeader1 {get;private set;}
-    public uint PongHeader2 {get;private set;}
 
     public OnlinePosePump(IOnlinePoseStream stream, byte[] ticket, long now, IOnlineMessageSink? messages = null,
         OnlineMovementPrediction? movement = null)
@@ -65,7 +61,6 @@ public sealed class OnlinePosePump : IDisposable
         Array.Clear(pending, 0, pending.Length); Array.Clear(input, 0, input.Length); Array.Clear(output, 0, output.Length);
         Array.Clear(actors, 0, actors.Length); Array.Clear(visible, 0, visible.Length); Array.Clear(updated, 0, updated.Length);
         pendingLength = sendLength = sent = received = 0;
-        RosterObserved=false;
     }
     public bool Queue(OnlineFrameType type, byte[] payload, int offset, int count, out uint sequence)
     {
@@ -136,7 +131,6 @@ public sealed class OnlinePosePump : IDisposable
                 return false;
             Epoch = incoming.Epoch;
             LocalSlot = (byte)incoming.Sequence;
-            PongHeader0=HeaderWord(0);PongHeader1=HeaderWord(4);PongHeader2=HeaderWord(8);
             return true;
         }
         if (incoming.Epoch != Epoch) return false;
@@ -161,16 +155,11 @@ public sealed class OnlinePosePump : IDisposable
             case OnlineFrameType.ReliableEvent:
             case OnlineFrameType.SnapshotPage:
             case OnlineFrameType.BulkPage:
-                bool applied=messages != null && messages.Apply(incoming, input, OnlineWire.HeaderSize, incoming.PayloadLength);
-                // Kind3 is the public human roster. The owner parser has
-                // already validated the complete message before this stamp.
-                if(applied&&incoming.Type!=OnlineFrameType.SnapshotPage&&incoming.PayloadLength>0&&input[OnlineWire.HeaderSize]==3)RosterObserved=true;
-                return applied;
+                return messages != null && messages.Apply(incoming, input, OnlineWire.HeaderSize, incoming.PayloadLength);
             default:
                 return false;
         }
     }
-    private uint HeaderWord(int offset)=>(uint)input[offset]|((uint)input[offset+1]<<8)|((uint)input[offset+2]<<16)|((uint)input[offset+3]<<24);
 
     void Transmit(long now)
     {

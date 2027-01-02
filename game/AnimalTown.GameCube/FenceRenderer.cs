@@ -53,7 +53,7 @@ internal sealed class FenceRenderer : IDisposable
             if(meshes[side]==null)continue;bool visible=false;
             for(int i=starts[side];i<starts[side+1];i++){
                 float y=motion.Cos*centerY[i]-motion.Sin*centerZ[i]+motion.Y,z=motion.Sin*centerY[i]+motion.Cos*centerZ[i]+motion.Z;
-                if(RenderView.Sphere(centerX[i],y,z,Radius,state.X,state.Z,eyeHeight)&&RenderView.AboveHorizon(y,z,Radius,state.Z,eyeHeight))visible=true;else FrameProfile.CulledObjects++;
+                if(RenderView.Sphere(centerX[i],y,z,Radius,state.X,state.Z,eyeHeight)&&RenderView.AboveHorizon(y,z,Radius,state.Z,eyeHeight))visible=true;
             }
             if(visible)renderer.DrawMesh(meshes[side]!,material,scroll);
         }

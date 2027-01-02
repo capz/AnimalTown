@@ -98,7 +98,6 @@ internal static class TownMusic
                 }
                 if(hash!=expected)return false;
             }
-            DebugOverlay.WriteLine("ANIMALTOWN MUSIC RESIDENT tracks "+count+" bytes "+total+" ARAM free "+Aram.Statistics.FreeBytes);
             tracks=index;
             bank=allocation;
             return true;

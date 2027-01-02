@@ -1,5 +1,8 @@
 # MEM1 lifetime and peak qualification
 
+> Historical experiment. The current game has no profiling recorder or export.
+> See the [current memory policy](../../game-memory.md) for verification.
+
 **Host evidence only.** Standard disc and Depot builds enable MEM1
 optimizations by default. There is no physical MEM1, latency, pacing or image comparison yet.
 Keep AO and packing gated on measured net headroom, correctness and owner review.

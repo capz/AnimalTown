@@ -1,14 +1,14 @@
 # NuGet rendering services
 
 AnimalTown uses published engine and SDK packages. It consumes
-`Capz.Hypercube.GameCube` and `Capz.Hypercube.Core` **0.1.0-preview.61.1**, paired
+`Capz.Hypercube.GameCube` and `Capz.Hypercube.Core` **0.1.0-preview.64.1**, paired
 with `DolphinDotNet.Sdk`, GameCube/Core and the Assets tool
-**0.3.0**. `global.json` pins the SDK. Exact PackageReference versions,
+**0.4.0**. `global.json` pins the SDK. Exact PackageReference versions,
 committed package locks and the local tool manifest pin the runtime/tool graph.
 NuGet.Config uses NuGet.org only. Package licenses are GPL-2.0-only.
 
-The published engine packages come from `ba43f847069c52de62ceda07e4db26a01033d59e`
-and require the exact SDK runtime from `1d1ff97673ed4338f51817b82cd9bf57e4b22fb5`.
+The published engine packages come from `d483d2c3e3613599f5616197c8e4f4d0f21d6def`
+and require the exact SDK runtime from `a1bb4a879a812a249e009daab0083f1ded2dcf0f`.
 The SDK's dedicated asynchronous DNMD worker lets AnimalTown's cooked-model
 loading discard unused source-format importers from the executable while
 preserving cancellation, loading budgets and memory guards.
@@ -16,7 +16,7 @@ preserving cancellation, loading budgets and memory guards.
 `tools/resolve-packages.ps1` resolves the installed SDK through MSBuild and copies
 native test support into `out/`. The packaged compiler generates a private
 native bundle. `patch-native.ps1` applies the game's RTC, card, font-page and
-debug bridges there and sets the managed heap to 6 MiB. The NuGet cache stays
+debug bridges there and sets the managed heap to 5,248 KiB. The NuGet cache stays
 unchanged. Offline imaging uses the Imaging assembly in the pinned Assets
 package via PackageDownload. BUILD.txt records package versions, source commits
 and the game package-lock SHA256. Native object cache identity includes the

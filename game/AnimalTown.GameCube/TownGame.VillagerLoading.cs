@@ -95,7 +95,7 @@ internal sealed partial class TownGame
         // every visible actor. Ignore transient in-flight reservations.
         var memory=visualMemory.Pressure;
         if(OutdoorPlay&&screen=="world"&&memory.UnderPressure&&memory.Available&&
-           memory.FreeBytes<VisualMemoryPressure.SafetyBytes+
+           (long)memory.FreeBytes<(long)VisualMemoryPressure.ReserveBytes+
                (headingFont==null?UiFont.HeadingBytes(headings.MenuPages):0)+itemIcons.MissingBytes(PocketMask()))
             imminent=lookahead=needed;
         if(screen==VillagerVisualScreen)needed|=1<<visualActor;
@@ -162,21 +162,15 @@ internal sealed partial class TownGame
             if(rank==0){if(!PrepareStartupResidency(peak)||Clock.Timestamp>=deadline)return false;}
             else if(modelResidency.PendingSpecies>=0||!ModelResidency.CanAdmitColdLookahead(visualMemory.Pressure,rank,peak,Clock.Timestamp))continue;
             if(!startupAdmission.BeginFile(species,count,species==state.Species,Clock.Timestamp)){
-                if(startupWaitingSpecies!=species){
-                    startupWaitingSpecies=species;
-                    DebugOverlay.WriteLine("ANIMALTOWN STARTUP ADMISSION WAIT "+species+" free "+visualMemory.Pressure.FreeBytes+" reserved "+visualMemory.Pressure.ReservedBytes+" requested "+visualMemory.Pressure.WaitingPeakBytes);
-                }
                 // A smaller actor may still fit while this species waits.
                 if(rank==0&&OutdoorPlay&&ActorAssetsReady(0))continue;
                 return false;
             }
-            startupWaitingSpecies=-1;
             loadingActors=actorMask;
             loadingLabel="Loading "+modelNames[species];
             try{
                 loadingCancellation=new CancellationTokenSource();
                 loadingModel=ModelResources.LoadAsync(modelNames[species],loadingCancellation.Token);
-                DebugOverlay.WriteLine("ANIMALTOWN MODEL LOAD BEGIN "+species+" "+modelNames[species]+" request "+loadingIndex+" required species "+modelResidency.RequiredSpeciesCount);
             }catch(Exception error){
                 loadingCancellation?.Dispose();loadingCancellation=null;loadingSpecies=-1;
                 if(!startupAdmission.Fail(error,Clock.Timestamp))throw;

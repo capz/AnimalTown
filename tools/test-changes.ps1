@@ -45,7 +45,6 @@ if('card' -in $plan.native){Run dotnet @('run','--project','vendor/card-store-sd
 if($plan.tooling.Count){
     Run dotnet @('build','tools/AnimalTown.Tools','-c','Release','-v','quiet')
     foreach($suite in $plan.tooling){Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--',($suite+'-check'),(Get-Location).Path)}
-    if('model-memory' -in $plan.tooling){Run python3 @('tools/test-mem1-profile.py')}
     # Depot packages the authored cohort, so its full gate includes the source
     # preservation and runtime lifecycle checks as well as archive checks.
     if('depot' -in $plan.tooling -and 'authored-model' -notin $plan.tooling){Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','authored-model-check',(Get-Location).Path)}
@@ -61,7 +60,7 @@ $commands=@{
     uv='cc -std=c11 -Wall -Wextra -Werror -Ivendor/card-store-sdk/include vendor/card-store-sdk/tests/model_uv_topology_test.c vendor/card-store-sdk/source/model_uv_topology.c -o /tmp/animaltown-uv-topology && /tmp/animaltown-uv-topology'
     texture='cc -std=c11 -Wall -Wextra -Werror -DDND_PLATFORM_FONT_TEST -Iout/sdk-native/include -Ivendor/card-store-sdk/tests/platform_font_stub -ffunction-sections -fdata-sections vendor/card-store-sdk/tests/platform_font_test.c out/sdk-native/source/platform_font.c out/sdk-native/source/platform_font_pages.c out/sdk-native/source/draw_resources.c -Wl,--gc-sections -lm -o /tmp/animaltown-texture-pages && /tmp/animaltown-texture-pages'
     voices='cc -std=c11 -Wall -Wextra -Werror -Iout/sdk-native/include tests/native-dialogue-voices.c out/sdk-native/source/audio.c -lm -o /tmp/animaltown-dialogue-voices && /tmp/animaltown-dialogue-voices'
-    'frame-profile'='dotnet run --project tests/AnimalTown.Checks -c Release -- --qualification-packets out/profile-qualification-packets.json && python3 tests/frame-profile-streaming.py && python3 docs/performance/check_guest_clock.py && python3 tests/profile-qualification.py out/profile-qualification-packets.json'
+    'runtime-policy'='python3 tests/runtime-policy.py && python3 tools/test_mem1_replay.py && python3 docs/performance/check_guest_clock.py'
     'release-bundle'='python3 tests/release-bundle.py && python3 tests/resource-release-publish.py'
     shadows='cc -std=c11 -Wall -Wextra -Werror -Iout/sdk-native/include tests/native-path-mask.c -o /tmp/animaltown-path-mask && /tmp/animaltown-path-mask && cc -std=c11 -Wall -Wextra -Werror tests/native-shadow-union.c -lm -o /tmp/animaltown-shadow-union && /tmp/animaltown-shadow-union && cc -std=c11 -Wall -Wextra -Werror -Iout/sdk-native/include tests/native-shadow-lifecycle.c -lm -o /tmp/animaltown-shadow-lifecycle && /tmp/animaltown-shadow-lifecycle'
 }
@@ -96,9 +95,6 @@ if('patched' -in $plan.native -and !$ConsoleCandidate){
 foreach($suite in @($plan.native | Where-Object {$_ -ne 'patched'})){
     if($NativeInProcess){Run sh @('-c',$commands[$suite])}
     else{$image=if($env:ANIMALTOWN_BUILD_IMAGE){$env:ANIMALTOWN_BUILD_IMAGE}else{'animaltown-builder:local'};Run docker @('run','--rm','--mount',"type=bind,src=$((Get-Location).Path),dst=/work",'-w','/work',$image,'sh','-c',$commands[$suite])}
-}
-if('frame-profile' -in $plan.native -and 'model-memory' -in $plan.tooling){
-    Run python3 @('tools/test-mem1-profile.py','out/profile-qualification-packets.json')
 }
 if($plan.backend){& ./tests/server-integration.ps1 -DatabaseConnection $env:ANIMALTOWN_TEST_CONNECTION}
 Write-Host 'Selected host checks passed.'

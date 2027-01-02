@@ -49,11 +49,9 @@ internal sealed class LowPolyTrees : IDisposable
     private void ReleaseDetail()
     {
         if(detail==null)return;
-        int bytes=detail.NativeBytes;
         material.Texture=null;
         detail.Dispose();detail=null;
         Memory?.RequestObservation();
-        DebugOverlay.WriteLine("ANIMALTOWN TREE DETAIL RELEASE bytes "+bytes);
     }
     internal bool ReleaseUnused(bool outdoorDemand,long now,bool pressure)
     {
@@ -82,7 +80,6 @@ internal sealed class LowPolyTrees : IDisposable
                     loaded=Texture2D.FromPackage(LowPolyTree.DetailTexture(),true);
                     loaded.ConfigureSampler(TextureWrapMode.Repeat,TextureWrapMode.Repeat,TextureMinFilter.LinearMipmapLinear,TextureMagFilter.Linear);
                     detail=loaded;material.Texture=loaded;loaded=null;
-                    DebugOverlay.WriteLine("ANIMALTOWN TREE DETAIL LOAD bytes "+detail.NativeBytes);
                 }finally{loaded?.Dispose();}
             }
             for(int kind=0;kind<geometry.Length;kind++){

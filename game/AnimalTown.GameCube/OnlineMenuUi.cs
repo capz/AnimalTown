@@ -100,11 +100,11 @@ internal sealed partial class OnlineMenuUi:IDisposable,Hypercube.GameCube.IFrame
     }
     internal ControllerState Present(Action? tick=null)
     {
-        FrameProfile.BeginSetupFrame();
-        try{tick?.Invoke();Draw();RuntimeOptions.Wait();FrameProfile.CompleteSetupFrame();}
-        finally{FrameProfile.CancelOpenFrame();}
-        Controller.Update();var pad=Controller.GetState(0);
-        return FrameProfile.Controls(pad)?default:pad;
+        tick?.Invoke();
+        Draw();
+        RuntimeOptions.Wait();
+        Controller.Update();
+        return Controller.GetState(0);
     }
     internal void DrawReviewLoading()
     {

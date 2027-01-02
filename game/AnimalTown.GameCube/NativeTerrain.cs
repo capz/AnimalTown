@@ -20,5 +20,6 @@ internal static class NativeTerrain
     internal static int Trim()=>throw new System.PlatformNotSupportedException();
     internal static int Grow()=>throw new System.PlatformNotSupportedException();
     internal static int Unbind(int handle)=>throw new System.PlatformNotSupportedException();
-    internal static int Stat(int kind)=>throw new System.PlatformNotSupportedException();
+    internal static int CacheCapacityBytes=>throw new System.PlatformNotSupportedException();
+    internal static int RegionWorkspaceBytes=>throw new System.PlatformNotSupportedException();
 }

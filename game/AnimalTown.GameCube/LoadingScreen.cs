@@ -49,7 +49,7 @@ internal sealed class LoadingScreen : IDisposable,Hypercube.GameCube.IFrameScene
     }
     private readonly Draw2D ui=new Draw2D(GraphicsDevice.Default,new Draw2DOptions{Width=640,Height=480,VertexCapacity=1024,SpriteCapacity=UiFont.BatchCapacity});
     private readonly TitleBackdrop background=new TitleBackdrop();
-    private readonly bool performance=DebugOverlay.PerformanceVisible,text=DebugOverlay.TextVisible;
+    private readonly bool text=DebugOverlay.TextVisible;
     private OnlineLinkPanel? link;
     internal static void Draw(string? error=null,UiFont? font=null,OnlineLinkPanel? panel=null)
     {
@@ -79,16 +79,15 @@ internal sealed class LoadingScreen : IDisposable,Hypercube.GameCube.IFrameScene
     private void Frame(string? error,UiFont? font)
     {
         frameError=error;frameFont=font;frameNow=Clock.Timestamp;
-        UiNoise.Prepare();background.Prepare();Hypercube.GameCube.FrameRenderer.Draw(GraphicsDevice.Default,TitleBackdrop.Color,this);FrameProfile.PollMemory();
+        UiNoise.Prepare();background.Prepare();Hypercube.GameCube.FrameRenderer.Draw(GraphicsDevice.Default,TitleBackdrop.Color,this);
     }
     public void SubmitFramePart()
     {
-        DebugOverlay.PerformanceVisible=false;DebugOverlay.TextVisible=false;
+        DebugOverlay.TextVisible=false;
         string? error=frameError;UiFont? font=frameFont;ui.Begin();background.Draw(ui);
         if(saving!=null)saving.Draw(ui,saveFont!);
         else if(link!=null)link.Draw(ui);else Sprout(frameNow);
         if(error!=null&&font!=null){TitleArt.Panel(ui,90,182,460,116);font.Draw(ui,error,112,209,TitleArt.Ink,.9f);}
-        FrameProfile.Draw(ui);
         ui.End();
     }
     private void Sprout(long now)
@@ -105,5 +104,5 @@ internal sealed class LoadingScreen : IDisposable,Hypercube.GameCube.IFrameScene
         TitleArt.Ellipse(ui,x-3,y-2,1.2f,eye,TitleArt.Ink);TitleArt.Ellipse(ui,x+3,y-2,1.2f,eye,TitleArt.Ink);
         ui.FillTriangle(new Vector2(x-2,y+3),new Vector2(x+2,y+3),new Vector2(x,y+5),TitleArt.Ink);
     }
-    public void Dispose(){ui.Dispose();background.Dispose();DebugOverlay.PerformanceVisible=performance;DebugOverlay.TextVisible=text;}
+    public void Dispose(){ui.Dispose();background.Dispose();DebugOverlay.TextVisible=text;}
 }

@@ -52,7 +52,7 @@ function Get-ValidationPlan {
         elseif($p -match '^(shared/AnimalTown.Domain/DroppedItemPlan|game/AnimalTown.GameCube/DroppedItemRenderer)\.cs$|^assets/textures/items/|^tools/AnimalTown.Tools/DroppedItemAssets\.cs$'){$renderingForPath=@('dropped-item')}
         if($p -eq 'docs/dolphin-depot-install.txt'){$release=$true;[void]$tooling.Add('depot');continue}
         if($p -in @('docs/performance/avi_guest_clock.py','docs/performance/check_guest_clock.py')){
-            [void]$native.Add('frame-profile');continue
+            [void]$native.Add('runtime-policy');continue
         }
         if($p -match '^(docs/|.*\.md$|LICENSE$|\.gitignore$)'){continue}
         if($p -eq 'version.json'){$policy=$true;continue}
@@ -112,7 +112,7 @@ function Get-ValidationPlan {
         if($p -match '^tests/(validation-plan|validation-selection|versioning|release-publish)\.ps1$|^tools/(test-changes|select-validation|validation-plan)\.ps1$'){
             $policy=$true;continue
         }
-        if($p -match '^(shared/AnimalTown.Domain/VisualMemoryPressure\.cs$|game/AnimalTown.GameCube/(VisualMemoryCoordinator|NativeMemory|TerrainRenderer\.(Textures|Snow|Streaming))\.cs$|tools/(native-memory-pressure\.(c|h)|native-memory-overlay\.inc|test-memory-overlay\.c|patch-memory-pressure\.py)$|tests/(native-memory-(pressure|wrapping)\.c|memory-pressure-sdk/))'){
+        if($p -match '^(shared/AnimalTown.Domain/VisualMemoryPressure\.cs$|game/AnimalTown.GameCube/(VisualMemoryCoordinator|NativeMemory|TerrainRenderer\.(Textures|Snow|Streaming))\.cs$|tools/(native-memory-pressure\.(c|h)|patch-memory-pressure\.py)$|tests/(native-memory-(pressure|wrapping)\.c|memory-pressure-sdk/))'){
             if($p -notmatch 'TerrainRenderer\.(Textures|Snow)\.cs$'){
                 foreach($group in $allResources){[void]$resources.Add($group)}
             }
@@ -134,7 +134,7 @@ function Get-ValidationPlan {
         }
         if($p -eq '.github/actions/release-tests/action.yml'){$policy=$true;continue}
         if($p -in @('tools/publish-release.ps1','tools/invoke-resource-guard.ps1')){$policy=$true;[void]$tooling.Add('depot');continue}
-        if($p -eq 'tools/patch-native.ps1'){[void]$native.Add('patched');continue}
+        if($p -in @('tools/patch-native.ps1','tools/sdk_save_staging.py','tools/sdk_overlay.py')){[void]$native.Add('patched');continue}
         if($p -eq 'tools/test-native-card-background.c'){[void]$native.Add('patched');[void]$native.Add('card');continue}
         if($p -match '^(tools/patch-native-model-io\.py|tests/native-model-io\.c)$'){
             [void]$native.Add('patched');[void]$resources.Add('memory');continue
@@ -197,8 +197,8 @@ function Get-ValidationPlan {
             [void]$tooling.Add('water');[void]$tooling.Add('depot');[void]$rendering.Add('water');continue
         }
         if($p -match '^(tools|tests)/release-bundle\.py$'){[void]$native.Add('release-bundle');continue}
-        if($p -match '^tests/frame-profile-streaming\.py$|^tools/(read-frame-profile|profile_wire)\.py$'){
-            [void]$native.Add('frame-profile');continue
+        if($p -match '^tests/runtime-policy\.py$|^tools/check-runtime\.py$'){
+            [void]$native.Add('runtime-policy');continue
         }
         if($p -match '^tools/(patch-water-(probe|optics)\.py|native-water-(probe|optics)\.inc)$|^tests/native-water-(probe|optics)\.c$'){
             [void]$rendering.Add('water');[void]$native.Add('patched');continue
@@ -228,7 +228,7 @@ function Get-ValidationPlan {
         }
         if($p -match '^(shared/AnimalTown.Domain/WaterSurface|tests/AnimalTown.Checks/(WaterSurface|WaterBed)Checks)\.cs$') {Add-Managed 'terrain';continue}
         if($p -match '^(shared/AnimalTown.Domain/(TownPaths|PathShape)|tests/AnimalTown.Checks/PathChecks)\.cs$'){foreach($s in @('terrain','generation','saves','core')){Add-Managed $s};continue}
-        if($p -match '^game/AnimalTown.GameCube/(PathTextureResidency|PathProfile)\.cs$'){Add-Managed 'terrain';[void]$native.Add('patched');continue}
+        if($p -match '^game/AnimalTown.GameCube/(PathTextureResidency)\.cs$'){Add-Managed 'terrain';[void]$native.Add('patched');continue}
         if($p -match '^tools/AnimalTown.Tools/PathAssets\.cs$|^assets/textures/environment/paths/'){[void]$tooling.Add('path');continue}
         if($p -match '^shared/AnimalTown.Domain/CliffShadowMap\.cs$'){Add-Managed 'terrain';[void]$native.Add('shadows');continue}
         if($p -match '^tests/AnimalTown.Checks/(CliffShadow|ShadowCoverage)Checks\.cs$'){Add-Managed 'terrain';continue}
@@ -286,9 +286,9 @@ function Get-ValidationPlan {
         if($p -match '^assets/(terrain/|textures/environment/)'){[void]$tooling.Add('terrain');Add-Managed 'core';continue}
         if($p -match '^assets/(fonts/|textures/)|^tools/AnimalTown.Tools/Brand'){Add-Managed 'ui';Add-Managed 'text';continue}
         if($p -match '^game/'){
-            if($p -match '(Terrain|Water|Tree|Texture|Model|Render|FrameProfile)'){
+            if($p -match '(Terrain|Water|Tree|Texture|Model|Render)'){
                 Add-Managed 'core';Add-Managed 'terrain'
-                if($p -match '(Texture|Model|FrameProfile)'){[void]$resources.Add('visual')}
+                if($p -match '(Texture|Model)'){[void]$resources.Add('visual')}
                 if($p -match '(Model|TerrainRenderer)'){[void]$resources.Add('memory')}
                 if($p -match 'TerrainRenderer'){[void]$resources.Add('floor');[void]$resources.Add('snow')}
             }
@@ -309,7 +309,7 @@ function Get-ValidationPlan {
         foreach($r in $allRendering){[void]$rendering.Add($r)}
         foreach($group in $allResources){[void]$resources.Add($group)}
         foreach($s in @('terrain','repack','building','nkit','dropped-item','depot','water','path')){[void]$tooling.Add($s)}
-        foreach($s in @('uv','card','texture','voices','frame-profile','release-bundle','shadows','patched','content','jobs','helipad','online','model-metadata')){[void]$native.Add($s)}
+        foreach($s in @('uv','card','texture','voices','runtime-policy','release-bundle','shadows','patched','content','jobs','helipad','online','model-metadata')){[void]$native.Add($s)}
         $backend=$true;$policy=$true
     }
     $checks=[bool]($managed.Count -or $rendering.Count -or $tooling.Count -or $native.Count -or $resources.Count -or $backend)

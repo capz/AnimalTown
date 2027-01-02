@@ -12,17 +12,13 @@ internal sealed class GroundRingRenderer : IDisposable
     private SnowGroundVisibility? lastVisibility;
     private int coverageRevision=-1;
     private bool moved=true;
-    internal int BaseTriangles=>indices.BaseCount/3;
-    internal int SnowTriangles=>indices.FullCount/3;
     private readonly VertexPositionColorTexture[] vertices=new VertexPositionColorTexture[GroundRingPlan.VertexCount];
     private readonly VertexPositionColorTexture[] row=new VertexPositionColorTexture[GroundRingPlan.Columns*4];
     private DynamicMesh? mesh;
-    internal int ResidentBytes=>vertices.Length*24+row.Length*24+GroundRingPlan.Rows*4+GroundRingPlan.Columns*4+(CylinderRows.Maximum-CylinderRows.Minimum+1)*20+indices.ResidentBytes+(mesh?.NativeBytes??0);
-    internal bool Uploaded {get;private set;}
     internal void Prepare(GameState state,byte[] data,int material,bool invalidate,bool winter)
     {
-        plan.Prepare(state.X,state.Z,invalidate);Uploaded=plan.RowCount>0||plan.ColumnCount>0;
-        if(!Uploaded)return;
+        plan.Prepare(state.X,state.Z,invalidate);
+        if(plan.RowCount==0&&plan.ColumnCount==0)return;
         moved=true;
         for(int n=0;n<plan.RowCount;n++)for(int x=plan.MinX;x<plan.MinX+GroundRingPlan.Columns;x++)Cell(state,data,x,plan.EnteringRows[n],material,rows,winter);
         if(!plan.Reset)for(int n=0;n<plan.ColumnCount;n++)for(int z=plan.MinZ;z<plan.MinZ+GroundRingPlan.Rows;z++)Cell(state,data,plan.EnteringColumns[n],z,material,rows,winter);
@@ -78,7 +74,6 @@ internal sealed class GroundRingRenderer : IDisposable
         if(mesh!=null&&indices.Rebuild()){
             if(NativeGroundRing.Update(mesh,indices.Indices,indices.BaseCount,indices.FullCount)!=1)
                 throw new InvalidOperationException("Ground ring index update rejected");
-            Uploaded=true;
         }
     }
     internal void Draw(Renderer renderer,Material material,Transform transform,bool snow=false)

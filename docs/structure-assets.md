@@ -27,7 +27,7 @@ to preserve tiled UVs. Meshes with up to 65,536 vertices use 16-bit indices.
 Rebuild cooked assets before using `-SkipAssets` on an older checkout.
 Readers reject packages from earlier versions.
 
-AnimalTown and EyeStudy use DolphinDotNet.Assets 0.3.0 to cook models and
+AnimalTown and EyeStudy use DolphinDotNet.Assets 0.4.0 to cook models and
 the matching SDK to read and draw them. Run `dotnet tool restore` for direct
 access to `dotnet tool run dnd-assets`. The console build restores the
 tool automatically. Run `pwsh tools/restore-validation.ps1` to install the

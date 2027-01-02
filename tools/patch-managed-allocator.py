@@ -4,22 +4,13 @@ import re
 import shutil
 import sys
 from sdk_model_policy import keep_original_model_package
+from sdk_save_staging import bind_save_staging
 
 root=Path(sys.argv[1])
 header=root/'include/dnd_managed.h'
 text=header.read_text()
 assert text.count('    void *free_list;')==1, 'Pinned heap layout changed'
-fields=text.index('\n',text.index('    void *free_list;'))
-header.write_text(text[:fields]+'''
-    void *allocation_tail;
-    size_t qualification_occupied;
-    size_t qualification_peak;
-    uint32_t qualification_epoch;
-#ifdef ANIMALTOWN_MEMORY_DIAGNOSTICS
-    uint32_t qualification_gc_us;
-    uint32_t qualification_gc_max_us;
-    uint32_t qualification_ordinary_request;
-#endif'''+text[fields:])
+header.write_text(text.replace('    void *free_list;', '    void *free_list;    void *allocation_tail;'))
 source=root/'source/managed_runtime.c'
 text=source.read_text()
 start=text.index('static void rebuild_free_list(DndManagedHeap *heap) {')
@@ -34,30 +25,11 @@ worklist=(region.count('rebuild_free_list(heap);')==0
           and collector.count('pending = block->next;')==1
           and collector.count('block = next_block(heap, block)')==2)
 assert legacy or worklist, 'Pinned collector/allocator boundary changed'
-# Time the entire collector, including explicit calls, stress collections and
-# the last free-list rebuild. Never instrument just the allocator retry sites.
-entry='void dnd_gc_collect(DndManagedHeap *heap, const DndRootSet *roots) {\n    if (!heap) return;\n    heap->collections++;'
-assert collector.count(entry)==1, 'Pinned collector entry changed'
-begin=collector.index(entry)
-finish=collector.index('\n}',begin)
-assert collector[begin:finish].endswith('    rebuild_free_list(heap);'), 'Pinned collector exit changed'
-assert 'return' not in collector[begin+len(entry):finish], 'Pinned collector now exits early'
-collector=collector[:finish]+'''
-#if defined(ANIMALTOWN_MEMORY_DIAGNOSTICS) && defined(GEKKO)
-    town_gc_finished(heap,town_gc_start);
-#endif'''+collector[finish:]
-collector=collector.replace(entry,entry+'''
-#if defined(ANIMALTOWN_MEMORY_DIAGNOSTICS) && defined(GEKKO)
-    uint32_t town_gc_start=(uint32_t)dnd_timing_now();
-#endif''')
 source.write_text(text[:start]+'#include "native-managed-allocator.inc"\n\n'+collector)
 
 here=Path(__file__).resolve().parent
-for name in ('native-managed-allocator.inc','native-qualification-memory.inc','native-frame-counters.h','native-terrain-mesh.inc','native-ground-ring.inc','native-terrain-archive.inc','native-terrain-regions.inc','native-mesh-diagnostics.inc'):
+for name in ('native-managed-allocator.inc','native-terrain-mesh.inc','native-ground-ring.inc','native-terrain-archive.inc','native-terrain-regions.inc'):
     shutil.copyfile(here/name,root/'include'/name)
-shutil.copyfile(here/'native-frame-counters.c',root/'source/animaltown_frame_counters.c')
-# Read the SDK's existing presentation serial; do not add another per-frame
-# counter or confuse loading-screen presentations with missed VI retraces.
 graphics_source=root/'source/graphics_gx.c'
 if graphics_source.exists():
     graphics=graphics_source.read_text()
@@ -70,8 +42,7 @@ if graphics_source.exists():
         graphics=graphics.replace(limit,limit.replace('1536','TOWN_IMMEDIATE_VERTICES'))
     graphics=graphics.replace('static DndDrawVertex immediate_vertices[',
         '#define TOWN_IMMEDIATE_VERTICES 384\nstatic DndDrawVertex immediate_vertices[')
-    assert graphics.count('static unsigned overlay_serial;')==1 and graphics.count('    overlay_serial++;')==1, 'Pinned presentation boundary changed'
-    graphics_source.write_text(graphics.replace('static unsigned overlay_serial;', 'static unsigned overlay_serial;\nuint32_t animaltown_graphics_presentations(void){return overlay_serial;}'))
+    graphics_source.write_text(graphics)
 # Retain exact resident geometry/skin/animation while dropping source textures.
 # All streaming/copy operations must reject the opt-in compact representation.
 model_source=root/'source/model.c'
@@ -79,19 +50,6 @@ model=keep_original_model_package(model_source.read_text())
 anchor='/* Texture payloads are immutable and shared across independently loaded models.'
 assert model.count(anchor)==1, 'Pinned model retention anchor changed'
 model=model.replace(anchor,'#include "native-building-retained.inc"\n'+anchor)
-model=model.replace('void *dnd_model_alloc_uninitialized(', '#include "native-model-memory.inc"\nvoid *dnd_model_alloc_uninitialized(',1)
-start=model.index('void *dnd_model_alloc_uninitialized(')
-end=model.index('\n}',start)
-allocation=model[start:end]
-assert allocation.count('    return NULL;')==3, 'Pinned model allocation guards changed'
-allocation=allocation.replace('if (size > UINT_MAX - 63)\n    return NULL;', 'if (size > UINT_MAX - 63) {town_model_allocation_failed("overflow",size,*used,budget);return NULL;}')
-allocation=allocation.replace('if (total > budget || *used > budget - total)\n    return NULL;', 'if (total > budget || *used > budget - total) {town_model_allocation_failed("budget",total,*used,budget);return NULL;}')
-allocation=allocation.replace('if (!p)\n    return NULL;', 'if (!p) {town_model_allocation_failed("malloc",total,*used,budget);return NULL;}')
-model=model[:start]+allocation+model[end:]
-assert model.count('  *used += total;')==1 and model.count('  *used -= p[0];')==1, 'Pinned model allocation accounting changed'
-model=model.replace('  *used += total;', '  *used += total;town_model_allocated(total);')
-model=model.replace('  *used -= p[0];', '  *used -= p[0];atomic_fetch_sub_explicit(&town_model_live,p[0],memory_order_relaxed);')
-shutil.copyfile(here/'native-model-memory.inc',root/'include/native-model-memory.inc')
 for name in ('dnd_model_copy','dnd_model_unload'):
     start=model.index('int '+name+'(')
     end=model.index('\n}',start)+2
@@ -106,6 +64,8 @@ shutil.copyfile(here/'native-building-retained.inc',root/'include/native-buildin
 # AnimalTown native bridges. Exercise the exact allocator and model hooks above.
 if sys.argv[2:] == ['--mem1-fixture']:
     assert root.name == 'mem1-smoke', 'Expected the isolated MEM1 smoke bundle'
+    fixture=root/'source/generated_program.c'
+    fixture.write_text(bind_save_staging(fixture.read_text()))
     sys.exit(0)
 
 resource=root/'source/draw_resources.c'
@@ -114,63 +74,31 @@ def replace(old,new):
     global text
     assert text.count(old)==1, 'Pinned resource hook changed: '+old[:60]
     text=text.replace(old,new)
-text='#include "native-frame-counters.h"\n'+text
 replace('int holds,geometry,extra_bytes;','int holds,geometry,extra_bytes,terrain_parent,terrain_entry;')
-# Both ordinary resources and shared font handles commit their slot here.
-replace('r->generation++;r->kind=kind;r->levels=1;',
-'''r->generation++;r->kind=kind;r->levels=1;
-    if(kind==MESH){TOWN_COUNT(TOWN_MESH_CREATES);}
-    if(kind==TEXTURE){TOWN_COUNT(TOWN_TEXTURE_CREATES);}''')
 replace('static void release(Resource *r) {','static void terrain_detach(Resource *r);\nstatic void release(Resource *r) {\n    if(r->terrain_entry)terrain_detach(r);')
-replace('int parent=r->geometry;','if(r->kind==MESH)TOWN_COUNT(TOWN_MESH_RELEASES);\n    int parent=r->geometry,terrain_parent=r->terrain_parent;')
+replace('int parent=r->geometry;','int parent=r->geometry,terrain_parent=r->terrain_parent;')
 replace('if(base&&--base->holds==0&&base->pending)release(base);','if(base&&--base->holds==0&&base->pending)release(base);\n    if(terrain_parent)(void)dnd_buffer_unhold(terrain_parent);')
-replace('dnd_draw_backend_flush(r->data,count,2);','dnd_draw_backend_flush(r->data,count,2);TOWN_COUNT(TOWN_TEXTURE_UPDATES);')
-replace('dnd_draw_backend_flush(texture->data,count,2);','dnd_draw_backend_flush(texture->data,count,2);TOWN_COUNT(TOWN_TEXTURE_UPDATES);')
-assert text.count('dnd_draw_backend_flush(r->data,count,0);return 0;')==2
-text=text.replace('dnd_draw_backend_flush(r->data,count,0);return 0;','dnd_draw_backend_flush(r->data,count,0);TOWN_COUNT(TOWN_TEXTURE_UPDATES);return 0;')
-replace('dnd_draw_backend_flush(r->data,r->bytes,2);return 0;', 'dnd_draw_backend_flush(r->data,r->bytes,2);TOWN_COUNT(TOWN_TEXTURE_UPDATES);return 0;')
-replace('mesh_color(r);dnd_draw_backend_flush(r->data,r->bytes,0);dnd_draw_backend_mesh_changed();return 0;', 'mesh_color(r);dnd_draw_backend_flush(r->data,r->bytes,0);dnd_draw_backend_mesh_changed();TOWN_COUNT(TOWN_MESH_UPDATES);return 0;')
 replace('#include "dnd_mesh_streams.inc"','#include "native-terrain-mesh.inc"\n#include "native-terrain-archive.inc"\n#include "native-ground-ring.inc"\n#include "dnd_mesh_streams.inc"')
-# A failed Mesh token otherwise collapses invalid data, frame misuse and MEM1
-# exhaustion into one managed message. Keep each pinned guard and its result;
-# only the failing branches emit evidence (including the allocator's reason).
-replace('static DndDrawVertex staging[768];','static DndDrawVertex staging[768];\n#include "native-mesh-diagnostics.inc"')
+# Keep the distinction between an allocator miss and a bad mesh. Only the
+# former permits the caller to reclaim and retry with a smaller batch.
+replace('static DndDrawVertex staging[768];','''static DndDrawVertex staging[768];
+static int town_mesh_malloc_failed;
+int animaltown_take_mesh_allocation_failure(void){
+    int failed=town_mesh_malloc_failed;town_mesh_malloc_failed=0;return failed;
+}''')
 replace('static int create(int kind,int bytes,int alignment) {',
         'static int create(int kind,int bytes,int alignment) {\n    town_mesh_malloc_failed=0;')
-# Preserve the SDK's shared allocator, including private copies of font
-# textures. Classify failures only for the create path that knows the kind.
 assert text.count('if(bytes<=0 || bytes>BUDGET-total_bytes || alignment<32 || alignment>4096 || (alignment&(alignment-1)))return false;')==1
 assert text.count('if(!base)return false;')==1
 replace('if(!r||!allocate_data(r,bytes,alignment))return 0;',
-'''if(!r)return town_mesh_resource_failure(kind,dnd_raw_depth()?"raw-scope":"resource-slots",bytes);
+'''if(!r)return 0;
     if(!allocate_data(r,bytes,alignment)){
-        if(bytes<=0)return town_mesh_resource_failure(kind,"allocation-size",bytes);
-        if(bytes>BUDGET-total_bytes)return town_mesh_resource_failure(kind,"draw-budget",bytes);
-        if(alignment<32 || alignment>4096 || (alignment&(alignment-1)))return town_mesh_resource_failure(kind,"alignment",bytes);
-        town_mesh_malloc_failed=kind==MESH;
-        return town_mesh_resource_failure(kind,"malloc",bytes);
+        town_mesh_malloc_failed=kind==MESH&&bytes>0&&bytes<=BUDGET-total_bytes&&
+            alignment>=32&&alignment<=4096&&!(alignment&(alignment-1));
+        return 0;
     }''')
 replace('int dnd_mesh_create_range(DndArray *a,int n,DndArray *indices,int m,int format,int dynamic) {',
         'int dnd_mesh_create_range(DndArray *a,int n,DndArray *indices,int m,int format,int dynamic) {\n    town_mesh_malloc_failed=0;')
-replace('if(dnd_device_active() || !a || n<1 || n>65535 || !array_range(a,0,n) || m<0 || (!indices && m) || !vertex_size(format)) return 0;',
-'''if(dnd_device_active())return town_mesh_failure("active-frame",n,m,format,-1);
-    if(!a || n<1 || n>65535 || !array_range(a,0,n))return town_mesh_failure("vertex-range",n,m,format,-1);
-    if(m<0 || (!indices && m))return town_mesh_failure("index-range-envelope",n,m,format,-1);
-    if(!vertex_size(format))return town_mesh_failure("vertex-format",n,m,format,-1);''')
-replace('if((m?m:n)%3 || m>3*65535 || (indices && (!array_range(indices,0,m)||indices->element_size!=2))) return 0;',
-'''if((m?m:n)%3 || m>3*65535)return town_mesh_failure("triangle-count",n,m,format,-1);
-    if(indices && (!array_range(indices,0,m)||indices->element_size!=2))return town_mesh_failure("index-layout",n,m,format,-1);''')
-replace('int token=create(MESH,n*(int)sizeof(DndDrawVertex)+m*2,32);Resource *r=find(token,MESH);if(!r)return 0;',
-'''int token=create(MESH,n*(int)sizeof(DndDrawVertex)+m*2,32);Resource *r=find(token,MESH);
-    if(!r)return town_mesh_failure("mesh-resource",n,m,format,n*(int)sizeof(DndDrawVertex)+m*2);''')
-replace('if(!vertices(a,0,n,format,(DndDrawVertex*)r->data)){release(r);return 0;}',
-'''if(!vertices(a,0,n,format,(DndDrawVertex*)r->data)){
-        release(r);return town_mesh_failure(a->element_size!=(uint32_t)vertex_size(format)?"vertex-layout":"non-finite-vertex",n,m,format,n*(int)sizeof(DndDrawVertex)+m*2);
-    }''')
-replace('if(m){memcpy(index,indices->data,(size_t)m*2);for(int i=0;i<m;i++)if(index[i]>=n){release(r);return 0;}}',
-'''if(m){memcpy(index,indices->data,(size_t)m*2);for(int i=0;i<m;i++)if(index[i]>=n){
-        release(r);return town_mesh_failure("index-out-of-range",n,m,format,n*(int)sizeof(DndDrawVertex)+m*2);
-    }}''')
 # Route only explicitly initialized ground rings through the compact index path.
 replace('DndDrawMaterial material={color,flags,cutoff,effect,secondary?&extra:NULL};',
         'DndDrawMaterial material={color,flags,cutoff,effect,secondary?&extra:NULL};\n    if(r->dynamic==2)return ground_ring_submit(r,tex,tx,&material,transform);')
@@ -195,38 +123,16 @@ for target,old,replacement in (
 
 generated=root/'source/generated_program.c'
 if generated.exists():
-    text=generated.read_text()
+    text=bind_save_staging(generated.read_text())
     bodies={
-        'Reset':(1,'animaltown_frame_reset((int){0},dnd_value_heap);return 0;'),
-        'Snapshot':(1,'animaltown_frame_snapshot((DndArray*){0},dnd_value_heap);return 0;'),
-        'Service':(0,'animaltown_frame_service();return 0;'),
-        'Memory':(1,'animaltown_frame_memory((DndArray*){0},dnd_value_heap);return 0;'),
+        'Service':(0,'dnd_async_service();return 0;'),
         'TakeMeshAllocationFailure':(0,'dnd_async_require_application_thread();return animaltown_take_mesh_allocation_failure();'),
-        'Dump':(6,'animaltown_frame_dump((DndArray*){0},(int){1},(int){2},(DndArray*){3},(uint32_t){4},(uint32_t){5});return 0;'),
-        'DumpMetrics':(6,'animaltown_frame_dump_metrics((DndArray*){0},(DndArray*){1},(DndArray*){2},(int){3},(int){4},(uint32_t){5});return 0;'),
         'Create':(4,'return dnd_mesh_create_range((DndArray*){0},(int){1},(DndArray*){2},(int){3},2,0);'),
-        'Recycle':(5,'return animaltown_mesh_recycle((int){0},(DndArray*){1},(int){2},(DndArray*){3},(int){4});')}
-    if 'dnd_value_AnimalTown_GameCube_NativeFrame_OnlineProbe_' in text:
-        bodies['OnlineProbe']=(1,'animaltown_online_probe((int){0});return 0;')
-    if 'dnd_value_AnimalTown_GameCube_NativeFrame_QualificationMemory_' in text:
-        bodies['QualificationMemory']=(1,'dnd_async_require_application_thread();return animaltown_frame_qualification_memory((DndArray*){0},dnd_value_heap);')
-    qualification_bodies={
+        'Recycle':(5,'return animaltown_mesh_recycle((int){0},(DndArray*){1},(int){2},(DndArray*){3},(int){4});'),
         'StaticBuildings':(1,'dnd_async_require_application_thread();animaltown_static_buildings_enabled((int){0});return 0;'),
-        'LargestOrdinary':(0,'dnd_async_require_application_thread();return dnd_device_active()?-1:animaltown_managed_largest_ordinary(dnd_value_heap);'),
-        'Retraces':(0,'return animaltown_frame_retraces();'),
-        'Presentations':(0,'return animaltown_frame_presentations();'),
-        'AllocationWindow':(1,'dnd_async_require_application_thread();animaltown_frame_allocation_window((int){0});return 0;'),
-        'AllocationCount':(0,'dnd_async_require_application_thread();return animaltown_frame_allocation_count();'),
-        'AllocationValid':(0,'dnd_async_require_application_thread();return animaltown_frame_allocation_valid();'),
-        'CaptureStart':(4,'animaltown_frame_capture_start((uint32_t){0},(uint32_t){1},(uint32_t){2},(uint32_t){3});return 0;'),
-        'QualificationEvent':(6,'animaltown_frame_qualification_event((uint32_t){0},(uint32_t){1},(uint32_t){2},(uint32_t){3},(uint32_t){4},(uint32_t){5});return 0;'),
-        'NetworkWindow':(1,'dnd_async_require_application_thread();animaltown_network_profile_window((int){0});return 0;'),
-        'NetworkSnapshot':(1,'dnd_async_require_application_thread();return animaltown_network_profile_snapshot((DndArray*){0});'),
-        'NetworkMaximum':(0,'dnd_async_require_application_thread();return animaltown_network_profile_longest();'),
-        'NetworkTimingValid':(0,'dnd_async_require_application_thread();return animaltown_network_profile_timing_valid();'),
-        'DumpQualificationPacket':(1,'animaltown_frame_dump_qualification_packet((DndArray*){0});return 0;')}
-    for method,body in qualification_bodies.items():
-        if 'dnd_value_AnimalTown_GameCube_NativeFrame_'+method+'_' in text:bodies[method]=body
+        'LargestOrdinary':(0,'dnd_async_require_application_thread();return dnd_device_active()?-1:animaltown_managed_largest_ordinary(dnd_value_heap);')}
+    if 'dnd_value_AnimalTown_GameCube_NativeFrame_LargestOrdinary_' not in text:
+        del bodies['LargestOrdinary']
     for method,(count,body) in bodies.items():
         pattern=r'intptr_t (dnd_value_AnimalTown_GameCube_NativeFrame_'+method+r'_[a-z0-9]+)\(([^)]*)\) \{.*?\n\}'
         matches=list(re.finditer(pattern,text,re.S));assert len(matches)==1, 'NativeFrame bridge changed: '+method
@@ -234,30 +140,13 @@ if generated.exists():
         text=text[:m.start()]+'intptr_t '+m[1]+'('+m[2]+') { '+body.format(*args)+' }'+text[m.end():]
     text='''#include "dnd_draw.h"
 #include "dnd_async.h"
-#include "native-network-profile.h"
-extern void animaltown_frame_reset(int,DndManagedHeap*);
-extern void animaltown_frame_snapshot(DndArray*,DndManagedHeap*);
-extern void animaltown_frame_service(void);
-extern void animaltown_online_probe(int);
-extern void animaltown_frame_memory(DndArray*,DndManagedHeap*);
-extern int animaltown_frame_qualification_memory(DndArray*,DndManagedHeap*);
 #if defined(ANIMALTOWN_STATIC_RETAIN_CANDIDATE) && ANIMALTOWN_STATIC_RETAIN_CANDIDATE
 extern void animaltown_static_buildings_enabled(int);
 #else
 static inline void animaltown_static_buildings_enabled(int enabled){(void)enabled;}
 #endif
 extern int animaltown_managed_largest_ordinary(DndManagedHeap*);
-extern uint32_t animaltown_frame_retraces(void);
-extern uint32_t animaltown_frame_presentations(void);
-extern void animaltown_frame_allocation_window(int);
-extern uint32_t animaltown_frame_allocation_count(void);
-extern int animaltown_frame_allocation_valid(void);
-extern void animaltown_frame_capture_start(uint32_t,uint32_t,uint32_t,uint32_t);
-extern void animaltown_frame_qualification_event(uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t);
-extern void animaltown_frame_dump_qualification_packet(DndArray*);
 extern int animaltown_take_mesh_allocation_failure(void);
-extern void animaltown_frame_dump(DndArray*,int,int,DndArray*,uint32_t,uint32_t);
-extern void animaltown_frame_dump_metrics(DndArray*,DndArray*,DndArray*,int,int,uint32_t);
 extern int animaltown_mesh_recycle(int,DndArray*,int,DndArray*,int);
 '''+text
     generated.write_text(text)
@@ -313,7 +202,8 @@ extern int animaltown_mesh_recycle(int,DndArray*,int,DndArray*,int);
         'Grow':(0,'return animaltown_terrain_grow();'),
         'Resume':(0,'return animaltown_terrain_resume();'),
         'Unbind':(1,'return animaltown_terrain_unbind((int){0});'),
-        'Stat':(1,'return animaltown_terrain_stat((int){0});')}
+        'get_CacheCapacityBytes':(0,'return animaltown_terrain_cache_capacity_bytes();'),
+        'get_RegionWorkspaceBytes':(0,'return animaltown_terrain_region_workspace_bytes();')}
     for method,(count,body) in archive.items():
         pattern=r'intptr_t (dnd_value_AnimalTown_GameCube_NativeTerrain_'+method+r'_[a-z0-9]+)\(([^)]*)\) \{.*?\n\}'
         matches=list(re.finditer(pattern,text,re.S));assert len(matches)==1, 'NativeTerrain bridge changed: '+method
@@ -337,7 +227,8 @@ extern int animaltown_terrain_resume(void);
 extern int animaltown_terrain_trim(void);
 extern int animaltown_terrain_grow(void);
 extern int animaltown_terrain_unbind(int);
-extern int animaltown_terrain_stat(int);
+extern int animaltown_terrain_cache_capacity_bytes(void);
+extern int animaltown_terrain_region_workspace_bytes(void);
 '''+text
     generated.write_text(text)
     # Persistence runs during blocking save/load screens. Keep these AOT
@@ -375,10 +266,10 @@ extern int animaltown_terrain_stat(int);
     entry=r'(?m)^(intptr_t dnd_value_AnimalTown_GameCube_TownGame_(?:KeyboardInput|DrawTextEntry)_[^;\n]*\) \{)'
     text,entry_count=re.subn(entry,r'__attribute__((noinline,optimize("Os"))) \1',text)
     print('Custody/text entry: '+str(custody_count+entry_count)+' interaction functions compiled for size')
-    # Compact routing/tessellation and explicit path-profile captures. TownPaths
+    # Compact routing and tessellation. TownPaths
     # also contains live tile/coverage queries used by traffic, AI and rendering;
     # those helpers retain gameplay optimization alongside residency/drawing.
-    paths=r'(?m)^(intptr_t dnd_value_(?:AnimalTown_Domain_AnimalTown_(?:TownPaths_(?!(?:At|Surface|Painted|Any)_)|(?:TownPathPlanner|PathShape)_)|AnimalTown_GameCube_(?:TerrainSection__?AppendPath_|PathProfile_))[^;\n]*\) \{)'
+    paths=r'(?m)^(intptr_t dnd_value_(?:AnimalTown_Domain_AnimalTown_(?:TownPaths_(?!(?:At|Surface|Painted|Any)_)|(?:TownPathPlanner|PathShape)_)|AnimalTown_GameCube_TerrainSection__?AppendPath_)[^;\n]*\) \{)'
     text,path_count=re.subn(paths,r'__attribute__((noinline,optimize("Os"))) \1',text)
     path_queries=r'dnd_value_AnimalTown_Domain_AnimalTown_TownPaths_(?:At|Surface|Painted|Any)_[^;\n]*\) \{'
     assert not re.search(r'(?m)^__attribute__[^\n]*? intptr_t '+path_queries,text), 'Live path query received cold attributes'

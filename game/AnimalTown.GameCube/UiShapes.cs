@@ -28,7 +28,7 @@ internal sealed class UiShapes : IDisposable
                 // Only an actual native mesh malloc failure is optional here.
                 bool deferred=NativeFrame.TakeMeshAllocationFailure()==1;
                 if(deferred)plan.Reject(slot);
-                Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN UI "+(deferred?"CACHE DEFERRED":"SHAPE FAILED")+" view "+view+" tab "+tab+" slot "+slot+" width "+plan.Widths[slot]+" height "+plan.Heights[slot]+" radius "+plan.Radii[slot]+" panel "+plan.Panels[slot]+" cached_bytes "+bytes);
+                Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN UI "+(deferred?"CACHE DEFERRED":"SHAPE FAILED")+" view "+view+" tab "+tab+" slot "+slot+" width "+plan.Widths[slot]+" height "+plan.Heights[slot]+" radius "+plan.Radii[slot]+" panel "+plan.Panels[slot]);
                 if(!deferred)throw;
                 continue;
             }

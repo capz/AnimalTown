@@ -26,7 +26,7 @@ internal sealed partial class TerrainRenderer
     private int snowTicketCount;
     private VisualMemoryPressure? snowTicketOwner;
     partial void RetireSnowGeometry();
-    private int SnowNativeBytes()=>NativeShadows.Stats(14)+NativeShadows.Stats(15)+NativeShadows.Stats(17);
+    private int SnowNativeBytes()=>NativeShadows.SnowMaskBytes+NativeShadows.SnowVisualBytes+NativeShadows.SnowSnapshotBytes;
     private void CompleteSnowTicket(int ticket)
     {
         if(ticket==0||Memory==null)return;
@@ -114,12 +114,12 @@ internal sealed partial class TerrainRenderer
         // grow or shrink, so an existing mask alone cannot bypass admission.
         // Smooth transitions resume automatically after temporary memory pressure.
         int near=Math.Max(0,minZ-1),far=maxZ+1;
-        int desiredBytes=far-near<=SnowStripRows?SnowStripBytes:SnowMaskBytes,currentBytes=NativeShadows.Stats(14);
+        int desiredBytes=far-near<=SnowStripRows?SnowStripBytes:SnowMaskBytes,currentBytes=NativeShadows.SnowMaskBytes;
         bool preview=Memory?.UnderPressure!=true;
         int guard=SnowMaskPeakBytes-SnowMaskBytes;
         int nativeBefore=SnowNativeBytes();
         int requestedBytes=desiredBytes!=currentBytes?Math.Max(0,desiredBytes-currentBytes)+guard:0;
-        if(preview&&NativeShadows.Stats(15)==0)requestedBytes=Math.Max(requestedBytes,guard);
+        if(preview&&NativeShadows.SnowVisualBytes==0)requestedBytes=Math.Max(requestedBytes,guard);
         int ticket=0;
         if(requestedBytes>0&&!ReserveSnowMemory(requestedBytes,now,out ticket)){
             snowMaskReady=false;return false;
@@ -135,11 +135,9 @@ internal sealed partial class TerrainRenderer
             }
             snowMaskPrepared=true;
             int revision=snow.Revision;
-            long maskAt=FrameProfile.Start();
             int restored=NativeShadows.Snow(snow.Packed,town.Tiles,snowEdges?.Levels??town.Elevation,preview?snow.RecoveryStamps:null,
                 snow.MaskChanges,revision,snowEdges?.Revision??town.TerrainVersion,1,focus,elapsedMs,snow.SnowfallTicks,minZ,maxZ,
                 snow.MaskChangeBaseRevision,snow.MaskChangeCount);
-            FrameProfile.SlowUpdate("snow_mask",maskAt,threshold:15000);
             if(restored!=1)
                 throw new InvalidOperationException("Native snow coverage allocation or publication rejected");
             // Rejections/backoff retain the complete journal. Acknowledgement
@@ -163,12 +161,8 @@ internal sealed partial class TerrainRenderer
     {
         // Authoritative dents and their sparse recovery clocks remain in town
         // state; only native streamed coverage and preview buffers are retired.
-        int before=SnowNativeBytes();
-        if(before==0&&snowEdges==null&&snowTicketCount==0)return true;
+        if(SnowNativeBytes()==0&&snowEdges==null&&snowTicketCount==0)return true;
         var town=cachedTown??snowDemandTown;if(town==null)return false;
-        bool released=ReleaseSnowMask(town);
-        if(released)DebugOverlay.WriteLine("ANIMALTOWN SNOW SUSPENDED reclaimed bytes "+
-            Math.Max(0,before-SnowNativeBytes()));
-        return released;
+        return ReleaseSnowMask(town);
     }
 }

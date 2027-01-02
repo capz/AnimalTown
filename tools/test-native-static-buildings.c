@@ -5,12 +5,34 @@
 #include <stdlib.h>
 #include <sys/types.h>
 static unsigned fail_at,allocations;
+/* Keep the accounting entirely in the host fixture. model.c also frees
+ * ordinary calloc allocations, so match only the aligned model blocks. */
+static struct {void *pointer;size_t bytes;} blocks[8192];
+static unsigned block_count,live_bytes,peak_bytes;
 static void *allocate_aligned(size_t alignment,size_t size){
     if(++allocations==fail_at)return NULL;
-    return aligned_alloc(alignment,size);
+    void *p=aligned_alloc(alignment,size);
+    if(p){
+        assert(block_count<sizeof(blocks)/sizeof(blocks[0]));
+        blocks[block_count].pointer=p;
+        blocks[block_count++].bytes=size;
+        live_bytes+=size;
+        if(live_bytes>peak_bytes)peak_bytes=live_bytes;
+    }
+    return p;
+}
+static void release_block(void *p){
+    for(unsigned i=0;i<block_count;i++)if(blocks[i].pointer==p){
+        live_bytes-=blocks[i].bytes;
+        blocks[i]=blocks[--block_count];
+        break;
+    }
+    free(p);
 }
 #define aligned_alloc allocate_aligned
+#define free release_block
 #include "model.c"
+#undef free
 #undef aligned_alloc
 
 static unsigned char *source;
@@ -63,9 +85,9 @@ static ssize_t page_read(int file,void *data,size_t count){
 
 static void clean(void){
     assert(!detached&&!atomic_load(&asset_io_busy));
-    assert(!opened&&!dnd_model_live_handles()&&!texture_cache_bytes&&!animaltown_model_memory(0));
+    assert(!opened&&!dnd_model_live_handles()&&!texture_cache_bytes&&!block_count&&!live_bytes);
     for(int i=0;i<512;i++)assert(!texture_cache[i].refs);
-    atomic_store(&town_model_peak,0);
+    peak_bytes=0;
     allocations=fail_at=fail_read=0;
 }
 static int begin_budget(const char *name,int budget){
@@ -103,7 +125,7 @@ static unsigned load_peak(const char *name,int direct){
     assert(dnd_model_stat(token,9)==1&&dnd_model_unload(token)==-1);
     assert(dnd_model_copy(token,0,probe,1,0)==-1&&dnd_model_copy(token,0,probe,1,1)==-1);free(probe);
     int in=dnd_model_instance(token,16*1024);assert(in);
-    unsigned peak=animaltown_model_memory(1);
+    unsigned peak=peak_bytes;
     assert(!dnd_model_dispose(token)&&!dnd_model_instance_dispose(in));clean();
     return peak;
 }
@@ -232,8 +254,8 @@ static unsigned room_set(const char *directory,const char *prefix,unsigned expec
         assert(instances[count]);count++;
     }
     assert(count==expected);
-    unsigned peak=animaltown_model_memory(1);
-    fprintf(stderr,"%s direct=%d model allocator live=%u peak=%u\n",prefix,direct,animaltown_model_memory(0),peak);
+    unsigned peak=peak_bytes;
+    fprintf(stderr,"%s direct=%d model allocator live=%u peak=%u\n",prefix,direct,live_bytes,peak);
     for(unsigned i=0;i<count;i++){
         assert(!dnd_model_instance_dispose(instances[i]));
         assert(!dnd_model_dispose(models[i]));

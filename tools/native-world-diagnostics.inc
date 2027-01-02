@@ -106,7 +106,7 @@ static void town_debug_lines(const TownDebugPoint *points,unsigned count){
         float bias=p.z<-.12f?1+.025f/p.z:1;
         GX_Position3f32(p.x*bias,p.y*bias,p.z*bias);GX_Color4u8(82,238,255,255);
     }
-    GX_End();dnd_performance_add_draw(0);
+    GX_End();
 }
 int animaltown_diagnostics_edgepass(int begin){
     TownDebugEdges *edges=town_debug_edges;
@@ -189,6 +189,6 @@ static void town_debug_overlay(const DndDrawVertex *vertices,const uint16_t *ind
                 }else GX_Color4u8(255,255,255,alpha);
             }
         }
-        GX_End();dnd_performance_add_draw(start==0?bindings:0);start+=n;
+        GX_End();start+=n;
     }
 }

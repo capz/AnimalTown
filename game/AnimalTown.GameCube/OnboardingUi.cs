@@ -20,11 +20,6 @@ internal sealed partial class OnboardingUi : IDisposable
     private bool disposed,counted;
     internal static int LiveViews {get;private set;}
     internal bool IsDisposed=>disposed;
-    internal int PortraitBytes
-    {
-        get{int bytes=0;if(portraits!=null)for(int i=0;i<portraits.Length;i++)if(portraits[i]!=null)bytes+=portraits[i]!.Bytes;return bytes;}
-    }
-
     internal OnboardingUi(int stage,int species=0,bool textureFreeBuildings=false,int savedDay=-1)
     {
         try{
@@ -43,7 +38,6 @@ internal sealed partial class OnboardingUi : IDisposable
                 for(int i=0;i<keys.Length;i++)keys[i]=NameKeyboard.Keys[i]==' '?"space":NameKeyboard.Keys.Substring(i,1);
                 for(int i=0;i<counts.Length;i++)counts[i]=i+" / "+NameKeyboard.Limit;
             }else {LoadPortrait(species);if(SaveCards.Enabled)saveIndicator=new SaveIndicator();}
-            Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN SETUP HEADER "+stage+" logo bytes "+TextureCache.SourceBytesContaining(ContentPaths.Asset("wordmark.dndtex")));
             LiveViews++;counted=true;
         }catch{Dispose();throw;}
     }

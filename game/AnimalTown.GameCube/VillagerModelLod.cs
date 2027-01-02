@@ -30,7 +30,6 @@ internal sealed class VillagerModelLod : IDisposable
     internal bool Paused;
     internal int OnlineSpeciesMask=0;
     internal VisualMemoryPressure? Memory;
-    internal int Changes,Failures;
     internal int PendingSpecies=>active;
     internal bool FullReady {get{if(pending!=null)return false;for(int i=0;i<current.Length;i++)if(current[i]!=0)return false;return true;}}
     internal bool FullForSpace(GameState state,PortalSystem doors,int space)
@@ -126,13 +125,13 @@ internal sealed class VillagerModelLod : IDisposable
                 residency.RecordWarmPeak(active,newInstanceBytes);
                 models[active]=replacement;replacement=null;
                 for(int actor=1;actor<actors.Length;actor++)if(candidates[actor]!=null){actors[actor]=candidates[actor];candidates[actor]=null;}
-                current[active]=loadingLod;changed|=changedNow;Changes++;
+                current[active]=loadingLod;changed|=changedNow;
                 if(ticket!=0){Memory!.Complete(ticket);ticket=0;}
                 for(int actor=1;actor<retired.Length;actor++){retired[actor]?.Dispose();retired[actor]=null;}
                 oldModel.Dispose();
             }catch(OperationCanceledException){ReleaseCandidates();replacement?.Dispose();retryAt[active]=now+1000000;}
             catch(Exception error){
-                ReleaseCandidates();replacement?.Dispose();Failures++;retryAt[active]=now+1000000;Memory?.AllocationFailed(reservedPeak,now);
+                ReleaseCandidates();replacement?.Dispose();retryAt[active]=now+1000000;Memory?.AllocationFailed(reservedPeak,now);
                 DebugOverlay.WriteLine("ANIMALTOWN LOD RETRY "+active+": "+error.Message);
             }finally{
                 residency.UnlockReplacement(active);
@@ -150,7 +149,7 @@ internal sealed class VillagerModelLod : IDisposable
             active=species;loadingLod=wanted[species];cancellation=new CancellationTokenSource();
             try{pending=ModelResources.LoadLodAsync(Name(species),loadingLod,cancellation.Token);}
             catch(Exception error){
-                Failures++;retryAt[species]=now+1000000;Memory?.AllocationFailed(reservedPeak,now);residency.UnlockReplacement(species);cancellation.Dispose();cancellation=null;active=-1;loadingSource=null;
+                retryAt[species]=now+1000000;Memory?.AllocationFailed(reservedPeak,now);residency.UnlockReplacement(species);cancellation.Dispose();cancellation=null;active=-1;loadingSource=null;
                 if(ticket!=0){Memory!.Cancel(ticket);ticket=0;}
                 DebugOverlay.WriteLine("ANIMALTOWN LOD ADMISSION "+species+": "+error.Message);
             }

@@ -53,7 +53,7 @@ public static class SaveCodec
         var profileRecords=profiles?new byte[GameState.ProfileCount][]:null;
         if(profileRecords!=null)for(int i=0;i<profileRecords.Length;i++)profileRecords[i]=ProfileCodec.Encode(s,i);
         int exactLength=Write(null);if(exactLength>MaximumBytes)throw new InvalidOperationException("Save exceeds format budget");
-        var output=new byte[exactLength];if(Write(output)!=exactLength)throw new InvalidOperationException("Snapshot changed while encoding");return output;
+        var output=SaveStaging.Allocate(exactLength);if(Write(output)!=exactLength)throw new InvalidOperationException("Snapshot changed while encoding");return output;
         int Write(byte[]? b)
         {
         int p=0;Put(b,ref p,0x41544f57);Put(b,ref p,version);Put(b,ref p,Catalog.Version);Put(b,ref p,s.Sequence);

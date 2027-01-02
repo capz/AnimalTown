@@ -90,7 +90,7 @@ hidden, slash text is ordinary speech.
 | --- | --- |
 | `/tod 18:47` | Preview a 24-hour time from 00:00 through 23:59. |
 | `/season winter` | Preview spring, summer, fall or winter. |
-| `/stats on`, `/stats off` | Set the SDK performance overlay. |
+| `/stats on`, `/stats off` | Show or hide the SDK performance overlay. These commands are its only controls. Returning to the title hides it. |
 | `/cloudup` | Check the selected server's health. |
 | `/netup` | Check Internet access with a TCP connection to github.com on port 443. |
 | `/home` | Move to your own front door and enter. |

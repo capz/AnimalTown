@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using AnimalTown.GameCube;
-using Dolphin.Diagnostics;
 using Dolphin.Graphics;
 using Dolphin.Input;
 using Dolphin.Timing;
@@ -44,7 +43,6 @@ internal sealed class StartupSplash : IDisposable,Hypercube.GameCube.IFrameScene
         texture=LoadTexture(AnimalTown.ContentPaths.Asset("splash-"+name+".dndtex"));
         whiteBackground=name=="dolphindotnet";
         NativeTexturePages.Collect();
-        DebugOverlay.WriteLine("ANIMALTOWN SPLASH "+name+" native bytes "+texture.NativeBytes);
     }
 
     private static Texture2D LoadTexture(string path)=>Texture2D.FromPackage(File.ReadAllBytes(path),false);

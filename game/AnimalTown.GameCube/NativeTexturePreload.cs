@@ -15,13 +15,17 @@ internal sealed partial class TownGame
     internal void PinTownTextures(int budget)
     {
         if(budget==0)return;
+        long now=Dolphin.Timing.Clock.Timestamp;
+        visualMemory.Sample(now,true);
+        var pressure=visualMemory.Pressure;
+        if(!pressure.Available||pressure.UnderPressure||now<pressure.RetryAt||pressure.SpendableBytes==0)return;
         if(NativeTexturePreload.Configure(budget)!=1){
             Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN TMEM unavailable, using default cache");
             return;
         }
         font.PinPages();
         terrain.PinWater();
-        Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN TMEM budget KiB "+budget);
+        visualMemory.Sample(Dolphin.Timing.Clock.Timestamp,true);
     }
 }
 internal sealed partial class TerrainRenderer

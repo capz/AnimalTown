@@ -1,6 +1,5 @@
 using System;
 using Dolphin.Memory;
-using Dolphin.Diagnostics;
 
 // One session-owned snapshot of the canonical GX pages. The loader owns the
 // staging array until each DMA completes. Never publish a partial snapshot.
@@ -50,7 +49,6 @@ internal sealed class UiAtlasBacking : IDisposable
         try{
             buffer.WriteAsync(pixels,0,index*pageBytes,pageBytes).GetAwaiter().GetResult();
             ready=(index+1)*pageBytes==buffer.Length;
-            if(ready)DebugOverlay.WriteLine("ANIMALTOWN UI ARAM STORED bytes "+buffer.Length);
         }catch(Exception){Dispose();}
     }
 
@@ -73,7 +71,6 @@ internal sealed class UiAtlasBacking : IDisposable
             Dispose();
             return null;
         }
-        DebugOverlay.WriteLine("ANIMALTOWN UI ARAM RESTORE bytes "+entry.Pages.Length*pageBytes);
         return TextureCache.Store(entry);
     }
 

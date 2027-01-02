@@ -89,7 +89,6 @@ internal sealed class OnlinePairing
 
             while(true)
             {
-                FrameProfile.BeginSetupFrame();
                 long now=Clock.Timestamp;
                 if(request!=null&&request.IsCompleted)
                 {
@@ -130,10 +129,8 @@ internal sealed class OnlinePairing
                     LoadingScreen.Draw(panel:panel);
                 }else LoadingScreen.Draw(display,font);
                 RuntimeOptions.Wait();
-                FrameProfile.CompleteSetupFrame();
                 Controller.Update();
                 var pad=Controller.GetState(0);
-                if(FrameProfile.Controls(pad))continue;
                 if(finished&&(pad.A.WasPressed||pad.B.WasPressed))return;
                 if(relinkOffered&&pad.A.WasPressed)
                 {
@@ -147,14 +144,12 @@ internal sealed class OnlinePairing
                     status="Leaving online setup...";
                     cancel.Cancel();
                 }
-                // Present and poll once before any adapter/TLS work so the
-                // existing capture chord and cancellation can take effect.
+                // Allow cancellation before starting the adapter and TLS.
                 if(initialRequestPending)
                 {
                     initialRequestPending=false;
                     if(!leaving&&!finished&&roots!=null)
                     {
-                        FrameProfile.BeginSetupOperation();
                         networkUsed=true;
                         request=Begin(client,roots,cancel.Token);
                     }
@@ -163,7 +158,6 @@ internal sealed class OnlinePairing
         }
         finally
         {
-            FrameProfile.CancelOpenFrame();
             client.Dispose();
             if(networkUsed){
                 TlsConfiguration.Reset();
@@ -176,7 +170,7 @@ internal sealed class OnlinePairing
 
     private async Task<string?> Begin(ConsoleHttp.HttpClient client,byte[] roots,CancellationToken cancellation)
     {
-        FrameProfile.AdapterBegin();DebugOverlay.WriteLine("ANIMALTOWN ONLINE ADAPTER BEGIN");
+        DebugOverlay.WriteLine("ANIMALTOWN ONLINE ADAPTER BEGIN");
         if(!NetworkRuntime.IsReady)await NetworkRuntime.StartAsync(new NetworkOptions{OperationTimeoutMilliseconds=20000},cancellation);
         DebugOverlay.WriteLine("ANIMALTOWN ONLINE ADAPTER READY");
         cancellation.ThrowIfCancellationRequested();
@@ -280,7 +274,6 @@ internal sealed class OnlinePairing
         session.OnlineCredentials=new OnlineDeviceLink(origin,town,reply.AccountId,reply.DeviceId,
             reply.Token,now+reply.ExpiresIn*MicrosecondsPerSecond,reply.Generation);
         long deadline=session.OnlineCredentials.AccessExpiresAt;
-        FrameProfile.QualificationEvent(1,unchecked((uint)deadline),unchecked((uint)((ulong)deadline>>32)));
         DebugOverlay.WriteLine("ANIMALTOWN ONLINE LINK SAVED");
         Complete("Town linked. Saved to "+SaveCards.Slot+"."+notice);
     }

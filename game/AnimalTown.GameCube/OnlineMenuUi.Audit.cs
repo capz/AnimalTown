@@ -51,7 +51,6 @@ internal sealed partial class OnlineMenuUi
     private void FinishFrame()
     {
         if(auditSaving||saveIndicator.Busy)saveIndicator.Draw(ui,font,aboveControls:true);
-        FrameProfile.Draw(ui);
         ui.End();
     }
 

@@ -3,7 +3,6 @@
 #include "native-tmem-layout.h"
 #include "dnd_aram.h"
 #include "dnd_gx_preload.h"
-#include "dnd_gx_profile.h"
 #include <stdlib.h>
 #include <malloc.h>
 #include <string.h>
@@ -19,7 +18,6 @@ typedef struct {
 typedef struct {
     TownTmemLayout layout;
     GXTexRegion normal[TOWN_TMEM_MAPS],mip[TOWN_TMEM_MAPS];
-    unsigned live;
     TownTmemSlot slots[TOWN_TMEM_SLOTS];
 } TownTmem;
 static TownTmem *residency;
@@ -99,14 +97,13 @@ unsigned char *animaltown_tmem_preload(const void *source,int bytes,int width,in
     residency->layout=next;
     slot->address=address;slot->capacity=slot->bytes=(unsigned)bytes;
     slot->backing=backing;
-    residency->live+=slot->bytes;
     return slot->marker;
 }
 bool animaltown_tmem_release(const void *key) {
     TownTmemSlot *slot=slot_for(key);if(!slot)return false;
     GX_DrawDone();
     dnd_aram_dispose(slot->backing);slot->backing=0;
-    residency->live-=slot->bytes;slot->bytes=0;return true;
+    slot->bytes=0;return true;
 }
 void animaltown_tmem_bind(GXTexObj *obj,const void *key,u8 map) {
     TownTmemSlot *slot=slot_for(key);

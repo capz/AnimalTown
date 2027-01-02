@@ -73,39 +73,32 @@ internal sealed partial class TerrainRenderer
             pendingFloor=null;pendingFloorSource=-1;discardFloorRead=false;
         }
     }
-    private int FloorOwnedBytes
+    private bool HasFloorSources()
     {
-        get{int bytes=0;for(int i=0;i<textures.Length;i++)if(textures[i]!=null)bytes+=textures[i]!.Bytes;return bytes;}
+        for(int i=0;i<textures.Length;i++)if(textures[i]!=null)return true;
+        return false;
     }
-    private int ReleaseFloorSources(bool evict)
+    private void ReleaseFloorSources(bool evict)
     {
         ClearPathBindings();
         // Clear ALL borrowers, including debug mip pages and the path fallback,
         // before an owning cache lease can dispose its underlying native page.
         for(int i=0;i<materials.Length;i++){materials[i].Texture=null;materials[i].SecondaryTexture=null;}
-        int sourceBytes=0;
         for(int i=0;i<textures.Length;i++)if(textures[i]!=null){
             var texture=textures[i]!;
             for(int page=0;page<texture.Pages.Length;page++)mipBands.Forget(texture.Pages[page]);
             textures[i]=null;TextureCache.Release(texture,evict:evict);
-            // Query the cache's actual source ownership after releasing ours;
-            // clearing the renderer's reference alone is not proof of eviction.
-            sourceBytes+=TextureCache.SourceBytesContaining(texture.Source);
         }
-        return sourceBytes;
     }
     private void SuspendFloorTextures()
     {
         if(GraphicsDevice.Default.IsFrameActive)throw new InvalidOperationException("Suspend floor textures after EndFrame");
         DiscardGroundRead();
         DiscardFloorRead();
-        if(season<0||floorTexturesSuspended&&FloorOwnedBytes==0)return;
-        int before=GraphicsDevice.Default.NativeBytes,ownedBefore=FloorOwnedBytes;
-        ReleasePaths();int sourceBytes=ReleaseFloorSources(true);
+        if(season<0||floorTexturesSuspended&&!HasFloorSources())return;
+        ReleasePaths();ReleaseFloorSources(true);
         floorTexturesSuspended=true;
         MaterialRevision++;
-        DebugOverlay.WriteLine("ANIMALTOWN FLOOR SUSPENDED owned bytes "+ownedBefore+" -> "+FloorOwnedBytes+
-            " source bytes "+sourceBytes+" reclaimed bytes "+Math.Max(0,before-GraphicsDevice.Default.NativeBytes));
     }
     private void BindFloorSources()
     {
@@ -136,7 +129,6 @@ internal sealed partial class TerrainRenderer
                 var wrap=neutral?TextureWrapMode.Repeat:TextureWrapMode.Mirror;
                 loaded.Pages[0].ConfigureSampler(wrap,wrap,TextureMinFilter.Linear,TextureMagFilter.Linear,0);
                 textures[pendingFloorSource]=loaded;loaded=null;
-                if(neutral)TraceGroundTexture(textures[pendingFloorSource]!);
                 Memory?.Complete(floorTicket);floorTicket=0;pendingFloorSource=-1;
                 BindFloorSources();MaterialRevision++;
             }catch(Exception error){
@@ -179,16 +171,10 @@ internal sealed partial class TerrainRenderer
         if(TexturePixels.Width(source)!=edge||TexturePixels.Height(source)!=edge)
             throw new InvalidDataException("Unexpected ground texture size");
     }
-    private static void TraceGroundTexture(CachedTexture texture)
-        =>DebugOverlay.WriteLine("ANIMALTOWN GROUND TEXTURE "+texture.SourceWidth+" bytes "+texture.Bytes);
     private bool FinishFloorRestore()
     {
         for(int slot=0;slot<slots;slot++)if(textures[FloorStrips.TextureSlot(data,slot)]==null)return false;
         floorTexturesSuspended=false;BindFloorSources();
-        int sourceBytes=0;
-        for(int i=0;i<textures.Length;i++)if(textures[i]!=null)sourceBytes+=TextureCache.SourceBytesContaining(textures[i]!.Source);
-        DebugOverlay.WriteLine("ANIMALTOWN FLOOR RESTORED season "+season+" slots "+slots+
-            " owned bytes "+FloorOwnedBytes+" source bytes "+sourceBytes);
         return true;
     }
     private bool AdvanceGroundTexture()
@@ -205,7 +191,7 @@ internal sealed partial class TerrainRenderer
             return false;
         }
         if(readingGround64!=GroundTexture64||Memory?.Available==true&&
-            (now<Memory.RetryAt||Memory.FreeBytes-Memory.ReservedBytes<VisualMemoryPressure.SafetyBytes)){
+            (now<Memory.RetryAt||(long)Memory.FreeBytes-Memory.ReservedBytes<VisualMemoryPressure.ReserveBytes)){
             DiscardGroundRead();return false;
         }
         if(!pendingGround.IsCompleted)return false;
@@ -227,7 +213,6 @@ internal sealed partial class TerrainRenderer
         Memory?.Complete(groundTicket);groundTicket=0;
         for(int page=0;page<previous.Pages.Length;page++)mipBands.Forget(previous.Pages[page]);
         TextureCache.Release(previous,evict:true);
-        TraceGroundTexture(next);
         return true;
     }
     private void GroundTextureFailed(Exception error,bool allocating)

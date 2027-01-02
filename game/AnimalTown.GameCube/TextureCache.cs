@@ -37,17 +37,7 @@ internal static class TextureCache
     private static readonly SharedGraphicsResources resources=new SharedGraphicsResources(4096,4096,Budget);
     private static int clock,nextResource;
 
-    internal static int Hits,Misses,Evictions;
     internal static int ResidentBytes {get{int n=0;for(int i=0;i<entries.Length;i++)if(entries[i]!=null)n+=entries[i]!.Bytes;return n;}}
-    // Only zero-reference entries can be reclaimed by TrimUnused.
-    internal static int IdleBytes
-    {
-        get{
-            int bytes=0;
-            foreach(var entry in entries)if(entry!=null&&entry.References==0)bytes+=entry.Bytes;
-            return bytes;
-        }
-    }
     // Counts resident pages, including released entries waiting for TrimUnused.
     // Shared gameplay font leases may stay resident; picker portraits and the
     // title wordmark must reach zero before the first gameplay frame.
@@ -58,21 +48,21 @@ internal static class TextureCache
         return bytes;
     }
     internal static CachedTexture? Find(string source,bool atlas)
-    {for(int i=0;i<entries.Length;i++){var e=entries[i];if(e!=null&&e.Source==source&&e.Atlas==atlas){e.References++;e.LastUse=++clock;Hits++;return e;}}return null;}
+    {for(int i=0;i<entries.Length;i++){var e=entries[i];if(e!=null&&e.Source==source&&e.Atlas==atlas){e.References++;e.LastUse=++clock;return e;}}return null;}
     internal static void Release(CachedTexture source,bool evict=false)
     {
         if(evict&&GraphicsDevice.Default.IsFrameActive)throw new InvalidOperationException("Evict textures after EndFrame");
         if(source.References<1)throw new InvalidOperationException("Texture lease released twice");
         source.References--;
         if(!evict||source.References!=0)return;
-        for(int i=0;i<entries.Length;i++)if(entries[i]==source){Dispose(source);entries[i]=null;Evictions++;return;}
+        for(int i=0;i<entries.Length;i++)if(entries[i]==source){Dispose(source);entries[i]=null;return;}
     }
     // Mode transitions must return released splash/title pages to MEM1 even
     // when the cache's own byte limit has not been reached. Models and terrain
     // share that physical memory without charging this texture-only budget.
     internal static void TrimUnused()
     {
-        for(int i=0;i<entries.Length;i++)if(entries[i]!=null&&entries[i]!.References==0){Dispose(entries[i]!);entries[i]=null;Evictions++;}
+        for(int i=0;i<entries.Length;i++)if(entries[i]!=null&&entries[i]!.References==0){Dispose(entries[i]!);entries[i]=null;}
     }
     // Global pressure retires one owner per frame, after GX completion. Live
     // leases (fonts, terrain, doors) are never candidates, regardless of budget.
@@ -82,14 +72,14 @@ internal static class TextureCache
         for(int i=0;i<entries.Length;i++)if(entries[i]!=null&&entries[i]!.References==0&&
             (oldest<0||entries[i]!.LastUse<entries[oldest]!.LastUse))oldest=i;
         if(oldest<0)return false;
-        Dispose(entries[oldest]!);entries[oldest]=null;Evictions++;return true;
+        Dispose(entries[oldest]!);entries[oldest]=null;return true;
     }
     internal static CachedTexture Store(CachedTexture entry)
     {
         if(GraphicsDevice.Default.IsFrameActive)throw new InvalidOperationException("Load textures between frames");
         int bytes=entry.Bytes;
         while(ResidentBytes+bytes>Budget){int oldest=-1;for(int i=0;i<entries.Length;i++)if(entries[i]!=null&&entries[i]!.References==0&&(oldest<0||entries[i]!.LastUse<entries[oldest]!.LastUse))oldest=i;
-            if(oldest<0){Dispose(entry);throw new InvalidOperationException("Pinned texture cache exceeds budget");}Dispose(entries[oldest]!);entries[oldest]=null;Evictions++;}
+            if(oldest<0){Dispose(entry);throw new InvalidOperationException("Pinned texture cache exceeds budget");}Dispose(entries[oldest]!);entries[oldest]=null;}
         for(int i=0;i<entries.Length;i++)if(entries[i]==null){try{
             entry.Leases=new ResourceLease[entry.Pages.Length];
             for(int page=0;page<entry.Pages.Length;page++){
@@ -97,7 +87,7 @@ internal static class TextureCache
                 entry.Leases[page]=resources.Acquire(key);entry.LeasedPages++;
             }
         }catch{Dispose(entry);throw;}
-        entry.References=1;entry.LastUse=++clock;entries[i]=entry;Misses++;return entry;}
+        entry.References=1;entry.LastUse=++clock;entries[i]=entry;return entry;}
         Dispose(entry);throw new InvalidOperationException("Texture cache entry limit reached");
     }
     private static void Dispose(CachedTexture e)

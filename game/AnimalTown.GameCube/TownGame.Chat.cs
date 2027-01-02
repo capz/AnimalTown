@@ -69,15 +69,19 @@ internal sealed partial class TownGame
         DebugOverlay.WriteLine("ANIMALTOWN CHAT SPEECH actor "+(attendingVillager+1)+" pages "+speech.Count);
         return true;
     }
+    // Only the chat command changes this request. Temporarily hide the
+    // panel while it would cover the settings rows and their controls.
+    private void ApplyStatsVisibility()=>DebugOverlay.PerformanceVisible=session.StatsRequested&&!EditingSettings;
     private void RunDebugCommand(TownChatLine line)
     {
         switch(line.Kind){
             case TownChatKind.Time:renderDebug.SetTime(line.Value);UpdateDaylight();break;
             case TownChatKind.Season:renderDebug.SetSeason(line.Value);UpdateDaylight();break;
             case TownChatKind.Stats:
-                if(debugConfig.SdkPerformanceOverlay!=(line.Value==1))
-                    debugConfig.Adjust(DevConfig.SdkPerformanceIndex,1);
-                DebugOverlay.PerformanceVisible=debugConfig.SdkPerformanceOverlay;
+                // Session state only. Loading a card or applying unrelated
+                // graphics preferences must never turn on the SDK panel.
+                session.StatsRequested=line.Value==1;
+                ApplyStatsVisibility();
                 break;
             case TownChatKind.Cloud:
             case TownChatKind.Network:

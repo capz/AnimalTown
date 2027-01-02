@@ -141,12 +141,10 @@ avoiding the old whole-town presence scan. Clearing a nonzero byte triggers a
 conservative presence scan; normal recovery leaves a shallow dent and does not
 need this fallback. Terrain changes retain the broader existing dirty pass.
 
-### Validation and diagnostics
+### Validation
 
-`NativeShadows.Stats(19)`, `(20)` and `(21)` report the last snow call's packed
-bytes compared, snapshot bytes copied, and wear-presence bytes read. One normal
-journal entry needs one compare and one copy instead of 7,680 of each. These
-are work counts, not elapsed times or an FPS claim.
+The renderer queries the sizes of the live mask, visual preview and snapshot
+when it needs to admit new work. Sparse and full updates are compared on the host.
 
 Native fixtures compare table output against the original stamp formulas for
 all byte-valued wear samples, including fused arithmetic, joins, borders and

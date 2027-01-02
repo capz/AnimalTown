@@ -15,5 +15,9 @@ Restore uses the last synced save. Unsynced progress remains on the original car
 ## Other title controls
 
 Press **Z** three times in a row to toggle debug menus for this launch. This works on both the title screen and in town.
+Both debug lists start with UV island colors. The title menu has 18 rows across three pages.
+MEM1 optimizations default to On. The SDK performance panel is available through
+[local chat commands](player-chat.md) in town. Legacy card settings for performance,
+the overlay and profiling are ignored after validation.
 
 On a disc installation, **Update** appears when the selected service confirms a newer stable NKit release. Depot installations use Dolphin Depot. The indicator beside the channel and version shows whether the selected service is reachable.

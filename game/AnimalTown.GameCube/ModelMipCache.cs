@@ -15,7 +15,6 @@ internal sealed class ModelMipCache : IDisposable
     private long serial;
     private AramBuffer? bank;
     private bool disabled;
-    internal int Hits;
     private static int Offset(int index)=>index<Slots?index*Mid:Slots*Mid+(index-Slots)*High;
 
     internal Task<byte[]> Read(string path,int length,CancellationToken cancel)
@@ -62,7 +61,7 @@ internal sealed class ModelMipCache : IDisposable
         try{
             await bank!.ReadAsync(Offset(index),pixels,0,length);
             if(TexturePixels.Hash(pixels)==hashes[index]){
-                ages[index]=++serial;Hits++;
+                ages[index]=++serial;
                 return pixels;
             }
         }catch(Exception){ /* Drop optional backing and retry from disc. */ }

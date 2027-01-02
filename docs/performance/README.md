@@ -2,7 +2,10 @@
 
 > The automated Dolphin capture commands in this document apply to the [archived source revision](https://github.com/capz/AnimalTown/tree/1a8c0b7dc9682544f0aae204a77c8fa7323941ae).
 
-For the current source/package audit and implementation roadmap, see
+See [the current game memory policy](../game-memory.md) for the shipping
+configuration and the remaining verification requirements.
+
+For the earlier source/package audit and implementation roadmap, see
 [LOD, streaming, culling and hardware profiling](2026-11-21-optimization-design.md).
 The measurements below remain historical results for their recorded builds.
 Implementation: [bounded profiling and automatic warm terrain prefetch](2026-11-21-profiling-prefetch.md).

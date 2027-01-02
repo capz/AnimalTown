@@ -1,7 +1,6 @@
 using System;
 using AnimalTown;
 using Dolphin.Graphics;
-using Dolphin.Diagnostics;
 
 // Ground pools remain baked. Model points change only with their layout or
 // the cylinder focus; unlit views need no point projection or native upload.
@@ -11,7 +10,6 @@ internal sealed class TownLights
     private readonly float[] heights=new float[24],points=new float[24*5];
     internal readonly float[] X=new float[6],Z=new float[6];
     internal int Count {get;private set;}
-    internal int ProjectedSources {get;private set;}
     private Town? town;
     private int revision=-1,groundRevision=-1,objectRevision=-1,sourceCount;
     private readonly float[] buildingX=new float[BuildingWorld.Count],buildingZ=new float[BuildingWorld.Count];
@@ -37,7 +35,6 @@ internal sealed class TownLights
         if(layoutChanged){
             town=state.Town;revision=town.TerrainVersion;groundRevision=town.ShadowVersion;objectRevision=town.ObjectVersion;
             LayoutMatches(state,true);pointsReady=false;
-            DebugOverlay.WriteLine("ANIMALTOWN LIGHTS READY sources "+sourceCount+" street lamps "+Count+" map bytes "+(160*1024*2+256*128*2));
         }
         // Native model lighting also gates on this gain. Retain the static
         // source list, and republish points before the next lit frame.
@@ -49,7 +46,6 @@ internal sealed class TownLights
             points[p]=x;points[p+1]=pose.Y;points[p+2]=pose.Z;
             points[p+3]=sources[s+2]*1.65f;points[p+4]=sources[s+3];
         }
-        ProjectedSources+=sourceCount;
         if(NativeShadows.Points(points,sourceCount)!=1)throw new InvalidOperationException("Model light sources failed");
         projectedZ=state.Z;pointsReady=true;
     }

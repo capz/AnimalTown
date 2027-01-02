@@ -42,7 +42,7 @@ int animaltown_ground_ring_update(int token,DndArray *data,int base_count,int fu
      * as the full and base index counts. Avoid expanding the resource table. */
     r->capacity=base_count;r->count=full_count;r->dynamic=2;
     r->indices=full_count;
-    TOWN_COUNT(TOWN_MESH_UPDATES);return 1;
+    return 1;
 }
 int animaltown_ground_ring_select(int token,int full){
     Resource *r=find(token,MESH);
@@ -86,6 +86,5 @@ static int ground_ring_submit(Resource *r,int tex,DndDrawTexture tx,const DndDra
             }
         }
     }
-    dnd_performance_add_triangles((uint32_t)count/3);
     return 0;
 }

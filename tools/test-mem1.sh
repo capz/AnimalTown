@@ -11,17 +11,21 @@ if [[ ${1:-} == --staged ]]; then
 else
     native=out/mem1-smoke
     project=tools/AnimalTown.Mem1Smoke
-    dotnet build "$project" -c Release -p:RestoreLockedMode=true -p:MemoryDiagnostics=true -v quiet
+    dotnet build "$project" -c Release -p:RestoreLockedMode=true -v quiet
     assembly="$project/bin/Release/net8.0/AnimalTown.Mem1Smoke.dll"
     dotnet "$assembly"
     sdk=$(dotnet msbuild game/AnimalTown.GameCube -nologo -getProperty:_DndPackageRoot)
-    # The host harness links STW and GC sources outside managed reachability.
-    dotnet "$sdk/tools/compiler/DolphinDotNet.Compiler.dll" --bundle "$assembly" "$native" --native-features full
+    # Exercise compact GC without the optional visible overlay in this host fixture.
+    dotnet "$sdk/tools/compiler/DolphinDotNet.Compiler.dll" --bundle "$assembly" "$native" --native-features model-residency,model-files --no-telemetry
+    grep -q 'dnd_gc_frame_push_compact(' "$native/source/generated_program.c" || {
+        echo 'Expected compact GC roots in the MEM1 smoke program' >&2
+        exit 1
+    }
     python3 tools/patch-managed-allocator.py "$native" --mem1-fixture
     python3 tools/patch-native-model-io.py "$native"
 fi
 src="$native/source"
-flags=(-std=c11 -O2 -Wall -Wextra -Werror -I"$native/include")
+flags=(-std=c11 -DDND_NO_TELEMETRY -O2 -Wall -Wextra -Werror -I"$native/include")
 link=(-Wl,--gc-sections -lm)
 sections=(-ffunction-sections -fdata-sections)
 if [[ ${1:-} == --buildings ]]; then
@@ -31,19 +35,15 @@ if [[ ${1:-} == --buildings ]]; then
     out/native-static-buildings out/disc > out/mem1-static-peak.csv
     if "$staged"; then exit 0; fi
 fi
-cc "${flags[@]}" -Itests/residency-trace-sdk -DGEKKO -DANIMALTOWN_MEMORY_DIAGNOSTICS \
-    tools/test-native-managed-diagnostics.c "$src/managed_runtime.c" -o out/native-managed-diagnostics-check
-out/native-managed-diagnostics-check
-cc "${flags[@]}" -Itests/memory-pressure-sdk -Itools tools/test-native-memory-diagnostics.c \
-    -o out/native-memory-diagnostics-check
-out/native-memory-diagnostics-check
-cc "${flags[@]}" "${sections[@]}" -DANIMALTOWN_MEMORY_DIAGNOSTICS tools/test-native-frame-memory.c \
-    "$src/animaltown_frame_counters.c" "${link[@]}" -o out/native-frame-memory-check
-out/native-frame-memory-check
+cc "${flags[@]}" "${sections[@]}" tests/native-managed-allocator.c "$src/managed_runtime.c" \
+    "${link[@]}" -o out/native-managed-allocator-check
+out/native-managed-allocator-check
+cc "${flags[@]}" -Itests/memory-pressure-sdk tests/native-memory-pressure.c -o out/native-memory-pressure-check
+out/native-memory-pressure-check
 if ! "$staged"; then
-    cc -std=c11 -D_DEFAULT_SOURCE -O1 -fno-strict-aliasing -pthread -DANIMALTOWN_MEMORY_DIAGNOSTICS \
+    cc -std=c11 -D_DEFAULT_SOURCE -DDND_NO_TELEMETRY -O1 -fno-strict-aliasing -pthread \
         "${sections[@]}" -I"$native/include" tools/test-native-mem1-smoke.c \
-        "$src"/{generated_program,managed_runtime,async_runtime,stw,gc_stw,text,numeric,bcl,animaltown_frame_counters}.c \
+        "$src"/{generated_program,managed_runtime,async_runtime,text,numeric,bcl}.c \
         "${link[@]}" -o out/native-mem1-smoke
     out/native-mem1-smoke
 fi

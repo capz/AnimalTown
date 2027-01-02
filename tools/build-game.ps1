@@ -1,6 +1,6 @@
 # OnlinePairing and OnlinePlay are accepted for older build commands. All console builds include both.
 param([switch]$SkipAssets,[switch]$NativeInProcess,[switch]$RunNativeTests,[string]$ValidationPlan='',[ValidateRange(0,7)][int]$RuntimeProfile=4,[switch]$OnlinePairing,[switch]$OnlinePlay,[ValidateSet(0,128,256,512)][int]$TownTmemKiB=0,
-    [switch]$MemoryDiagnostics=$true,[switch]$StaticRetainCandidate=$true,[switch]$ManagedMipAdmission=$true)
+    [switch]$StaticRetainCandidate=$true,[switch]$ManagedMipAdmission=$true)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 function Run([string]$File, [string[]]$Arguments) {
@@ -142,7 +142,6 @@ if($testModels){Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Re
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-mips',$projectRoot)
 if($testModels){
     Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-memory-check',$projectRoot)
-    RunNative '.' 'python3' @('tools/test-mem1-profile.py')
 }
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','model-memory',$projectRoot)
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','building-memory',$projectRoot)
@@ -202,13 +201,13 @@ $featureIdentity="Online pairing: True`nOnline play: True"
 if($TownTmemKiB){$featureIdentity+="`nTown TMEM KiB: $TownTmemKiB"}
 # Benchmark switches are independent. Distinguish all artifacts in the
 # content identity and invalidate both profiles' object caches on changes.
-if($MemoryDiagnostics){$featureIdentity+="`nMEM1 diagnostics: True"}
+$featureIdentity+="`nSDK overlay: chat only"
 if($StaticRetainCandidate){$featureIdentity+="`nStatic section loader: True"}
 if($ManagedMipAdmission){$featureIdentity+="`nManaged mip admission: True"}
-$memoryOptions=@{MemoryDiagnostics=$MemoryDiagnostics;StaticRetainCandidate=$StaticRetainCandidate}
+$memoryOptions=@{StaticRetainCandidate=$StaticRetainCandidate}
 $sourceDigest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes(($sourceManifest -join "`n")+"`n"+$featureIdentity)))
 Run dotnet @('run','--project','tools/AnimalTown.Tools','-c','Release','--no-build','--','content-identity',$projectRoot,$gameFullCommit,$gameVersion,$sourceDigest,"$RuntimeProfile",$gameCommit)
-Run dotnet @('build','game/AnimalTown.GameCube','-c','Release','--no-restore','-v','quiet','-p:DepotProfile=false',"-p:TownTmemKiB=$TownTmemKiB","-p:MemoryDiagnostics=$([bool]$MemoryDiagnostics)","-p:ManagedMipAdmission=$([bool]$ManagedMipAdmission)")
+Run dotnet @('build','game/AnimalTown.GameCube','-c','Release','--no-restore','-v','quiet','-p:DepotProfile=false',"-p:TownTmemKiB=$TownTmemKiB","-p:ManagedMipAdmission=$([bool]$ManagedMipAdmission)")
 Run dotnet @("$sdkRoot/tools/compiler/DolphinDotNet.Compiler.dll",'--bundle','game/AnimalTown.GameCube/bin/Release/net8.0/AnimalTown.GameCube.dll','out/native')
 VerifyNativeNetworking 'out/native'
 & (Join-Path $PSScriptRoot 'patch-native.ps1') -Root $projectRoot @memoryOptions -SkipTests:(!$testPatches)
@@ -242,12 +241,13 @@ if((Test-Path -LiteralPath (Join-Path $nativeOutput 'build')) -and
 }
 [IO.File]::WriteAllText($nativeKeyFile,$nativeKey)
 RunNative $Directory 'make' @('-j2',$Target)
+RunNative $Directory 'python3' @('../../tools/check-runtime.py','.','--linked')
 }
 CompileNative 'out/native' 'apploader'
 # Compile the SD app independently. Its bootstrap cannot mount or borrow a
 # disc, including when a launcher supplies no argv. Keep both native bundles
 # separate so Make's cached objects cannot mix the two compile-time profiles.
-Run dotnet @('build','game/AnimalTown.GameCube','-c','Release','--no-restore','-v','quiet','-p:DepotProfile=true',"-p:TownTmemKiB=$TownTmemKiB","-p:MemoryDiagnostics=$([bool]$MemoryDiagnostics)","-p:ManagedMipAdmission=$([bool]$ManagedMipAdmission)")
+Run dotnet @('build','game/AnimalTown.GameCube','-c','Release','--no-restore','-v','quiet','-p:DepotProfile=true',"-p:TownTmemKiB=$TownTmemKiB","-p:ManagedMipAdmission=$([bool]$ManagedMipAdmission)")
 Run dotnet @("$sdkRoot/tools/compiler/DolphinDotNet.Compiler.dll",'--bundle','game/AnimalTown.GameCube/bin/Release/net8.0/AnimalTown.GameCube.dll','out/native-depot')
 VerifyNativeNetworking 'out/native-depot'
 & (Join-Path $PSScriptRoot 'patch-native.ps1') -Root $projectRoot -NativeDirectory 'out/native-depot' @memoryOptions -SkipTests:(!$testPatches -or !$validation.full)
