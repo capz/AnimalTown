@@ -11,6 +11,8 @@ internal sealed partial class TownSession
     internal GameState State {get;private set;}
     internal OnboardingDraft? Draft {get;private set;}
     internal bool PreviewStarted {get;set;}
+    // Travel and online transitions rebuild the renderer but keep this session.
+    internal bool StatsRequested;
     internal string OnboardingSaveError {get;private set;}="";
     internal bool Loaded {get;private set;}
     internal OnlineDeviceLink? OnlineCredentials {get;set;}

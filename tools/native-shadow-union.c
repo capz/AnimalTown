@@ -18,10 +18,6 @@ int animaltown_shadows_snowview(int focus,int eye,int radius,int back,int snow,i
     if(snow_rim.active&&snow_rim.gain&&snow_rim.spread>0&&!snow_rim_flushed){dnd_draw_backend_flush((void*)animaltown_snow_rim_pixels,SU_SNOW_RIM_BYTES,0);snow_rim_flushed=1;}
     return 1;
 }
-#ifdef GEKKO
-#include <ogc/system.h>
-#include <malloc.h>
-#endif
 static SuState *shadows;
 static int shadow_storage,cloud_storage;
 static int snow_storage,snow_revision=-1,snow_terrain_revision=-1;
@@ -32,8 +28,6 @@ static SuSnowSnapshot *snow_snapshot;
 #define snow_visits (snow_snapshot->visits)
 #define snow_dented_pages (snow_snapshot->dented_pages)
 static int snow_has_wear,snow_has_edges;
-/* Last-call work counters: inspect scan/copy reductions without a GPU timer. */
-static int snow_compared_bytes,snow_copied_bytes,snow_wear_scanned_bytes;
 static uint8_t *snow_pixels;
 #define SNOW_CHANGE_CAPACITY 256
 #define SNOW_STEP_MS 300u
@@ -66,16 +60,10 @@ const uint8_t *animaltown_snow_mask_at(float x,float z,int whole){
 }
 int animaltown_snow_layout(int *first_z){*first_z=snow_first_z;return snow_texel_height;}
 static void snow_release_visual(void){
-#ifdef GEKKO
-    if(snow_visual)SYS_Report("ANIMALTOWN SNOW PREVIEW RELEASE bytes %u\n",(unsigned)sizeof(*snow_visual));
-#endif
     free(snow_visual);snow_visual=NULL;
 }
 static int snow_release_mask(void){
     if(snow_storage&&dnd_draw_release(snow_storage)<0)return 0;
-#ifdef GEKKO
-    if(snow_storage)SYS_Report("ANIMALTOWN SNOW MASK RELEASE bytes %u\n",(unsigned)(SU_SNOW_SIDE*snow_texel_height));
-#endif
     snow_storage=0;snow_pixels=NULL;snow_first_z=snow_texel_height=0;
     if(snow_snapshot)memset(snow_dented_pages,0,sizeof(snow_dented_pages));
     return 1;
@@ -201,7 +189,6 @@ static void snow_slide(int first,int past,int shared_first,int shared_past){
 __attribute__((noinline))
 #endif
 int animaltown_shadows_snow(DndArray *visits,DndArray *tiles,DndArray *levels,DndArray *recovery,DndArray *changes,int revision,int terrain_revision,int winter,int focus,int elapsed_ms,int fall_ticks,int min_z,int max_z,int change_base_revision,int change_count){
-    snow_compared_bytes=snow_copied_bytes=snow_wear_scanned_bytes=0;
     if(!shadows||dnd_device_active())return 0;
     if(min_z<0)min_z=0;
     if(max_z>SU_SNOW_HEIGHT)max_z=SU_SNOW_HEIGHT;
@@ -224,7 +211,6 @@ int animaltown_shadows_snow(DndArray *visits,DndArray *tiles,DndArray *levels,Dn
         int scan=!sparse;
         if(sparse)for(int i=0;i<change_count;i++){
             int at=offsets[i],after=((const uint8_t*)visits->data)[at];
-            snow_wear_scanned_bytes++;
             if(after)has_wear=1;
             else if(snow_visits[at])scan=1;
         }
@@ -233,7 +219,6 @@ int animaltown_shadows_snow(DndArray *visits,DndArray *tiles,DndArray *levels,Dn
         if(scan){
             has_wear=0;
             for(unsigned i=0;i<visits->length;i++){
-                snow_wear_scanned_bytes++;
                 if(((const uint8_t*)visits->data)[i]){has_wear=1;break;}
             }
         }
@@ -262,9 +247,6 @@ int animaltown_shadows_snow(DndArray *visits,DndArray *tiles,DndArray *levels,Dn
             snow_visual=calloc(1,sizeof(*snow_visual));
             if(snow_visual){
                 snow_visual->origin=-1;
-#ifdef GEKKO
-                SYS_Report("ANIMALTOWN SNOW PREVIEW NEW bytes %u\n",(unsigned)sizeof(*snow_visual));
-#endif
             }
         }
         enabled=snow_visual!=NULL;
@@ -282,8 +264,8 @@ int animaltown_shadows_snow(DndArray *visits,DndArray *tiles,DndArray *levels,Dn
     uint16_t page_dirty[SU_SNOW_PAGE_ROWS]={0};
     if(packed_changed||terrain_changed){
         int local=sparse&&!terrain_changed;
-        snow_compared_bytes=local?change_count:SU_SNOW_PACKED;
-        for(int i=0;i<snow_compared_bytes;i++){
+        int compared=local?change_count:SU_SNOW_PACKED;
+        for(int i=0;i<compared;i++){
             int at=local?offsets[i]:i,x=at%SU_SNOW_BLOCKS,z=at/SU_SNOW_BLOCKS;
             int before=snow_visits[at],after=next.packed[at];
             if(before==after&&(!terrain_changed||(!after&&!has_edges)))continue;
@@ -330,17 +312,10 @@ int animaltown_shadows_snow(DndArray *visits,DndArray *tiles,DndArray *levels,Dn
                     snow_release_visual();
                     return animaltown_shadows_snow(visits,tiles,levels,NULL,changes,revision,terrain_revision,winter,-1,0,0,min_z,max_z,change_base_revision,change_count);
                 }
-#ifdef GEKKO
-                struct mallinfo memory=mallinfo();
-                SYS_Report("ANIMALTOWN SNOW ALLOCATION FAILED bytes %u arena_free %u malloc_free %u native_bytes %u\n",(unsigned)(SU_SNOW_SIDE*height),(unsigned)SYS_GetArena1Size(),(unsigned)memory.fordblks,(unsigned)dnd_draw_total_bytes());
-#endif
                 return 0;
             }
             snow_pixels=(uint8_t*)(uintptr_t)dnd_buffer_address(snow_storage,0);
             if(!snow_pixels){snow_release();return 0;}
-#ifdef GEKKO
-            SYS_Report("ANIMALTOWN SNOW MASK %s bytes %u origin %d\n",height==SU_SNOW_STRIP_TEXELS?"STRIP":"FULL",(unsigned)(SU_SNOW_SIDE*height),first);
-#endif
         }
         if(moving)snow_slide(first,past,shared_first,shared_past);
         for(int z=first;z<past;z++)for(int x=0;x<SU_SNOW_BLOCKS;x++)if(dirty[z]&(UINT64_C(1)<<x)){
@@ -361,8 +336,7 @@ int animaltown_shadows_snow(DndArray *visits,DndArray *tiles,DndArray *levels,Dn
     if(packed_changed){
         if(sparse){
             for(int i=0;i<change_count;i++)snow_visits[offsets[i]]=next.packed[offsets[i]];
-            snow_copied_bytes=change_count;
-        }else{memcpy(snow_visits,next.packed,sizeof(snow_visits));snow_copied_bytes=SU_SNOW_PACKED;}
+        }else{memcpy(snow_visits,next.packed,sizeof(snow_visits));}
     }
     for(int pz=0;pz<SU_SNOW_PAGE_ROWS;pz++)for(int px=0;px<SU_WORLD_WIDTH/SU_SNOW_PAGE;px++){
         uint16_t bit=(uint16_t)(1u<<px);
@@ -550,21 +524,6 @@ const uint8_t *animaltown_shadows_page(float x,float z,float *origin){
     }
     return NULL;
 }
-int animaltown_shadows_stats(int kind){
-    if(!shadows)return 0;
-    if(kind==0){int n=0;for(int i=0;i<SU_PAGES;i++)n+=shadows->page[i].needed;return n;}
-    if(kind==9)return dnd_draw_live();
-    if(kind==10)return dnd_draw_total_bytes();
-    if(kind==11)return shadow_strength;
-    if(kind==12)return (int)(shadows->cloud_opacity*255+.5f);
-    if(kind==13)return light_strength;
-    if(kind==14)return snow_storage?SU_SNOW_SIDE*snow_texel_height:0;
-    if(kind==15)return snow_visual?(int)sizeof(*snow_visual):0;
-    if(kind==16)return snow_storage?snow_first_z:0;
-    if(kind==17)return snow_snapshot?(int)sizeof(*snow_snapshot):0;
-    if(kind==18)return cloud_storage?SU_CLOUD_STORAGE_BYTES:0;
-    if(kind==19)return snow_compared_bytes;
-    if(kind==20)return snow_copied_bytes;
-    if(kind==21)return snow_wear_scanned_bytes;
-    return kind==1?shadows->overflow:kind==2?shadows->changed:kind==3?(int)su_storage_bytes()+(cloud_storage?SU_CLOUD_STORAGE_BYTES:0):kind==4?shadows->static_rasters:kind==5?shadows->dynamic_rasters:kind==6?shadows->support_builds:kind==7?shadows->support_hits:shadows->deferred;
-}
+int animaltown_shadows_maskbytes(void){return snow_storage?SU_SNOW_SIDE*snow_texel_height:0;}
+int animaltown_shadows_visualbytes(void){return snow_visual?(int)sizeof(*snow_visual):0;}
+int animaltown_shadows_snapshotbytes(void){return snow_snapshot?(int)sizeof(*snow_snapshot):0;}

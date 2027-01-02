@@ -23,6 +23,12 @@ public readonly struct OnlineCheckpointHome
     }
 }
 
+// Copy a verified primary directly through the storage owner's page path.
+public interface ISaveMirrorStorage
+{
+    bool TryCopyMirror(string source,string mirror,int length);
+}
+
 public interface ISaveStorage
 {
     byte[] Read(string name);
@@ -279,8 +285,7 @@ public sealed partial class SaveRepository
         for(int bank=0;bank<2;bank++)try{var s=SaveCodec.Decode(storage.Read("AnimalTown"+bank));if(best==null||s.Sequence>best.Sequence)best=s;}catch(Exception){}
         return best;
     }
-    public int LastWrittenRecords {get;private set;}
-    public int LastWrittenBytes {get;private set;}
+    public bool DidWrite {get;private set;}
     // Only a verified owner checkpoint may cross the online/card boundary.
     // Retrying after commit-before-readback repairs the same publication.
     public GameState PublishOnlineCheckpoint(GameState expected,byte[] commit,byte[][] records)
@@ -330,7 +335,7 @@ public sealed partial class SaveRepository
     private void Save(GameState state,bool forcePublication,bool bindTown=true,bool separateTraffic=false)
     {
         if(state.IsOnlineProjection)throw new InvalidOperationException("An online destination cannot replace your home save");
-        LastWrittenRecords=LastWrittenBytes=0;
+        DidWrite=false;
         int previous=state.Sequence;var current=NewestManifest();
         if(current!=null&&current.Seed!=state.Town.Seed)throw new InvalidOperationException("The town on this card has changed. Reload before saving.");
         state.CaptureProfile();
@@ -421,20 +426,31 @@ public sealed partial class SaveRepository
         int bank=current==null?next.Bank:1-current.Banks[part];
         IncrementalSaveCodec.Reference(next,part,bank,encoded);
         string name=SplitSaveCodec.FileName(SplitSaveCodec.RecordKind(part),bank);
-        storage.Write(name,encoded);LastWrittenRecords++;LastWrittenBytes+=encoded.Length;
+        storage.Write(name,encoded);DidWrite=true;
         MatchStored(name,encoded);return true;
     }
     private void Publish(string name,byte[] bytes)
     {
         bool identical=false;try{if(bytes.Length>8192&&storage is ISaveSnapshotStorage verified)identical=verified.Matches(name,bytes,-1,bytes.Length,0,false);else{var actual=storage.Read(name);Match(actual,bytes);identical=true;}}catch(Exception){}
         if(identical)return;
-        storage.Write(name,bytes);LastWrittenRecords++;LastWrittenBytes+=bytes.Length;MatchStored(name,bytes);
+        storage.Write(name,bytes);DidWrite=true;MatchStored(name,bytes);
     }
     private void RepairCopy(IncrementalSaveCodec.Manifest m,int part)
     {
         // Only a missing/mismatched mirror is written. Healthy no-op saves
         // inspect both copies without changing any file or publication number.
-        if(m.Lengths[part]>8192&&storage is ISaveSnapshotStorage verified){LargeReference(m,part,null,out _);string mirror=SplitSaveCodec.FileName(SplitSaveCodec.RecordKind(part),1-m.Banks[part]);try{if(verified.Matches(mirror,null,m.Sequences[part],m.Lengths[part],m.Checksums[part],false))return;}catch(Exception){}}
+        if(m.Lengths[part]>8192&&storage is ISaveSnapshotStorage verified){
+            int bank=LargeReference(m,part,null,out _),kind=SplitSaveCodec.RecordKind(part);
+            string mirror=SplitSaveCodec.FileName(kind,1-bank);
+            try{if(verified.Matches(mirror,null,m.Sequences[part],m.Lengths[part],m.Checksums[part],false))return;}catch(Exception){}
+            if(m.Lengths[part]>=256*1024&&storage is ISaveMirrorStorage pages&&
+               pages.TryCopyMirror(SplitSaveCodec.FileName(kind,bank),mirror,m.Lengths[part])){
+                DidWrite=true;
+                if(!verified.Matches(mirror,null,m.Sequences[part],m.Lengths[part],m.Checksums[part],false))
+                    throw new InvalidOperationException("Repaired save reference differs");
+                return;
+            }
+        }
         var primary=ReadReference(m,part,true);
         string name=SplitSaveCodec.FileName(SplitSaveCodec.RecordKind(part),1-m.Banks[part]);
         Publish(name,primary);

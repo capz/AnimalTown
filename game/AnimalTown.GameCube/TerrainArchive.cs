@@ -19,7 +19,7 @@ internal sealed partial class TerrainArchive
     private readonly View?[] views=new View?[Capacity];
     private readonly TerrainEntrySet residentEntries=new TerrainEntrySet();
     private readonly bool[] visible=new bool[TerrainArchivePlan.Count],bound=new bool[TerrainArchivePlan.Count],drawable=new bool[TerrainArchivePlan.Count];
-    private readonly int[] first=new int[TerrainArchivePlan.Count],count=new int[TerrainArchivePlan.Count],triangles=new int[TerrainArchivePlan.Count];
+    private readonly int[] first=new int[TerrainArchivePlan.Count],count=new int[TerrainArchivePlan.Count];
     private readonly int[] heads=new int[WaterRenderer.PartKinds],links=new int[Capacity];
     private readonly TerrainArchiveView selection=new TerrainArchiveView();
     private readonly TerrainArchiveView drawSelection=new TerrainArchiveView();
@@ -29,8 +29,8 @@ internal sealed partial class TerrainArchive
     private TerrainSection? scratch;
     private int baked,half,revision=-1,drawRevision=-1;
     private int priorityRevision=-1,priorityDrawRevision=-1,regionDemandRevision=-1,regionDemandDrawRevision=-1;
-    private bool building,collect,selecting,presentable,suspended,restoreMarkerPending,saveResumePending,prefetchBlocked,pendingRequired;
-    private bool resetPending,suppressRestoreMarker;
+    private bool building,collect,selecting,presentable,suspended,prefetchBlocked,pendingRequired;
+    private bool resetPending;
     internal VisualMemoryPressure? Memory;
     internal const int AllocationGuardBytes=8*1024,CachePeakBytes=512*1024+AllocationGuardBytes,ResetPeakBytes=CachePeakBytes;
     private const int GrowthPeakBytes=256*1024+AllocationGuardBytes,CacheLimitBytes=1024*1024;
@@ -47,18 +47,12 @@ internal sealed partial class TerrainArchive
     private Town? pathTown;
     private int pathRevision,pathTerrainRevision,pathSelectionRevision;
     private bool pathDemand;
-    internal int PathDemandSectionScans {get;private set;}
-    internal int ResidencyError {get;private set;}
     internal bool Presentable=>Ready&&presentable;
     internal bool CacheSuspended=>Ready&&suspended;
     internal bool Ready=>Regional?!resetPending&&views[0]!=null:baked==TerrainArchivePlan.Count;
     internal bool PrefetchComplete=>Ready&&!selecting;
     internal bool RequiredBindingsPending=>Ready&&!CacheSuspended&&requiredUnboundDrawCount>0;
-    internal int Remaining=>Regional?selection.Count:TerrainArchivePlan.Count-baked;
-    internal int Triangles {get;private set;}
     internal ulong GroundMask {get;private set;}
-    internal int ViewCount {get;private set;}
-    internal int Bytes=>NativeTerrain.Stat(0);
     internal bool HasPaths(Town town)
     {
         if(pathTown==town&&pathRevision==town.Paths.Revision&&pathTerrainRevision==town.TerrainVersion&&pathSelectionRevision==drawSelection.Revision)return pathDemand;
@@ -67,7 +61,7 @@ internal sealed partial class TerrainArchive
         // Speculative terrain never owns path art or its native coverage mask.
         // Check all requested draw pages, including those still awaiting DMA.
         for(int i=0;i<drawSelection.Count;i++){
-            int section=drawSelection.Sections[i];PathDemandSectionScans++;
+            int section=drawSelection.Sections[i];
             if(!town.Paths.Any(TerrainArchivePlan.X(section),TerrainArchivePlan.Z(section),TerrainStream.Width,TerrainArchivePlan.Height))continue;
             pathDemand=true;break;
         }
@@ -86,11 +80,10 @@ internal sealed partial class TerrainArchive
     {
         ReleaseViews();
         Array.Clear(prepared,0,prepared.Length);Array.Clear(regionWanted,0,regionWanted.Length);Array.Clear(regionUse,0,regionUse.Length);
-        initialReady=regionBudgetBlocked=false;region=-1;regionCancelReason=0;RegionsBuilt=RegionsEvicted=RegionWorkSteps=RegionCancelled=GuardPreemptions=GuardAbandoned=0;
-        Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN TERRAIN RESET BEGIN");
-        Array.Clear(bound,0,bound.Length);baked=half=0;building=collect=selecting=presentable=suspended=restoreMarkerPending=saveResumePending=prefetchBlocked=pendingRequired=false;revision=drawRevision=-1;pendingView=pendingEntry=pendingSection=-1;selection.Reset();drawSelection.Reset();
+        initialReady=regionBudgetBlocked=false;region=-1;
+        Array.Clear(bound,0,bound.Length);baked=half=0;building=collect=selecting=presentable=suspended=prefetchBlocked=pendingRequired=false;revision=drawRevision=-1;pendingView=pendingEntry=pendingSection=-1;selection.Reset();drawSelection.Reset();
         pathTown=null;priorityRevision=priorityDrawRevision=regionDemandRevision=regionDemandDrawRevision=-1;
-        retryAt=0;ResidencyError=0;suppressRestoreMarker=false;WarmLateSelections=WarmEvictions=WarmCancellations=0;resetPending=true;TryInitialize();
+        retryAt=0;resetPending=true;TryInitialize();
     }
     private bool TryInitialize()
     {
@@ -98,18 +91,18 @@ internal sealed partial class TerrainArchive
         long now=Clock.Timestamp;if(now<retryAt)return false;
         // A warm cache already owns its replacement bytes. Regional staging
         // has a separately admitted workspace; no whole-map reservation.
-        int peak=NativeTerrain.Stat(8)>0?AllocationGuardBytes:ResetPeakBytes;
+        int peak=NativeTerrain.CacheCapacityBytes>0?AllocationGuardBytes:ResetPeakBytes;
         var memory=Memory;int ticket=0;
-        if(memory!=null&&!memory.TryReserve(peak,now,true,out ticket)){ResidencyError=-2;return false;}
+        if(memory!=null&&!memory.TryReserve(peak,now,true,out ticket))return false;
         try{
             int result=Regional?NativeTerrain.Regions(TerrainArchivePlan.Count):NativeTerrain.Reset(TerrainArchivePlan.Count);
             if(result!=1){
                 if(result!=-2)throw new InvalidOperationException("Terrain archive initialization: "+result);
-                ResidencyError=result;retryAt=now+250000;memory?.AllocationFailed(peak,now);return false;
+                retryAt=now+250000;memory?.AllocationFailed(peak,now);return false;
             }
-            memory?.Complete(ticket);ticket=0;resetPending=false;ResidencyError=0;retryAt=0;
+            memory?.Complete(ticket);ticket=0;resetPending=false;retryAt=0;
             if(Regional)for(int i=0;i<views.Length;i++)views[i]=new View();
-            Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN TERRAIN RESET READY");return true;
+            return true;
         }finally{if(ticket!=0)memory!.Cancel(ticket);}
     }
     internal bool TryReset()
@@ -121,7 +114,7 @@ internal sealed partial class TerrainArchive
     {
         if(!CancelRegion()||NativeTerrain.CancelBind()!=1)return false;
         ReleaseViews();if(NativeTerrain.Reset(0)!=1)throw new InvalidOperationException("Terrain archive disposal failed");
-        selecting=presentable=suspended=restoreMarkerPending=saveResumePending=resetPending=false;pathTown=null;return true;
+        selecting=presentable=suspended=resetPending=false;pathTown=null;return true;
     }
     internal void Dispose()
     {if(!TryDispose())throw new InvalidOperationException("Drain terrain residency before disposal");}
@@ -130,9 +123,9 @@ internal sealed partial class TerrainArchive
         if(!Ready||CacheSuspended)return true;
         if(!CancelRegion())return false;
         if(NativeTerrain.CancelBind()!=1)return false;
-        return SuspendCache(true);
+        return SuspendCache();
     }
-    private bool SuspendCache(bool diagnostic)
+    private bool SuspendCache()
     {
         for(int i=0;i<views.Length;i++){
             var view=views[i]!;if(view.Section<0)continue;
@@ -144,16 +137,12 @@ internal sealed partial class TerrainArchive
         for(int i=0;i<heads.Length;i++)heads[i]=-1;
         revision=drawRevision=-1;pendingView=pendingEntry=pendingSection=-1;selecting=presentable=prefetchBlocked=false;selection.Reset();drawSelection.Reset();
         pathTown=null;
-        ViewCount=Triangles=0;GroundMask=0;retryAt=0;ResidencyError=0;
+        GroundMask=0;retryAt=0;
         missingPreparedDrawCount=requiredUnboundDrawCount=0;
-        // Regional suspension also releases builder scratch. Report only cache bytes.
-        int before=NativeTerrain.Stat(8);
         int result=NativeTerrain.Suspend();if(result<0)throw new InvalidOperationException("Terrain cache suspension failed: "+result);
         if(result==1){
-            suspended=true;restoreMarkerPending=false;
+            suspended=true;
             if(Regional){scratch?.Dispose();scratch=null;}
-            if(diagnostic)Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN TERRAIN CACHE SUSPENDED cache bytes "+NativeTerrain.Stat(8)+
-                " reclaimed bytes "+(before-NativeTerrain.Stat(8))+" archive bytes "+NativeTerrain.Stat(5));
         }
         return result==1;
     }
@@ -166,38 +155,26 @@ internal sealed partial class TerrainArchive
         while(!CancelRegion()){}
         int result;while((result=NativeTerrain.CancelBind())==0){}
         if(result<0)throw new InvalidOperationException("Terrain save DMA drainage failed");
-        saveResumePending=SuspendCache(false);return saveResumePending;
-    }
-    internal void ResumeAfterSave()
-    {
-        if(!saveResumePending)return;
-        // The ordinary bounded restore owns memory admission too. Allocating
-        // here would bypass pending model/building tickets after card buffers
-        // have changed total headroom. Preserve the save-only diagnostic policy.
-        saveResumePending=false;suppressRestoreMarker=true;
+        // Ordinary bounded restoration checks admission after card buffers change.
+        return SuspendCache();
     }
     // False means no stage could run (for example denied cache admission).
     // An unfinished fine stage still did useful work and returns true.
     internal bool Bake(GameState state,TerrainRenderer owner,FloorStrips staging,byte[] data)
     {
-        if(Regional)return BakeRegion(state,owner,staging,data);
+        if(Regional){bool published=false;return BakeRegion(state,owner,staging,data,ref published);}
         if(!TryInitialize()||Ready)return false;
         if(scratch==null)scratch=owner.CreateSection();
         if(!building){scratch.Begin(state,TerrainArchivePlan.X(baked),TerrainArchivePlan.Z(baked)+half*TerrainStream.Height,owner.Rows);building=true;}
         if(!scratch.Advance(state,owner,staging,data))return true;
-        if(baked==0&&half==0)Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN TERRAIN APPEND BEGIN");
         scratch.Archive(baked,half==1);building=false;
-        if(baked==0&&half==0)Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN TERRAIN APPEND READY");
         if(++half==2){
             baked++;half=0;
-            if((baked&127)==0&&!Ready)Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN TERRAIN BAKE PROGRESS sections "+baked+" / "+TerrainArchivePlan.Count);
         }
         if(!Ready)return true;
         scratch.Dispose();scratch=null;collect=true;
-        for(int i=0;i<first.Length;i++){first[i]=NativeTerrain.Info(i,0);count[i]=NativeTerrain.Info(i,1);triangles[i]=NativeTerrain.Info(i,2);}
+        for(int i=0;i<first.Length;i++){first[i]=NativeTerrain.Info(i,0);count[i]=NativeTerrain.Info(i,1);}
         for(int i=0;i<views.Length;i++)views[i]=new View();
-        Dolphin.Diagnostics.DebugOverlay.WriteLine("Terrain archive: "+NativeTerrain.Stat(5)+" ARAM bytes / "+Bytes+" MEM1 bytes / "+NativeTerrain.Stat(1)+" parts / "+NativeTerrain.Stat(15)+" ARAM reserved bytes");
-        Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN TERRAIN BAKE READY sections "+baked);
         return true;
     }
     internal void Prepare(float x,float z,CylinderRows rows)
@@ -215,13 +192,13 @@ internal sealed partial class TerrainArchive
         if(Clock.Timestamp<retryAt)return false;
         if(CacheSuspended){
             var memory=Memory;int ticket=0;
-            if(memory!=null&&!memory.TryReserve(CachePeakBytes,Clock.Timestamp,true,out ticket)){ResidencyError=-2;return false;}
+            if(memory!=null&&!memory.TryReserve(CachePeakBytes,Clock.Timestamp,true,out ticket))return false;
             try{
                 int result=NativeTerrain.Resume();
-                if(result!=1){ResidencyError=result;retryAt=Clock.Timestamp+250000;memory?.AllocationFailed(CachePeakBytes,Clock.Timestamp);return false;}
+                if(result!=1){retryAt=Clock.Timestamp+250000;memory?.AllocationFailed(CachePeakBytes,Clock.Timestamp);return false;}
                 memory?.Complete(ticket);ticket=0;
             }finally{if(ticket!=0)memory!.Cancel(ticket);}
-            suspended=false;restoreMarkerPending=!suppressRestoreMarker;suppressRestoreMarker=false;
+            suspended=false;
         }
         // The scratch section is no longer a root when this collection runs.
         // Cold cache suspension/resumption does not request a collection.
@@ -257,7 +234,7 @@ internal sealed partial class TerrainArchive
             // A newly exposed page takes the one reusable builder immediately.
             // Only unpublished guard work can be preempted; live draw aliases
             // remain intact, and cancellation retains its asynchronous latch.
-            if(Regional&&region>=0&&!drawable[region]&&missingPreparedDrawCount>0)RequestRegionCancellation(PreemptedGuard);
+            if(Regional&&region>=0&&!drawable[region]&&missingPreparedDrawCount>0)RequestRegionCancellation();
             if(WarmPrefetch&&(priorityRevision!=selection.Revision||priorityDrawRevision!=drawSelection.Revision)){
                 PrioritizePrefetch();priorityRevision=selection.Revision;priorityDrawRevision=drawSelection.Revision;
             }
@@ -271,7 +248,7 @@ internal sealed partial class TerrainArchive
                 if(view.Section<0||visible[view.Section])continue;
                 if(NativeTerrain.Unbind(view.Handle)!=1)throw new InvalidOperationException("Terrain view unbind failed");
                 residentEntries.Remove(view.Entry);
-                bound[view.Section]=false;view.Section=view.Entry=view.Kind=-1;WarmEvictions++;
+                bound[view.Section]=false;view.Section=view.Entry=view.Kind=-1;
             }
             revision=nextRevision;drawRevision=drawSelection.Revision;selecting=true;prefetchBlocked=false;
             if(pendingView>=0)pendingRequired=drawable[pendingSection];
@@ -299,7 +276,7 @@ internal sealed partial class TerrainArchive
                     if(!pendingRequired){prefetchBlocked=true;selecting=false;break;}
                     if(TryGrowCache())continue;
                 }
-                PublishDraw();ResidencyError=result;retryAt=Clock.Timestamp+250000;return presentable;
+                PublishDraw();retryAt=Clock.Timestamp+250000;return presentable;
             }
             // Finish an owned transfer even if the camera reverses. Cancelling
             // on every half-metre bucket could starve transfers indefinitely.
@@ -308,14 +285,14 @@ internal sealed partial class TerrainArchive
                 if(NativeTerrain.Unbind(view.Handle)!=1)throw new InvalidOperationException("Obsolete terrain prefetch unbind failed");
                 bound[pendingSection]=false;view.Section=view.Entry=view.Kind=-1;
             }else{residentEntries.Add(view.Entry);rebound|=drawable[pendingSection];}
-            pendingView=pendingEntry=pendingSection=-1;FrameProfile.RecycledSections++;
+            pendingView=pendingEntry=pendingSection=-1;
         }
         if(changed||rebound||!presentable)PublishDraw();
         return presentable;
     }
     private bool TryGrowCache()
     {
-        if(NativeTerrain.Stat(8)>=CacheLimitBytes)return false;
+        if(NativeTerrain.CacheCapacityBytes>=CacheLimitBytes)return false;
         var memory=Memory;int ticket=0;
         if(memory!=null&&!memory.TryReserve(GrowthPeakBytes,Clock.Timestamp,true,out ticket))return false;
         try{
@@ -389,7 +366,7 @@ internal sealed partial class TerrainArchive
             var view=views[i]!;if(view.Section!=section)continue;
             if(NativeTerrain.Unbind(view.Handle)!=1)throw new InvalidOperationException("Terrain prefetch eviction failed");
             residentEntries.Remove(view.Entry);
-            view.Section=view.Entry=view.Kind=-1;WarmEvictions++;
+            view.Section=view.Entry=view.Kind=-1;
         }
         bound[section]=false;return true;
     }
@@ -398,7 +375,7 @@ internal sealed partial class TerrainArchive
         // Partial or speculative sections never appear in the GX draw chains.
         // Normally travel is already covered by the previous guard. Teleports
         // and transfer failure deliberately retain the existing loading path.
-        bool previouslyPresentable=presentable;presentable=true;
+        presentable=true;
         missingPreparedDrawCount=requiredUnboundDrawCount=0;
         for(int i=0;i<drawSelection.Count;i++){
             int section=drawSelection.Sections[i];
@@ -411,36 +388,16 @@ internal sealed partial class TerrainArchive
             if(complete)bound[section]=true;
             else{requiredUnboundDrawCount++;presentable=false;}
         }
-        if(!presentable){
-            if(previouslyPresentable){
-                WarmLateSelections++;
-                if(Regional)Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN TERRAIN LATE live "+NativeTerrain.Stat(17)+
-                    " building "+region+" phase "+regionPhase+" pending "+pendingSection+
-                    " steps "+RegionWorkSteps+" evicted "+RegionsEvicted+" waiting "+(Memory?.WaitingPeakBytes??0)+
-                    " draw "+drawSelection.Count+" guard "+selection.Count+" unprepared "+missingPreparedDrawCount+" unbound "+requiredUnboundDrawCount+
-                    " building required "+(region>=0&&drawable[region]?1:0)+" pending required "+(pendingView>=0&&pendingRequired?1:0)+
-                    " cancelled "+RegionCancelled+" preempted "+GuardPreemptions+" abandoned "+GuardAbandoned+
-                    " archive bytes "+NativeTerrain.Stat(5)+" reserved bytes "+NativeTerrain.Stat(15)+" cache live bytes "+NativeTerrain.Stat(10));
-            }
-            return;
-        }
-        Triangles=ViewCount=0;GroundMask=0;
-        for(int i=0;i<drawSelection.Count;i++){
-            int section=drawSelection.Sections[i];Triangles+=triangles[section];
-        }
+        if(!presentable)return;
+        GroundMask=0;
         for(int i=0;i<heads.Length;i++)heads[i]=-1;
         for(int i=views.Length-1;i>=0;i--){
             var view=views[i]!;if(view.Section<0||!drawable[view.Section])continue;
-            ViewCount++;if(view.Kind<104)GroundMask|=1UL<<(view.Kind%52);
+            if(view.Kind<104)GroundMask|=1UL<<(view.Kind%52);
             int kind=view.Kind>=52&&view.Kind<104?view.Kind-52:view.Kind;
             links[i]=heads[kind];heads[kind]=i;
         }
-        ResidencyError=0;retryAt=0;
-        if(restoreMarkerPending){
-            restoreMarkerPending=false;
-            Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN TERRAIN CACHE READY cache bytes "+NativeTerrain.Stat(8)+
-                " archive bytes "+NativeTerrain.Stat(5));
-        }
+        retryAt=0;
     }
     internal void GroundBounds(ulong materials,out int minZ,out int maxZ)
     {

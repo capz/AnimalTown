@@ -39,7 +39,6 @@ internal sealed class ProfilePickerUi : IDisposable,Hypercube.GameCube.IFrameSce
             font=UiFont.FromSystem();heading=UiFont.Load("gorditas-bold");
             Selected=state.ActiveProfile;
             Refresh(state,savedTown);
-            Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN SETUP HEADER picker logo bytes "+TextureCache.SourceBytesContaining(ContentPaths.Asset("wordmark.dndtex")));
         }catch{Dispose();throw;}
     }
     internal void Refresh(GameState state,bool savedTown)

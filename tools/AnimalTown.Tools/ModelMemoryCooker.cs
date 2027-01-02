@@ -114,7 +114,7 @@ internal static class ModelMemoryCooker
         if(catalog.FilePeak(0,1,false)!=plan.SharedBytes+plan.InstanceBytes+ModelMemoryPlan.LoadGuardBytes||
             catalog.FilePeak(0,2,true)!=plan.TwoInstancePeak)throw new InvalidDataException("Incorrect direct file or retained player peak");
         var memory=new VisualMemoryPressure();
-        memory.Observe(VisualMemoryPressure.SafetyBytes+217*1024,0,0,0);
+        memory.Observe(VisualMemoryPressure.ReserveBytes+217*1024,0,0);
         memory.RequestReclamation(935*1024,0);
         if(memory.WaitingPeakBytes!=935*1024||memory.BlockedBytes(0)!=0||memory.ReservedBytes!=0)
             throw new InvalidDataException("A background estimate appeared as a foreground allocation");
@@ -123,11 +123,11 @@ internal static class ModelMemoryCooker
             throw new InvalidDataException("Building fallback did not fit the available headroom");
         memory.Cancel(compactTicket);
         memory=new VisualMemoryPressure();
-        memory.Observe(VisualMemoryPressure.SafetyBytes+4096,0,0,0);
+        memory.Observe(VisualMemoryPressure.ReserveBytes+4096,0,0);
         if(!memory.UnderPressure||memory.BlockedBytes(0)!=0||memory.SpendableBytes!=4096)throw new InvalidDataException("Low watermark reported as a stall");
         if(!memory.TryReserve(1024,0,true,out int ticket)||memory.TryReserve(4096,0,true,out _)||
             memory.BlockedBytes(1)!=4096||memory.SpendableBytes!=3072)throw new InvalidDataException("Missing essential memory wait");
-        memory.Cancel(ticket);memory.Observe(VisualMemoryPressure.SafetyBytes+4096,0,0,2);
+        memory.Cancel(ticket);memory.Observe(VisualMemoryPressure.ReserveBytes+4096,0,2);
         if(memory.BlockedBytes(2)!=0)throw new InvalidDataException("Recovered wait was not cleared");
         memory.AllocationFailed(2048,3);
         if(memory.BlockedBytes(4)!=2048||memory.BlockedBytes(3+VisualMemoryPressure.FailureBackoffUs)!=0)throw new InvalidDataException("Incorrect allocator failure wait");

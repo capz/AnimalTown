@@ -55,10 +55,10 @@ typedef struct {
     float cloud_scale,cloud_contrast,cloud_opacity,cloud_bias;
     SuSupport support[(SU_CASTERS-SU_STATIC)*SU_SUPPORT_PAGES];
     uint8_t static_work[SU_BYTES];
-    int static_page,static_caster,cursor,deferred,support_builds,support_hits;
+    int static_page,static_caster,cursor;
     unsigned serial,static_version,support_clock;
     uint8_t *base,*pixels;
-    int space,enabled,scope,overflow,changed,static_rasters,dynamic_rasters,layout_dirty;
+    int space,enabled,scope,overflow,changed,layout_dirty;
     float span;
 } SuState;
 static inline size_t su_storage_bytes(void){return ((sizeof(SuState)+31)&~(size_t)31)+SU_PAGES*(SU_BASE_BYTES+SU_BYTES)+SU_TERRAIN_BYTES;}
@@ -556,7 +556,7 @@ static inline int su_inside(float x,float z,const float *v){
 }
 static inline int su_bit(const uint8_t *bits,int at){return (bits[at>>3]>>(at&7))&1;}
 static inline void su_support_build(SuState *s,const SuPage *p,const SuCaster *c,uint8_t *valid){
-    memset(valid,0,SU_SUPPORT_BYTES);s->support_builds++;
+    memset(valid,0,SU_SUPPORT_BYTES);
     float step=s->span/SU_INNER,inv=SU_INNER/s->span,ox=p->x*s->span-1.5f*step,oz=p->z*s->span-1.5f*step;
     for(int i=0;i<c->count;i+=3){
         const float *v=c->uv+i*2;float minX=v[0],maxX=v[0],minZ=v[1],maxZ=v[1];
@@ -572,7 +572,7 @@ static inline const uint8_t *su_support(SuState *s,const SuPage *p,const SuCaste
     int slot=(int)(c-s->caster)-SU_STATIC,oldest=0;SuSupport *cache=s->support+slot*SU_SUPPORT_PAGES;
     for(int i=0;i<SU_SUPPORT_PAGES;i++){
         SuSupport *q=&cache[i];
-        if(q->used&&q->revision==c->revision&&q->x==p->x&&q->z==p->z&&q->space==p->space){q->use=++s->support_clock;s->support_hits++;return q->bits;}
+        if(q->used&&q->revision==c->revision&&q->x==p->x&&q->z==p->z&&q->space==p->space){q->use=++s->support_clock;return q->bits;}
         if(!q->used)oldest=i;else if(cache[oldest].used&&q->use<cache[oldest].use)oldest=i;
     }
     SuSupport *q=&cache[oldest];q->used=1;q->revision=c->revision;q->x=p->x;q->z=p->z;q->space=p->space;q->use=++s->support_clock;
@@ -601,7 +601,7 @@ static inline void su_static_work(SuState *s,int static_budget,SuCanWork can,voi
         while(s->static_page>=0&&static_budget>0&&su_can_work(can,context)){
             SuPage *p=&s->page[s->static_page];
             if(s->static_caster<SU_STATIC){
-                SuCaster *c=&s->caster[s->static_caster++];if(c->active&&c->space==s->space){su_raster(s,p,c,s->static_work);s->static_rasters++;}
+                SuCaster *c=&s->caster[s->static_caster++];if(c->active&&c->space==s->space){su_raster(s,p,c,s->static_work);}
             }else{
                 su_store_base(s->base+s->static_page*SU_BASE_BYTES,s->static_work);p->static_dirty=0;p->base_blank=0;p->blank=0;p->dirty|=1;p->static_pending=1;s->static_page=-1;static_budget--;
                 if(!can&&static_budget>0)for(int i=0;i<SU_PAGES;i++)if(s->page[i].used&&s->page[i].needed&&s->page[i].space==s->space&&s->page[i].static_dirty){s->static_page=i;s->static_caster=0;s->static_version=s->page[i].version;su_seed_terrain(s,&s->page[i],s->static_work);break;}
@@ -611,7 +611,7 @@ static inline void su_static_work(SuState *s,int static_budget,SuCanWork can,voi
 }
 static inline void su_prepare_budget(SuState *s,int static_budget,SuCanWork can,void *context){
     su_cloud_prepare(s);
-    s->changed=s->static_rasters=s->dynamic_rasters=s->support_builds=s->support_hits=s->deferred=0;
+    s->changed=0;
     for(int i=SU_STATIC;i<SU_CASTERS;i++){
         SuCaster *c=&s->caster[i];if(c->active!=c->requested){s->layout_dirty=1;su_dirty(s,c);c->active=c->requested;su_dirty(s,c);}
     }
@@ -628,7 +628,7 @@ static inline void su_prepare_budget(SuState *s,int static_budget,SuCanWork can,
                 int at=su_find(s,x,z);
                 if(at<0&&pass){
                     for(int i=0;i<SU_PAGES;i++)if(!s->page[i].needed){at=i;break;}
-                    if(at<0){s->overflow++;continue;}
+                    if(at<0){s->overflow=1;continue;}
                     su_unindex(s,at);s->page[at]=(SuPage){.used=1,.x=x,.z=z,.space=s->space,.needed=1,.static_dirty=1,.dirty=3,.base_blank=1,.version=++s->serial};su_index(s,at);
                     /* Never expose an evicted tile while static work waits. */
                     memset(s->base+at*SU_BASE_BYTES,0,SU_BASE_BYTES);memset(s->pixels+at*SU_BYTES,0,SU_BYTES);
@@ -652,7 +652,7 @@ static inline void su_prepare_budget(SuState *s,int static_budget,SuCanWork can,
         int i=(first+n)%SU_PAGES;SuPage *p=&s->page[i];if(p->space!=s->space||!p->used)continue;
         uint8_t *base=s->base+i*SU_BASE_BYTES,*dest=s->pixels+i*SU_BYTES;
         if(!p->needed){
-            if(p->dirty||p->static_dirty){memset(base,0,SU_BASE_BYTES);memset(dest,0,SU_BYTES);p->dirty=p->static_dirty=p->static_pending=0;p->publish=1;p->blank=1;s->changed++;}
+            if(p->dirty||p->static_dirty){memset(base,0,SU_BASE_BYTES);memset(dest,0,SU_BYTES);p->dirty=p->static_dirty=p->static_pending=0;p->publish=1;p->blank=1;s->changed=1;}
             continue;
         }
         if(!p->dirty)continue;
@@ -660,12 +660,12 @@ static inline void su_prepare_budget(SuState *s,int static_budget,SuCanWork can,
             /* Cloud/static refresh may wait. Keep the last complete page;
              * erasing it here made walking contact shadows blink. Actor moves,
              * removals and newly allocated pages always publish this frame. */
-            s->deferred++;continue;
+            continue;
         }
         su_load_base(dest,base);
-        for(int j=SU_STATIC;j<SU_CASTERS;j++){SuCaster *c=&s->caster[j];if(c->active&&c->space==s->space){su_raster(s,p,c,dest);s->dynamic_rasters++;}}
+        for(int j=SU_STATIC;j<SU_CASTERS;j++){SuCaster *c=&s->caster[j];if(c->active&&c->space==s->space){su_raster(s,p,c,dest);}}
         su_page_clouds(s,p,dest);
-        p->dirty=0;p->blank=0;p->static_pending=0;p->publish=1;s->changed++;s->cursor=(i+1)%SU_PAGES;
+        p->dirty=0;p->blank=0;p->static_pending=0;p->publish=1;s->changed=1;s->cursor=(i+1)%SU_PAGES;
     }
     if(can)su_static_work(s,static_budget,can,context);
 }

@@ -58,7 +58,7 @@ def patch(root):
         parameters = ','.join(t + ' ' + n for t, n in zip(types, names)) if types else 'void'
         unused = ''.join(f'(void){n};' for n in names)
         stubs.append(f'int animaltown_water_{method.lower()}({parameters}){{{unused}return 0;}}')
-    stubs.append('float animaltown_water_setting(int index){(void)index;return 0;}\n#endif')
+    stubs.append('#endif')
     graphics += '\n' + '\n'.join(stubs) + '\n'
     generated_path.write_text(generated)
     path.write_text(graphics)

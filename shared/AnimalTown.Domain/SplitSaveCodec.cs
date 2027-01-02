@@ -62,7 +62,7 @@ public static class SplitSaveCodec
     {
         private readonly byte[] bytes;private int at;
         internal Writer(GameState s,int kind,int capacity,int version=4)
-        {bytes=new byte[capacity];Int(Magic);Int(version);Int(Catalog.Version);Int(kind);Int(s.Sequence);Int(s.Town.Seed);Int(0);}
+        {bytes=SaveStaging.Allocate(capacity);Int(Magic);Int(version);Int(Catalog.Version);Int(kind);Int(s.Sequence);Int(s.Town.Seed);Int(0);}
         internal void Int(int n){if(at>bytes.Length-4)throw new InvalidOperationException("Save record exceeds budget");for(int i=0;i<4;i++)bytes[at++]=(byte)((uint)n>>(i*8));}
         internal void Text(string s){Int(s.Length);for(int i=0;i<s.Length;i++)Int(s[i]);}
         internal void Rle(byte[] source){Int(Runs(source));for(int i=0;i<source.Length;){int n=1;while(i+n<source.Length&&source[i+n]==source[i])n++;Int((source[i]<<24)|n);i+=n;}}
@@ -76,7 +76,7 @@ public static class SplitSaveCodec
             if(section.Count!=words)throw new InvalidOperationException("Save section size changed");
             at+=words*4;
         }
-        internal byte[] Finish(){int length=at+4;for(int i=0;i<4;i++)bytes[24+i]=(byte)(length>>(i*8));Int((int)SaveCodec.Crc(bytes,0,at));if(at==bytes.Length)return bytes;var result=new byte[at];Array.Copy(bytes,result,at);return result;}
+        internal byte[] Finish(){int length=at+4;for(int i=0;i<4;i++)bytes[24+i]=(byte)(length>>(i*8));Int((int)SaveCodec.Crc(bytes,0,at));if(at==bytes.Length)return bytes;var result=SaveStaging.Allocate(at);Array.Copy(bytes,result,at);return result;}
     }
     internal sealed class Reader
     {

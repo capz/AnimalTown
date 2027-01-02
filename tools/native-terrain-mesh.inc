@@ -9,5 +9,5 @@ int animaltown_mesh_recycle(int token,DndArray *a,int n,DndArray *indices,int m)
     for(int start=0;start<n;start+=768){int count=n-start;if(count>768)count=768;if(!vertices(a,start,count,2,staging))return -1;}
     if(!vertices(a,0,n,2,(DndDrawVertex*)r->data))return -1;
     memcpy(r->data+(size_t)n*sizeof(DndDrawVertex),ix,(size_t)m*2);r->vertices=n;r->indices=m;
-    mesh_color(r);dnd_draw_backend_flush(r->data,r->bytes,0);dnd_draw_backend_mesh_changed();TOWN_COUNT(TOWN_MESH_UPDATES);return 1;
+    mesh_color(r);dnd_draw_backend_flush(r->data,r->bytes,0);dnd_draw_backend_mesh_changed();return 1;
 }

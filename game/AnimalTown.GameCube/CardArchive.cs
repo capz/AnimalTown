@@ -153,6 +153,17 @@ internal sealed class CardArchive
         if(length<32||bytes.Length!=length||Number(bytes,16)!=sequence||(uint)Number(bytes,length-4)!=checksum||SaveCodec.Crc(bytes,0,length-4)!=checksum)throw new IOException("Legacy record reference differs");
         return new LooseRecordWords(bytes);
     }
+    internal bool TryCopyMirror(string source,string mirror,int length)
+    {
+        if(!Published||VillagerCardFiles.SlotForBank(source)>=0||VillagerCardFiles.SlotForBank(mirror)>=0)return false;
+        EnsureWritable();
+        try{store!.CopyPages(store,source,mirror,length);}
+        catch(IOException e){
+            if(e.Message!="Card container has insufficient reserved space")throw;
+            Grow(GrowthSize(length));EnsureWritable();store!.CopyPages(store,source,mirror,length);
+        }
+        return true;
+    }
     private void WriteShared(string name,byte[] bytes)
     {
         try{store!.Write(name,bytes);}
@@ -345,9 +356,27 @@ internal sealed class CardArchive
         target.SetArchiveMarker(1,epoch+1,0);ReadMarker(target,out int readPhase,out int readEpoch,out _);if(readPhase!=1||readEpoch!=epoch+1)throw new IOException("Expanded archive publication differs");
         store=target;container=targetName;phase=1;epoch++;growBlocks=0;Cleanup();
     }
-    private sealed class Legacy : ISaveStorage
+    private sealed class Legacy : ISaveStorage,IArchivePages
     {
-        private readonly MemoryCard card;internal Legacy(MemoryCard card){this.card=card;}
+        private readonly MemoryCard card;
+        private readonly int device;
+        private readonly MemoryCardEntry[] entries;
+        internal Legacy(MemoryCard card,int device,MemoryCardEntry[] entries)
+        {this.card=card;this.device=device;this.entries=entries;}
+        public int Length(string name)
+        {
+            foreach(var entry in entries)if(entry.Name==name)return entry.Length;
+            throw new FileNotFoundException(name);
+        }
+        public void ReadPage(string name,int length,int offset,byte[] page)
+        {
+            LoadingScreen.Pulse();
+            if(CardBlockBridge.Io(device,name,5,offset,length,page)!=Math.Min(page.Length,length-offset))
+                throw new IOException("Legacy card page read failed");
+        }
+        // Loose DNDSAVE1 entries have no archive hash. The copy is compared
+        // byte-for-byte before publication and again before source deletion.
+        public void ValidateHash(string name,uint hash){}
         public byte[] Read(string name)=>card.ReadAllBytes(name);
         public void Write(string name,byte[] bytes)=>throw new InvalidOperationException("Read-only");
     }
@@ -358,7 +387,8 @@ internal sealed class CardArchive
         if(Published){if(phase==1)Cleanup();return;}
         var entries=card.GetEntries();bool town=false,pending=false;
         foreach(var entry in entries){town|=SplitSaveCodec.IsFile(entry.Name);pending|=entry.Name==TownDataDeletion.Marker;}
-        if(town&&!pending&&new SaveRepository(new Legacy(card)).Load(textReuse)==null)throw new IOException("Existing save is incomplete; original files kept");
+        var legacy=new Legacy(card,device,entries);
+        if(town&&!pending&&new SaveRepository(legacy).Load(textReuse)==null)throw new IOException("Existing save is incomplete; original files kept");
         if(unverifiedLegacyTarget){card.Delete(Container);unverifiedLegacyTarget=false;store=null;container=Container;}
         // SDK directory lengths describe logical DNDSAVE1 payloads. Leave
         // two maximum-record copies for copy-on-write without reading bodies.
@@ -375,7 +405,6 @@ internal sealed class CardArchive
         if(store==null){
             var b=banner.Length>0?banner:File.ReadAllBytes(ContentPaths.Asset("savebanner.rgb5a3"));var i=icon.Length>0?icon:File.ReadAllBytes(ContentPaths.Asset("saveicon.rgb5a3"));store=new TownCardRecords(new NativeCardBlocks(device,true,b,i,Container,blocks),true);
         }
-        var legacy=new Legacy(card);
         while(true){
             try{foreach(var entry in entries)if(Known(entry.Name))store.CopyFrom(legacy,entry.Name);break;}
             catch(IOException e){
@@ -391,8 +420,9 @@ internal sealed class CardArchive
     }
     private void Cleanup()
     {
-        var legacy=new Legacy(card);
-        foreach(var entry in card.GetEntries())if(Known(entry.Name)){store!.VerifyFrom(legacy,entry.Name);card.Delete(entry.Name);}
+        var entries=card.GetEntries();
+        var legacy=new Legacy(card,device,entries);
+        foreach(var entry in entries)if(Known(entry.Name)){store!.VerifyFrom(legacy,entry.Name);card.Delete(entry.Name);}
         string other=container==Container?Expanded:Container;
         foreach(var entry in card.GetEntries())if(entry.Name==other){
             var old=new TownCardRecords(new NativeCardBlocks(device,false,banner,icon,other),true);ReadMarker(old,out _,out int oldEpoch,out _);

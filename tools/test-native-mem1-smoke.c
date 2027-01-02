@@ -5,7 +5,7 @@
 extern intptr_t dnd_aot_entry(DndManagedHeap *heap);
 
 int main(void){
-    static _Alignas(8) unsigned char memory[6*1024*1024];
+    static _Alignas(8) unsigned char memory[5248*1024];
     DndManagedHeap heap;
     for(int stress=0;stress<2;stress++){
         dnd_managed_heap_init(&heap,memory,sizeof(memory));

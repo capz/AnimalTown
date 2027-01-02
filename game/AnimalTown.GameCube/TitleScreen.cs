@@ -85,7 +85,6 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     private int OptionsIndex=>showUpdate?UpdateIndex+1:UpdateIndex;
     private int DebugIndex=>OptionsIndex+1;
     private int MenuCount=>DebugIndex+(DebugMenuSettings.Visible?1:0);
-    private int lastTitleLayout=-1;
     private string statusSource="",statusLine1="",statusLine2="";
     private float statusWidth;
     private TitleScreen(DevConfig config,UserOptions options)
@@ -98,11 +97,10 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
 #else
         buildBadge=OnlineServiceChannel.BuildLabel("Offline",BuildInfo.Version);
 #endif
-        rows[at++]=0;
         for(int i=1;i<DevConfig.Count;i++)if(DevConfig.IsSetting(i)&&i!=DevConfig.GroundMipBandsIndex&&i!=DevConfig.SnowEnabledIndex){
             if(i==DevConfig.SnowDarknessIndex)rows[at++]=DevConfig.SnowEnabledIndex;
             rows[at++]=i;if(i==23)rows[at++]=DevConfig.GroundMipBandsIndex;
-            if(i==DevConfig.SdkPerformanceIndex)rows[at++]=DevConfig.TexturePreloadOption;
+            if(i==19)rows[at++]=DevConfig.TexturePreloadOption;
         }
         rows[at]=DevConfig.Mem1Option;
     }
@@ -139,8 +137,6 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
             title.showUpdate=true;
             title.selected=title.UpdateIndex;
         }
-        DebugOverlay.WriteLine("ANIMALTOWN TITLE READY (town assets deferred)");
-        DebugOverlay.WriteLine("ANIMALTOWN TITLE LOGO "+title.logo.SourceWidth+"x"+title.logo.SourceHeight+" bytes "+title.logo.Bytes);
         while(true){
             title.Draw();RuntimeOptions.Wait();Controller.Update();var p=Controller.GetState(0);
 #if ANIMALTOWN_ONLINE_PAIRING
@@ -169,7 +165,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
                     if((p.X.WasPressed&&DevConfig.IsSlider(row))||(p.A.WasPressed&&DevConfig.IsSnowSlider(row)))config.Reset(row);
                     else if(!p.X.WasPressed)config.Adjust(row,direction==MenuNavigation.Left?-1:1);
                     else continue;
-                    if(!DevConfig.SessionOnly(row))title.dirty=true;
+                    title.dirty=true;
                     if(row==DevConfig.Mem1Option)NativeMemory.SetMem1(config.Mem1Enabled);
                     DevConfigStorage.ApplyGlobal(config);
                 }
@@ -232,7 +228,7 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
     {
         keyboard.Poll();
         statusIcons.Prepare(serviceReachable?ClockPlayStatus.Online:ClockPlayStatus.Local,keyboard.Connected);
-        UiNoise.Prepare();background.Prepare();Hypercube.GameCube.FrameRenderer.Draw(GraphicsDevice.Default,TitleBackdrop.Color,this);FrameProfile.PollMemory();
+        UiNoise.Prepare();background.Prepare();Hypercube.GameCube.FrameRenderer.Draw(GraphicsDevice.Default,TitleBackdrop.Color,this);
     }
     private void BeginComposition()
     {
@@ -268,11 +264,6 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         if(showUpdate)MenuRow(UpdateIndex,"Update",menuY+TitleRowStep*UpdateIndex);
         MenuRow(OptionsIndex,"Options",menuY+TitleRowStep*OptionsIndex);
         if(DebugMenuSettings.Visible)MenuRow(DebugIndex,"Debug configuration",menuY+TitleRowStep*DebugIndex);
-        int layout=MenuCount+(showStatus?8:0);
-        if(!optionsOpen&&!debugOpen&&!cardOpen&&layout!=lastTitleLayout){
-            lastTitleLayout=layout;
-            DebugOverlay.WriteLine("ANIMALTOWN TITLE LAYOUT rows "+MenuCount+" status "+(showStatus?1:0)+" panel 104,"+panelY+",432,"+panelHeight+" logo "+logoX+","+logoY+","+logo.SourceWidth+","+logoHeight+" menu 140,"+menuY+",360,34 step 42");
-        }
         if(optionsOpen)DrawOptions();
         else if(debugOpen)DrawDebug();
         else{
@@ -488,9 +479,9 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         string page=(first+1)+"-"+Math.Min(rows.Length,first+DebugPageSize)+" / "+rows.Length;
         font.Draw(ui,page,558-font.Measure(page,HelpScale),90,TitleArt.Ink,HelpScale);
         font.Draw(ui,DevConfig.IsSnowSlider(rows[debugSelected])?"Left/Right: change   A: reset":"A / Left / Right: change",74,342,TitleArt.Ink,HelpScale);
-        font.Draw(ui,rows[debugSelected]==DevConfig.Mem1Option?"B: save   Applies to new loads and captures":
+        font.Draw(ui,rows[debugSelected]==DevConfig.Mem1Option?"B: save   Applies to new loads":
             rows[debugSelected]==DevConfig.TexturePreloadOption?"B: save and close   Restart game to apply":"X: reset slider   B: save and close",74,371,TitleArt.Ink,HelpScale);
-        if(!saveIndicator.Busy)DrawStatus(DevConfig.SessionOnly(rows[debugSelected])?"Session only. Resets on restart.":dirty?"Changes will be saved to dev config.":DevConfigStorage.Status,74,404,492);
+        if(!saveIndicator.Busy)DrawStatus(dirty?"Changes will be saved to dev config.":DevConfigStorage.Status,74,404,492);
     }
     // Reflow only when a message changes. Keep two readable lines instead of
     // scaling small status/error text down to fit a TV-sized panel.
@@ -534,13 +525,11 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
         if(row==DevConfig.TexturePreloadOption)return config.TexturePreloadLabel;
         int value=config.Values[row];string toggle=value==0?"Off":"On";
         switch(row){
-            case 0:return "Performance display: "+toggle;
             case 2:return "UV island colors: "+toggle;case 3:return "UV island outlines: "+toggle;
             case 11:return "Frame pacing: "+(value==0?"Yield":"Uncapped");
             case 16:return "Rain preview: "+toggle;case 17:return "Rough ocean in rain: "+toggle;
             case 18:return "Season preview: "+(value==0?"Auto":TerrainTiles.SeasonName(value-1));
             case 19:return "Villager attention bubbles: "+toggle;
-            case DevConfig.SdkPerformanceIndex:return "SDK performance overlay: "+(config.SdkPerformanceOverlay?"On":"Off");
             case 22:return "Ground mipmaps: "+toggle;
             case 23:return "Ground mip switch: "+RenderDebugOptions.GroundMipDistanceLabel(value);
             case DevConfig.GroundMipBandsIndex:return "Ground mip bands: "+toggle;
@@ -548,7 +537,6 @@ internal sealed partial class TitleScreen : IDisposable,Hypercube.GameCube.IFram
             case DevConfig.SnowDarknessIndex:return "Snow darkness: "+value+"%";
             case DevConfig.SnowRimStrengthIndex:return "Snow rim strength: "+(value*25)+"%";
             case DevConfig.SnowRimSpreadIndex:return "Snow rim spread: "+(value*25)+"%";
-            case DevConfig.ProfilingModeIndex:return "Profiling: "+FrameProfile.Status+" (session)";
             case 24:return "Freeze landscape motion: "+toggle;case 25:return "Recreate terrain meshes: "+toggle;
             default:throw new InvalidOperationException("Unknown debug setting");
         }

@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Threading.Tasks;
-using Dolphin.Diagnostics;
 using Dolphin.Timing;
 using AnimalTown;
 using Dolphin.Graphics;
@@ -28,7 +27,7 @@ internal sealed partial class TerrainRenderer : IDisposable
     private TerrainArchive? archive;
     internal bool ReclaimGrowth()
     {
-        if(legacy||archive==null||!archive.Ready||NativeTerrain.Stat(8)<=512*1024)return false;
+        if(legacy||archive==null||!archive.Ready||NativeTerrain.CacheCapacityBytes<=512*1024)return false;
         if(NativeTerrain.Trim()==1)return true;
         // A prefetched section can pin the last chunk. Drop at most one
         // per opportunity and retry after the next completed frame.
@@ -37,11 +36,9 @@ internal sealed partial class TerrainRenderer : IDisposable
     }
     private bool legacy=false; // The rolling stream supplies non-ring geometry on classic floors.
     internal bool SuspendForSave(){waterBump.Suspend();return !legacy&&archive!=null&&archive.SuspendForSave();}
-    internal void ResumeAfterSave(){archive?.ResumeAfterSave();}
     internal TerrainSection CreateSection()=>new TerrainSection(soil,waterMaterial);
     internal TerrainSection CreateArchiveSection()=>new TerrainSection(soil,waterMaterial,true);
     private GameState? archiveState;
-    internal void RecordRegionStage(){BuiltThisFrame++;}
     private readonly TerrainStream stream=new TerrainStream(compactPrefetch:RenderView.AspectRatio>1.5f);
     // A ready winter frame can still need a full snow mask on the next step.
     internal int TravelHeadroom=>legacy&&stream.CompactPrefetch&&snowTransform!=null?SnowMaskPeakBytes:0;
@@ -88,15 +85,9 @@ internal sealed partial class TerrainRenderer : IDisposable
         }
         MaterialRevision++;
     }
-    private long geometryRevision;
-    internal long GeometryRevision=>geometryRevision;
     internal bool Ready=>!resetting&&cliffVisibilityBuilt==UseCliffVisibility(legacy)&&!floorTexturesSuspended&&snowMaskReady&&snowEdgeReady&&(legacy?stream.Presentable:archive?.InitialReady??false);
     internal bool ArchiveReady=>archive?.Ready??false;
     internal bool CacheSuspended=>archive?.CacheSuspended??false;
-    internal int CacheResidencyError=>archive?.ResidencyError??0;
-    internal int WarmQueued=>archive?.WarmQueued??0;
-    internal int WarmLateSelections=>archive?.WarmLateSelections??0;
-    internal int WarmEvictions=>archive?.WarmEvictions??0;
     private bool resetting;
     internal bool SuspendOutdoorCache()
     {
@@ -104,10 +95,6 @@ internal sealed partial class TerrainRenderer : IDisposable
         if(!legacy&&archive!=null&&!archive.Suspend())return false;
         SuspendFloorTextures();return SuspendSnowMask();
     }
-    internal int LoadingRemaining=>legacy?stream.MissingWanted:archive?.Remaining??TerrainArchivePlan.Count;
-    internal int LoadingTotal=>legacy?stream.WantedCount:TerrainArchivePlan.Count;
-    internal int MissingVisible=>legacy?stream.MissingVisible:Ready?0:1;
-    internal int UrgentStages {get;private set;}
     internal bool FreezeMotion,RecreateMeshes=false;
     internal CylinderRows Rows=>stream.CylinderRows;
     private byte[] data=new byte[0];
@@ -124,27 +111,6 @@ internal sealed partial class TerrainRenderer : IDisposable
     private bool cliffVisibilityBuilt;
     private bool UseCliffVisibility(bool streamed)=>CliffVisibilityRequested&&streamed&&!RecreateMeshes;
     internal bool CliffBatchSplitEnabled=>cliffVisibilityBuilt;
-    // Last submitted view, not accumulated over split-AA parts or Prepare.
-    // These are potential/passed legacy wall and independently managed lip
-    // batches only; combined cap/lip fallback and archives are excluded.
-    internal CliffDrawCounts SoilDraws,LipDraws;
-    internal int SplitLipExtraDraws;
-    internal int CliffCulledTriangles=>SoilDraws.BoundsTriangles+SoilDraws.FacingTriangles+
-        LipDraws.BoundsTriangles+LipDraws.FacingTriangles;
-    internal struct CliffDrawCounts
-    {
-        internal int Batches,Triangles,BoundsBatches,BoundsTriangles,FacingBatches,FacingTriangles;
-        internal void Count(int triangles,CliffCullResult result)
-        {
-            Batches++;Triangles+=triangles;
-            if(result==CliffCullResult.Bounds){BoundsBatches++;BoundsTriangles+=triangles;}
-            else if(result==CliffCullResult.Facing){FacingBatches++;FacingTriangles+=triangles;}
-        }
-        internal string ProfileText()=>Batches+" "+Triangles+" "+BoundsBatches+" "+BoundsTriangles+" "+FacingBatches+" "+FacingTriangles;
-    }
-    internal bool GroundRingUploaded=>groundRing?.Uploaded??false;
-    internal int VisibleTriangles,RejectedQuads;
-    internal int BuiltThisFrame {get;private set;}
     internal int MaterialRevision {get;private set;}
     internal int SeasonOverride=-1;
     internal bool GroundMipmaps=true;
@@ -198,7 +164,6 @@ internal sealed partial class TerrainRenderer : IDisposable
         snowBaseCullReady=false;
         archiveState=state;
         if(archive!=null)archive.Memory=Memory;
-        BuiltThisFrame=UrgentStages=0;
         waterMaterial.PrepareRoughOcean();
         // Only rough ocean needs the small dynamic wave patch.
         oceanWaves.Prepare(state,waterMaterial.RoughOcean,
@@ -311,13 +276,12 @@ internal sealed partial class TerrainRenderer : IDisposable
             int work=0;while(work<8&&Clock.Timestamp<deadline){if(!movingShadows.Advance())break;work++;}
             while(work<8&&Clock.Timestamp<deadline){if(!shadows.Advance())break;work++;}
             gallery.PrepareGallery(state,this,cliffPreview);
-            VisibleTriangles=gallery.Triangles+archive.Triangles+oceanWaves.Triangles;visibleGroundMask=archive.GroundMask;RejectedQuads=0;
+            visibleGroundMask=archive.GroundMask;
             PreparePaths(state);
             return;
         }
-        int steps=0;long selectAt=FrameProfile.Start();stream.Prepare(state.X,state.Z);
+        int steps=0;stream.Prepare(state.X,state.Z);
         shadows.Prepare(state);cliffs.Prepare(state.Town);
-        FrameProfile.DetailEnd(0,selectAt);
         // Landscape readiness takes priority. Moving shadows use spare stages
         // after terrain. Masks publish first so an indivisible terrain stage
         // cannot consume their reservation. New receivers publish next frame.
@@ -329,15 +293,15 @@ internal sealed partial class TerrainRenderer : IDisposable
         // visible jobs: each has at most eleven stages, including uploads. A fixed
         // sixteen-stage cutoff could leave a hole after a starved diagonal turn.
         int repairs=stream.RepairStages;
-        while(stream.Presentable&&stream.MissingVisible>0&&UrgentStages<repairs){if(!AdvanceSection(state))break;UrgentStages++;}
+        while(stream.Presentable&&stream.MissingVisible>0&&repairs>0){if(!AdvanceSection(state))break;repairs--;}
         while(steps<8&&Clock.Timestamp<deadline){if(!movingShadows.Advance())break;steps++;}
         while(steps<8&&Clock.Timestamp<deadline){if(!cliffs.Advance())break;steps++;}
         while(steps<8&&Clock.Timestamp<deadline){if(!shadows.Advance())break;steps++;}
         gallery.PrepareGallery(state,this,cliffPreview);
-        VisibleTriangles=gallery.Triangles+oceanWaves.Triangles;RejectedQuads=0;visibleGroundMask=0;
+        visibleGroundMask=0;
         int snowMinZ=Town.Height,snowMaxZ=0;
         for(int i=0;i<stream.Count;i++)if(stream.Visible[i]){
-            var section=sections[i]!;VisibleTriangles+=section.Triangles;
+            var section=sections[i]!;
             visibleGroundMask|=section.GroundMask|section.Walls.GroundMask|section.Walls.LipMask;
             if(drawSnow&&(section.GroundMask&snowGroundMask)!=0&&stream.X[i]<Town.Width&&stream.X[i]+TerrainStream.Width>0){
                 snowMinZ=Math.Min(snowMinZ,stream.Z[i]);
@@ -360,9 +324,6 @@ internal sealed partial class TerrainRenderer : IDisposable
             // change/failure or when the diagnostic/season disables culling.
             groundRing!.PrepareCoverage(snowBaseCullReady?snowVisibility:null,
                 drawSnow&&snowEdgeReady&&snowMaskReady&&SnowMaterial(SharedFlatMaterial));
-            // VisibleTriangles counts one geometry pass, not both snow and
-            // base submissions. The GPU profile counts the actual draws.
-            VisibleTriangles+=groundRing.SnowTriangles;
         }
         PreparePaths(state);
     }
@@ -386,7 +347,6 @@ internal sealed partial class TerrainRenderer : IDisposable
             z+TerrainStream.Height+halo>snowRingZ+GroundRingPlan.Rows))return false;
         return snowVisibility.CoveredStreamCell(x,z);
     }
-    private bool pathWasReady;
     private static readonly byte[] noPaths=new byte[0];
     private void ClearPathBindings(){for(int i=0;i<slots;i++)materials[i].SecondaryTexture=null;}
     private ulong PathMaterials()
@@ -407,13 +367,11 @@ internal sealed partial class TerrainRenderer : IDisposable
         paths.Prepare(demand,materials[TownPaths.Material],null);
         bool ready=demand&&paths.Page!=null;
         if(NativePaths.Prepare(state.Town.Paths.Packed,state.Town.Traffic.Visits,ready?1:0,state.Town.Paths.Revision,state.Town.Traffic.OpacityRevision)!=1)throw new InvalidOperationException("Path mask native budget");
-        if(ready){ulong mask=PathMaterials();if(!pathWasReady)DebugOverlay.WriteLine("PATH BLEND READY slots "+mask+" cells "+state.Town.Paths.Count);for(int i=0;i<slots;i++)if((mask&(1UL<<i))!=0){materials[i].SecondaryTexture=paths.Page;materials[i].SecondarySampler=materials[TownPaths.Material].Sampler;}}
-        pathWasReady=ready;
+        if(ready){ulong mask=PathMaterials();for(int i=0;i<slots;i++)if((mask&(1UL<<i))!=0){materials[i].SecondaryTexture=paths.Page;materials[i].SecondarySampler=materials[TownPaths.Material].Sampler;}}
         mipBands.Prepare(materials,slots,TownPaths.Material,GroundMipmaps,GroundMipDistance);
     }
     internal void ReleasePaths()
     {
-        pathWasReady=false;
         ClearPathBindings();mipBands.Forget(paths.Page);
         if(NativePaths.Prepare(noPaths,noPaths,0,0,0)!=1)throw new InvalidOperationException("Path mask release failed");
         paths.Prepare(false,materials[TownPaths.Material],null);
@@ -425,16 +383,14 @@ internal sealed partial class TerrainRenderer : IDisposable
     }
     private bool AdvanceSection(GameState state)
     {
-        if(stream.BuildSlot<0)return false;
-        int building=stream.BuildSlot;long at=FrameProfile.Start();bool publishing=stream.InProgress(building)&&sections[building]!.Publishing;
+        int building=stream.BuildSlot;
+        if(building<0)return false;
         if(!stream.InProgress(building)){
             stream.Hold();if(sections[building]==null)sections[building]=new TerrainSection(soil,waterMaterial);
-            else FrameProfile.RecycledSections++;
             sections[building]!.Begin(state,stream.X[building],stream.Z[building],Rows);
         }
-        bool complete=sections[building]!.Advance(state,this,staging,data);geometryRevision++;BuiltThisFrame++;
-        FrameProfile.DetailEnd(publishing?2:1,at);
-        if(complete){at=FrameProfile.Start();stream.Complete();stream.Prepare(state.X,state.Z);FrameProfile.DetailEnd(0,at);}
+        bool complete=sections[building]!.Advance(state,this,staging,data);
+        if(complete){stream.Complete();stream.Prepare(state.X,state.Z);}
         return true;
     }
     internal void AnimateShadows(double seconds,int month,int sunlight)=>clouds.Animate(seconds,TerrainTiles.Season(month,SeasonOverride>=0?SeasonOverride:forced),sunlight);
@@ -443,9 +399,7 @@ internal sealed partial class TerrainRenderer : IDisposable
     internal bool RoughOcean {get=>waterMaterial.RoughOcean;set=>waterMaterial.RoughOcean=value;}
     internal void Animate(double seconds)
     {
-        long at=FrameProfile.Start();
         if(!FreezeMotion){waterMaterial.Animate(seconds);waterBump.Animate(seconds);oceanWaves.Update(seconds);}
-        FrameProfile.DetailEnd(3,at);
     }
     internal void PrepareWaterOptics(float focusZ,int sunlight,int environmentRgb,bool outdoors,float playerHeight=0,int snowDarkness=11,int snowRimStrength=100,int snowRimSpread=100)
     {
@@ -478,9 +432,7 @@ internal sealed partial class TerrainRenderer : IDisposable
             catch(OutOfMemoryException){Memory?.AllocationFailed(bytes,Clock.Timestamp);return false;}
             finally{if(ticket!=0)Memory?.Cancel(ticket);}
         }
-        long edgeAt=FrameProfile.Start();
         snowEdges.Prepare(state,data,snowGroundMask);
-        FrameProfile.SlowUpdate("snow_edges",edgeAt);
         snowEdgeRenderer??=new SnowEdgeRenderer();snowEdgeRenderer.Begin();
         if(!legacy){
             for(int slot=0;slot<slots;slot++)if(SnowMaterial(slot))for(int i=archive!.First(slot);i>=0;i=archive.Next(i))if(archive.IsGroundStrip(i)){
@@ -587,9 +539,7 @@ internal sealed partial class TerrainRenderer : IDisposable
                     var lip=section.Walls.LipMesh(slot);
                     if(lip!=null){
                         CliffCullResult result=section.Walls.LipCull(slot,view);
-                        LipDraws.Count(section.Walls.LipTriangles(slot),result);
                         if(result==CliffCullResult.Visible){
-                            if((section.Walls.GroundMask&mask)!=0)SplitLipExtraDraws++;
                             Add(renderer,GroundMaterial(slot),lip);
                         }
                     }
@@ -601,7 +551,6 @@ internal sealed partial class TerrainRenderer : IDisposable
 
     internal void Draw(Renderer renderer,Transform parent,int room,CliffVisibility view=default)
     {
-        SoilDraws=LipDraws=default;SplitLipExtraDraws=0;
         if(room!=0||!CliffBatchSplitEnabled||mipBands.Enabled||!Ready)view=default;
         waterBump.Begin();
         if(legacy){
@@ -611,7 +560,6 @@ internal sealed partial class TerrainRenderer : IDisposable
                 var mesh=walls.SoilMesh;
                 if(mesh==null)continue;
                 CliffCullResult result=walls.SoilCull(view);
-                SoilDraws.Count(walls.SoilTriangles,result);
                 if(result==CliffCullResult.Visible)Add(renderer,soil.Material,mesh);
             }
             Flush(renderer,soil.Material);

@@ -4,10 +4,19 @@ using System;
 using System.IO;
 using Dolphin.Storage;
 
+// Copy and verify oversized archive records one card page at a time.
+// The source must retain its mount and record identity until publication.
+internal interface IArchivePages
+{
+    int Length(string name);
+    void ReadPage(string name,int length,int offset,byte[] page);
+    void ValidateHash(string name,uint hash);
+}
+
 /// <summary>One directory item, independently replaceable named records. Two
 /// checkpoints and copy-on-write data retain the previous committed version.
 /// The backing file must be exclusively owned for this instance's lifetime.</summary>
-internal sealed class TownCardRecords : AnimalTown.ISaveStorage
+internal sealed class TownCardRecords : AnimalTown.ISaveStorage,IArchivePages
 {
     public const int BlockBytes=8192,MaximumRecords=128;
     private const int LegacyMaximumRecords=64;
@@ -19,12 +28,53 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
     private bool faulted;
     byte[] AnimalTown.ISaveStorage.Read(string name)=>Read(name);
     void AnimalTown.ISaveStorage.Write(string name,byte[] bytes)=>Write(name,bytes);
+    public void ReadPage(string name,int length,int offset,byte[] page)
+    {
+        if(length!=Length(name)||page.Length!=BlockBytes||offset<0||offset>=length)
+            throw new IOException("Archive record extent changed");
+        int entry=At(Find(name)),start=Get(root,entry+36)+offset;
+        int from=Get(root,entry+32)+start/BlockBytes,skip=start%BlockBytes;
+        int count=Math.Min(BlockBytes,length-offset);
+        if(skip==0){storage.Read(from,page);return;}
+        var sector=new byte[BlockBytes];storage.Read(from,sector);
+        int n=Math.Min(count,BlockBytes-skip);Array.Copy(sector,skip,page,0,n);
+        if(n<count){storage.Read(from+1,sector);Array.Copy(sector,0,page,n,count-n);}
+    }
+    public void ValidateHash(string name,uint hash)
+    {
+        int i=Find(name);
+        if(i<0||Get(root,At(i)+44)!=(int)hash)throw new IOException("Archive record checksum failed");
+    }
+    private bool SamePages(IArchivePages source,string from,string name,int length)
+    {
+        if(!Contains(name)||Length(name)!=length)return false;
+        var page=new byte[BlockBytes];uint hash=2166136261;
+        for(int offset=0;offset<length;offset+=BlockBytes){
+            source.ReadPage(from,length,offset,page);
+            ReadPage(name,length,offset,scratch);
+            int count=Math.Min(BlockBytes,length-offset);
+            for(int i=0;i<count;i++)if(page[i]!=scratch[i])return false;
+            hash=Hash(page,0,count,hash);
+        }
+        source.ValidateHash(from,hash);
+        return (int)hash==Get(root,At(Find(name))+44);
+    }
+    internal void CopyPages(IArchivePages source,string from,string name,int length)
+    {
+        if(length<=BlockBytes||length!=source.Length(from))throw new IOException("Invalid archive transfer length");
+        if(SamePages(source,from,name,length))return;
+        WriteRecord(name,null,source,from,length);
+        if(!SamePages(source,from,name,length))throw new IOException("Archive readback differs");
+    }
     // Keep the large read buffer in this one call frame. A buffer evaluated as
     // an argument in the caller's loop can remain a conservative GC root while
     // the next mirrored economy is read, even though the first copy is done.
     internal void CopyFrom(AnimalTown.ISaveStorage source,string name)
     {
         AnimalTown.Jobs.JobMemory.ReclaimTemporaryText?.Invoke();
+        if(source is IArchivePages pages&&pages.Length(name)>=256*1024){
+            CopyPages(pages,name,name,pages.Length(name));return;
+        }
         var bytes=source.Read(name);bool same=false;
         foreach(string existing in Names())if(existing==name){try{same=Matches(name,bytes,-1,bytes.Length,0,false);}catch(IOException){}break;}
         if(!same)Write(name,bytes);
@@ -33,6 +83,10 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
     internal void VerifyFrom(AnimalTown.ISaveStorage source,string name)
     {
         AnimalTown.Jobs.JobMemory.ReclaimTemporaryText?.Invoke();
+        if(source is IArchivePages pages&&pages.Length(name)>=256*1024){
+            if(!SamePages(pages,name,name,pages.Length(name)))throw new IOException("Archive readback differs");
+            return;
+        }
         var bytes=source.Read(name);
         if(!Matches(name,bytes,-1,bytes.Length,0,false))throw new IOException("Archive readback differs");
     }
@@ -127,7 +181,7 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
     {
         Alive();Key(name);int i=Find(name);if(i<0)throw new FileNotFoundException("Card record not found");
         int at=At(i),page=Get(root,at+32),offset=Get(root,at+36),length=Get(root,at+40),done=0;
-        var bytes=new byte[length];while(done<length){storage.Read(page++,scratch);int n=Math.Min(length-done,BlockBytes-offset);Array.Copy(scratch,offset,bytes,done,n);done+=n;offset=0;}
+        var bytes=AnimalTown.SaveStaging.Allocate(length);while(done<length){storage.Read(page++,scratch);int n=Math.Min(length-done,BlockBytes-offset);Array.Copy(scratch,offset,bytes,done,n);done+=n;offset=0;}
         if((int)Hash(bytes,0,length)!=Get(root,at+44))throw new IOException("Card record checksum failed");return bytes;
     }
     private static readonly uint[] crcNibbles={0,0x1db71064,0x3b6e20c8,0x26d930ac,0x76dc4190,0x6b6b51f4,0x4db26158,0x5005713c,0xedb88320,0xf00f9344,0xd6d6a3e8,0xcb61b38c,0x9b64c2b0,0x86d3d2d4,0xa00ae278,0xbdbdf21c};
@@ -156,7 +210,7 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
         int record=At(Find(name));
         return new RecordWords(storage,Get(root,record+32)*BlockBytes+Get(root,record+36),length);
     }
-    internal int Length(string name)
+    public int Length(string name)
     {Alive();Key(name);int index=Find(name);if(index<0)throw new FileNotFoundException(name);return Get(root,At(index)+40);}
     internal byte[] ReadVerifiedPrefix(string name,int count,int sequence,int length,uint checksum)
     {
@@ -302,12 +356,17 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
     }
     public void Write(string name,byte[] bytes)
     {
-        Alive();Key(name);if(bytes==null)throw new ArgumentNullException("bytes");
-        if(bytes.Length>(storage.Blocks-4)*BlockBytes)throw new IOException("Card container has insufficient reserved space");
+        if(bytes==null)throw new ArgumentNullException("bytes");
+        WriteRecord(name,bytes,null,name,bytes.Length);
+    }
+    private void WriteRecord(string name,byte[]? bytes,IArchivePages? input,string from,int length)
+    {
+        Alive();Key(name);
+        if(length>(storage.Blocks-4)*BlockBytes)throw new IOException("Card container has insufficient reserved space");
         int index=Find(name);if(index<0)for(int i=0;i<MaximumRecords;i++)if(root[At(i)]==0){index=i;break;}
         if(index<0)throw new IOException("Card record directory is full");
         var used=new bool[storage.Blocks];used[0]=used[1]=true;Protect(root,used);Protect(previous,used);
-        int pages=Math.Max(1,(bytes.Length+BlockBytes-1)/BlockBytes),page=FreeRun(used,pages);
+        int pages=Math.Max(1,(length+BlockBytes-1)/BlockBytes),page=FreeRun(used,pages);
         if(page<0){
             // Publish the verified current directory unchanged before retiring
             // pages referenced only by its older checkpoint. Both durable roots
@@ -331,7 +390,7 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
         if(pages==1&&name!=AnimalTown.FootstepCheckpoint.Name){
             for(int i=0;i<MaximumRecords;i++)if(i!=index&&root[At(i)]!=0){
                 if(EqualName(root,At(i),AnimalTown.FootstepCheckpoint.Name)||AnimalTown.MailboxPages.IsPageFile(Name(root,At(i)))!=inbox)continue;
-                int candidate=Get(root,At(i)+32),size=Math.Max(1,bytes.Length);
+                int candidate=Get(root,At(i)+32),size=Math.Max(1,length);
                 for(int j=0;j<MaximumRecords;j++)if(j!=index&&root[At(j)]!=0&&Get(root,At(j)+32)==candidate){
                     int n=Get(root,At(j)+40);
                     if(Get(root,At(j)+36)+n>BlockBytes||otherInboxCopy!=null&&EqualName(root,At(j),otherInboxCopy)){size=BlockBytes+1;break;}
@@ -341,22 +400,29 @@ internal sealed class TownCardRecords : AnimalTown.ISaveStorage
             }
         }
         try{
-            int offset=0;
+            int offset=0;uint hash=2166136261;
             if(group>=0){
                 var packed=new byte[BlockBytes];storage.Read(group,scratch);
                 for(int j=0;j<MaximumRecords;j++)if(j!=index&&root[At(j)]!=0&&Get(root,At(j)+32)==group){
                     int at=At(j),n=Get(root,at+40);Array.Copy(scratch,Get(root,at+36),packed,offset,n);
                     Put(next,at+32,page);Put(next,at+36,offset);offset+=Math.Max(1,n);
                 }
-                Array.Copy(bytes,0,packed,offset,bytes.Length);storage.Write(page,packed);storage.Read(page,scratch);Match(packed,scratch);
+                Array.Copy(bytes!,0,packed,offset,length);storage.Write(page,packed);storage.Read(page,scratch);Match(packed,scratch);
+                hash=Hash(bytes!,0,length);
             }else{
+                var verified=new byte[BlockBytes];
                 int done=0;for(int p=0;p<pages;p++){
-                    Array.Clear(scratch,0,BlockBytes);int n=Math.Min(bytes.Length-done,BlockBytes);Array.Copy(bytes,done,scratch,0,n);
-                    storage.Write(page+p,scratch);var verified=new byte[BlockBytes];storage.Read(page+p,verified);Match(scratch,verified);done+=n;
+                    int n=Math.Min(length-done,BlockBytes);
+                    if(input==null)Array.Copy(bytes!,done,scratch,0,n);
+                    else input.ReadPage(from,length,done,scratch);
+                    if(n<BlockBytes)Array.Clear(scratch,n,BlockBytes-n);
+                    hash=Hash(scratch,0,n,hash);
+                    storage.Write(page+p,scratch);storage.Read(page+p,verified);Match(scratch,verified);done+=n;
                 }
             }
+            input?.ValidateHash(from,hash);
             int target=At(index);Array.Clear(next,target,Stride);for(int i=0;i<name.Length;i++)next[target+i]=(byte)name[i];
-            Put(next,target+32,page);Put(next,target+36,offset);Put(next,target+40,bytes.Length);Put(next,target+44,(int)Hash(bytes,0,bytes.Length));Publish(next);
+            Put(next,target+32,page);Put(next,target+36,offset);Put(next,target+40,length);Put(next,target+44,(int)hash);Publish(next);
         }catch{faulted=true;throw;}
     }
 }

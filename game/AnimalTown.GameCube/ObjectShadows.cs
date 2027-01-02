@@ -28,7 +28,6 @@ internal sealed class ObjectShadows
     private Town? town;
     private int groundVersion=-1,terrainVersion=-1,houseHash,building=-1;
     private float focusX=float.NaN,focusZ;
-    internal int Triangles {get;private set;}
     internal ObjectShadows()
     {
         for(int i=0;i<Capacity;i++)entries[i]=new Entry();

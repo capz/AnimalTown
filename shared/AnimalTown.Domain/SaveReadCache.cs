@@ -10,7 +10,7 @@ public interface ISaveBatchStorage
 // One exclusive card transaction only. Never reuse across saves or mounts.
 // A write invalidates BEFORE touching storage, including when it throws: its
 // first verification read must always go to the physical card.
-public sealed class SaveReadCache : ISaveStorage,ISaveSnapshotStorage,ISaveVerifiedPrefixStorage,ISaveWritePreparationStorage,ITownCardBindingStorage,IPagedMailboxStorage
+public sealed class SaveReadCache : ISaveStorage,ISaveMirrorStorage,ISaveSnapshotStorage,ISaveVerifiedPrefixStorage,ISaveWritePreparationStorage,ITownCardBindingStorage,IPagedMailboxStorage
 {
     private readonly ISaveStorage storage;
     private readonly string?[] names=new string?[24];
@@ -53,8 +53,6 @@ public sealed class SaveReadCache : ISaveStorage,ISaveSnapshotStorage,ISaveVerif
             for(int j=0;j<actual.Length;j++)if(actual[j]!=values[i][j])throw new IOException("Save readback differs");
         }
     }
-    public int PhysicalReads {get;private set;}
-    public int CacheHits {get;private set;}
     public SaveReadCache(ISaveStorage storage){this.storage=storage;}
     public bool SupportsMailboxPages=>storage is IPagedMailboxStorage paged&&paged.SupportsMailboxPages;
     public Func<string,byte[]> ReopenMailboxReader()=>storage is IPagedMailboxStorage paged?paged.ReopenMailboxReader():storage.Read;
@@ -62,14 +60,21 @@ public sealed class SaveReadCache : ISaveStorage,ISaveSnapshotStorage,ISaveVerif
     {
         if(storage is ITownCardBindingStorage binding)binding.PrepareTownBinding(town);
     }
+    public bool TryCopyMirror(string source,string mirror,int length)
+    {
+        if(storage is not ISaveMirrorStorage pages)return false;
+        Flush();
+        for(int i=0;i<names.Length;i++)if(names[i]==mirror){bytes-=data[i]!.Length;data[i]=null;names[i]=null;}
+        return pages.TryCopyMirror(source,mirror,length);
+    }
     public void PrepareWrite(){if(storage is ISaveWritePreparationStorage preparation)preparation.PrepareWrite();}
     public byte[] Read(string name)
     {
         var staged=Pending(name);
         if(staged!=null)return staged;
-        if(MailboxPages.IsPageFile(name)){PhysicalReads++;return storage.Read(name);}
-        for(int i=0;i<names.Length;i++)if(names[i]==name){CacheHits++;return data[i]!;}
-        PhysicalReads++;var value=storage.Read(name);
+        if(MailboxPages.IsPageFile(name))return storage.Read(name);
+        for(int i=0;i<names.Length;i++)if(names[i]==name)return data[i]!;
+        var value=storage.Read(name);
         if(value.Length<=8192){
             while(bytes+value.Length>65536||data[next]!=null){
                 bytes-=data[next]?.Length??0;data[next]=null;names[next]=null;
@@ -80,10 +85,10 @@ public sealed class SaveReadCache : ISaveStorage,ISaveSnapshotStorage,ISaveVerif
         return value;
     }
     public bool Matches(string name,byte[]? expected,int sequence,int length,uint checksum,bool ignoreSequence)
-    {if(Pending(name)==null&&storage is ISaveSnapshotStorage verified){PhysicalReads++;return verified.Matches(name,expected,sequence,length,checksum,ignoreSequence);}var actual=Read(name);if(actual.Length!=length)return false;if(sequence>=0){int seq=0;for(int i=0;i<4;i++)seq|=actual[16+i]<<(i*8);if(seq!=sequence||SaveCodec.Crc(actual,0,actual.Length-4)!=checksum)return false;}if(expected!=null)for(int i=0;i<actual.Length;i++)if(!(ignoreSequence&&(i>=16&&i<20||i>=actual.Length-4))&&actual[i]!=expected[i])return false;return true;}
+    {if(Pending(name)==null&&storage is ISaveSnapshotStorage verified){return verified.Matches(name,expected,sequence,length,checksum,ignoreSequence);}var actual=Read(name);if(actual.Length!=length)return false;if(sequence>=0){int seq=0;for(int i=0;i<4;i++)seq|=actual[16+i]<<(i*8);if(seq!=sequence||SaveCodec.Crc(actual,0,actual.Length-4)!=checksum)return false;}if(expected!=null)for(int i=0;i<actual.Length;i++)if(!(ignoreSequence&&(i>=16&&i<20||i>=actual.Length-4))&&actual[i]!=expected[i])return false;return true;}
     public byte[] ReadVerifiedPrefix(string name,int count,int sequence,int length,uint checksum)
     {
-        if(storage is ISaveVerifiedPrefixStorage verified){PhysicalReads++;return verified.ReadVerifiedPrefix(name,count,sequence,length,checksum);}
+        if(storage is ISaveVerifiedPrefixStorage verified){return verified.ReadVerifiedPrefix(name,count,sequence,length,checksum);}
         var bytes=Read(name);if(count<0||count>length||bytes.Length!=length||length<32)throw new InvalidOperationException("Invalid save prefix length");
         int seq=0,crc=0;for(int i=0;i<4;i++){seq|=bytes[16+i]<<(i*8);crc|=bytes[length-4+i]<<(i*8);}
         if(seq!=sequence||(uint)crc!=checksum||SaveCodec.Crc(bytes,0,length-4)!=checksum)throw new InvalidOperationException("Invalid save prefix reference");

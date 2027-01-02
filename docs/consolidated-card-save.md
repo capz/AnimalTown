@@ -51,7 +51,7 @@ deletion and legacy migration keep their synchronous checks.
 Oversized or fragmented batches use the ordered record writer. Changed
 inbox pages retain their own publication and repair order.
 
-The game uses the record engine shipped with DolphinDotNet 0.3.0. The
+The game uses the record engine shipped with DolphinDotNet 0.4.0. The
 `vendor/card-store-sdk` gitlink tracks the same revision for the source-based
 card and controller checks. The guarded native build installs the game-specific
 card adapter and bridge.

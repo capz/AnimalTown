@@ -48,7 +48,7 @@ internal sealed class WaterBumpEffect : IDisposable
         lastVisibleAt=now;
         if(now<retryAt){Active=false;Features=0;return;}
         int captureBytes=CaptureBytes(width,height);
-        bool matchingCapture=initialized&&NativeWater.Stats(12)==width&&NativeWater.Stats(13)==height;
+        bool matchingCapture=initialized&&NativeWater.SourceWidth==width&&NativeWater.SourceHeight==height;
         int peak=initialized?0:MapBytes;
         if(!matchingCapture)peak+=captureBytes;
         if(peak>0)peak+=AllocationGuardBytes;
@@ -62,25 +62,22 @@ internal sealed class WaterBumpEffect : IDisposable
         // The recovery exception is bounded above before bypassing the global
         // hysteresis flag. Ordinary admission still charges the complete peak.
         if(Memory!=null&&!Memory.TryReserve(peak,now,recovering,out ticket)){recoveryAt=-1;Suspend();return;}
-        bool started=!initialized;
         try{
-            int nativeBefore=peak>0?NativeWater.Stats(0):0;
-            int failuresBefore=peak>0?NativeWater.Stats(18):0;
+            int nativeBefore=peak>0?NativeWater.ResidentBytes:0;
             if(!initialized){
                 byte[] slopes=WaterTextureAssets.TryLoadNativeData("surface-slopes")??WaterBumpPattern.Texture();
                 initialized=NativeWater.Initialize(slopes)>0;
                 if(!initialized)throw new InvalidOperationException("Water optics maps unavailable");
             }
             Features=NativeWater.Prepare(settings,1,sunlight,environmentRgb);
-            if(Features==0||peak>0&&NativeWater.Stats(18)!=failuresBefore)
+            if(Features==0||NativeWater.LastAllocationFailed)
                 throw new InvalidOperationException("Water optics allocation unavailable");
             Active=true;recoveryAt=-1;
             // The physical sample may predate synchronous native publication.
             // Keep new bytes charged until the next real allocator observation.
-            if(peak>0&&NativeWater.Stats(0)>nativeBefore)Memory?.Complete(ticket);
+            if(peak>0&&NativeWater.ResidentBytes>nativeBefore)Memory?.Complete(ticket);
             else Memory?.Cancel(ticket);
             ticket=0;
-            if(started)DebugOverlay.WriteLine("ANIMALTOWN WATER OPTICS mode "+Features+" native bytes "+NativeWater.Stats(0));
         }catch(Exception error){
             // Initialize can fail after its first native texture. Native
             // shutdown also drains that partial owner before ticket release.

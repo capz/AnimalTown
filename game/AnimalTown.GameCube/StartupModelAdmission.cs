@@ -9,10 +9,9 @@ using Dolphin.Graphics;
 internal sealed class StartupModelAdmission
 {
     private readonly VisualMemoryPressure memory;
-    private readonly int[] snapshot=new int[5];
     private readonly long[] retryAt=new long[ModelMemoryCatalog.Count];
     private ModelMemoryCatalog? catalog;
-    private int active=-1,ticket,failureAtAdmission;
+    private int active=-1,ticket;
     internal int Active=>active;
     internal int ReservedPeak {get;private set;}
     internal StartupModelAdmission(VisualMemoryPressure memory,ModelMemoryCatalog? catalog=null)
@@ -57,7 +56,7 @@ internal sealed class StartupModelAdmission
         if(species<0||species>=retryAt.Length)throw new ArgumentOutOfRangeException("species");
         if(now<retryAt[species])return false;
         if(!memory.TryReserve(peak,now,true,out ticket))return false;
-        active=species;ReservedPeak=peak;failureAtAdmission=memory.FailureCount;return true;
+        active=species;ReservedPeak=peak;return true;
     }
     internal void Validate(Model model)
     {
@@ -73,11 +72,7 @@ internal sealed class StartupModelAdmission
     {
         if(active<0)return false;
         int species=active,peak=ReservedPeak;
-        bool allocationFailure=error is OutOfMemoryException;
-        if(NativeMemory.Read(snapshot)==1){
-            allocationFailure|=snapshot[3]!=failureAtAdmission;
-            memory.Observe(snapshot[0],snapshot[3],snapshot[4],now);
-        }
+        bool allocationFailure=error is OutOfMemoryException||memory.ReservationFailed(ticket,now);
         Cancel();
         if(allocationFailure){retryAt[species]=now+VisualMemoryPressure.FailureBackoffUs;memory.AllocationFailed(peak,now);}
         return allocationFailure;

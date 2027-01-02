@@ -10,8 +10,7 @@ enum { TOWN_WATER_SIDE=64,TOWN_WATER_MAP_BYTES=8192,TOWN_WATER_SETTINGS=12,
 static int town_optics_slopes,town_optics_lookup,town_optics_capture;
 static int town_optics_active,town_optics_scope,town_optics_capture_valid;
 static int town_optics_source_w,town_optics_source_h,town_optics_attempt_w,town_optics_attempt_h;
-static int town_optics_copies,town_optics_bumps,town_optics_refractions,town_optics_fallbacks;
-static int town_optics_stages,town_optics_indirect,town_optics_features,town_optics_base,town_optics_failures;
+static int town_optics_allocation_failed;
 static unsigned town_optics_part,town_optics_captured_part;
 static float town_optics_settings[TOWN_WATER_SETTINGS];
 static int town_optics_sunlight,town_optics_environment=0xffffff;
@@ -64,9 +63,10 @@ int animaltown_water_initialize(DndArray *slopes){
     dnd_draw_backend_flush(pixels,TOWN_WATER_MAP_BYTES,2);
     return 1;
 failed:
-    town_optics_failures++;animaltown_water_shutdown();return 0;
+    animaltown_water_shutdown();return 0;
 }
 int animaltown_water_prepare(DndArray *settings,int active,int sunlight,int environment){
+    town_optics_allocation_failed=0;
     if(dnd_device_active()||dnd_raw_depth())return 0;
     town_optics_capture_valid=0;town_optics_scope=0;
     if(!active){town_optics_active=0;town_optics_retire_capture();dnd_draw_backend_invalidate_cache();return 0;}
@@ -90,14 +90,13 @@ int animaltown_water_prepare(DndArray *settings,int active,int sunlight,int envi
         if(w>=8&&h>=8&&w<=640&&h<=528&&!((w|h)&7)&&w*h/2<=TOWN_WATER_MAX_CAPTURE_BYTES){
             town_optics_capture=dnd_texture_allocate_native(w/2,h/2,GX_TF_RGB565,1);
             if(town_optics_capture){town_optics_source_w=w;town_optics_source_h=h;}
-            else town_optics_failures++;
+            else town_optics_allocation_failed=1;
         }
     }
     dnd_draw_backend_invalidate_cache();return town_optics_capture?3:1;
 }
 int animaltown_water_begin(void){
     town_optics_scope=town_optics_capture_valid=0;
-    town_optics_features=town_optics_stages=town_optics_indirect=town_optics_base=0;
     town_optics_part=(town_optics_part+1u)&0x7fffffffu;if(!town_optics_part)town_optics_part=1;
     town_optics_captured_part=0;dnd_draw_backend_invalidate_cache();return town_optics_active;
 }
@@ -116,7 +115,7 @@ int animaltown_water_capture(void){
      * full logical capture, then CopyTex(false), PixModeSync, DrawDone and
      * texture-cache invalidation. Full logical projection remains correct. */
     dnd_draw_backend_copy(&texture,0,0,town_optics_source_w,town_optics_source_h);
-    town_optics_capture_valid=1;town_optics_captured_part=town_optics_part;town_optics_copies++;
+    town_optics_capture_valid=1;town_optics_captured_part=town_optics_part;
     dnd_draw_backend_invalidate_cache();return 1;
 }
 int animaltown_water_stats(int kind){
@@ -125,18 +124,15 @@ int animaltown_water_stats(int kind){
     switch(kind){
         case 0:return (town_optics_slopes?8192:0)+(town_optics_lookup?8192:0)+(capture?(int)texture.bytes:0);
         case 1:return town_optics_capture_valid&&town_optics_captured_part==town_optics_part;
-        case 2:return town_optics_copies;case 3:return town_optics_bumps;case 4:return town_optics_refractions;
-        case 5:return town_optics_fallbacks;case 6:return town_optics_stages;case 7:return town_optics_indirect;
         case 8:return capture?texture.width:0;case 9:return capture?texture.height:0;
         case 10:return town_optics_slopes&&town_optics_lookup;case 11:return town_optics_scope;
         case 12:return town_optics_source_w;case 13:return town_optics_source_h;
         case 14:return (int)town_optics_part;case 15:return (int)town_optics_captured_part;
-        case 16:return town_optics_features;case 17:return town_optics_base;case 18:return town_optics_failures;
+        case 18:return town_optics_allocation_failed;
         case 19:return town_optics_sunlight;case 20:return town_optics_environment;
         default:return 0;
     }
 }
-float animaltown_water_setting(int index){return index>=0&&index<TOWN_WATER_SETTINGS?town_optics_settings[index]:0;}
 static void town_water_optics_clear(uint32_t rgba){town_optics_clear=rgba;}
 
 static void town_optics_alpha(int stage,int d,int dest){
@@ -177,11 +173,10 @@ static void town_water_optics_apply(const DndDrawMaterial *material,const float 
         GX_SetAlphaCompare(GX_GREATER,0,GX_AOP_AND,GX_ALWAYS,0);return;
     }
     if(town_optics_scope!=2)return;
-    town_optics_base=base;town_optics_stages=base;town_optics_features=0;town_optics_indirect=effect&&effect->indirect_strength?1:0;
     DndDrawTexture slopes,lookup,capture;
     if(!town_optics_active||!effect||count!=4||effect->uniforms!=2||!effect->indirect_strength||
        (material->flags&3)!=1||!(material->flags&8)||!material->secondary||base>8||
-       dnd_texture_resolve(town_optics_slopes,&slopes)<0||dnd_texture_resolve(town_optics_lookup,&lookup)<0){town_optics_fallbacks++;return;}
+       dnd_texture_resolve(town_optics_slopes,&slopes)<0||dnd_texture_resolve(town_optics_lookup,&lookup)<0){return;}
     int refract=town_optics_capture_valid&&town_optics_captured_part==town_optics_part&&
         dnd_texture_resolve(town_optics_capture,&capture)==0;
     const float *p=town_optics_settings;
@@ -226,7 +221,6 @@ static void town_water_optics_apply(const DndDrawMaterial *material,const float 
     GX_SetTevAlphaIn((u8)stage,GX_CA_ZERO,GX_CA_TEXA,GX_CA_KONST,GX_CA_ZERO);
     GX_SetTevAlphaOp((u8)stage++,GX_TEV_ADD,GX_TB_ZERO,GX_CS_SCALE_1,GX_TRUE,GX_TEVREG2);
     town_optics_stage(stage++,GX_TEXCOORD_NULL,GX_TEXMAP_NULL,GX_CC_CPREV,GX_CC_C2,GX_CC_A2,GX_CC_ZERO,GX_TEVPREV);
-    town_optics_features=1|(p[11]>0?2:0);town_optics_bumps++;
     if(refract){
         town_optics_stage(stage,GX_TEXCOORD6,GX_TEXMAP5,GX_CC_ZERO,GX_CC_ZERO,GX_CC_ZERO,GX_CC_TEXC,GX_TEVREG0);
         GX_SetTevIndirect((u8)stage,GX_INDTEXSTAGE0,GX_ITF_8,GX_ITB_TU,GX_ITM_2,GX_ITW_OFF,GX_ITW_OFF,GX_FALSE,GX_FALSE,GX_ITBA_OFF);
@@ -244,10 +238,9 @@ static void town_water_optics_apply(const DndDrawMaterial *material,const float 
         town_optics_stage(stage,GX_TEXCOORD_NULL,GX_TEXMAP_NULL,GX_CC_C0,GX_CC_CPREV,GX_CC_RASA,GX_CC_ZERO,GX_TEVPREV);
         GX_SetTevKAlphaSel((u8)stage,GX_TEV_KASEL_1);town_optics_alpha(stage++,GX_CA_KONST,GX_TEVPREV);
         GX_SetBlendMode(GX_BM_NONE,GX_BL_ONE,GX_BL_ZERO,GX_LO_CLEAR);
-        town_optics_features|=4;town_optics_refractions++;
     }else{
         /* The lookup alpha belongs to optics, never to surface coverage. */
-        town_optics_alpha(stage-1,GX_CA_RASA,GX_TEVPREV);town_optics_fallbacks++;
+        town_optics_alpha(stage-1,GX_CA_RASA,GX_TEVPREV);
     }
-    GX_SetNumTevStages((u8)stage);town_optics_stages=stage;town_optics_indirect=3;
+    GX_SetNumTevStages((u8)stage);
 }

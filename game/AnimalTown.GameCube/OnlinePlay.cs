@@ -603,8 +603,8 @@ internal sealed partial class OnlinePlay:IDisposable
         using var export=new SaveRepository(storage).OpenCheckpointExport(home);using var hash=new OnlineCheckpointHash();var buffer=new byte[16384];int count;
         while(true)
         {
-            FrameProfile.BeginSetupFrame();count=export.Read(buffer,0,buffer.Length);
-            if(count==0){FrameProfile.CancelOpenFrame();break;}
+            count=export.Read(buffer,0,buffer.Length);
+            if(count==0)break;
             hash.Append(buffer,0,count);Ui.Present(serviceTick);
         }
         Array.Clear(buffer,0,buffer.Length);return hash.Complete();
@@ -618,7 +618,6 @@ internal sealed partial class OnlinePlay:IDisposable
             var storage=new CardSaveStorage(card,File.ReadAllBytes(ContentPaths.Asset("savebanner.rgb5a3")),File.ReadAllBytes(ContentPaths.Asset("saveicon.rgb5a3")),SaveCards.Device,home);
             repository=new SaveRepository(storage);
             home=download.Publish(repository,home);home.HostedCommerceLocked=true;session.RestoreOnlineHome(home);
-            FrameProfile.QualificationEvent(4,unchecked((uint)download.Position),(uint)repository.PublicationStage);
         }
         catch(Exception error)
         {
@@ -640,13 +639,11 @@ internal sealed partial class OnlinePlay:IDisposable
     }
     void Connect(OnlinePlayVisit visit,bool reconnect=false)
     {
-        // Let ordinary input (including capture controls) run after world
+        // Allow cancellation after world
         // disposal and before even the first synchronous connection work.
         Ui.Set("Travelling","Keep your home card in "+SaveCards.Slot,reconnect?"Reconnecting… Your accepted actions will be recovered.":"Connecting to the town…",null,"B: cancel safely");
-        ControllerState initialPad;
-        do{initialPad=Ui.Present(serviceTick);}while(FrameProfile.InputConsumed);
+        ControllerState initialPad=Ui.Present(serviceTick);
         if(initialPad.B.WasPressed)throw new OperationCanceledException();
-        FrameProfile.BeginSetupOperation();
         DebugOverlay.WriteLine(reconnect?"ANIMALTOWN ONLINE RECONNECT BEGIN":"ANIMALTOWN ONLINE CONNECT BEGIN");
         if(session.OnlineCredentials!.AccessExpiresAt<Clock.Timestamp+30000000)
         {
@@ -675,16 +672,10 @@ internal sealed partial class OnlinePlay:IDisposable
         long deadline=Clock.Timestamp+30000000;
         while(visit.World==null||visit.State.NeedsSnapshot||visit.Recovering||connection.Epoch==0||!connection.TryGetActor(connection.LocalSlot,out _))
         {
-            FrameProfile.BeginSetupFrame();Tick(visit);
+            Tick(visit);
             if(!visit.Connected||Clock.Timestamp>=deadline)throw new IOException("online-connection-interrupted");Ui.Present();
         }
         DebugOverlay.WriteLine("ANIMALTOWN ONLINE WORLD SYNC READY");
-        if(FrameProfile.RecordingSetup)
-        {
-            // Finish the final synchronous setup interval, then preserve this
-            // capture before gameplay can contribute another presentation.
-            Ui.Present();FrameProfile.FreezeSetupCapture();
-        }
     }
     void Play(string host,string membership)
     {
@@ -770,8 +761,7 @@ internal sealed partial class OnlinePlay:IDisposable
     }
     static void Tick(OnlinePlayVisit visit)
     {
-        long at=FrameProfile.BeginOnline();
-        try{visit.Tick(default);}finally{FrameProfile.EndOnline(at);}
+        visit.Tick(default);
     }
     static string Describe(Exception error)
     {

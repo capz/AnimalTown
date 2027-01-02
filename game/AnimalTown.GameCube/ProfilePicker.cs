@@ -11,7 +11,7 @@ internal static class ProfilePicker
     internal static bool Run(TownSession session,DevConfig config)
     {
         if(session.State.Visiting)return true;
-        bool performance=DebugOverlay.PerformanceVisible,text=DebugOverlay.TextVisible;
+        bool text=DebugOverlay.TextVisible;
         try{
             string status="";
             while(true){
@@ -31,13 +31,13 @@ internal static class ProfilePicker
                 if(OfflineTravelRecovery.Run(session))return true;
                 status="Trip kept. Choose another resident, or X to recover.";
             }
-        }finally{DebugOverlay.PerformanceVisible=performance;DebugOverlay.TextVisible=text;}
+        }finally{DebugOverlay.TextVisible=text;}
     }
     private static int Choose(TownSession session,string status)
     {
         using var view=new ProfilePickerUi(session.State,session.Loaded);var navigation=new MenuNavigation();view.Status=status;
         while(true){
-            DebugOverlay.PerformanceVisible=false;DebugOverlay.TextVisible=false;
+            DebugOverlay.TextVisible=false;
             view.Draw();RuntimeOptions.Wait();
             Controller.Update();var pad=Controller.GetState(0);int direction=navigation.Read(view.Modal==0?"villager-profile":"delete-profile",0,pad.Stick.X,pad.Stick.Y,(int)pad.PressedButtons,Clock.Timestamp,true);
             if(view.Modal==ProfilePickerUi.Failure){if(pad.A.WasPressed||pad.B.WasPressed||pad.Start.WasPressed)return 0;continue;}

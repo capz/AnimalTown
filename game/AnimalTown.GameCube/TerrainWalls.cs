@@ -34,11 +34,8 @@ internal sealed class TerrainWalls
     private Town? town;private float x,z;private int version=-1,materials=-1;private bool gallery;
     private readonly CylinderPose[] rows=new CylinderPose[TerrainStream.Height+1];
     private int rowBase=int.MinValue;
-    internal int Triangles=>total/3;
     internal ulong GroundMask {get;private set;}
     internal ulong LipMask {get;private set;}
-    internal int SoilTriangles=>soilUsed/3;
-    internal int LipTriangles(int slot)=>(lips?[slot]?.Used??0)/3;
     internal Mesh? LipMesh(int slot){var lip=lips?[slot];return lip==null||lip.Used==0?null:lip.Buffer?.Mesh;}
     internal CliffCullResult SoilCull(CliffVisibility view)=>soilBounds.Cull(view);
     internal CliffCullResult LipCull(int slot,CliffVisibility view)
@@ -105,16 +102,16 @@ internal sealed class TerrainWalls
         revision++;GroundMask=LipMask=0;
         if(splitLips)for(int n=0;n<soilUsed;n+=3)Include(ref soilBounds,soil,n);
         if(soilUsed>0)shared.Prepare();
-        if(soilUsed>0)soilMesh!.Commit(soilUsed,revision,FrameProfile.Counters);
+        if(soilUsed>0)soilMesh!.Commit(soilUsed,revision);
         else if(soilMesh!=null){soilMesh.Dispose();soilMesh=null;soil=new VertexPositionColorTexture[0];}
         for(int i=0;i<used.Length;i++){
             if(splitLips&&used[i]>0)SeparateLips(i);
             var lip=lips?[i];
             if(lip!=null){
-                if(lip.Used>0){LipMask|=1UL<<i;lip.Buffer!.Commit(lip.Used,revision,FrameProfile.Counters);}
+                if(lip.Used>0){LipMask|=1UL<<i;lip.Buffer!.Commit(lip.Used,revision);}
                 else{lip.Dispose();lips![i]=null;}
             }
-            if(used[i]>0){GroundMask|=1UL<<i;groundMesh[i]!.Commit(used[i],revision,FrameProfile.Counters);}
+            if(used[i]>0){GroundMask|=1UL<<i;groundMesh[i]!.Commit(used[i],revision);}
             else if(groundMesh[i]!=null){groundMesh[i]!.Dispose();groundMesh[i]=null;ground[i]=null;}
         }
     }
@@ -174,22 +171,22 @@ internal sealed class TerrainWalls
             if(lip.Buffer==null||lip.Buffer.MaximumVertices!=lipCount){
                 lip.Dispose();lip.Buffer=new DynamicMeshBuffer(lipCount);
             }
-            lip.Data=GeometryStaging.Reserve(lip.Buffer,lip.Data,0,lipCount,FrameProfile.Counters);
+            lip.Data=GeometryStaging.Reserve(lip.Buffer,lip.Data,0,lipCount);
             if(lip.Data.Length!=lipCount){lip.Dispose();return;}
             // The original combined allocation cannot remain as a padded
             // cap draw: culling the lip would save no submitted vertices.
             // Keep this experiment only if the final capacities do not exceed
             // the old combined submission, even when both parts are visible.
             caps=new DynamicMeshBuffer(Capacity);
-            var capData=caps.Reserve(capCount,FrameProfile.Counters);
+            var capData=caps.Reserve(capCount);
             if(capData.Length+lipCount>data.Length){caps.Dispose();lip.Dispose();return;}
             Array.Copy(data,0,capData,0,capCount);
             Array.Copy(data,capCount,lip.Data,0,lipCount);
             for(int n=0;n<lipCount;n+=3)Include(ref lip.Bounds,lip.Data,n);
             // Upload both optional parts before touching the original batch.
             // If allocation fails, the original chronological draw is intact.
-            lip.Buffer.Commit(lipCount,revision,FrameProfile.Counters);
-            caps.Commit(capCount,revision,FrameProfile.Counters);
+            lip.Buffer.Commit(lipCount,revision);
+            caps.Commit(capCount,revision);
             groundMesh[slot]!.Dispose();groundMesh[slot]=caps;ground[slot]=capData;caps=null;
             lip.Used=lipCount;used[slot]=capCount;
         }catch(OutOfMemoryException){caps?.Dispose();lip.Dispose();}
@@ -242,12 +239,12 @@ internal sealed class TerrainWalls
             else{int written=used[slot];var data=ground[slot]=GeometryStaging.ReserveArchive(ground[slot],written,written+3);data[written++]=a;data[written++]=b;data[written++]=c;used[slot]=written;}
             return;
         }
-        if(slot<0){if(soilMesh==null)soilMesh=new DynamicMeshBuffer(3072);soil=GeometryStaging.Reserve(soilMesh,soil,soilUsed,soilUsed+3,FrameProfile.Counters);soil[soilUsed++]=a;soil[soilUsed++]=b;soil[soilUsed++]=c;return;}
+        if(slot<0){if(soilMesh==null)soilMesh=new DynamicMeshBuffer(3072);soil=GeometryStaging.Reserve(soilMesh,soil,soilUsed,soilUsed+3);soil[soilUsed++]=a;soil[soilUsed++]=b;soil[soilUsed++]=c;return;}
         int at=used[slot];if(groundMesh[slot]==null){
             for(int old=0;old<used.Length;old++)if(used[old]==0&&groundMesh[old]!=null){groundMesh[slot]=groundMesh[old];ground[slot]=ground[old];groundMesh[old]=null;ground[old]=null;break;}
             if(groundMesh[slot]==null)groundMesh[slot]=new DynamicMeshBuffer(Capacity);
         }
-        var buffer=ground[slot]=GeometryStaging.Reserve(groundMesh[slot]!,ground[slot]??new VertexPositionColorTexture[0],at,at+3,FrameProfile.Counters);
+        var buffer=ground[slot]=GeometryStaging.Reserve(groundMesh[slot]!,ground[slot]??new VertexPositionColorTexture[0],at,at+3);
         buffer[at++]=a;buffer[at++]=b;buffer[at++]=c;used[slot]=at;
     }
     private void Edge(GameState state,TerrainRenderer floor,int cx,int cz,int ax,int az,int bx,int bz,int nx,int nz)

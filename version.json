@@ -2234,6 +2234,15 @@
         "Use the matching Hypercube renderer and asset converter.",
         "Verify the native loader, model memory limits and controller input with the updated test suite."
       ]
+    },
+    {
+      "id": "mem1-compact-runtime",
+      "lines": [
+        "Free more memory for play, saves and starting the updater.",
+        "Share runtime checks and compact temporary references on GameCube.",
+        "Keep save space protected and stream large legacy mail records in pages.",
+        "Use /stats on and /stats off in local debug chat for the SDK overlay."
+      ]
     }
   ]
 }

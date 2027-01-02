@@ -26,7 +26,6 @@ internal sealed class WaterRenderer
     private CylinderRows rows=null!;
     private bool deepSea;
     private Color32 deepTint;
-    internal int Triangles=>(surfaceCount+oceanCount+foamCount)/3+Bed.Triangles;
     internal Mesh? SurfaceMesh=>surfaceCount==0?null:surfaceMesh?.Mesh;
     internal Mesh? OceanMesh=>oceanCount==0?null:oceanMesh?.Mesh;
     internal Mesh? FoamMesh=>foamCount==0?null:foamMesh?.Mesh;
@@ -69,11 +68,11 @@ internal sealed class WaterRenderer
         Bed.Finish();
         if(archiveOnly)return;
         revision++;
-        if(surfaceCount>0)surfaceMesh!.Commit(surfaceCount,revision,FrameProfile.Counters);
+        if(surfaceCount>0)surfaceMesh!.Commit(surfaceCount,revision);
         else if(surfaceMesh!=null){surfaceMesh.Dispose();surfaceMesh=null;surface=new VertexPositionColorTexture[0];}
-        if(oceanCount>0)oceanMesh!.Commit(oceanCount,revision,FrameProfile.Counters);
+        if(oceanCount>0)oceanMesh!.Commit(oceanCount,revision);
         else if(oceanMesh!=null){oceanMesh.Dispose();oceanMesh=null;ocean=new VertexPositionColorTexture[0];}
-        if(foamCount>0)foamMesh!.Commit(foamCount,revision,FrameProfile.Counters);
+        if(foamCount>0)foamMesh!.Commit(foamCount,revision);
         else if(foamMesh!=null){foamMesh.Dispose();foamMesh=null;foam=new VertexPositionColorTexture[0];}
     }
     internal void Archive(int section)
@@ -108,7 +107,7 @@ internal sealed class WaterRenderer
         bool sea=!isFoam&&(deepSea||WaterTerrain.IsSea(state.Town,cx,cz));
         if(!archiveOnly&&!isFoam){if(sea&&oceanMesh==null)oceanMesh=new DynamicMeshBuffer(TerrainStream.Width*TerrainStream.Height*6);
             if(!sea&&surfaceMesh==null)surfaceMesh=new DynamicMeshBuffer(TerrainStream.Width*TerrainStream.Height*6);}
-        buffer=archiveOnly?GeometryStaging.ReserveArchive(buffer,used,used+6):GeometryStaging.Reserve(isFoam?foamMesh!:sea?oceanMesh!:surfaceMesh!,buffer,used,used+6,FrameProfile.Counters);
+        buffer=archiveOnly?GeometryStaging.ReserveArchive(buffer,used,used+6):GeometryStaging.Reserve(isFoam?foamMesh!:sea?oceanMesh!:surfaceMesh!,buffer,used,used+6);
         var a=Vertex(cx,cz,ax,az,isFoam);var b=Vertex(cx,cz,bx,bz,isFoam);var d=Vertex(cx,cz,dx,dz,isFoam);var e=Vertex(cx,cz,ex,ez,isFoam);
         buffer[used++]=a;buffer[used++]=b;buffer[used++]=d;buffer[used++]=a;buffer[used++]=d;buffer[used++]=e;
     }

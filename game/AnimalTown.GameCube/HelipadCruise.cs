@@ -12,7 +12,7 @@ internal sealed class HelipadCruise : IDisposable,Hypercube.GameCube.IFrameScene
     private readonly Renderer renderer=new Renderer(GraphicsDevice.Default);
     private readonly Camera camera=new Camera(53.54f,0,.1f,42);
     private readonly long started=Clock.Timestamp;
-    private readonly bool performance=DebugOverlay.PerformanceVisible,text=DebugOverlay.TextVisible;
+    private readonly bool text=DebugOverlay.TextVisible;
     private readonly int direction;
     private long now,exitAt;
 
@@ -38,7 +38,7 @@ internal sealed class HelipadCruise : IDisposable,Hypercube.GameCube.IFrameScene
 
     public void SubmitFramePart()
     {
-        DebugOverlay.PerformanceVisible=false;DebugOverlay.TextVisible=false;
+        DebugOverlay.TextVisible=false;
         float age=(now-started)/1000000f;
         float crossing=Math.Min(1,(now-started)/(float)MinimumCruise);
         float exit=exitAt==0?0:Math.Min(1,(now-exitAt)/(float)ExitTime);
@@ -57,6 +57,6 @@ internal sealed class HelipadCruise : IDisposable,Hypercube.GameCube.IFrameScene
     public void Dispose()
     {
         art.Dispose();
-        DebugOverlay.PerformanceVisible=performance;DebugOverlay.TextVisible=text;
+        DebugOverlay.TextVisible=text;
     }
 }

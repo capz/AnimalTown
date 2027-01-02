@@ -1,43 +1,10 @@
 /* Game-owned patch to the pinned runtime. Keep the physical block chain for
  * tracing; free blocks link through their unused payload. No per-block overhead
  * is added. Only collection coalesces blocks and rebuilds the free chain. */
-#include "native-frame-counters.h"
-#ifdef GEKKO
-#include <ogc/system.h>
-#endif
-#if defined(ANIMALTOWN_MEMORY_DIAGNOSTICS) && defined(GEKKO)
-#include "dnd_timing.h"
-static void town_gc_finished(DndManagedHeap *heap,uint32_t start) {
-    /* A single collection is shorter than one 32-bit microsecond wrap.
-     * Saturate the cumulative counter so a long session never rewinds. */
-    uint32_t elapsed=(uint32_t)dnd_timing_now()-start;
-    if(elapsed>heap->qualification_gc_max_us)heap->qualification_gc_max_us=elapsed;
-    uint32_t total=heap->qualification_gc_us;
-    heap->qualification_gc_us=elapsed>UINT32_MAX-total?UINT32_MAX:total+elapsed;
-}
-static DND_COLD void town_managed_refusal(DndManagedHeap *heap,size_t bytes) {
-    /* A fatal request may never reach the next sparse sample. Read the
-     * post-collection state without retrying or exposing the reserved tail. */
-    uint32_t q[24];
-    animaltown_managed_diagnostics(heap,q);
-    SYS_Report("ANIMALTOWN MANAGED OOM request %u flags %u ordinary %u largest %u protected %u save_largest %u tail %u holes %u collections %u\n",
-        (unsigned)bytes,(unsigned)q[1],(unsigned)q[16],(unsigned)q[6],(unsigned)q[19],
-        (unsigned)q[7],(unsigned)q[17],(unsigned)q[18],(unsigned)q[20]);
-}
-#endif
-static uint32_t town_heap_epoch;
-static uint32_t next_heap_epoch(void) {
-    uint32_t previous=__atomic_load_n(&town_heap_epoch,__ATOMIC_RELAXED);
-    for(;;){
-        if(previous==UINT32_MAX)return 0; /* Exhaustion invalidates telemetry. */
-        if(__atomic_compare_exchange_n(&town_heap_epoch,&previous,previous+1,0,__ATOMIC_RELAXED,__ATOMIC_RELAXED))return previous+1;
-    }
-}
 static DndHeapBlock *free_next(DndHeapBlock *b) { DndHeapBlock *n;memcpy(&n,block_object(b),sizeof(n));return n; }
 static void free_link(DndHeapBlock *b,DndHeapBlock *n) { memcpy(block_object(b),&n,sizeof(n)); }
 static void rebuild_free_list(DndManagedHeap *heap) {
     heap->free_list=NULL;heap->allocation_tail=NULL;
-    size_t occupied=0;
     DndHeapBlock *previous=NULL;
     uint8_t *end=heap->start+heap->used;
     // The pinned SDK borrows each marked block's next pointer for its mark
@@ -60,11 +27,10 @@ static void rebuild_free_list(DndManagedHeap *heap) {
                 break;
             }
             free_link(b,NULL);if(previous)free_link(previous,b);else heap->free_list=b;previous=b;
-        }else occupied+=block_header_size()+b->size;
+        }
         b->next=next<end?(DndHeapBlock*)next:NULL;
         heap->allocation_tail=b;at=next;
     }
-    heap->qualification_occupied=occupied;
 }
 static DndObject *prepare_block(DndManagedHeap *heap,DndHeapBlock *b,const DndType *type,size_t bytes) {
     size_t original=b->size,minimum_tail=block_header_size()+align8(sizeof(DndObject)+8);
@@ -88,117 +54,130 @@ static DndObject *prepare_block(DndManagedHeap *heap,DndHeapBlock *b,const DndTy
         }
     }
     b->free=b->marked=0;DndObject *object=block_object(b);memset(object,0,b->size);object->type=type;
-    heap->qualification_occupied+=block_header_size()+b->size;
-    if(heap->qualification_occupied>heap->qualification_peak)heap->qualification_peak=heap->qualification_occupied;
-    if(heap->used>town_frame_counters.heap_peak)town_frame_counters.heap_peak=(uint32_t)heap->used;
-    town_count_managed_allocation();TOWN_COUNT(TOWN_ALLOCATIONS);return object;
+    return object;
 }
-// Keep one contiguous economic-record buffer inside the existing six-MiB
-// game heap. Renderer reloads must not pepper it with small retained objects.
-// Other heap sizes retain the ordinary allocator used by SDK fixtures.
-static size_t save_reserve_payload(DndManagedHeap *heap) {
-    return heap->capacity==6u*1024u*1024u?26u*65536u:0;
+
+/* The game heap is one boot allocation. Its final 512 KiB, including the
+ * physical block header, belongs to one explicitly requested save array.
+ * SDK fixtures of other sizes retain their ordinary size classes. */
+#define TOWN_GAME_HEAP (5248u*1024u)
+#define TOWN_SAVE_SPAN (512u*1024u)
+static size_t ordinary_limit(const DndManagedHeap *heap) {
+    return heap->capacity==TOWN_GAME_HEAP?heap->capacity-TOWN_SAVE_SPAN:heap->capacity;
 }
-static uint8_t *save_boundary(DndManagedHeap *heap) {
-    size_t reserve=save_reserve_payload(heap);
-    return heap->start+heap->capacity-(reserve?block_header_size()+reserve:0);
-}
-static int save_sized(DndManagedHeap *heap,size_t bytes) {
-    size_t reserve=save_reserve_payload(heap);return reserve&&bytes>=1048576u&&bytes<=reserve;
-}
-static void expose_unused_tail(DndManagedHeap *heap) {
-    size_t remaining=heap->capacity-heap->used;
-    if(remaining<block_header_size()+align8(sizeof(DndObject)+8))return;
+static DndHeapBlock *append_block(DndManagedHeap *heap,size_t payload) {
     DndHeapBlock *b=(DndHeapBlock*)(heap->start+heap->used);
-    memset(b,0,block_header_size());b->free=1;b->size=(uint32_t)(remaining-block_header_size());
+    memset(b,0,block_header_size());b->size=(uint32_t)payload;
     if(heap->allocation_tail)((DndHeapBlock*)heap->allocation_tail)->next=b;else heap->blocks=b;
-    heap->allocation_tail=b;heap->used=heap->capacity;free_link(b,heap->free_list);heap->free_list=b;
+    heap->allocation_tail=b;heap->used+=block_header_size()+payload;
+    return b;
 }
 static DndObject *allocate_from_free(DndManagedHeap *heap,const DndType *type,size_t bytes) {
-    size_t reserve=save_reserve_payload(heap),minimum=block_header_size()+align8(sizeof(DndObject)+8);
-    uint8_t *boundary=save_boundary(heap);int prefer_reserve=save_sized(heap,bytes);
-    // First try the dedicated large-buffer range, then the ordinary range.
-    // Small/medium objects never occupy the dedicated range, even at a full
-    // heap extent. Collection may merge free blocks across the boundary; split
-    // the chosen block back into address ranges without moving live objects.
-    for(int area=0;area<(prefer_reserve?2:1);area++){
-        int reserved=prefer_reserve&&area==0;
-        DndHeapBlock *previous=NULL,*best=NULL,*best_previous=NULL;size_t best_size=SIZE_MAX;
-        for(DndHeapBlock *b=heap->free_list;b;previous=b,b=free_next(b)){
-            TOWN_COUNT(TOWN_FREE_SEARCHES);uint8_t *begin=(uint8_t*)b,*end=begin+block_header_size()+b->size;
-            uint8_t *from=begin,*to=end;
-            if(reserve){
-                if(reserved){if(to<=boundary)continue;if(from<boundary&&boundary-from>=(ptrdiff_t)minimum)from=boundary;}
-                else{if(from>=boundary)continue;if(to>boundary)to=boundary;}
-            }
-            if(to<=from||to-from<(ptrdiff_t)block_header_size())continue;
-            size_t available=(size_t)(to-from)-block_header_size();
-            if(available<bytes||available>=best_size)continue;
-            best=b;best_previous=previous;best_size=available;if(available==bytes)break;
-        }
-        if(!best)continue;
-        if(!reserve&&bytes<262144u&&best->size>=262144u&&block_header_size()+bytes<=heap->capacity-heap->used)return NULL;
-        DndHeapBlock *next=free_next(best);if(best_previous)free_link(best_previous,next);else heap->free_list=next;
-        uint8_t *begin=(uint8_t*)best,*end=begin+block_header_size()+best->size;
-        if(reserve&&begin<boundary&&end>boundary&&boundary-begin>=(ptrdiff_t)minimum){
-            DndHeapBlock *upper=(DndHeapBlock*)boundary;memset(upper,0,block_header_size());
-            upper->size=(uint32_t)(end-boundary-block_header_size());upper->free=1;upper->next=best->next;
-            best->size=(uint32_t)(boundary-begin-block_header_size());best->next=upper;
-            if(heap->allocation_tail==best)heap->allocation_tail=upper;
-            DndHeapBlock *unused=reserved?best:upper;
-            free_link(unused,heap->free_list);heap->free_list=unused;if(reserved)best=upper;
-        }
-        return prepare_block(heap,best,type,bytes);
+    DndHeapBlock *previous=NULL,*best=NULL,*best_previous=NULL;
+    for(DndHeapBlock *b=heap->free_list;b;previous=b,b=free_next(b)){
+        if(b->size<bytes||(best&&b->size>=best->size))continue;
+        best=b;best_previous=previous;if(b->size==bytes)break;
     }
-    return NULL;
+    if(!best)return NULL;
+    if(heap->capacity!=TOWN_GAME_HEAP&&bytes<262144u&&best->size>=262144u&&
+       block_header_size()+bytes<=heap->capacity-heap->used)return NULL;
+    DndHeapBlock *next=free_next(best);
+    if(best_previous)free_link(best_previous,next);else heap->free_list=next;
+    return prepare_block(heap,best,type,bytes);
+}
+static DndObject *try_allocate(DndManagedHeap *heap,const DndType *type,size_t bytes) {
+    DndObject *object=allocate_from_free(heap,type,bytes);
+    if(object)return object;
+    size_t limit=ordinary_limit(heap);
+    if(heap->used>limit||block_header_size()+bytes>limit-heap->used)return NULL;
+    /* Once a resident graph is established, place large temporary arrays
+     * at the high end of a fresh range. Later small roots then grow up from
+     * the bottom instead of cutting that range into two undersized holes. */
+    if(bytes>=1048576u&&heap->used>=1048576u&&!heap->free_list&&
+       limit-heap->used>=2*(uint64_t)(bytes+block_header_size())){
+        DndHeapBlock *range=append_block(heap,limit-heap->used-block_header_size());
+        range->free=1;
+        return prepare_block(heap,range,type,bytes);
+    }
+    return prepare_block(heap,append_block(heap,bytes),type,bytes);
 }
 static DndObject *allocate(DndManagedHeap *heap,const DndType *type,size_t bytes) {
     if(!heap||!type)return NULL;
-    if(bytes>SIZE_MAX-7u||bytes>UINT32_MAX-7u){dnd_exception_throw(DND_EXCEPTION_OUT_OF_MEMORY,"Managed allocation size overflow.");return NULL;}
+    if(bytes>SIZE_MAX-7u-block_header_size()||bytes>UINT32_MAX-7u){
+        dnd_exception_throw(DND_EXCEPTION_OUT_OF_MEMORY,"Managed allocation size overflow.");return NULL;
+    }
     bytes=align8(bytes<sizeof(DndObject)?sizeof(DndObject):bytes);
     size_t requested=bytes;
-    // Ordinary heaps use 64-KiB classes for growing terrain/save buffers.
-    // The six-MiB heap has a dedicated reusable range instead: keeping exact
-    // sizes there avoids wasting up to 64 KiB per concurrent validation buffer
-    // in the normal range. Logical array/string lengths are always exact.
-    if(!save_reserve_payload(heap)&&bytes>=262144u&&bytes<=UINT32_MAX-65535u)bytes=(bytes+65535u)&~(size_t)65535u;
+    if(heap->capacity!=TOWN_GAME_HEAP&&bytes>=262144u&&bytes<=UINT32_MAX-65535u)
+        bytes=(bytes+65535u)&~(size_t)65535u;
     if(gc_stress&&heap->blocks)dnd_gc_collect(heap,NULL);
-    if(save_sized(heap,bytes))expose_unused_tail(heap);
-    DndObject *object=allocate_from_free(heap,type,bytes);if(object)goto allocated;
-    size_t total=block_header_size()+bytes;
-    size_t limit=(size_t)(save_boundary(heap)-heap->start);
-    if(heap->used>limit||total>limit-heap->used){
-        dnd_gc_collect(heap,NULL);if(save_sized(heap,bytes)){expose_unused_tail(heap);}object=allocate_from_free(heap,type,bytes);if(object)goto allocated;
-        if(heap->used>limit||total>limit-heap->used){
-            // Size-class padding must never reject a payload that actually fits.
-            bytes=requested;total=block_header_size()+bytes;
-            if(save_sized(heap,bytes)){expose_unused_tail(heap);}object=allocate_from_free(heap,type,bytes);if(object)goto allocated;
-            if(heap->used>limit||total>limit-heap->used){
-#if defined(ANIMALTOWN_MEMORY_DIAGNOSTICS) && defined(GEKKO)
-                town_managed_refusal(heap,bytes);
-#elif defined(GEKKO)
-                size_t largest=0,free_bytes=heap->capacity-heap->used;
-                for(DndHeapBlock *hole=heap->free_list;hole;hole=free_next(hole)){free_bytes+=hole->size;if(hole->size>largest)largest=hole->size;}
-                SYS_Report("ANIMALTOWN MANAGED OOM request %u extent %u capacity %u free %u largest %u collections %u\n",(unsigned)bytes,(unsigned)heap->used,(unsigned)heap->capacity,(unsigned)free_bytes,(unsigned)largest,(unsigned)heap->collections);
-#endif
-                dnd_exception_throw(DND_EXCEPTION_OUT_OF_MEMORY,"Managed heap exhausted.");return NULL;
-            }
-        }
+    DndObject *object=try_allocate(heap,type,bytes);
+    if(object)return object;
+    dnd_gc_collect(heap,NULL);
+    object=try_allocate(heap,type,bytes);
+    if(!object&&bytes!=requested)object=try_allocate(heap,type,requested);
+    if(!object){
+        dnd_exception_throw(DND_EXCEPTION_OUT_OF_MEMORY,"Managed heap exhausted.");
     }
-    DndHeapBlock *b=(DndHeapBlock*)(heap->start+heap->used);memset(b,0,block_header_size());b->size=(uint32_t)bytes;
-    if(heap->allocation_tail)((DndHeapBlock*)heap->allocation_tail)->next=b;else heap->blocks=b;
-    heap->allocation_tail=b;heap->used+=total;object=prepare_block(heap,b,type,bytes);
-allocated:
-#ifdef ANIMALTOWN_MEMORY_DIAGNOSTICS
-    /* Count requested payload before class rounding or unsplittable slack.
-     * Save-sized requests can fall back to ordinary storage but are still
-     * eligible for the reserve, so exclude them from ordinary demand. */
-    if(requested>heap->qualification_ordinary_request&&!save_sized(heap,requested))
-        heap->qualification_ordinary_request=(uint32_t)requested;
-#endif
     return object;
 }
-void dnd_managed_heap_init(DndManagedHeap *heap,void *memory,size_t size) {
-    *heap=(DndManagedHeap){.start=memory,.capacity=size,.qualification_epoch=next_heap_epoch()};
+
+/* Only SaveStaging.Allocate reaches this entry point. The returned array
+ * is itself the lease, rooted normally by its writer, pending async job or
+ * reader. No ambient "saving" flag can admit intervening renderer work.
+ * Collect before re-use, including after cancellation or an exception. An
+ * overlapping owner must use ordinary space while the first is still live. */
+DndArray *animaltown_save_array(DndManagedHeap *heap,uint32_t length) {
+    if(heap&&heap->capacity==TOWN_GAME_HEAP&&length>=256u*1024u&&
+       length<=TOWN_SAVE_SPAN-block_header_size()-sizeof(DndArray)){
+        size_t limit=ordinary_limit(heap);
+        if(heap->used>limit||(gc_stress&&heap->blocks))dnd_gc_collect(heap,NULL);
+        if(heap->used<=limit){
+            size_t gap=limit-heap->used;
+            if(gap>=block_header_size()+align8(sizeof(DndObject)+8)){
+                DndHeapBlock *hole=append_block(heap,gap-block_header_size());
+                hole->free=1;free_link(hole,heap->free_list);heap->free_list=hole;
+            }
+            /* Absorb any sub-header remainder. Consume the entire reserved
+             * span as one block so no free block ever straddles the boundary. */
+            DndHeapBlock *b=append_block(heap,heap->capacity-heap->used-block_header_size());
+            b->free=b->marked=0;
+            DndArray *array=(DndArray*)block_object(b);
+            memset(array,0,sizeof(DndArray)+length);
+            ((DndObject*)array)->type=&DND_TYPE_ARRAY;
+            array->length=length;array->element_size=1;array->element_type=&DND_TYPE_BYTE;
+            return array;
+        }
+    }
+    return dnd_managed_array_new_typed(heap,length,1,&DND_TYPE_BYTE,false);
 }
-#include "native-qualification-memory.inc"
+void dnd_managed_heap_init(DndManagedHeap *heap,void *memory,size_t size) {
+    *heap=(DndManagedHeap){.start=memory,.capacity=size};
+}
+
+#if defined(GEKKO) && defined(__powerpc__)
+_Static_assert(offsetof(DndArray,data)==24,"PPC managed byte-array overhead changed");
+#endif
+/* Bound the walk by physical bytes, even if a link cycles. A pending
+ * protected array occupies the very last block, never an ordinary hole. */
+int animaltown_managed_largest_ordinary(DndManagedHeap *heap) {
+    if(!heap||!heap->start||heap->capacity>INT32_MAX||heap->used>heap->capacity||
+       (((uintptr_t)heap->start|heap->used)&7u)||heap->capacity>UINTPTR_MAX-(uintptr_t)heap->start||
+       heap->blocks!=(heap->used?heap->start:NULL))return -1;
+    uintptr_t start=(uintptr_t)heap->start,end=start+heap->used;
+    size_t limit=ordinary_limit(heap),header=block_header_size();
+    size_t available=heap->used<limit?limit-heap->used:0;
+    size_t largest=available>=header?((available-header)&~(size_t)7u):0;
+    size_t remaining=heap->used;
+    for(DndHeapBlock *hole=heap->free_list;hole;hole=free_next(hole)){
+        uintptr_t address=(uintptr_t)hole;
+        if(address<start||address>end||((address-start)&7u)||end-address<header||
+           hole->free!=1||hole->size<sizeof(DndObject)||(hole->size&7u)||
+           hole->size>end-address-header||header+hole->size>remaining)return -1;
+        uintptr_t next=address+header+hole->size;
+        if(next>start+limit||(uintptr_t)hole->next!=(next==end?0:next))return -1;
+        remaining-=header+hole->size;
+        if(hole->size>largest)largest=hole->size;
+    }
+    return largest<align8(sizeof(DndObject))?0:(int)largest;
+}

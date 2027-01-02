@@ -57,7 +57,7 @@ internal sealed class ModelResidency
     private Task? pending;
     private CancellationTokenSource? cancellation;
     private int active=-1;
-    private bool restoring,cancelRequested,hadBacking,stopped;
+    private bool restoring,cancelRequested,stopped,reclaimRequested;
     private bool outdoors,startupWaiting;
     private int playerSpecies;
     internal bool Enabled=true;
@@ -66,13 +66,14 @@ internal sealed class ModelResidency
     internal int TravelHeadroom;
     internal int OnlineSpeciesMask=0;
     internal int VisibleActors=-1,ImminentActors=-1,LookaheadActors=-1;
-    internal int Demotions,Restores,Cancellations,Failures,BackingReleases;
-    internal int WorkSteps,MaxAdvanceUs,MaxAdmissionUs,ReadinessWaits,PortalWaits;
-    internal long AdvanceUs,AdmissionUs,SnapshotBytes,RestoredBytes;
+    // A failed load asks the frame owner to trim unused textures once.
+    internal bool TakeReclaimRequest()
+    {
+        bool requested=reclaimRequested;
+        reclaimRequested=false;
+        return requested;
+    }
     internal int PendingSpecies=>active;
-    internal int RequiredSpeciesCount {get{int count=0;for(int i=0;i<demand.Required.Length;i++)if(demand.Required[i])count++;return count;}}
-    internal void WaitForScene()=>ReadinessWaits++;
-    internal void WaitForPortal()=>PortalWaits++;
     internal bool Required(int species)=>demand.Required[species];
     internal int RequiredActors=>demand.RequiredActors;
     internal int ImminentInstanceActors=>demand.RequiredActors|(Memory?.WaitingPeakBytes>0||ImminentActors<0?0:ImminentActors);
@@ -190,7 +191,7 @@ internal sealed class ModelResidency
             }
         }
         if(active>=0&&!cancelRequested&&(!restoring&&demand.Required[active]||restoring&&(otherPriority<priority[active]||urgent&&!demand.Required[active]))){
-            cancelRequested=true;Cancellations++;cancellation!.Cancel();
+            cancelRequested=true;cancellation!.Cancel();
         }
     }
     internal bool Ready(int species)
@@ -249,19 +250,17 @@ internal sealed class ModelResidency
         if(pending!=null){
             var model=models[active]!;
             for(int steps=0;steps<64&&!pending.IsCompleted&&Clock.Timestamp<deadline;steps++){
-                // Always permit the first grant so an expensive allocation or
-                // urgent restore cannot starve. Further grants use the observed
-                // indivisible cost instead of knowingly overrunning the credit.
-                if(steps>0&&MaxAdvanceUs>deadline-Clock.Timestamp)break;
-                long at=Clock.Timestamp;bool progressed=model.AdvanceResidency();
-                int elapsed=(int)(Clock.Timestamp-at);AdvanceUs+=elapsed;WorkSteps++;if(elapsed>MaxAdvanceUs)MaxAdvanceUs=elapsed;
+                // Allow one step even with a short grant. Leave half the
+                // normal 1 ms credit for another indivisible DMA step.
+                if(steps>0&&deadline-Clock.Timestamp<500)break;
+                bool progressed=model.AdvanceResidency();
                 if(!progressed)break;
             }
             if(!pending.IsCompleted)return false;
             int species=active;bool wasRestore=restoring;bool failed=false;
             try{pending.GetAwaiter().GetResult();}
             catch(OperationCanceledException){ }
-            catch(Exception error){failed=true;Failures++;retryAt[species]=now+RetryDelayUs;Memory?.AllocationFailed(warmPeak[species],now);DebugOverlay.WriteLine("ANIMALTOWN MODEL RESIDENCY RETRY "+species+": "+error.Message);}
+            catch(Exception error){failed=true;reclaimRequested=true;retryAt[species]=now+RetryDelayUs;Memory?.AllocationFailed(warmPeak[species],now);DebugOverlay.WriteLine("ANIMALTOWN MODEL RESIDENCY RETRY "+species+": "+error.Message);}
             cancellation!.Dispose();cancellation=null;pending=null;active=-1;cancelRequested=false;
             if(memoryTicket!=0){if(wasRestore&&model.IsResident)Memory!.Complete(memoryTicket);else Memory!.Cancel(memoryTicket);memoryTicket=0;}
             if(model.IsResident){
@@ -269,11 +268,9 @@ internal sealed class ModelResidency
                 if(wasRestore&&!failed){
                     // The completed restore has published a complete MEM1 copy.
                     // A later demotion can snapshot its package again.
-                    if(model.ReleaseAramBacking())BackingReleases++;
-                    Restores++;RestoredBytes+=model.PackageBytes;
-                    DebugOverlay.WriteLine("ANIMALTOWN MODEL WARM "+species+" aram bytes "+model.AramBytes+" max advance us "+MaxAdvanceUs+" readiness waits "+ReadinessWaits+" portal wait ticks "+PortalWaits);
+                    model.ReleaseAramBacking();
                 }
-            }else if(!failed&&!wasRestore){Demotions++;if(!hadBacking)SnapshotBytes+=model.PackageBytes;DebugOverlay.WriteLine("ANIMALTOWN MODEL COLD "+species+" aram bytes "+model.AramBytes+" native budget bytes "+model.NativeBytes+" max advance us "+MaxAdvanceUs);}
+            }
         }
         return true;
     }
@@ -294,7 +291,7 @@ internal sealed class ModelResidency
     }
     private void ReleaseWarmBacking()
     {
-        for(int i=0;i<models.Length;i++)if(Ready(i)&&models[i]!.AramBytes>0){models[i]!.ReleaseAramBacking();BackingReleases++;return;}
+        for(int i=0;i<models.Length;i++)if(Ready(i)&&models[i]!.AramBytes>0){models[i]!.ReleaseAramBacking();return;}
     }
     private int Candidate(long now,bool startup)
     {
@@ -324,7 +321,7 @@ internal sealed class ModelResidency
             int retained=ColdBytes;
             if(bytes>ColdBudget-retained){
                 // Drop one hot recoverable snapshot, never a cold model's only copy.
-                for(int i=0;i<models.Length;i++)if(i!=candidate&&Ready(i)&&models[i]!.AramBytes>0){models[i]!.ReleaseAramBacking();BackingReleases++;return false;}
+                for(int i=0;i<models.Length;i++)if(i!=candidate&&Ready(i)&&models[i]!.AramBytes>0){models[i]!.ReleaseAramBacking();return false;}
                 retryAt[candidate]=now+RetryDelayUs;return false;
             }
             if(!Aram.IsAvailable){retryAt[candidate]=now+IdleDelayUs;return false;}
@@ -342,12 +339,12 @@ internal sealed class ModelResidency
     {
         stopped=true;
         if(pending==null)return;
-        if(!pending.IsCompleted&&!cancelRequested){cancelRequested=true;Cancellations++;cancellation!.Cancel();}
+        if(!pending.IsCompleted&&!cancelRequested){cancelRequested=true;cancellation!.Cancel();}
         var model=models[active]!;
         while(!pending.IsCompleted)model.AdvanceResidency();
         try{pending.GetAwaiter().GetResult();}
         catch(OperationCanceledException){ }
-        catch(Exception error){Failures++;DebugOverlay.WriteLine("ANIMALTOWN MODEL RESIDENCY SHUTDOWN: "+error.Message);}
+        catch(Exception error){DebugOverlay.WriteLine("ANIMALTOWN MODEL RESIDENCY SHUTDOWN: "+error.Message);}
         finally{
             cancellation!.Dispose();cancellation=null;pending=null;active=-1;cancelRequested=false;
             if(memoryTicket!=0){if(restoring&&model.IsResident)Memory!.Complete(memoryTicket);else Memory!.Cancel(memoryTicket);memoryTicket=0;}
@@ -355,7 +352,6 @@ internal sealed class ModelResidency
     }
     private void Start(int species,bool restore,long now)
     {
-        long at=Clock.Timestamp;
         // The package plus decoded native texture storage and all instance
         // skin outputs can overlap during a restore. Reserve the whole bound
         // before the asynchronous owner starts; optional lookahead cannot
@@ -367,11 +363,9 @@ internal sealed class ModelResidency
         }
         var token=new CancellationTokenSource();
         try{
-            hadBacking=models[species]!.AramBytes>0;
             var task=restore?models[species]!.PrepareAsync(token.Token):models[species]!.UnloadToAramAsync(token.Token);
             active=species;restoring=restore;cancelRequested=false;cancellation=token;pending=task;
-        }catch(Exception error){token.Dispose();if(memoryTicket!=0){Memory!.Cancel(memoryTicket);memoryTicket=0;}Failures++;retryAt[species]=now+RetryDelayUs;Memory?.AllocationFailed(warmPeak[species],now);DebugOverlay.WriteLine("ANIMALTOWN MODEL RESIDENCY ADMISSION "+species+": "+error.Message);}
-        int elapsed=(int)(Clock.Timestamp-at);AdmissionUs+=elapsed;if(elapsed>MaxAdmissionUs)MaxAdmissionUs=elapsed;
+        }catch(Exception error){token.Dispose();if(memoryTicket!=0){Memory!.Cancel(memoryTicket);memoryTicket=0;}reclaimRequested=true;retryAt[species]=now+RetryDelayUs;Memory?.AllocationFailed(warmPeak[species],now);DebugOverlay.WriteLine("ANIMALTOWN MODEL RESIDENCY ADMISSION "+species+": "+error.Message);}
     }
     private static int Round(int bytes)=>bytes==0?0:(bytes+31)&~31;
     internal static int AddBytes(int first,int second)

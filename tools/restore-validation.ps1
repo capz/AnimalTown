@@ -26,6 +26,31 @@ if(& git -c "safe.directory=$checkout" -C $checkout status --porcelain --untrack
     throw 'The pinned validation checkout has local changes'
 }
 $installer=Join-Path $checkout 'Install-Validation.ps1'
+# A reused checkout can still contain C# files that the new harness has
+# dropped. MSBuild includes them via its default glob. Move only unmodified
+# copies from the last successful installation out of the source tree.
+$receipt=Join-Path $Root 'out/validation/validation-harness.json'
+if(!$VerifyOnly -and (Test-Path -LiteralPath $receipt)){
+    $prior=(Get-Content -LiteralPath $receipt -Raw|ConvertFrom-Json).validationCommit
+    if($prior -cmatch '^[0-9a-f]{40}$' -and $prior -cne $pin.commit){
+        $previous=& git -c "safe.directory=$checkout" -C $checkout show "${prior}:payload.json" 2>$null
+        if(!$LASTEXITCODE){
+            $paths=(Get-Content -LiteralPath (Join-Path $checkout 'payload.json') -Raw|ConvertFrom-Json).files.path
+            $archive=Join-Path $Root ("out/validation/retired/"+$prior+"-"+[guid]::NewGuid().ToString('N'))
+            foreach($entry in ($previous|ConvertFrom-Json).files){
+                $path=$entry.path
+                if($path -in $paths -or $path -cnotmatch '^(tests/|tools/|build/|docs/performance/)[A-Za-z0-9_./-]+$' -or $path.Split('/') -contains '..'){continue}
+                $file=Join-Path $Root $path
+                if(!(Test-Path -LiteralPath $file -PathType Leaf) -or (& git -C $Root ls-files -- $path)){continue}
+                if($LASTEXITCODE){throw "Could not check source ownership for $path"}
+                if((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $entry.sha256){continue}
+                $target=Join-Path $archive $path
+                New-Item -ItemType Directory -Force -Path (Split-Path $target -Parent)|Out-Null
+                Move-Item -LiteralPath $file -Destination $target
+            }
+        }
+    }
+}
 & $installer -SourceRoot $Root -VerifyOnly:$VerifyOnly
 if($LASTEXITCODE){throw 'Pinned validation installation or verification failed'}
 if(!$VerifyOnly){

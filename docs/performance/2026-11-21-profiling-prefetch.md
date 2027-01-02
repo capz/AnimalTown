@@ -1,5 +1,8 @@
 # Bounded profiling and automatic warm terrain prefetch
 
+> Historical experiment. The current game has no profiling recorder or export.
+> See the [current memory policy](../game-memory.md) for verification.
+
 The implementation extends the existing immutable terrain archive. Warm terrain
 prefetch is now automatic. The obsolete debug row is removed from both menus;
 its historical dev-config byte remains readable but does not control travel.

@@ -23,7 +23,6 @@ internal sealed class WaterBedRenderer : IDisposable
     internal WaterBedRenderer(bool archiveOnly=false){this.archiveOnly=archiveOnly;}
     internal Mesh? BedMesh=>bedCount==0?null:bedMesh?.Mesh;
     internal Mesh? RocksMesh=>rockCount==0?null:rockMesh?.Mesh;
-    internal int Triangles=>(bedCount+rockCount)/3;
 
     internal void Begin(GameState state,int left,int top,CylinderRows cache)
     {
@@ -43,9 +42,9 @@ internal sealed class WaterBedRenderer : IDisposable
     {
         if(archiveOnly)return;
         revision++;
-        if(bedCount>0)bedMesh!.Commit(bedCount,revision,FrameProfile.Counters);
+        if(bedCount>0)bedMesh!.Commit(bedCount,revision);
         else if(bedMesh!=null){bedMesh.Dispose();bedMesh=null;bed=new VertexPositionColorTexture[0];}
-        if(rockCount>0)rockMesh!.Commit(rockCount,revision,FrameProfile.Counters);
+        if(rockCount>0)rockMesh!.Commit(rockCount,revision);
         else if(rockMesh!=null){rockMesh.Dispose();rockMesh=null;rocks=new VertexPositionColorTexture[0];}
     }
     internal void Archive(int section)
@@ -90,14 +89,14 @@ internal sealed class WaterBedRenderer : IDisposable
     {
         if(bedCount+6>BedCapacity)throw new InvalidOperationException("Riverbed geometry exceeds section budget");
         if(!archiveOnly&&bedMesh==null)bedMesh=new DynamicMeshBuffer(BedCapacity);
-        bed=archiveOnly?GeometryStaging.ReserveArchive(bed,bedCount,bedCount+6):GeometryStaging.Reserve(bedMesh!,bed,bedCount,bedCount+6,FrameProfile.Counters);
+        bed=archiveOnly?GeometryStaging.ReserveArchive(bed,bedCount,bedCount+6):GeometryStaging.Reserve(bedMesh!,bed,bedCount,bedCount+6);
         bed[bedCount++]=a;bed[bedCount++]=b;bed[bedCount++]=c;bed[bedCount++]=a;bed[bedCount++]=c;bed[bedCount++]=d;
     }
     private void Rock(int z,WaterBedRock rock)
     {
         if(rockCount+WaterBedGeometry.MaximumRockVertices>RockCapacity)throw new InvalidOperationException("River stones exceed section budget");
         if(!archiveOnly&&rockMesh==null)rockMesh=new DynamicMeshBuffer(RockCapacity);
-        rocks=archiveOnly?GeometryStaging.ReserveArchive(rocks,rockCount,rockCount+WaterBedGeometry.MaximumRockVertices):GeometryStaging.Reserve(rockMesh!,rocks,rockCount,rockCount+WaterBedGeometry.MaximumRockVertices,FrameProfile.Counters);
+        rocks=archiveOnly?GeometryStaging.ReserveArchive(rocks,rockCount,rockCount+WaterBedGeometry.MaximumRockVertices):GeometryStaging.Reserve(rockMesh!,rocks,rockCount,rockCount+WaterBedGeometry.MaximumRockVertices);
         int variation=(int)((rock.Variation>>20)&15);var top=new RiverBankPoint(rock.X,rock.Z,rock.Top);
         for(int side=0;side<WaterBedGeometry.RockSides;side++){
             var a=WaterBedGeometry.RockPoint(rock,side,false);var b=WaterBedGeometry.RockPoint(rock,side+1,false);

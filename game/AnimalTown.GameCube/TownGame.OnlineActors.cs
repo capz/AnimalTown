@@ -11,7 +11,6 @@ internal sealed partial class TownGame
     {
         internal int TextureEdge;
         internal ModelInstance? Instance;internal int Species=-1,Clip=-2,Room;
-        internal bool Drawn;
         internal float X,Z,Yaw,FromX,FromZ,ToX,ToZ;internal long ChangedAt,AnimatedAt;
         internal readonly Transform Pose=new Transform();
     }
@@ -102,12 +101,11 @@ internal sealed partial class TownGame
                 if(!startupAdmission.TryReserveInstance(human.Species,now,out ticket))continue;
                 try
                 {
-                    actor.Instance=models[human.Species].CreateInstance(ModelMemoryPlan.MaximumInstanceBytes);actor.AnimatedAt=now;actor.Clip=-2;actor.Drawn=false;
+                    actor.Instance=models[human.Species].CreateInstance(ModelMemoryPlan.MaximumInstanceBytes);actor.AnimatedAt=now;actor.Clip=-2;
                     int bytes=0;for(int i=0;i<actors.Length;i++)if(actors[i]?.Model==models[human.Species])bytes+=actors[i]!.NativeBytes;
                     for(int i=0;i<onlineActors.Length;i++)if(onlineActors[i].Species==human.Species&&onlineActors[i].Instance!=null)bytes+=onlineActors[i].Instance!.NativeBytes;
                     modelResidency.RecordWarmPeak(human.Species,bytes);visualMemory.Pressure.Complete(ticket);
                     visualMemory.Sample(now,true);
-                    Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN ONLINE ACTOR READY slot "+slot+" species "+human.Species+" instance bytes "+actor.Instance.NativeBytes+" sampled free "+visualMemory.Pressure.FreeBytes);
                 }
                 catch(OutOfMemoryException){visualMemory.Pressure.Cancel(ticket);visualMemory.Pressure.AllocationFailed(startupAdmission.InstancePeak(human.Species),now);}
             }
@@ -133,8 +131,7 @@ internal sealed partial class TownGame
             var pose=actor.Pose;pose.LocalPosition=SurfacePoint(actor.X,actor.Z);pose.LocalScale=new Vector3(1.8f,1.8f,1.8f);pose.LocalRotation=SurfaceRotation(actor.Z,actor.Yaw);
             NativeShadows.Objects(room==0?1:0);
             try{
-                renderer.DrawModel(actor.Instance,pose);observedRemoteDraw|=1u<<slot;jobScene.Outfit(renderer,visit.State.Humans[slot].Shirt,actor.Species,pose.LocalPosition,pose.LocalRotation);
-                if(!actor.Drawn){actor.Drawn=true;Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN ONLINE ACTOR DRAW slot "+slot+" species "+actor.Species);}
+                renderer.DrawModel(actor.Instance,pose);jobScene.Outfit(renderer,visit.State.Humans[slot].Shirt,actor.Species,pose.LocalPosition,pose.LocalRotation);
             }
             finally{NativeShadows.Objects(0);}
             DrawEyes(BuildingWorld.Actors+slot,pose,actor.Instance,VillagerSpecies.Appearance(actor.Species));

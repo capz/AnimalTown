@@ -104,7 +104,6 @@ internal sealed partial class SnowEdgeRenderer : IDisposable
             // still-running owners and failed reads retain their full debt.
             if(memory?.RequiresObservation==true)reconcileMemory?.Invoke();
             if(memory!=null&&!memory.TryReserve(peak,Clock.Timestamp,true,out ticket)){
-                if(p.Drawable)Dolphin.Diagnostics.DebugOverlay.WriteLine("ANIMALTOWN SNOW EDGE WAIT x "+p.X+" z "+p.Z+" peak "+peak+" free "+memory.FreeBytes+" reserved "+memory.ReservedBytes);
                 return !p.Drawable;
             }
             try{
@@ -115,7 +114,7 @@ internal sealed partial class SnowEdgeRenderer : IDisposable
                     for(int side=0;side<4;side++)if((edges&(1<<side))!=0){
                         SnowEdges.Quad(x,z,edges,side,out float ax,out float az,out float bx,out float bz,out float cx,out float cz,out float dx,out float dz);
                         p.Buffer.Quad(Vertex(state.Town,x,z,ax,az,0),Vertex(state.Town,x,z,bx,bz,0),
-                            Vertex(state.Town,x,z,cx,cz,SnowVisibility.Height),Vertex(state.Town,x,z,dx,dz,SnowVisibility.Height),FrameProfile.Counters);
+                            Vertex(state.Town,x,z,cx,cz,SnowVisibility.Height),Vertex(state.Town,x,z,dx,dz,SnowVisibility.Height));
                     }
                     // Bilinear mask corners extend slightly past the straight
                     // cut. A small white cap closes that join at snow height.
@@ -126,7 +125,7 @@ internal sealed partial class SnowEdgeRenderer : IDisposable
                     if((edges&12)==12)Cap(p.Buffer,state.Town,x,z,left,bottom,left,bottom-SnowEdges.Width,left+SnowEdges.Width,bottom);
                 }
                 p.Mesh??=new TerrainMeshCache();
-                p.Mesh.Commit(p.Buffer.Vertices,p.Buffer.VertexCount,p.Buffer.Indices,p.Buffer.IndexCount,coverage.Revision,FrameProfile.Counters,false);
+                p.Mesh.Commit(p.Buffer.Vertices,p.Buffer.VertexCount,p.Buffer.Indices,p.Buffer.IndexCount,false);
                 p.Revision=coverage.Revision;p.Signature=signature;
                 int bytes=p.Buffer.VertexCount*36+p.Buffer.IndexCount*2;
                 if(!p.Drawable)guardBytes+=Math.Max(p.NativeBytes,bytes)-p.NativeBytes;
@@ -140,7 +139,7 @@ internal sealed partial class SnowEdgeRenderer : IDisposable
         return true;
     }
     private static void Cap(TerrainIndexBuffer buffer,Town town,int x,int z,float ax,float az,float bx,float bz,float cx,float cz)
-        =>buffer.Triangle(Vertex(town,x,z,ax,az,SnowVisibility.Height+.0005f),Vertex(town,x,z,bx,bz,SnowVisibility.Height+.0005f),Vertex(town,x,z,cx,cz,SnowVisibility.Height+.0005f),FrameProfile.Counters);
+        =>buffer.Triangle(Vertex(town,x,z,ax,az,SnowVisibility.Height+.0005f),Vertex(town,x,z,bx,bz,SnowVisibility.Height+.0005f),Vertex(town,x,z,cx,cz,SnowVisibility.Height+.0005f));
     internal void Draw(Renderer renderer,Transform pose)
     {for(int i=0;i<partCount;i++)if(parts[i]!.Drawable&&parts[i]!.Mesh?.Mesh!=null)renderer.DrawMesh(parts[i]!.Mesh!.Mesh!,material,pose);}
     public void Dispose(){for(int i=0;i<partCount;i++){parts[i]!.Dispose();parts[i]=null;}Array.Clear(lookup,0,lookup.Length);partCount=0;HasGeometry=false;}

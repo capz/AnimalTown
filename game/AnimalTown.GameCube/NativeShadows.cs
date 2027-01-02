@@ -19,5 +19,10 @@ internal static class NativeShadows
     internal static int Active(int slot,int active,float[] center)=>throw new System.PlatformNotSupportedException("Native shadow union bridge required");
     internal static int Prepare(int microseconds)=>throw new System.PlatformNotSupportedException("Native shadow union bridge required");
     internal static int Scope(int mode)=>throw new System.PlatformNotSupportedException("Native shadow union bridge required");
-    internal static int Stats(int kind)=>throw new System.PlatformNotSupportedException("Native shadow union bridge required");
+    internal static int SnowMaskBytes=>MaskBytes();
+    private static int MaskBytes()=>throw new System.PlatformNotSupportedException("Native snow coverage bridge required");
+    internal static int SnowVisualBytes=>VisualBytes();
+    private static int VisualBytes()=>throw new System.PlatformNotSupportedException("Native snow coverage bridge required");
+    internal static int SnowSnapshotBytes=>SnapshotBytes();
+    private static int SnapshotBytes()=>throw new System.PlatformNotSupportedException("Native snow coverage bridge required");
 }

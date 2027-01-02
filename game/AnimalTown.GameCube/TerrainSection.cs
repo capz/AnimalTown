@@ -12,18 +12,15 @@ internal sealed class TerrainSection
 
     internal readonly TerrainWalls Walls;
     internal readonly WaterRenderer Water;
-    private long revision;
     private int left,top,row,phase,kind;
     private CylinderRows rows=null!;
     private readonly bool archiveOnly;
-    internal int Triangles {get;private set;}
     internal ulong GroundMask {get;private set;}
-    internal bool Publishing=>row>=TerrainStream.Height;
     internal TerrainSection(TerrainSoil soil,WaterMaterial water,bool archiveOnly=false){this.archiveOnly=archiveOnly;Walls=new TerrainWalls(soil,archiveOnly);Water=new WaterRenderer(water,archiveOnly);}
     internal Mesh? GroundMesh(int slot)=>(buffers[slot]?.IndexCount??0)==0?null:meshes[slot]?.Mesh;
     internal void Begin(GameState state,int x,int z,CylinderRows cache)
     {
-        left=x;top=z;row=phase=0;Triangles=0;rows=cache;kind=TerrainSectionPlan.Kind(state.Town,x,z);
+        left=x;top=z;row=phase=0;rows=cache;kind=TerrainSectionPlan.Kind(state.Town,x,z);
         for(int i=0;i<buffers.Length;i++)buffers[i]?.Reset();
         Water.Begin(state,x,z,cache,kind==TerrainSectionPlan.DeepSea);Walls.Begin(state,z,cache);
     }
@@ -43,15 +40,15 @@ internal sealed class TerrainSection
             return false;
         }
         if(phase==0){
-            revision++;GroundMask=0;
+            GroundMask=0;
             for(int slot=0;slot<buffers.Length;slot++){
-                if((buffers[slot]?.IndexCount??0)>0){var buffer=buffers[slot]!;GroundMask|=1UL<<slot;if(!archiveOnly)meshes[slot]!.Commit(buffer.Vertices,buffer.VertexCount,buffer.Indices,buffer.IndexCount,revision,FrameProfile.Counters,owner.RecreateMeshes);}
+                if((buffers[slot]?.IndexCount??0)>0){var buffer=buffers[slot]!;GroundMask|=1UL<<slot;if(!archiveOnly)meshes[slot]!.Commit(buffer.Vertices,buffer.VertexCount,buffer.Indices,buffer.IndexCount,owner.RecreateMeshes);}
                 else if(meshes[slot]!=null){meshes[slot]!.Dispose();meshes[slot]=null;}
             }
         }else if(phase==1)Water.Finish();
         else Walls.Finish();
         if(++phase<3)return false;
-        Triangles+=Water.Triangles+Walls.Triangles;return true;
+        return true;
     }
     internal void Archive(int section,bool complete=true)
     {
@@ -78,7 +75,7 @@ internal sealed class TerrainSection
     internal static void ArchivePart(int section,int kind,Mesh? mesh,int used)
     {
         if(mesh==null)return;int result=NativeTerrain.Append(section,kind,mesh,used);
-        if(result<0)throw new InvalidOperationException("Terrain archive append: "+result+" section "+section+" bytes "+NativeTerrain.Stat(0));
+        if(result<0)throw new InvalidOperationException("Terrain archive append: "+result+" section "+section);
     }
     internal void Dispose()
     {
@@ -109,7 +106,6 @@ internal sealed class TerrainSection
     }
     private void AppendGroundQuad(GameState state,int slot,int x0,int x1,int z,bool snow)
     {
-        Triangles+=2;
         var buffer=Buffer(slot);
         var a=rows.At(z);var b=rows.At(z+1);
         float u0=x0*.5f,u1=x1*.5f,v0=z*.5f,v1=(z+1)*.5f;
@@ -117,7 +113,7 @@ internal sealed class TerrainSection
         var p2=Elevated(state,x0,z,x1,z+1,b);var p3=Elevated(state,x0,z,x0,z+1,b);
         bool wet=state.Town.At(x0,z)==(int)Terrain.Beach&&(WaterTerrain.IsSea(state.Town,x0-1,z)||WaterTerrain.IsSea(state.Town,x0+1,z)||WaterTerrain.IsSea(state.Town,x0,z-1)||WaterTerrain.IsSea(state.Town,x0,z+1));
         var tint=wet?new Color32(205,199,181):snow?TerrainRenderer.SnowReceiver:Color32.White;
-        buffer.Quad(Vertex(x0,p0,u0,v0,tint),Vertex(x1,p1,u1,v0,tint),Vertex(x1,p2,u1,v1,tint),Vertex(x0,p3,u0,v1,tint),FrameProfile.Counters);
+        buffer.Quad(Vertex(x0,p0,u0,v0,tint),Vertex(x1,p1,u1,v0,tint),Vertex(x1,p2,u1,v1,tint),Vertex(x0,p3,u0,v1,tint));
     }
     private TerrainIndexBuffer Buffer(int slot)
     {

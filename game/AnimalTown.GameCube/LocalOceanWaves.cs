@@ -16,7 +16,6 @@ internal sealed class LocalOceanWaves : IDisposable
     private int x0,z0;
     private Color32 tint;
     internal bool Active=>active;
-    internal int Triangles=>active?WindWakerWaveField.Cells*WindWakerWaveField.Cells*2:0;
     private void PrepareBuffers()
     {
         if(vertices!=null)return;
