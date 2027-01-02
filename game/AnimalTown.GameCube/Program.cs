@@ -1471,6 +1471,7 @@ internal sealed partial class TownGame : IDisposable,Hypercube.GameCube.IFrameSc
             if(!droppedItems.Prepare(state,cachedPlayerHeight)){DrawLoading("Loading dropped items");return;}
         }
         PrepareHelipad();
+        if(batchedDrawing)boxes.PrepareInstances(visualMemory.Pressure,Clock.Timestamp);
         blockedSince=-1;waitText=null;
         LoadingScreen.Finish();
         if(releaseNoticeUnseen&&screen=="world"&&!session.Flight.Active&&!villagers.Doors.Busy(0)){

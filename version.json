@@ -2252,6 +2252,15 @@
         "Match the Hypercube libraries to the same runtime.",
         "Keep the card, rendering and content checks on those versions."
       ]
+    },
+    {
+      "id": "gx-static-instancing",
+      "lines": [
+        "Reduce repeated drawing work for trees and small scenery.",
+        "Reuse GameCube drawing commands for each visible tree type.",
+        "Draw compatible groups of ten boxes with one matrix palette.",
+        "Keep ordinary rendering available when memory is tight or diagnostic views need individual objects."
+      ]
     }
   ]
 }

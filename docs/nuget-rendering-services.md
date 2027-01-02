@@ -13,6 +13,15 @@ The SDK's dedicated asynchronous DNMD worker lets AnimalTown's cooked-model
 loading discard unused source-format importers from the executable while
 preserving cancellation, loading budgets and memory guards.
 
+The game prepares GX commands only after the required mesh is resident.
+Each visible tree kind can reuse a single display list across poses and
+seasonal vertex uploads. The shared box mesh also supports groups of ten
+boxes with independent transforms and a common tint. Its two lists
+take 1,184 bytes. Both paths charge command storage and allocator overhead
+against the optional visual budget, preserving the 800 KiB reserve. A refused
+allocation leaves ordinary drawing available. Shadow projection and diagnostic
+geometry collection still process each object separately.
+
 `tools/resolve-packages.ps1` resolves the installed SDK through MSBuild and copies
 native test support into `out/`. The packaged compiler generates a private
 native bundle. `patch-native.ps1` applies the game's RTC, card, font-page and
