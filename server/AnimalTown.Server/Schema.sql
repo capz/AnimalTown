@@ -106,6 +106,11 @@ CREATE TABLE IF NOT EXISTS town_visit_codes (
  town text PRIMARY KEY REFERENCES initial_town_imports(town_identity) ON DELETE CASCADE,
  code varchar(8) NOT NULL UNIQUE CHECK(code ~ '^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$')
 );
+-- Keep old codes as optional lookup aliases. Existing towns receive an ID
+-- once, and retiring a town does not recycle its public identifier.
+ALTER TABLE town_visit_codes ALTER COLUMN code DROP NOT NULL;
+ALTER TABLE town_visit_codes ADD COLUMN IF NOT EXISTS public_id integer GENERATED ALWAYS AS IDENTITY;
+CREATE UNIQUE INDEX IF NOT EXISTS town_visit_public_id ON town_visit_codes(public_id);
 CREATE TABLE IF NOT EXISTS friendly_towns (
  home text NOT NULL REFERENCES initial_town_imports(town_identity) ON DELETE CASCADE,
  destination text NOT NULL REFERENCES initial_town_imports(town_identity) ON DELETE CASCADE,
@@ -113,6 +118,14 @@ CREATE TABLE IF NOT EXISTS friendly_towns (
  saved_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  PRIMARY KEY(home,destination), UNIQUE(home,slot), CHECK(home<>destination)
 );
+-- Tie an inbox decision to the exact invitation, even after cancel/resend.
+ALTER TABLE friendly_towns ADD COLUMN IF NOT EXISTS request_id uuid NOT NULL DEFAULT gen_random_uuid();
+CREATE UNIQUE INDEX IF NOT EXISTS friendly_town_request ON friendly_towns(request_id);
+-- Earlier clients could submit an outgoing entry before reading their own code.
+INSERT INTO town_visit_codes(town)
+SELECT DISTINCT home FROM friendly_towns f
+WHERE NOT EXISTS(SELECT 1 FROM town_visit_codes v WHERE v.town=f.home)
+ON CONFLICT DO NOTHING;
 CREATE INDEX IF NOT EXISTS friendly_town_destination ON friendly_towns(destination);
 CREATE TABLE IF NOT EXISTS checkpoint_uploads (
  id uuid PRIMARY KEY,

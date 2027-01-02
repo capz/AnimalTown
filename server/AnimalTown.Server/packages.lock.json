@@ -8,6 +8,12 @@
         "resolved": "10.0.3",
         "contentHash": "7nb5YzXuvWWJxB0J8DiyL3we+X4FOctZrt0fIBnucOIaIevFEEwGQVZKtiu9olXdlNAK1eNgqSral6r/jlhI4w=="
       },
+      "Sqids": {
+        "type": "Direct",
+        "requested": "[3.2.1, 3.2.1]",
+        "resolved": "3.2.1",
+        "contentHash": "8uqA+i1CYgRz5H/Sd+ucmEh+/r9IwihxH24XuBfvZPsERuWLjnOITeODdcKyFZ40wfeG1xH2H+MS4o7DpVt8og=="
+      },
       "Capz.Hypercube.Core": {
         "type": "Transitive",
         "resolved": "0.1.0-preview.69.1",

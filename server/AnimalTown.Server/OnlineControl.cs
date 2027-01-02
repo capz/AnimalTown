@@ -9,7 +9,12 @@ static class OnlineControlRoutes
         app.MapGet("/v1/online/friends",(HttpContext c,int? page)=>database.OpenOnlineFriends(Device(c),page??0)).WithMetadata(ApiAccess.DeviceOnly);
         var towns=app.MapGroup("/v1/online/towns").WithMetadata(ApiAccess.DeviceOnly);
         towns.MapGet("",(HttpContext c,int? page)=>database.FriendlyTowns(Device(c),page??0));
-        towns.MapPost("",(HttpContext c,FriendCodeLookup request)=>database.SaveFriendlyTown(Device(c),request.Code))
+        towns.MapGet("/requests",(HttpContext c,int? page)=>database.TownRequests(Device(c),page??0));
+        towns.MapPost("/requests/{id:guid}/accept",(HttpContext c,Guid id)=>database.AnswerTownRequest(Device(c),id,accept:true));
+        towns.MapPost("/requests/{id:guid}/decline",(HttpContext c,Guid id)=>database.AnswerTownRequest(Device(c),id,accept:false));
+        towns.MapPost("/lookup",(HttpContext c,FriendCodeLookup request)=>database.FriendlyTownByCode(Device(c),request.Code,send:false))
+            .RequireRateLimiting("friend-code-lookup");
+        towns.MapPost("",(HttpContext c,FriendCodeLookup request)=>database.FriendlyTownByCode(Device(c),request.Code,send:true))
             .RequireRateLimiting("friend-code-lookup");
         towns.MapDelete("/{id:guid}",(HttpContext c,Guid id)=>database.RemoveFriendlyTown(Device(c),id));
         var social=app.MapGroup("/v1/online/social").WithMetadata(ApiAccess.DeviceOnly);
