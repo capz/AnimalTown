@@ -1,14 +1,14 @@
 # NuGet rendering services
 
 AnimalTown uses published engine and SDK packages. It consumes
-`Capz.Hypercube.GameCube` and `Capz.Hypercube.Core` **0.1.0-preview.64.1**, paired
+`Capz.Hypercube.GameCube` and `Capz.Hypercube.Core` **0.1.0-preview.69.1**, paired
 with `DolphinDotNet.Sdk`, GameCube/Core and the Assets tool
-**0.4.0**. `global.json` pins the SDK. Exact PackageReference versions,
+**0.6.0**. `global.json` pins the SDK. Exact PackageReference versions,
 committed package locks and the local tool manifest pin the runtime/tool graph.
 NuGet.Config uses NuGet.org only. Package licenses are GPL-2.0-only.
 
-The published engine packages come from `d483d2c3e3613599f5616197c8e4f4d0f21d6def`
-and require the exact SDK runtime from `a1bb4a879a812a249e009daab0083f1ded2dcf0f`.
+The published engine packages come from `571d512833688e23fe39d80272804aae90fb9b36`
+and require the exact SDK runtime from `b4fc187b431cbe56cfc662d2fe9c93e6ab59fb27`.
 The SDK's dedicated asynchronous DNMD worker lets AnimalTown's cooked-model
 loading discard unused source-format importers from the executable while
 preserving cancellation, loading budgets and memory guards.
@@ -23,20 +23,20 @@ and the game package-lock SHA256. Native object cache identity includes the
 SDK package content hash. Packaged
 source timestamps alone cannot invalidate objects after an SDK ABI change.
 
-## Adopted services
+## Rendering services and their owners
 
 | Engine/SDK capability | AnimalTown use |
 | --- | --- |
 | FrameRenderer / IFrameScene | Replays prepared world/HUD drawing for full-resolution GX AA; simulation and resource preparation remain once per frame |
-| CloudShadowLayer | Owns the 4 KiB mask and TEV effect; game supplies cover and world motion |
+| Game cloud shadows | AnimalTown’s `CloudShadows` passes the drift and mask to `NativeShadows` for the shared coverage maps |
 | ScrollingTextureLayer | Two independent water UV layers; opaque surface, depth tint and foam retained |
-| IndexedMeshCache | Exact used vertex/index ranges for immutable streamed floor sections; shares identical row-edge vertices |
+| Game terrain cache | `TerrainMeshCache.Commit` recycles native mesh capacity via `NativeFrame.Recycle` or replaces the old mesh after successful allocation |
 | DynamicMeshBuffer / BufferGrowth | Bounded water, foam and soil/ground cliff uploads; explicit content revisions |
 | SDK indexed vertex colours | Eligible unlit identity-tint meshes, including depth-tinted opaque water, avoid CPU triangle expansion |
 | MeshBatch | Groups opaque box colors within the existing pass boundaries; fixed capacity 128 |
 | SharedGraphicsResources / ResourceLease | Sole owner of resident application texture pages; cache retains identity and LRU policy |
 | CameraFrustum | Shared sphere culling with the existing .025 m guard band |
-| RenderCounters / RenderTelemetry | Shared counters and completed-frame snapshot; existing 16 phases; v5 adds movement/patch counters |
+| Counter-free rendering | The game uses Hypercube’s counter-free draw overloads. The SDK statistics overlay is independent of the engine’s frame counters. |
 | Model.LoadAsync | One model task in flight; loading UI between frames, instance publication outside passes |
 | Runtime scheduling / frame-clear controls | Productive waits and frame-clear reuse always enabled; existing 30 Hz simulation retained |
 
@@ -47,9 +47,9 @@ in use. Transparent foam and painter-ordered UI remain outside opaque grouping.
 
 Terrain geometry uses bounded streamed sections and shared cylinder motion. The [package performance upgrade](package-performance-upgrade.md) adds exact indexed floor storage while retaining section build budgets. Camera movement changes a transform and visibility; terrain/material revisions change mesh content. Animated UVs never dirty vertices. Inactive floor/cliff material slots release their CPU
 and native capacity. Water/soil buffers retain bounded capacity. GeometryStaging
-preserves the currently written prefix during growth: package preview.4.1's
-Reserve only preserves the previous committed Count. Capacity recreation can
-briefly hold old and new native buffers; budgets bound this peak.
+preserves the vertices already written in the current rebuild because
+`DynamicMeshBuffer.Reserve` copies only the previous committed `Count`.
+The peak budget must cover both buffers during replacement.
 
 Texture cache keys still include build, disc URI, processing/addressing policy,
 resolution and source fingerprint. An entry holds registry leases until eviction;
@@ -90,5 +90,17 @@ performance evidence. Full-town WorldStreamer adoption also needs an adapter
 beyond its fixed 24-cell fixture and mip-aware texture support. Neither is
 required to use the shared rendering services; compare measured scenes first.
 
-Validation: 590,481 gameplay/render/texture checks and 8,050 package rendering checks pass. The full tooling, native card/UV/font/audio, validation-policy/versioning and disposable PostgreSQL integration suites pass. The first full-ISO Dolphin run displayed loading progress, reached the title and verified river, closed-bank corners, bridge, beach/coast and estuary views. The river image check found 51,212 water pixels and 48,412 animated pixels. Final clean-build runtime and cloud checks follow in the PR.
+## Verifying a package update
+
+Run `tools/restore-validation.ps1` to install the test projects from
+`validation.lock.json`. Run `tools/resolve-packages.ps1` to check the locked
+game graph and the exact SDK version required by Hypercube. Then run
+`dotnet run -c Release --project tests/AnimalTown.RenderingChecks` to check
+the rendering services, including growth during a geometry rebuild.
+
+The original full-ISO Dolphin run displayed loading progress, reached the
+title and verified river, closed-bank corners, bridge, beach, coast and
+estuary views. Its river check found 51,212 water pixels and 48,412 animated
+pixels. Repeat the scene checks for each new build before drawing conclusions
+about its rendering.
 Physical GameCube validation remains outstanding.

@@ -2243,6 +2243,15 @@
         "Keep save space protected and stream large legacy mail records in pages.",
         "Use /stats on and /stats off in local debug chat for the SDK overlay."
       ]
+    },
+    {
+      "id": "sync-gamecube-sdk-rel",
+      "lines": [
+        "Update the GameCube runtime and renderer used by the game.",
+        "Build the game and its tools with DolphinDotNet 0.6.0.",
+        "Match the Hypercube libraries to the same runtime.",
+        "Keep the card, rendering and content checks on those versions."
+      ]
     }
   ]
 }

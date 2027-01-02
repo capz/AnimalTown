@@ -3,6 +3,6 @@
   <ItemGroup>
     <ProjectReference Include="../../shared/AnimalTown.Domain/AnimalTown.Domain.csproj" />
     <Compile Include="../../game/AnimalTown.GameCube/PhysicalKeyboard.cs" Link="PhysicalKeyboard.cs" />
-    <PackageReference Include="DolphinDotNet.GameCube" Version="[0.4.0]" />
+    <PackageReference Include="DolphinDotNet.GameCube" Version="[0.6.0]" />
   </ItemGroup>
 </Project>
